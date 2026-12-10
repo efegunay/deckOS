@@ -297,8 +297,10 @@ final class ClaudePermissionTests: XCTestCase {
         var reg = ClaudePromptRegistry()
         for _ in 0..<4 { XCTAssertNotNil(reg.open(request, now: 0)) }
         XCTAssertNil(reg.open(request, now: 1))
-        // An expired one frees a place.
+        // An expired one frees a place, but stays until `expire` hands it over for its answer.
         XCTAssertNotNil(reg.open(request, now: 61))
+        XCTAssertEqual(reg.active(now: 61).count, 1)
+        XCTAssertEqual(reg.expire(now: 61).count, 4)
         XCTAssertEqual(reg.open.count, 1)
     }
 

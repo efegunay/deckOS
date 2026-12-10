@@ -414,11 +414,11 @@ public struct ClaudePromptRegistry: Equatable, Sendable {
 
     public init() {}
 
-    /// Nil if 4 prompts are already open (`none` at once).
+    /// Nil if 4 prompts are already open (`none` at once). Expired ones do not count, but stay
+    /// until `expire` hands them to DeckHost, which answers their hooks.
     public mutating func open(_ request: ClaudePermissionRequest, now: Double,
                               promptID: String = ClaudePromptRegistry.newPromptID()) -> ClaudeOpenPrompt? {
-        _ = expire(now: now)
-        guard open.count < ClaudePermission.maxOpenPrompts else { return nil }
+        guard active(now: now).count < ClaudePermission.maxOpenPrompts else { return nil }
         let p = ClaudeOpenPrompt(promptID: promptID, request: request, expiresAt: now + ClaudePermission.lifetime)
         open.append(p)
         return p

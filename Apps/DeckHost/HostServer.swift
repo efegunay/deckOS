@@ -24,6 +24,8 @@ final class HostServer {
         case tokenReceiverChanged
         /// A device finished auth or a connection closed (menu: who is connected).
         case connectionsChanged
+        /// The Claude permission socket opened or failed (menu text, security.md 5.5).
+        case claudePermissionsChanged
     }
 
     let core: HostCore
@@ -49,6 +51,10 @@ final class HostServer {
     private let tokens = OTLPReceiver()
     /// Bundle IDs whose icon could not be rendered (not installed); not tried again.
     private var iconFailures: Set<String> = []
+    /// The Claude Code permission hook's Unix socket (protocol.md 7.7, security.md 5.5).
+    private let permissions = ClaudePermissionServer()
+    /// Hook connections waiting for an answer, by promptID, with the tool for the log.
+    private var claudeWaiting: [String: (client: Int, tool: String)] = [:]
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
@@ -109,6 +115,11 @@ final class HostServer {
         }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
         tokens.start()
+        // Claude Code permission prompts on the iPad (security.md 5.5).
+        permissions.onRequest = { [weak self] client, request in self?.claudeRequest(client, request) }
+        permissions.onClosed = { [weak self] client in self?.claudeClientClosed(client) }
+        permissions.onFailureChange = { [weak self] in self?.onEvent(.claudePermissionsChanged) }
+        permissions.start()
         loadIcons()
     }
 
@@ -124,6 +135,9 @@ final class HostServer {
 
     /// Why the Claude Code token receiver is not running, for the menu.
     var tokenReceiverFailure: String? { tokens.failure }
+
+    /// Why Claude permission prompts cannot reach the iPad (socket not open), for the menu.
+    var claudePermissionFailure: String? { permissions.failure }
 
     /// Devices with an authenticated connection now, for the menu.
     var connectedDeviceIDs: Set<String> {
@@ -141,6 +155,14 @@ final class HostServer {
         loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
+        // `claudeApprovals` turned off: open prompts get `none` and every card closes
+        // (`cancelled`, security.md 5.5). Turned on: nothing is open yet.
+        if !config.settings.claudeApprovals {
+            for p in core.cancelAllClaudePrompts() {
+                finishClaudePrompt(p.promptID, .noDecision, result: "cancelled")
+            }
+        }
+        syncClaudePrompts()
     }
 
     // MARK: Remote access (security.md 9)
@@ -178,6 +200,75 @@ final class HostServer {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.hostChanged(previous: previous) ?? [])
         }
+    }
+
+    // MARK: Claude Code permission prompts (protocol.md 7.7, security.md 5.5)
+
+    /// "May answer Claude permission prompts" for one device, from the menu. Its connections
+    /// get open prompts at once, or lose their cards at once.
+    func setClaudeApprovals(deviceID: String, _ on: Bool) {
+        core.setClaudeApprovals(deviceID: deviceID, on)
+        persistDevices()
+        syncClaudePrompts()
+    }
+
+    private func syncClaudePrompts() {
+        let now = Self.now
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.syncPrompts(now: now) ?? [])
+        }
+    }
+
+    /// A parsed hook request. With the setting off, no eligible iPad connected, or 4 prompts
+    /// open, the answer is `none` at once and the terminal asks.
+    private func claudeRequest(_ client: Int, _ request: ClaudePermissionRequest) {
+        let now = Self.now
+        let eligible = connections.values.contains { $0.session?.canShowPrompts == true }
+        guard eligible, let prompt = core.openClaudePrompt(request, now: now) else {
+            logClaude(tool: request.tool, deviceID: nil, result: "none")
+            return permissions.reply(client, .noDecision)
+        }
+        claudeWaiting[prompt.promptID] = (client, request.tool)
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.showPrompt(prompt, now: now) ?? [])
+        }
+    }
+
+    /// The hook went away (answered in the terminal, turn interrupted): the cards close.
+    private func claudeClientClosed(_ client: Int) {
+        guard let id = claudeWaiting.first(where: { $0.value.client == client })?.key else { return }
+        _ = core.cancelClaudePrompt(id)
+        finishClaudePrompt(id, nil, result: "cancelled")
+    }
+
+    /// A valid `prompt.answer` from the showing connection (`HostConnection` checked it).
+    private func claudeAnswered(_ id: String, _ answer: ClaudeHookAnswer, deviceID: String) {
+        finishClaudePrompt(id, answer, result: answer.rawValue, deviceID: deviceID)
+    }
+
+    /// Replies to the hook (if it still waits), logs, and clears the prompt on every connection
+    /// that was shown it. The answering connection already closed its own card.
+    private func finishClaudePrompt(_ id: String, _ answer: ClaudeHookAnswer?, result: String,
+                                    deviceID: String? = nil) {
+        guard let waiting = claudeWaiting.removeValue(forKey: id) else { return }
+        if let answer { permissions.reply(waiting.client, answer) }
+        logClaude(tool: waiting.tool, deviceID: deviceID, result: result)
+        let reason: PromptClearReason
+        switch result {
+        case "allow", "deny": reason = .answered
+        case "expired": reason = .expired
+        default: reason = .cancelled
+        }
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.clearPrompt(id, reason: reason) ?? [])
+        }
+    }
+
+    /// Time (the log's own), device name (private), tool and result; never the command, path
+    /// or folder (security.md 5.5).
+    private func logClaude(tool: String, deviceID: String?, result: String) {
+        let name = deviceID.flatMap { core.registry.device(id: $0)?.name } ?? "-"
+        log.notice("claude \(tool, privacy: .public) \(result, privacy: .public) by \(name, privacy: .private)")
     }
 
     // MARK: Mac-side actions
@@ -353,6 +444,8 @@ final class HostServer {
             core.touchDevice(id: id)
             persistDevices()
             onEvent(.connectionsChanged)
+        case .promptAnswered(let id, let answer, let deviceID):
+            claudeAnswered(id, answer, deviceID: deviceID)
         case .send, .close, .runAction, .runInput, .runDynamic:
             break   // handled by the driver
         }
@@ -372,6 +465,10 @@ final class HostServer {
         if core.expirePairing(now: now) {
             onEvent(.pairingClosed)
             updateListening()
+        }
+        // 60 s passed: `none` to the hook (the terminal asks), cards close (`expired`).
+        for p in core.expireClaudePrompts(now: now) {
+            finishClaudePrompt(p.promptID, .noDecision, result: "expired")
         }
         ticks += 1
         // Limit and session tiles show times relative to now (protocol.md 7.6): refresh them
@@ -510,7 +607,7 @@ final class ConnectionDriver {
                     self.log.error("dynamic action failed")
                     self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
                 }
-            case .pairingPending, .pairingAbandoned, .authenticated:
+            case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
             }
