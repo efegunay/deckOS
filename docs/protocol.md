@@ -32,8 +32,11 @@ Temel kurallar:
 - Sunucu kimliği: host'un kendinden imzalı sertifikası; doğrulama zincir ya da ana bilgisayar
   adıyla değil, eşleştirmede alınan SPKI parmak iziyle yapılır (sertifika sabitleme).
   Ayrıntı: [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama).
-- Adres: yerel ağda Bonjour ile çözülür. Bonjour'un çalışmadığı yollar (ileride VPN) için
-  remote, eşleştirmede öğrendiği ya da kullanıcının girdiği adresi saklar (bölüm 10).
+- Adres: yerel ağda Bonjour ile çözülür. Bonjour'un çalışmadığı yollar (VPN) için remote,
+  eşleştirmede öğrendiği ya da kullanıcının girdiği adresi saklar (bölüm 10).
+- Port: host sabit TCP 48590'da dinler (Bonjour da bu portu ilan eder), böylece VPN üzerinden
+  bilinen bir porta bağlanılır. Port doluysa host rastgele bir portta dinler; o zaman yalnızca
+  Bonjour (yerel ağ) çalışır ve Mac menüsü bunu söyler.
 - Çerçeveler: WebSocket metin çerçevesi, UTF-8 JSON, çerçeve başına tek mesaj.
 
 ### Boyut ve hız sınırları
@@ -272,6 +275,18 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
 `page.show { "pageID": "…", "revision": n }` ile yanıtlar. `page.show` yalnızca o bağlantının
 `revision` sayacını artırır; `layoutRevision` değişmez.
 
+- Sayfa bağlantı başınadır (bölüm 8). Host her bağlantı için gösterilen sayfayı ve en fazla 32
+  sayfalık geçmişi tutar. Hedefler: belirli sayfa (`pageID`), `back` (geçmişteki son sayfa; geçmiş
+  boşsa ilk sayfa), `next`/`previous` (yapılandırmadaki sıra, uçlarda sarar). Gösterilen sayfaya
+  gitmek hiçbir şey göndermez.
+- Sayfa tuşu Mac'te eylem çalıştırmaz ve basılı kontroller kaydına (6.4) girmez: tuş sayfasıyla
+  ekrandan kalkar, `up`'ı gelmeyebilir.
+- `snapshot` bağlantının güncel sayfasını `currentPageID` olarak taşır. Yapılandırma
+  değişikliğinde sayfa korunur; sayfa silindiyse ilk sayfaya dönülür.
+- Remote sayfa değişince ekrandan kalkan basılı tuş için `cancel`, sürüklenen fader için son
+  değerle `end` gönderir (K7).
+- Remote'tan sayfa seçen bir mesaj yoktur (K1); sayfa göstergesi yalnızca bilgi verir.
+
 ### 7.4 İkonlar
 
 - Yerleşim ve durumlar ikonu yalnızca `iconHash` ile anar.
@@ -386,16 +401,19 @@ Sonuç her zaman 0...1'e kırpılır. Tuş `up` bir şey yapmaz. Host ses isteğ
 kendi kopyasındaki değeri günceller (hızlı döner adımları birikir); Mixr'ın yanıtı ya da olayı
 gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
 
-## 10. Uzaktan erişim (ileride)
+## 10. Uzaktan erişim (Aşama 5)
 
-v1 yalnızca yerel ağdır. Protokol, ileride Tailscale gibi bir VPN üzerinden aynı şekilde
-çalışacak biçimde tasarlandı:
+Varsayılan yalnızca yerel ağdır. Mac'te "VPN üzerinden erişime izin ver" açılınca aynı protokol
+Tailscale gibi bir VPN üzerinden çalışır:
 
 - Kimlik doğrulama ağ yoluna bağlı değildir (sabitlenmiş sertifika + cihaz anahtarı), bu yüzden
   VPN üzerinden aynı akış değişmeden çalışır.
 - Bonjour VPN'de çalışmadığı için remote, host için elle girilen ya da eşleştirmede öğrenilen bir
-  adres (ör. MagicDNS adı) saklayabilir. Eşleştirme QR'ı isteğe bağlı `a` alanında adresler
-  taşıyabilir.
+  adres (ör. Tailscale IP'si ya da MagicDNS adı) saklar. Remote önce Bonjour'da arar; 2 s içinde
+  bulamazsa bu adresin 48590 portuna bağlanır. Her yeniden denemede aynı sıra izlenir.
+- Eşleştirme QR'ı, ayar açıksa isteğe bağlı `a=<adres>` taşır (Mac'in Tailscale adresi, IPv4
+  önce). `a` yalnızca harf, rakam, `.`, `-`, `:` içerir, en fazla 253 bayttır; geçersizse yok
+  sayılır. Adres yalnızca nereye bakılacağını söyler, kimliği `fp` belirler.
 - Port yönlendirme, UPnP ya da bulut aktarma sunucusu kullanılmaz. Hangi kaynak adreslerin
   kabul edildiği [security.md, bölüm 9](security.md#9-uzaktan-erişim-vpn) içindedir.
 
@@ -413,3 +431,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 (taslak) | İlk sürüm. |
 | 2026-12-10 | 1 (taslak) | İmza biçimi (ham `r ‖ s`) ve transkript girdileri netleşti (security.md 4.2). Host `hello`'dan hemen sonra, eşleşmemiş cihaza da `auth.challenge` gönderir; `pair.accept`'ten sonra yeni bir `auth.challenge` gelir. |
 | 2026-12-10 | 1 (taslak) | Bölüm 9 Mixr PR'ıyla kesinleşti: `output.get`, `unknown_type`, `not_supported`, `app.changed` yerine tam liste `apps.changed`, durum tablosu ve girdi eşlemesi (9.3, 9.4). Host fader/döner girdisini işler (6.2-6.4) ve Mixr durumunu `state.patch` ile gönderir. |
+| 2026-12-10 | 1 | Aşama 5: sayfa geçişi kuralları (7.3), sabit port 48590 (2), uzaktan erişim ve QR `a` (10). Yeni mesaj yok. |
