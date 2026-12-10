@@ -355,7 +355,7 @@ struct DeckGrid: View {
 /// The current page's title and one dot per page. Pages change only through page keys the Mac
 /// defines (protocol.md 7.3); this view only shows where the iPad is.
 struct PageIndicator: View {
-    let layout: Layout
+    let layout: DeckCore.Layout
 
     var body: some View {
         HStack(spacing: 10) {

@@ -77,7 +77,8 @@ final class HostServer {
     /// The Mac's Tailscale address for the pairing QR (`a`) and the menu, while "Allow access
     /// over VPN" is on.
     var vpnAddress: String? {
-        guard core.config.settings.allowVPN else { return nil }
+        // Without the fixed port the iPad could not reach the Mac at this address anyway.
+        guard core.config.settings.allowVPN, !fixedPortUnavailable else { return nil }
         return NetworkInterfaces.current().tailscaleAddresses.first?.description
     }
 
@@ -197,6 +198,9 @@ final class HostServer {
         // Not a replacement for auth.
         params.prohibitedInterfaceTypes = core.config.settings.allowVPN ? [.cellular] : [.other, .cellular]
         params.includePeerToPeer = false
+        // SO_REUSEADDR: re-binding 48590 must work while accepted connections from the previous
+        // listener (VPN toggle) or TIME_WAIT sockets (relaunch) still hold the port.
+        params.allowLocalEndpointReuse = true
 
         // A fixed port so the iPad can reach the Mac over VPN, where Bonjour does not work
         // (protocol.md 2, 10). If it is taken, a random port keeps the local network working.
@@ -287,6 +291,11 @@ final class HostServer {
             updateListening()
         }
         ticks += 1
+        // The fixed port may free up later (another app quit): try it again every 30 s.
+        if ticks % 30 == 0, fixedPortUnavailable, listener != nil {
+            restartListener()
+            onEvent(.remoteAccessChanged)
+        }
         if ticks % 5 == 0, core.config.settings.allowVPN {
             let address = vpnAddress
             if address != lastVPNAddress {

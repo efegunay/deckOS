@@ -266,6 +266,8 @@ final class RemoteAccessAndPagesTests: XCTestCase {
         XCTAssertFalse(RemoteHostAddress.isValid("https://mac"))
         XCTAssertFalse(RemoteHostAddress.isValid("-oProxy"))
         XCTAssertFalse(RemoteHostAddress.isValid("mac net"))
+        XCTAssertFalse(RemoteHostAddress.isValid("mac.ts.net:48590"), "no port")
+        XCTAssertFalse(RemoteHostAddress.isValid("100.64.0.1:1"))
         XCTAssertFalse(RemoteHostAddress.isValid(""))
     }
 }

@@ -124,10 +124,22 @@ final class HostController: ObservableObject {
 
     // MARK: Remote access (security.md 9)
 
-    /// The menu switch. Saved in `config.json` (`settings.allowVPN`, docs/config.md).
+    /// The menu switch. Saved in `config.json` (`settings.allowVPN`, docs/config.md): the file
+    /// is read again and only this setting changes, so a file that does not load is never
+    /// overwritten. Edits saved but not yet reloaded are loaded with it.
     func setAllowVPN(_ on: Bool) {
         guard let server else { return }
-        var config = server.core.config
+        guard FileManager.default.fileExists(atPath: HostStore.configURL.path) else {
+            configError = "config.json bulunamadı"
+            return updateRemoteAccess()
+        }
+        let (loaded, error) = HostStore.loadConfig()
+        guard error == nil else {
+            configError = error
+            return updateRemoteAccess()
+        }
+        configError = nil
+        var config = loaded
         config.settings.allowVPN = on
         do {
             try HostStore.saveConfig(config)
@@ -136,6 +148,7 @@ final class HostController: ObservableObject {
             return updateRemoteAccess()
         }
         server.replaceConfig(config)
+        updatePermissions()
         updateRemoteAccess()
     }
 

@@ -143,11 +143,13 @@ public struct SourceAddressFilter: Equatable, Sendable {
 public enum RemoteHostAddress {
     public static let maxLength = 253
 
-    /// Letters, digits, `.`, `-` and `:` (IPv6) only: no scheme, port, path or spaces.
+    /// Letters, digits, `.` and `-`, or an IPv6 address: no scheme, port, path or spaces.
     public static func isValid(_ text: String) -> Bool {
         guard (1...maxLength).contains(text.utf8.count), !text.hasPrefix("-"), !text.hasPrefix(".") else {
             return false
         }
+        // A colon only in an IPv6 address, so `name:port` is refused.
+        if text.contains(":") { return InetAddress(text) != nil && !text.contains("%") }
         return text.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
