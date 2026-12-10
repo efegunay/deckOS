@@ -508,6 +508,25 @@ oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
 - iPad'e giden: şarkı, sanatçı, albüm adı, süre, konum, kapak görüntüsü, uygulama ikonu. VPN
   üzerinden de gider; dinlenen müzik gizli sayılmaz ama bu belge onu açıkça kaydeder.
 
+### 5.7 Hava durumu kutusu
+
+`weather` kutucuğu (protocol.md 7.6) Mac panelinde yazılan şehrin havasını gösterir. Konum izni
+yoktur, Mac'in konumu okunmaz (Efe'nin kararı, 2026-12-10).
+
+- Veri Open-Meteo'dan gelir (anahtar gerektirmez, ticari olmayan kullanım). DeckHost yalnızca iki
+  adrese, https ile gider: `geocoding-api.open-meteo.com` (şehir adı → koordinat, şehir başına bir
+  kez) ve `api.open-meteo.com` (tahmin, 30 dakikada bir; hata olursa 5 dakika sonra). Giden tek
+  kişisel veri şehir adı ve 2 basamağa yuvarlanmış koordinattır. İstekler yalnızca bir `weather`
+  kutucuğu varken yapılır; çerez, önbellek ve yönlendirme yoktur, 10 sn ve 256 KiB sınırı vardır.
+- Şehir adı `settings.weatherCity`'dedir; panel yazar, yazdırılamayan karakterler atılır, en fazla
+  64 karakter. Ağdan gelen hiçbir değer onu değiştiremez. İçe aktarılan bir config'in şehri
+  yalnızca hangi şehrin sorulacağını değiştirir.
+- Open-Meteo cevabı güvenilmez girdidir: `OpenMeteo.parseForecast` yalnızca gereken alanları tipli
+  okur, −100…100 °C dışını, sonlu olmayanı ve eksik değeri atar, en fazla 6 saat ve 7 gün alır; hava
+  kodu sabit bir tablodan simge ve metne çevrilir. Remote'a giden metinler bu tablodan ve
+  kullanıcının yazdığı şehir adından gelir.
+- Kutucuğun eylemi yoktur. Hava verisi VPN üzerinden de gider; gizli sayılmaz.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
