@@ -1,0 +1,320 @@
+import DeckCore
+import Foundation
+import Network
+import os
+
+/// TLS 1.3 + WebSocket listener advertised over Bonjour (protocol.md 2). Every connection is
+/// handed to a DeckCore `HostConnection`; this class only moves frames and runs timers.
+/// Everything runs on the main queue, so `HostCore` is never touched concurrently.
+final class HostServer {
+    enum Event {
+        case pairingPending(PendingPairing)
+        case pairingAbandoned(deviceID: String)
+        case devicesChanged
+        case listening(Bool)
+    }
+
+    let core: HostCore
+    let identity: HostIdentity
+    var onEvent: (Event) -> Void = { _ in }
+
+    private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "server")
+    private var listener: NWListener?
+    private var connections: [ObjectIdentifier: ConnectionDriver] = [:]
+    private var timer: Timer?
+
+    init(core: HostCore, identity: HostIdentity) {
+        self.core = core
+        self.identity = identity
+    }
+
+    static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        updateListening()
+    }
+
+    // MARK: Mac-side actions
+
+    func openPairing() -> PairingInvite {
+        let window = core.openPairing(now: Self.now)
+        updateListening()
+        let expires = Int(Date().timeIntervalSince1970 + PairingWindow.duration)
+        return PairingInvite(hostID: core.hostID, fingerprint: identity.fingerprint, secret: window.secret,
+                             expires: expires, hostName: Host.current().localizedName ?? "Mac")
+    }
+
+    func cancelPairing() {
+        if let id = core.pairing?.pending?.deviceID { resolvePairing(deviceID: id, accepted: false) }
+        core.closePairing()
+        updateListening()
+    }
+
+    /// "Add" or "Reject" on the Mac for a waiting device (security.md 4.2 step 7).
+    func resolvePairing(deviceID: String, accepted: Bool) {
+        var ok = accepted
+        if accepted {
+            if core.confirmPairing(deviceID: deviceID, now: Self.now) != nil {
+                persistDevices()
+                log.info("paired device \(deviceID, privacy: .public)")
+            } else {
+                ok = false
+            }
+        } else {
+            core.rejectPairing(deviceID: deviceID)
+        }
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.pairingResolved(deviceID: deviceID, accepted: ok) ?? [])
+        }
+        updateListening()
+    }
+
+    /// "Remove" in the device list: forget the key and drop its connections (security.md 4.4).
+    func removeDevice(id: String) {
+        core.removeDevice(id: id)
+        persistDevices()
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.deviceRemoved(id) ?? [])
+        }
+        updateListening()
+    }
+
+    // MARK: Listener
+
+    /// Listens only while a device is paired or pairing is open (security.md 7).
+    private func updateListening() {
+        let want = core.shouldListen(now: Self.now)
+        if want, listener == nil {
+            do {
+                try startListener()
+            } catch {
+                log.error("listener failed: \(error.localizedDescription, privacy: .public)")
+            }
+        } else if !want, let l = listener {
+            l.cancel()
+            listener = nil
+            for driver in Array(connections.values) { driver.cancel() }
+            onEvent(.listening(false))
+        }
+    }
+
+    private func startListener() throws {
+        let tls = NWProtocolTLS.Options()
+        let sec = tls.securityProtocolOptions
+        sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv13)
+        guard let localIdentity = sec_identity_create(identity.identity) else {
+            throw NWError.tls(errSecParam)
+        }
+        sec_protocol_options_set_local_identity(sec, localIdentity)
+
+        let params = NWParameters(tls: tls)
+        let ws = NWProtocolWebSocket.Options()
+        ws.autoReplyPing = true
+        ws.maximumMessageSize = Limits.frameBytesAfterAuth
+        params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+        // Defence in depth: no VPN (utun is "other") or cellular interfaces; VPN access is
+        // a later, opt-in feature (security.md 7, 9). Not a replacement for auth.
+        params.prohibitedInterfaceTypes = [.other, .cellular]
+        params.includePeerToPeer = false
+
+        let l = try NWListener(using: params)
+        l.service = NWListener.Service(name: nil, type: DeckProtocol.bonjourServiceType, domain: nil,
+                                       txtRecord: NWTXTRecord(["hid": core.hostID, "pv": String(DeckProtocol.version)]))
+        l.newConnectionHandler = { [weak self] nw in self?.accept(nw) }
+        l.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.onEvent(.listening(true))
+            case .failed(let error):
+                self.log.error("listener: \(error.localizedDescription, privacy: .public)")
+                self.listener?.cancel()
+                self.listener = nil
+                self.onEvent(.listening(false))
+            default:
+                break
+            }
+        }
+        listener = l
+        l.start(queue: .main)
+    }
+
+    private func accept(_ nw: NWConnection) {
+        let unauthenticated = connections.values.filter { !($0.session?.isAuthenticated ?? false) }.count
+        guard unauthenticated < Limits.unauthenticatedConnections else {
+            nw.cancel()
+            return
+        }
+        let driver = ConnectionDriver(nw: nw, core: core, log: log)
+        let key = ObjectIdentifier(driver)
+        driver.onEvent = { [weak self] output in self?.handle(output) }
+        driver.onClose = { [weak self] in self?.connections[key] = nil }
+        connections[key] = driver
+        driver.start()
+    }
+
+    private func handle(_ output: HostOutput) {
+        switch output {
+        case .pairingPending(let p): onEvent(.pairingPending(p))
+        case .pairingAbandoned(let id): onEvent(.pairingAbandoned(deviceID: id))
+        case .authenticated(let id):
+            core.touchDevice(id: id)
+            persistDevices()
+        case .send, .close, .runAction:
+            break   // handled by the driver
+        }
+    }
+
+    private func tick() {
+        let now = Self.now
+        for driver in Array(connections.values) { driver.perform(driver.session?.tick(now: now) ?? []) }
+        if core.expirePairing(now: now) { updateListening() }
+    }
+
+    private func persistDevices() {
+        do {
+            try HostStore.save(core.registry)
+        } catch {
+            log.error("saving devices failed: \(error.localizedDescription, privacy: .public)")
+        }
+        onEvent(.devicesChanged)
+    }
+}
+
+/// One NWConnection and its DeckCore session.
+final class ConnectionDriver {
+    let nw: NWConnection
+    private let core: HostCore
+    private let log: Logger
+    private(set) var session: HostConnection?
+    var onEvent: (HostOutput) -> Void = { _ in }
+    var onClose: () -> Void = {}
+    private var closed = false
+
+    init(nw: NWConnection, core: HostCore, log: Logger) {
+        self.nw = nw
+        self.core = core
+        self.log = log
+    }
+
+    private var address: String {
+        if case .hostPort(let host, _) = nw.endpoint { return "\(host)" }
+        return "\(nw.endpoint)"
+    }
+
+    func start() {
+        nw.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready: self.ready()
+            case .failed, .cancelled: self.finish()
+            default: break
+            }
+        }
+        nw.start(queue: .main)
+    }
+
+    func cancel() {
+        nw.cancel()
+        finish()
+    }
+
+    private func ready() {
+        guard let cb = channelBinding(nw) else {
+            log.error("no TLS exporter for \(self.address, privacy: .public)")
+            return cancel()
+        }
+        session = HostConnection(core: core, channelBinding: cb, address: address, now: HostServer.now)
+        receive()
+    }
+
+    private func receive() {
+        nw.receiveMessage { [weak self] content, context, _, error in
+            guard let self, !self.closed else { return }
+            if error != nil { return self.cancel() }
+            let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
+                as? NWProtocolWebSocket.Metadata
+            switch meta?.opcode {
+            case .text?:
+                self.perform(self.session?.receive(content ?? Data(), now: HostServer.now) ?? [])
+            case .ping?, .pong?:
+                break
+            case .close?, nil:
+                return self.cancel()
+            default:
+                // Binary frames are not part of the protocol (protocol.md 2).
+                return self.cancel()
+            }
+            if !self.closed { self.receive() }
+        }
+    }
+
+    func perform(_ outputs: [HostOutput]) {
+        for output in outputs {
+            switch output {
+            case .send(let data):
+                send(data)
+            case .close:
+                closeAfterPendingSends(nw)
+                finish()
+            case .runAction(let controlID, let inputID):
+                run(controlID: controlID, inputID: inputID)
+            case .pairingPending, .pairingAbandoned, .authenticated:
+                onEvent(output)
+            }
+        }
+    }
+
+    private func send(_ data: Data) {
+        let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+        let context = NWConnection.ContentContext(identifier: "deckos", metadata: [meta])
+        nw.send(content: data, contentContext: context, isComplete: true, completion: .idempotent)
+    }
+
+    private func run(controlID: String, inputID: Int?) {
+        guard let action = core.config.control(id: controlID)?.action else { return }
+        ActionRunner.run(action) { [weak self] ok in
+            guard let self, !ok else { return }
+            self.log.error("action failed for control \(controlID, privacy: .public)")
+            self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
+        }
+    }
+
+    private func finish() {
+        guard !closed else { return }
+        closed = true
+        if let session {
+            if case .pairing(let id) = session.phase { onEvent(.pairingAbandoned(deviceID: id)) }
+            // Pressed keys get `cancel` (K7). `app.open` has nothing to undo yet.
+            _ = session.transportClosed()
+        }
+        onClose()
+    }
+}
+
+/// `cb` = TLS-Exporter("EXPORTER-deckos-v1", no context, 32) (security.md 4.2 step 4).
+/// Requires TLS 1.3, which both sides enforce.
+func channelBinding(_ nw: NWConnection) -> Data? {
+    guard let meta = nw.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+        return nil
+    }
+    let label = DeckCrypto.exporterLabel
+    let secret = label.withCString { ptr in
+        sec_protocol_metadata_create_secret(meta.securityProtocolMetadata, label.utf8.count, ptr,
+                                            DeckCrypto.channelBindingLength)
+    }
+    guard let secret else { return nil }
+    let data = Data(secret as DispatchData)
+    return data.count == DeckCrypto.channelBindingLength ? data : nil
+}
+
+/// Sends a WebSocket close frame after the frames already queued (e.g. an `error`), then
+/// cancels the connection.
+func closeAfterPendingSends(_ nw: NWConnection) {
+    let meta = NWProtocolWebSocket.Metadata(opcode: .close)
+    meta.closeCode = .protocolCode(.normalClosure)
+    let context = NWConnection.ContentContext(identifier: "close", metadata: [meta])
+    nw.send(content: nil, contentContext: context, isComplete: true,
+            completion: .contentProcessed { _ in nw.cancel() })
+}

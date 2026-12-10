@@ -1,0 +1,263 @@
+import DeckCore
+import Foundation
+import Network
+import UIKit
+
+/// Finds the Mac over Bonjour, opens a pinned TLS 1.3 WebSocket and drives a DeckCore
+/// `RemoteSession` (protocol.md 2, 5, 8; security.md 4). Main queue only.
+final class RemoteConnection {
+    enum Event {
+        case status(String)
+        case pairingCode(String)
+        case paired(PairingRecord)
+        case view(RemoteViewState)
+        case disconnected
+        /// Stop retrying; the user must act (re-pair, update an app).
+        case failed(String)
+    }
+
+    var onEvent: (Event) -> Void = { _ in }
+
+    private var target: Target
+    private let signer: DeviceSigner
+    private var browser: NWBrowser?
+    private var nw: NWConnection?
+    private var session: RemoteSession?
+    private var timer: Timer?
+    private var retryDelay = 0.5
+    private var stopped = false
+
+    enum Target {
+        case pair(PairingInvite)
+        case paired(PairingRecord)
+
+        var hostID: String {
+            switch self {
+            case .pair(let i): return i.hostID
+            case .paired(let r): return r.hostID
+            }
+        }
+
+        var fingerprint: String {
+            switch self {
+            case .pair(let i): return i.fingerprint
+            case .paired(let r): return r.fingerprint
+            }
+        }
+    }
+
+    init(target: Target, signer: DeviceSigner) {
+        self.target = target
+        self.signer = signer
+    }
+
+    static var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    func start() {
+        stopped = false
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        browse()
+    }
+
+    /// Called when the app leaves the foreground: nothing is queued while away (K7).
+    func stop() {
+        stopped = true
+        timer?.invalidate()
+        browser?.cancel()
+        browser = nil
+        nw?.cancel()
+        nw = nil
+        session = nil
+    }
+
+    func press(controlID: String, event: KeyEvent) {
+        perform(session?.press(controlID: controlID, event: event, t: Self.now) ?? [])
+    }
+
+    // MARK: Discovery
+
+    private func browse() {
+        guard !stopped, nw == nil else { return }
+        onEvent(.status("Mac aranıyor…"))
+        browser?.cancel()
+        let b = NWBrowser(for: .bonjourWithTXTRecord(type: DeckProtocol.bonjourServiceType, domain: nil),
+                          using: .tcp)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            guard let self, self.nw == nil else { return }
+            // TXT `hid` only picks the candidate; the pinned fingerprint decides (T3).
+            let match = results.first { result in
+                if case .bonjour(let txt) = result.metadata { return txt["hid"] == self.target.hostID }
+                return false
+            }
+            if let match { self.connect(to: match.endpoint) }
+        }
+        browser = b
+        b.start(queue: .main)
+    }
+
+    private func connect(to endpoint: NWEndpoint) {
+        browser?.cancel()
+        browser = nil
+        onEvent(.status("Bağlanılıyor…"))
+        let c = NWConnection(to: endpoint, using: parameters())
+        nw = c
+        c.stateUpdateHandler = { [weak self, weak c] state in
+            guard let self, let c, c === self.nw else { return }
+            switch state {
+            case .ready: self.ready(c)
+            case .failed, .cancelled: self.dropped()
+            case .waiting: c.cancel()
+            default: break
+            }
+        }
+        c.start(queue: .main)
+    }
+
+    private func parameters() -> NWParameters {
+        let tls = NWProtocolTLS.Options()
+        let sec = tls.securityProtocolOptions
+        sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv13)
+        let pinned = Base64URL.decode(target.fingerprint) ?? Data()
+        // Pinning: only the SPKI fingerprint from the QR is trusted; no chain, no host name
+        // (security.md 4.1). Any other certificate fails the handshake.
+        sec_protocol_options_set_verify_block(sec, { _, trust, complete in
+            complete(Self.leafMatches(trust: sec_trust_copy_ref(trust).takeRetainedValue(), pinned: pinned))
+        }, .main)
+        let params = NWParameters(tls: tls)
+        let ws = NWProtocolWebSocket.Options()
+        ws.autoReplyPing = true
+        ws.maximumMessageSize = Limits.frameBytesAfterAuth
+        params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+        params.includePeerToPeer = false
+        return params
+    }
+
+    static func leafMatches(trust: SecTrust, pinned: Data) -> Bool {
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
+              let key = SecCertificateCopyKey(leaf),
+              let x963 = SecKeyCopyExternalRepresentation(key, nil) as Data?,
+              let fp = DeckCrypto.fingerprint(p256X963: x963).flatMap(Base64URL.decode) else { return false }
+        return DeckCrypto.constantTimeEquals(fp, pinned)
+    }
+
+    private func ready(_ c: NWConnection) {
+        guard let cb = channelBinding(c) else { return c.cancel() }
+        let mode: RemoteSession.Mode
+        switch target {
+        case .pair(let invite): mode = .pair(invite, deviceName: UIDevice.current.name)
+        case .paired(let record): mode = .connect(hostID: record.hostID)
+        }
+        let screen = UIScreen.main.bounds
+        let s = RemoteSession(mode: mode, signer: signer, channelBinding: cb,
+                              app: Self.appInfo,
+                              device: DeviceInfo(kind: "ipad", name: UIDevice.current.name,
+                                                 screen: ScreenInfo(width: screen.width, height: screen.height,
+                                                                    scale: UIScreen.main.scale)),
+                              now: Self.now)
+        session = s
+        retryDelay = 0.5
+        onEvent(.status("Doğrulanıyor…"))
+        perform(s.start())
+        receive(c)
+    }
+
+    static var appInfo: AppInfo {
+        let info = Bundle.main.infoDictionary
+        return AppInfo(name: "DeckRemote", version: info?["CFBundleShortVersionString"] as? String ?? "0",
+                       build: info?["CFBundleVersion"] as? String ?? "0")
+    }
+
+    private func receive(_ c: NWConnection) {
+        c.receiveMessage { [weak self] content, context, _, error in
+            guard let self, c === self.nw else { return }
+            if error != nil { return c.cancel() }
+            let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
+                as? NWProtocolWebSocket.Metadata
+            switch meta?.opcode {
+            case .text?: self.perform(self.session?.receive(content ?? Data(), now: Self.now) ?? [])
+            case .ping?, .pong?: break
+            default: return c.cancel()
+            }
+            if c === self.nw { self.receive(c) }
+        }
+    }
+
+    private func perform(_ outputs: [RemoteOutput]) {
+        for output in outputs {
+            switch output {
+            case .send(let data):
+                let meta = NWProtocolWebSocket.Metadata(opcode: .text)
+                let ctx = NWConnection.ContentContext(identifier: "deckos", metadata: [meta])
+                nw?.send(content: data, contentContext: ctx, isComplete: true, completion: .idempotent)
+            case .showPairingCode(let code):
+                onEvent(.pairingCode(code))
+            case .paired(let deviceID):
+                if case .pair(let invite) = target {
+                    let record = PairingRecord(hostID: invite.hostID, fingerprint: invite.fingerprint,
+                                               hostName: invite.hostName, deviceID: deviceID)
+                    // From now on reconnects authenticate; the invite is never used again.
+                    target = .paired(record)
+                    onEvent(.paired(record))
+                }
+            case .authenticated:
+                onEvent(.status("Bağlı"))
+            case .view(let v):
+                onEvent(.view(v))
+            case .hostError(let e):
+                if e.code == .actionFailed { onEvent(.status("Eylem Mac'te çalışmadı")) }
+            case .close(let reason):
+                fail(reason)
+            }
+        }
+    }
+
+    private func fail(_ reason: RemoteFailure) {
+        let message: String?
+        switch reason {
+        case .authFailed: message = "Mac bu iPad'i tanımıyor. Yeniden eşleştir."
+        case .pairingRejected: message = "Eşleştirme reddedildi."
+        case .pairingClosed: message = "Mac'te eşleştirme kapalı ya da kodun süresi doldu."
+        case .hostMismatch: message = "Bulunan Mac eşleşilen Mac değil."
+        case .versionUnsupported(let hostIsOlder):
+            message = hostIsOlder ? "Mac'teki deckOS'u güncelle." : "iPad'deki deckOS'u güncelle."
+        case .busy, .protocolError, .timeout: message = nil   // retry
+        }
+        if let message {
+            stop()
+            onEvent(.failed(message))
+        } else {
+            nw?.cancel()
+        }
+    }
+
+    private func dropped() {
+        nw = nil
+        session = nil
+        onEvent(.disconnected)
+        guard !stopped else { return }
+        // Backoff 0.5 s doubling to 10 s (protocol.md 8). Pairing is one attempt only.
+        if case .pair = target { return fail(.pairingClosed) }
+        let delay = retryDelay
+        retryDelay = min(retryDelay * 2, 10)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.browse() }
+    }
+
+    private func tick() {
+        perform(session?.tick(now: Self.now) ?? [])
+    }
+}
+
+/// `cb` = TLS-Exporter("EXPORTER-deckos-v1", no context, 32) (security.md 4.2 step 4).
+func channelBinding(_ nw: NWConnection) -> Data? {
+    guard let meta = nw.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else {
+        return nil
+    }
+    let label = DeckCrypto.exporterLabel
+    let secret = label.withCString { ptr in
+        sec_protocol_metadata_create_secret(meta.securityProtocolMetadata, label.utf8.count, ptr,
+                                            DeckCrypto.channelBindingLength)
+    }
+    guard let secret else { return nil }
+    let data = Data(secret as DispatchData)
+    return data.count == DeckCrypto.channelBindingLength ? data : nil
+}
