@@ -210,7 +210,8 @@ final class DynamicPagesTests: XCTestCase {
         let move = tap(DynamicSlot.appMenuDisplay(1).controlID, host, remote)
         guard case .runDynamic(.app(.moveWindows(chrome, to: builtin)), _)? = move.host.first, move.host.count == 1
         else { return XCTFail("\(move.host)") }
-        XCTAssertEqual(remote.view?.layout.currentPageID, "apps", "after an action the menu closes")
+        XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.appMenuPageID,
+                       "after a move the menu stays open")
 
         tap(DynamicSlot.app(3).controlID, host, remote)
         let quit = tap(DynamicSlot.appMenuQuit.controlID, host, remote)
@@ -337,7 +338,7 @@ final class DynamicPagesTests: XCTestCase {
         let pick = tap(DynamicSlot.audioMenuDevice(2).controlID, host, remote)
         guard case .runDynamic(.mixr(.mixrAppOutput("com.apple.Music", "hp"), _), _)? = pick.host.first
         else { return XCTFail("\(pick.host)") }
-        XCTAssertEqual(remote.view?.layout.currentPageID, "audio")
+        XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.audioMenuPageID, "output pick stays")
     }
 
     func testDragStaysBoundToTheAppItStartedOn() {
