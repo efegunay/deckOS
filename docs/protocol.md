@@ -117,6 +117,8 @@ remote                                     host
   | <-- snapshot ---------------------------- |
   | --- input / icon.request / resync ------> |
   | <-- state.patch / page.show / icon.data - |
+  | <-- prompt.show / prompt.clear ---------- |   yalnızca claudePrompt.v1 (7.7)
+  | --- prompt.answer ----------------------> |
   | <-> ping / pong                           |
 ```
 
@@ -396,6 +398,46 @@ oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekle
 oturum yoksa "Oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
 Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
 
+### 7.7 Claude Code izin soruları
+
+Claude Code Mac'te bir araç için izin sorduğunda host soruyu iPad'e gösterebilir; iPad yalnızca
+"izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir. Yeni mesajlar
+yalnızca iki taraf da `claudePrompt.v1` yeteneğini bildirdiyse kullanılır (5.1).
+
+**`prompt.show`** (host → remote):
+
+```json
+{ "type": "prompt.show", "body": {
+  "promptID": "9f2c0d7e5b1a4c3e8d6f0a2b4c6e8f10",
+  "folder": "deckOS", "tool": "Bash",
+  "summary": "rm -rf node_modules && npm install",
+  "expiresIn": 60
+} }
+```
+
+| Alan | Anlam |
+|---|---|
+| `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
+| `folder` | Claude Code oturumunun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
+| `tool` | Araç adı (`Bash`, `Edit`, `WebFetch`, `mcp__…`), en fazla 64 karakter. |
+| `summary` | Bash'te komutun ilk 300 karakteri; dosya araçlarında dosya adı; `WebFetch`'te alan adı; diğerlerinde yok. Kontrol karakterleri (satır sonu hariç) atılmıştır. |
+| `expiresIn` | Sorunun kalan ömrü, saniye (1-60). Saatler farklı olabileceği için mutlak zaman yok. |
+
+**`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
+Remote kartı kapatır. Bilmediği `promptID`'yi yok sayar.
+
+**`prompt.answer`** (remote → host): `{ "promptID": "…", "allow": true }`. Yanıt yoktur.
+Host bilinmeyen, süresi geçmiş ya da zaten cevaplanmış `promptID`'yi sessizce yok sayar
+(hangi kimliklerin açık olduğu bu yolla öğrenilemez); `allow` boolean değilse `bad_message`.
+İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
+
+- Remote soruyu, hangi sayfada olursa olsun ekranın ortasında bir kartta gösterir: klasör ve
+  araç, `summary` eş aralıklı yazıyla, geri sayım, **Reddet** ve **İzin ver**. İzin ver kart
+  açıldıktan 0,5 s sonra etkin olur. Birden çok açık soru sırayla gösterilir.
+- Remote soruyu süresi dolunca kendi de kapatır; `prompt.clear` gelmese bile cevap göndermez.
+- Host VPN üzerinden bağlı remote'a `prompt.show` göndermez ve oradan gelen `prompt.answer`'ı
+  yok sayar (security.md 5.5).
+
 ## 8. Birden çok cihaz ve bağlantı kopması
 
 - v1 tek iPad içindir, ama host her kimliği doğrulanmış bağlantıya aynı yerleşimi ve aynı durumu
@@ -533,3 +575,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Claude Code izin soruları (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; yetenek `claudePrompt.v1`. İsteğe bağlı mesajlar, ana sürüm değişmez. |

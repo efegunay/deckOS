@@ -57,9 +57,11 @@ Remote → host yönünde izinli mesajların tam listesi:
 
 - Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
 - Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
-  (ikon hash'leri), `resync` (son revizyon), `ping`, `pong`.
+  (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `ping`, `pong`.
 
-Eylemi tetikleyen tek mesaj `input`'tur. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
+Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
+anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
+komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
 eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yapan her değişiklik bu
 belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
@@ -341,6 +343,54 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
   görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
   ya da yeni isteme kadar "çalışıyor" kalır.
 
+### 5.5 Claude Code izin soruları (iPad'den onay)
+
+iPad'den "İzin ver", Mac'te Claude Code'un bir aracı (ör. bir kabuk komutu) çalıştırmasına izin
+vermek demektir. Bu yüzden deckOS'un en hassas yüzeyidir; tasarım Efe tarafından 2026-12-10'da
+onaylandı ve merge öncesi Codex incelemesi alır.
+
+**Akış.** Claude Code'un belgeli `PermissionRequest` hook'u (komut hook'u, 70 s zaman aşımı)
+`deckos-claude-permission` betiğini çalıştırır. Betik hook girdisinden yalnızca oturum kimliği,
+`cwd`'nin son bileşeni, araç adı ve `summary`'yi (protocol.md 7.7) alır, DeckHost'a Mac içi
+soketten gönderir ve cevabı bekler. DeckHost soruyu iPad'e gösterir; cevap gelirse betik
+`hookSpecificOutput.decision` yazar (`allow`, ya da `deny` + `"message": "iPad'den reddedildi"`).
+`updatedInput` ve `updatedPermissions` hiç yazılmaz: iPad yalnızca bu seferlik izin verebilir,
+kalıcı kural ekleyemez, izin modunu değiştiremez. `AskUserQuestion` ve `ExitPlanMode` hiç
+yönlendirilmez.
+
+**Mac içi kanal: Unix soketi, TCP değil.** Soket
+`~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port
+kullanılmaz: DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) bir
+portu tutup "allow" döndürebilirdi. Başka kullanıcı bu klasörde soket açamaz ve bağlanamaz.
+DeckHost ayrıca bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kendi kimliğiyle
+karşılaştırır. Soket isteği tek satır JSON, en fazla 16 KiB; yanıt tek satır
+`{"decision":"allow"|"deny"|"none"}`.
+
+**Hiçbir hata izne dönüşmez.** Soket yoksa, DeckHost kapalıysa, yanıt bozuksa, süre dolarsa,
+ayar kapalıysa ya da bağlı iPad yoksa betik hiçbir şey yazmaz ve 0 ile çıkar: Claude Code normal
+sorusunu terminalde sorar. Betik `allow` yazmanın tek yolu DeckHost'un `allow` yanıtıdır;
+DeckHost bunu yalnızca o soru için gelen geçerli bir `prompt.answer {allow: true}` ile verir.
+
+**Sınırlar.**
+
+- `promptID` 128 bit rastgele, tek kullanımlık, en fazla 60 s ömürlü; aynı anda en fazla 4
+  açık soru, fazlası hemen `none` alır.
+- Yalnızca kimliği doğrulanmış, VPN üzerinden **olmayan** bağlantılar soruyu görür ve
+  cevaplayabilir. "Uzaktan bağlantılarda Claude izinlerine cevap ver" ayarı
+  (`settings.claudeApprovalsOverVPN`) varsayılan kapalıdır ve yalnızca dosyadan açılır.
+- Özellik `settings.claudeApprovals` ile açılır (menüde anahtar, varsayılan kapalı; içe
+  aktarmada kapalı gelir, K4). Kapalıyken DeckHost her soruya hemen `none` döner.
+- iPad'e giden metin: klasör adı, araç adı, `summary` (komutun ilk 300 karakteri ya da dosya
+  adı ya da alan adı). Komut metni gizli bilgi taşıyabilir; Efe bunu iPad'de görmeyi seçti
+  (2026-12-10). Metin VPN'e hiç gitmez (yukarıdaki kural).
+- Cevap Mac'te günlüğe yazılır: zaman, cihaz adı, araç, karar (komut metni yazılmaz).
+- Remote yalnızca evet/hayır gönderir; `promptID` dışında bir kimlik, araç ya da metin göndermez.
+  Bilinmeyen ya da cevaplanmış `promptID` sessizce yok sayılır.
+
+**Açık nokta.** Hook çalışırken terminaldeki sorunun görünüp görünmediği belgelerde yazmıyor.
+Uygulama PR'ından önce Mac'te ölçülür: görünmüyorsa iPad bağlıyken terminal en fazla 60 s
+bekler; o zaman süre kısaltılır ya da soru yalnızca deck ekranı açıkken yönlendirilir.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
@@ -404,6 +454,8 @@ Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
   çalışmaz (`action_failed`, Mac'te günlük kaydı). Tipli eylemler (Mixr, uygulama aç, kısayol,
   Shortcuts) çalışır. Kullanıcı bunu Mac'te ayrı bir "uzaktan bağlantılarda betik çalıştır"
   ayarıyla açabilir (karar 2026-12-10).
+- VPN üzerinden bağlı iPad'e Claude Code izin soruları gösterilmez ve oradan cevap kabul
+  edilmez (bölüm 5.5; ayrı ayar varsayılan kapalı).
 - Uygulama (Aşama 5): ayarlar `config.json` içinde `settings.allowVPN` ve
   `settings.allowScriptsOverVPN`; içe aktarmada ikisi de kapalı gelir (K4). "VPN üzerinden
   erişime izin ver" menüden açılır, "uzaktan bağlantılarda betik çalıştır" yalnızca dosyadan.
@@ -516,3 +568,5 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   yalnızca yerel geliştirme içindir. macOS izinleri güncellemeler arasında korunur.
 - "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
 - Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
+- iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,
+  VPN'de kapalı, soru ömrü 60 s, yalnızca bu seferlik izin, merge öncesi Codex incelemesi.
