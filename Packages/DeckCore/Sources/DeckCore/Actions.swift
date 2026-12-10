@@ -6,7 +6,9 @@ import Foundation
 /// Execution is not part of DeckCore; DeckHost runs these. Rules for running them:
 /// security.md K3 (no network value enters a command), K4 (scripts opt-in), K8 (limits).
 public enum Action: Equatable, Sendable {
-    case openApp(bundleID: String)
+    /// `display`: optional part of a display's name (or `builtin`) to move the app's windows to
+    /// after opening (config.md, security.md 5). Not connected: the app only opens.
+    case openApp(bundleID: String, display: String? = nil)
     case openURL(String)
     case keyboardShortcut(KeyboardShortcut)
     /// Apple Shortcuts by name: `/usr/bin/shortcuts run <name>` with argv, no shell.
@@ -94,6 +96,8 @@ public enum Action: Equatable, Sendable {
     public var requiredPermissions: Set<HostPermission> {
         switch self {
         case .keyboardShortcut, .mediaKey: return [.accessibility]
+        // Moving a window to another display uses the Accessibility API (security.md 5.1).
+        case .openApp(_, let display?) where !display.isEmpty: return [.accessibility]
         case .appleScript: return [.automation]
         case .system(let a): return a.requiredPermissions
         default: return []
@@ -105,10 +109,13 @@ public enum Action: Equatable, Sendable {
     /// values so a bad file fails at load instead of at a key press.
     public var hasValidFields: Bool {
         switch self {
-        case .openApp(let bundleID):
-            // Reverse-DNS characters only (CFBundleIdentifier).
+        case .openApp(let bundleID, let display):
+            // Reverse-DNS characters only (CFBundleIdentifier). The display is only compared
+            // with display names on the Mac (`DisplayMatch`), never passed to a command.
             return (1...255).contains(bundleID.utf8.count)
                 && bundleID.unicodeScalars.allSatisfy { Self.bundleIDCharacters.contains($0) }
+                && (display.map { (1...64).contains($0.utf8.count)
+                    && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } } ?? true)
         case .appleShortcut(let name):
             // Passed as one argv element to `/usr/bin/shortcuts run` (security.md 5). A leading
             // "-" would read as an option; control characters have no place in a name.
@@ -226,14 +233,16 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
 
 extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
-        case type, bundleID, url, shortcut, name, key, step, appID, outputUID, pageID, back,
+        case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
              direction, action, command, source
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(Kind.self, forKey: .type) {
-        case .openApp: self = .openApp(bundleID: try c.decode(String.self, forKey: .bundleID))
+        case .openApp:
+            self = .openApp(bundleID: try c.decode(String.self, forKey: .bundleID),
+                            display: try c.decodeIfPresent(String.self, forKey: .display))
         case .openURL: self = .openURL(try c.decode(String.self, forKey: .url))
         case .keyboardShortcut:
             self = .keyboardShortcut(try c.decode(KeyboardShortcut.self, forKey: .shortcut))
@@ -275,7 +284,9 @@ extension Action: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(kind, forKey: .type)
         switch self {
-        case .openApp(let bundleID): try c.encode(bundleID, forKey: .bundleID)
+        case .openApp(let bundleID, let display):
+            try c.encode(bundleID, forKey: .bundleID)
+            try c.encodeIfPresent(display, forKey: .display)
         case .openURL(let url): try c.encode(url, forKey: .url)
         case .keyboardShortcut(let s): try c.encode(s, forKey: .shortcut)
         case .appleShortcut(let name): try c.encode(name, forKey: .name)

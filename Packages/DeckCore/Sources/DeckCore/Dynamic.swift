@@ -1,0 +1,295 @@
+import Foundation
+
+// Dynamic pages (protocol.md 7.5, security.md 5.1): the host fills fixed slots from the Mac's
+// own lists. The remote only ever sends the slot's control ID (K1).
+
+public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
+    /// Open apps: bring to front, move to a display, quit.
+    case apps
+    /// Apps playing audio (Mixr): volume, mute, output device, play/pause where supported.
+    case audio
+}
+
+// MARK: - Mac state DeckHost reports
+
+/// A regular (Dock) app running on the Mac.
+public struct RunningApp: Hashable, Sendable {
+    public var pid: Int32
+    public var bundleID: String?
+    public var name: String
+
+    public init(pid: Int32, bundleID: String?, name: String) {
+        self.pid = pid
+        self.bundleID = bundleID
+        self.name = name
+    }
+}
+
+/// A rectangle in Accessibility coordinates: origin at the top-left of the primary display,
+/// y grows downwards.
+public struct Rect: Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+/// A connected display.
+public struct DisplayInfo: Equatable, Sendable {
+    /// `CGDirectDisplayID`.
+    public var id: UInt32
+    public var name: String
+    public var isBuiltin: Bool
+    /// The usable area (no menu bar, no Dock), Accessibility coordinates.
+    public var frame: Rect
+
+    public init(id: UInt32, name: String, isBuiltin: Bool, frame: Rect) {
+        self.id = id
+        self.name = name
+        self.isBuiltin = isBuiltin
+        self.frame = frame
+    }
+
+    /// What a key shows: the built-in screen is "Mac ekranı", others their own name.
+    public var title: String { isBuiltin ? "Mac ekranı" : name }
+}
+
+/// What DeckHost knows about the Mac's apps and displays, kept in `HostCore.desktop`.
+public struct DesktopState: Equatable, Sendable {
+    public var apps: [RunningApp]
+    /// Left to right.
+    public var displays: [DisplayInfo]
+
+    public init(apps: [RunningApp] = [], displays: [DisplayInfo] = []) {
+        self.apps = apps
+        self.displays = displays
+    }
+
+    /// The app if it still runs with the same pid and bundle ID (a pid can be reused).
+    public func current(_ app: RunningApp) -> RunningApp? {
+        apps.first { $0.pid == app.pid && $0.bundleID == app.bundleID }
+    }
+}
+
+// MARK: - What the host runs
+
+/// Apps whose play/pause the host can send directly (security.md 5.1). The AppleScript text is
+/// fixed here; nothing from the network goes into it (K3).
+public enum PlaybackApp: String, Sendable, CaseIterable {
+    case music = "com.apple.Music"
+    case spotify = "com.spotify.client"
+
+    public var bundleID: String { rawValue }
+
+    public var appleScriptSource: String { "tell application id \"\(rawValue)\" to playpause" }
+}
+
+/// A Mac-side action of a dynamic control. Targets come from the host's own lists.
+public enum HostAppAction: Equatable, Sendable {
+    case activate(RunningApp)
+    case moveWindows(RunningApp, to: DisplayInfo)
+    /// A normal quit: the app may ask to save (security.md 5.1).
+    case quit(RunningApp)
+    case playPause(PlaybackApp)
+}
+
+/// What DeckHost runs for a dynamic control (`HostOutput.runDynamic`).
+public enum DynamicRun: Equatable, Sendable {
+    case app(HostAppAction)
+    /// A Mixr action with Mixr's own app ID or device UID, and the validated input.
+    case mixr(Action, InputEvent)
+}
+
+// MARK: - Slots
+
+/// Keeps items in the slot they first got (protocol.md 7.5): an item that stays keeps its place,
+/// a new one fills the first free slot, then the end.
+public struct StickySlots<ID: Hashable & Sendable>: Equatable, Sendable {
+    public private(set) var slots: [ID?] = []
+
+    public init() {}
+
+    public mutating func update(_ ids: [ID]) {
+        let present = Set(ids)
+        slots = slots.map { $0.flatMap { present.contains($0) ? $0 : nil } }
+        var placed = Set(slots.compactMap { $0 })
+        var waiting: [ID] = []
+        for id in ids where placed.insert(id).inserted { waiting.append(id) }
+        var next = waiting.makeIterator()
+        for i in slots.indices where slots[i] == nil {
+            guard let id = next.next() else { break }
+            slots[i] = id
+        }
+        while let id = next.next() { slots.append(id) }
+        while let last = slots.last, last == nil { slots.removeLast() }
+    }
+
+    /// Number of groups of `perGroup` slots ("Daha ›"), at least 1.
+    public func groupCount(perGroup: Int) -> Int {
+        guard perGroup > 0 else { return 1 }
+        return max(1, (slots.count + perGroup - 1) / perGroup)
+    }
+
+    public func item(group: Int, index: Int, perGroup: Int) -> ID? {
+        let g = group % groupCount(perGroup: perGroup)
+        let i = g * perGroup + index
+        return slots.indices.contains(i) ? slots[i] : nil
+    }
+}
+
+// MARK: - Layout (protocol.md 7.5)
+
+/// One generated control. `controlID` is the slot, never a pid or name (K1).
+public enum DynamicSlot: Hashable, Sendable {
+    case app(Int), appsMore, appsBack
+    case appMenuTitle, appMenuFront, appMenuQuit, appMenuDisplay(Int), appMenuBack
+    case audioVolume(Int), audioMute(Int), audioMenu(Int), audioMaster, audioMore, audioBack
+    case audioMenuTitle, audioMenuPlayPause, audioMenuMute, audioMenuDevice(Int), audioMenuBack
+
+    public var controlID: String {
+        let p = DynamicLayout.reservedPrefix
+        switch self {
+        case .app(let i): return "\(p)apps.\(i)"
+        case .appsMore: return "\(p)apps.more"
+        case .appsBack: return "\(p)apps.back"
+        case .appMenuTitle: return "\(p)appMenu.title"
+        case .appMenuFront: return "\(p)appMenu.front"
+        case .appMenuQuit: return "\(p)appMenu.quit"
+        case .appMenuDisplay(let i): return "\(p)appMenu.display.\(i)"
+        case .appMenuBack: return "\(p)appMenu.back"
+        case .audioVolume(let i): return "\(p)audio.\(i).volume"
+        case .audioMute(let i): return "\(p)audio.\(i).mute"
+        case .audioMenu(let i): return "\(p)audio.\(i).menu"
+        case .audioMaster: return "\(p)audio.master"
+        case .audioMore: return "\(p)audio.more"
+        case .audioBack: return "\(p)audio.back"
+        case .audioMenuTitle: return "\(p)audioMenu.title"
+        case .audioMenuPlayPause: return "\(p)audioMenu.playPause"
+        case .audioMenuMute: return "\(p)audioMenu.mute"
+        case .audioMenuDevice(let i): return "\(p)audioMenu.device.\(i)"
+        case .audioMenuBack: return "\(p)audioMenu.back"
+        }
+    }
+}
+
+public enum DynamicLayout {
+    /// Host-generated IDs start with this; config IDs may not (`ConfigError.reservedID`).
+    public static let reservedPrefix = "deckos."
+    public static let appMenuPageID = "deckos.appMenu"
+    public static let audioMenuPageID = "deckos.audioMenu"
+
+    public static func supports(_ grid: Grid) -> Bool { grid.columns >= 3 && grid.rows >= 3 }
+
+    public static func menuPageID(_ kind: DynamicPageKind) -> String {
+        kind == .apps ? appMenuPageID : audioMenuPageID
+    }
+
+    /// Apps page: every cell but the last two holds an app.
+    public static func appSlots(_ grid: Grid) -> Int { grid.columns * grid.rows - 2 }
+    /// App menu: one display per column of row 1.
+    public static func displaySlots(_ grid: Grid) -> Int { grid.columns }
+    /// Audio page: every column but the last is an app.
+    public static func audioColumns(_ grid: Grid) -> Int { grid.columns - 1 }
+    /// Audio menu: rows 1... hold "system output" and the devices, minus the back key.
+    public static func deviceSlots(_ grid: Grid) -> Int { grid.columns * (grid.rows - 1) - 1 }
+
+    /// The slot and its place on the grid, for every control of a dynamic page or its menu.
+    public static func slots(_ kind: DynamicPageKind, menu: Bool, grid: Grid) -> [(DynamicSlot, ControlLayout)] {
+        let cols = grid.columns
+        let last = grid.columns * grid.rows - 1
+        func key(_ slot: DynamicSlot, cell: Int) -> (DynamicSlot, ControlLayout) {
+            (slot, ControlLayout(controlID: slot.controlID, kind: .key, col: cell % cols, row: cell / cols))
+        }
+        func fader(_ slot: DynamicSlot, col: Int) -> (DynamicSlot, ControlLayout) {
+            (slot, ControlLayout(controlID: slot.controlID, kind: .fader, col: col, row: 0))
+        }
+        switch (kind, menu) {
+        case (.apps, false):
+            return (0..<appSlots(grid)).map { key(.app($0), cell: $0) }
+                + [key(.appsMore, cell: last - 1), key(.appsBack, cell: last)]
+        case (.apps, true):
+            return [key(.appMenuTitle, cell: 0), key(.appMenuFront, cell: 1), key(.appMenuQuit, cell: cols - 1)]
+                + (0..<displaySlots(grid)).map { key(.appMenuDisplay($0), cell: cols + $0) }
+                + [key(.appMenuBack, cell: last)]
+        case (.audio, false):
+            return (0..<audioColumns(grid)).flatMap { c in
+                [fader(.audioVolume(c), col: c), key(.audioMute(c), cell: cols + c),
+                 key(.audioMenu(c), cell: 2 * cols + c)]
+            } + [fader(.audioMaster, col: cols - 1), key(.audioMore, cell: 2 * cols - 1),
+                 key(.audioBack, cell: last)]
+        case (.audio, true):
+            return [key(.audioMenuTitle, cell: 0), key(.audioMenuPlayPause, cell: 1), key(.audioMenuMute, cell: 2)]
+                + (0..<deviceSlots(grid)).map { key(.audioMenuDevice($0), cell: cols + $0) }
+                + [key(.audioMenuBack, cell: last)]
+        }
+    }
+
+    public static func controls(_ kind: DynamicPageKind, grid: Grid) -> [ControlLayout] {
+        slots(kind, menu: false, grid: grid).map(\.1)
+    }
+
+    public static func menuPage(_ kind: DynamicPageKind, grid: Grid) -> PageLayout {
+        PageLayout(pageID: menuPageID(kind), title: kind == .apps ? "Uygulama" : "Ses",
+                   controls: slots(kind, menu: true, grid: grid).map(\.1), hidden: true)
+    }
+}
+
+// MARK: - Displays and windows
+
+/// Finds the display an `app.open` `display` field names (config.md): `builtin` (or `mac`) is the
+/// Mac's own screen; anything else is a case- and accent-insensitive part of the display's name.
+public enum DisplayMatch {
+    public static func find(_ query: String, in displays: [DisplayInfo]) -> DisplayInfo? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return nil }
+        let lower = q.lowercased()
+        if lower == "builtin" || lower == "mac" { return displays.first(where: \.isBuiltin) }
+        return displays.first { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+}
+
+/// Window geometry for "move to display" (security.md 5.1). Pure math so Linux CI tests it.
+public enum WindowPlacement {
+    /// NSScreen rectangle (origin bottom-left of the primary display, y up) to Accessibility
+    /// coordinates (origin top-left of the primary display, y down).
+    public static func axRect(fromScreen r: Rect, primaryHeight: Double) -> Rect {
+        Rect(x: r.x, y: primaryHeight - (r.y + r.height), width: r.width, height: r.height)
+    }
+
+    /// The display that holds most of the window, if any.
+    public static func displayIndex(of window: Rect, in frames: [Rect]) -> Int? {
+        var best: (index: Int, area: Double)?
+        for (i, f) in frames.enumerated() {
+            let w = min(window.x + window.width, f.x + f.width) - max(window.x, f.x)
+            let h = min(window.y + window.height, f.y + f.height) - max(window.y, f.y)
+            guard w > 0, h > 0 else { continue }
+            if best == nil || w * h > best!.area { best = (i, w * h) }
+        }
+        return best?.index
+    }
+
+    /// The window's frame on `target`: same offset from the display's top-left as on `source`
+    /// (centered when the source is unknown), shrunk to fit and kept fully inside.
+    public static func moved(_ window: Rect, from source: Rect?, to target: Rect) -> Rect {
+        let width = min(window.width, target.width)
+        let height = min(window.height, target.height)
+        var x: Double, y: Double
+        if let source {
+            x = target.x + (window.x - source.x)
+            y = target.y + (window.y - source.y)
+        } else {
+            x = target.x + (target.width - width) / 2
+            y = target.y + (target.height - height) / 2
+        }
+        x = min(max(x, target.x), target.x + target.width - width)
+        y = min(max(y, target.y), target.y + target.height - height)
+        return Rect(x: x, y: y, width: width, height: height)
+    }
+}
