@@ -233,17 +233,17 @@ final class RemoteAccessAndPagesTests: XCTestCase {
     }
 
     func testPrefixParsing() {
-        let mask = IPPrefix(address: IPAddress("192.168.1.20")!, netmask: IPAddress("255.255.255.0")!)
+        let mask = IPPrefix(address: InetAddress("192.168.1.20")!, netmask: InetAddress("255.255.255.0")!)
         XCTAssertEqual(mask?.length, 24)
-        XCTAssertTrue(mask!.contains(IPAddress("192.168.1.200")!))
-        XCTAssertFalse(mask!.contains(IPAddress("192.168.0.200")!))
-        XCTAssertFalse(mask!.contains(IPAddress("fe80::1")!), "families never match")
+        XCTAssertTrue(mask!.contains(InetAddress("192.168.1.200")!))
+        XCTAssertFalse(mask!.contains(InetAddress("192.168.0.200")!))
+        XCTAssertFalse(mask!.contains(InetAddress("fe80::1")!), "families never match")
         XCTAssertNil(IPPrefix("10.0.0.0/33"))
         XCTAssertNil(IPPrefix("10.0.0.0"))
-        XCTAssertNil(IPAddress("300.1.1.1"))
-        XCTAssertNil(IPAddress("[::1]"))
-        XCTAssertEqual(IPAddress("::ffff:10.1.2.3")?.isIPv4, true)
-        XCTAssertEqual(IPPrefix("::/0")?.contains(IPAddress("2001:db8::1")!), true)
+        XCTAssertNil(InetAddress("300.1.1.1"))
+        XCTAssertNil(InetAddress("[::1]"))
+        XCTAssertEqual(InetAddress("::ffff:10.1.2.3")?.isIPv4, true)
+        XCTAssertEqual(IPPrefix("::/0")?.contains(InetAddress("2001:db8::1")!), true)
     }
 
     func testInviteCarriesRemoteAddress() throws {

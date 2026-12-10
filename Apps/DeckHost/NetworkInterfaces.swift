@@ -10,7 +10,7 @@ enum NetworkInterfaces {
         /// `utun*`, `ipsec*`, `ppp*`: VPN interfaces (Tailscale, WireGuard, …).
         var vpn: [IPPrefix] = []
         /// The Mac's own addresses inside Tailscale's ranges, for the pairing QR and the menu.
-        var tailscaleAddresses: [IPAddress] = []
+        var tailscaleAddresses: [InetAddress] = []
     }
 
     static func current() -> Snapshot {
@@ -47,18 +47,18 @@ enum NetworkInterfaces {
     }
 
     /// The peer's IP, or nil for a name or unknown endpoint (refused by the filter).
-    static func peerAddress(_ endpoint: NWEndpoint) -> IPAddress? {
+    static func peerAddress(_ endpoint: NWEndpoint) -> InetAddress? {
         guard case .hostPort(let host, _) = endpoint else { return nil }
         switch host {
-        case .ipv4(let a): return IPAddress(bytes: [UInt8](a.rawValue))
-        case .ipv6(let a): return IPAddress(bytes: [UInt8](a.rawValue))
+        case .ipv4(let a): return InetAddress(bytes: [UInt8](a.rawValue))
+        case .ipv6(let a): return InetAddress(bytes: [UInt8](a.rawValue))
         default: return nil
         }
     }
 
     /// Reads the address bytes of a sockaddr of `family` (the interface address's family:
     /// netmask sockaddrs may carry no family, and BSD shortens them, so missing bytes are 0).
-    private static func ipAddress(_ sa: UnsafeMutablePointer<sockaddr>?, family: Int32? = nil) -> IPAddress? {
+    private static func ipAddress(_ sa: UnsafeMutablePointer<sockaddr>?, family: Int32? = nil) -> InetAddress? {
         guard let sa else { return nil }
         let fam = family ?? Int32(sa.pointee.sa_family)
         let (offset, count): (Int, Int)
@@ -72,6 +72,6 @@ enum NetworkInterfaces {
         let bytes = (0..<count).map { i -> UInt8 in
             offset + i < length ? raw.load(fromByteOffset: offset + i, as: UInt8.self) : 0
         }
-        return IPAddress(bytes: bytes)
+        return InetAddress(bytes: bytes)
     }
 }

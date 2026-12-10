@@ -7,7 +7,7 @@ import Glibc
 
 /// An IPv4 or IPv6 address as raw bytes (4 or 16). IPv4-mapped IPv6 (`::ffff:a.b.c.d`) is
 /// stored as IPv4, so one rule covers both spellings.
-public struct IPAddress: Hashable, Sendable, CustomStringConvertible {
+public struct InetAddress: Hashable, Sendable, CustomStringConvertible {
     public let bytes: [UInt8]
 
     public var isIPv4: Bool { bytes.count == 4 }
@@ -51,10 +51,10 @@ public struct IPAddress: Hashable, Sendable, CustomStringConvertible {
 
 /// An address prefix such as `100.64.0.0/10`.
 public struct IPPrefix: Hashable, Sendable, CustomStringConvertible {
-    public let address: IPAddress
+    public let address: InetAddress
     public let length: Int
 
-    public init?(address: IPAddress, length: Int) {
+    public init?(address: InetAddress, length: Int) {
         guard (0...(address.bytes.count * 8)).contains(length) else { return nil }
         self.address = address
         self.length = length
@@ -63,20 +63,20 @@ public struct IPPrefix: Hashable, Sendable, CustomStringConvertible {
     /// `a.b.c.d/n` or `x::y/n`.
     public init?(_ text: String) {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, let a = IPAddress(String(parts[0])), let n = Int(parts[1]) else { return nil }
+        guard parts.count == 2, let a = InetAddress(String(parts[0])), let n = Int(parts[1]) else { return nil }
         // An IPv4-mapped prefix keeps only its IPv4 part.
         let length = (a.isIPv4 && parts[0].contains(":")) ? n - 96 : n
         self.init(address: a, length: length)
     }
 
     /// The prefix of an interface address and its netmask (as `getifaddrs` gives them).
-    public init?(address: IPAddress, netmask: IPAddress) {
+    public init?(address: InetAddress, netmask: InetAddress) {
         guard address.bytes.count == netmask.bytes.count else { return nil }
         let length = netmask.bytes.reduce(0) { $0 + $1.nonzeroBitCount }
         self.init(address: address, length: length)
     }
 
-    public func contains(_ other: IPAddress) -> Bool {
+    public func contains(_ other: InetAddress) -> Bool {
         guard other.bytes.count == address.bytes.count else { return false }
         var remaining = length
         for i in 0..<address.bytes.count where remaining > 0 {
@@ -124,7 +124,7 @@ public struct SourceAddressFilter: Equatable, Sendable {
 
     /// VPN ranges win over a physical prefix that happens to overlap them, so a VPN address is
     /// never treated as local (and never gets script rights meant for the home network).
-    public func verdict(for address: IPAddress) -> Verdict {
+    public func verdict(for address: InetAddress) -> Verdict {
         if Self.alwaysLocal.contains(where: { $0.contains(address) }) { return .local }
         let isVPN = (Self.tailscalePrefixes + vpnInterfacePrefixes).contains { $0.contains(address) }
         if isVPN { return allowVPN ? .vpn : .refused }
@@ -134,7 +134,7 @@ public struct SourceAddressFilter: Equatable, Sendable {
 
     /// An address that does not parse (e.g. a name instead of an IP) is refused.
     public func verdict(for text: String) -> Verdict {
-        IPAddress(text).map(verdict(for:)) ?? .refused
+        InetAddress(text).map(verdict(for:)) ?? .refused
     }
 }
 
