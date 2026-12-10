@@ -100,7 +100,7 @@ final class SystemMonitor {
 
     /// Interfaces not counted: tunnels (their traffic is counted again, encrypted, on the
     /// physical one), bridges and Apple's peer-to-peer links.
-    static let skippedPrefixes = ["utun", "ipsec", "bridge", "awdl", "llw", "gif", "stf", "anpi", "ap"]
+    static let skippedPrefixes = ["utun", "ipsec", "ppp", "bridge", "awdl", "llw", "gif", "stf", "anpi", "ap"]
 
     /// Bytes in and out of up, physical interfaces, from 64-bit counters (`NET_RT_IFLIST2`).
     static func networkBytes() -> NetworkBytes? {

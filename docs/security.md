@@ -538,8 +538,9 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 - CPU `host_processor_info`, bellek `host_statistics64` (uygulama belleği + kablolu + sıkıştırılmış,
   Etkinlik Monitörü gibi), ağ `sysctl NET_RT_IFLIST2` (loopback dışı arayüzlerin 64 bit sayaçları).
   Hepsi genel başlık dosyalarındaki, ayrıcalık gerektirmeyen çağrılardır (`NET_RT_IFLIST2`'nin
-  Apple belgesi azdır). Ağda tünel (`utun`, VPN; trafiği fiziksel arayüzde yeniden sayılır),
-  köprü ve AWDL arayüzleri sayılmaz.
+  Apple belgesi azdır). Ağda yalnızca açık (`IFF_UP`) arayüzler sayılır; tüneller (`utun`, `ipsec`,
+  `ppp`, `gif`, `stf`: VPN trafiği fiziksel arayüzde yeniden sayılır), köprü (`bridge`), AWDL/LLW
+  (`awdl`, `llw`), `anpi` ve kişisel erişim noktası (`ap`) arayüzleri sayılmaz.
 - GPU kullanımı IOKit kayıt defterinden, GPU sürücüsünün `PerformanceStatistics` sözlüğündeki
   `Device Utilization %` değeridir. Okumak ayrıcalık istemez ama Apple bunu belgelememiştir; bir
   macOS sürümünde kaybolabilir, o zaman kutu "Veri yok" der.
