@@ -94,6 +94,8 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var rows: [TileRow]?
     /// Now Playing card (protocol.md 7.6, `media.nowPlaying` tiles only).
     public var media: NowPlaying?
+    /// Weather card (protocol.md 7.6, `weather` tiles only).
+    public var weather: WeatherCard?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -101,7 +103,8 @@ public struct ControlState: Codable, Equatable, Sendable {
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
                 badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil,
                 subtitle: String? = nil, series: [Double]? = nil, mark: Double? = nil,
-                note: String? = nil, rows: [TileRow]? = nil, media: NowPlaying? = nil) {
+                note: String? = nil, rows: [TileRow]? = nil, media: NowPlaying? = nil,
+                weather: WeatherCard? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -114,6 +117,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.note = note
         self.rows = rows
         self.media = media
+        self.weather = weather
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -131,6 +135,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.note.apply(to: &s.note)
         patch.rows.apply(to: &s.rows)
         patch.media.apply(to: &s.media)
+        patch.weather.apply(to: &s.weather)
         return s
     }
 }
@@ -178,13 +183,15 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var note: PatchField<String>
     public var rows: PatchField<[TileRow]>
     public var media: PatchField<NowPlaying>
+    public var weather: PatchField<WeatherCard>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
                 enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged,
                 subtitle: PatchField<String> = .unchanged, series: PatchField<[Double]> = .unchanged,
                 mark: PatchField<Double> = .unchanged, note: PatchField<String> = .unchanged,
-                rows: PatchField<[TileRow]> = .unchanged, media: PatchField<NowPlaying> = .unchanged) {
+                rows: PatchField<[TileRow]> = .unchanged, media: PatchField<NowPlaying> = .unchanged,
+                weather: PatchField<WeatherCard> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -197,6 +204,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.note = note
         self.rows = rows
         self.media = media
+        self.weather = weather
     }
 }
 
@@ -212,12 +220,13 @@ extension ControlStatePatch {
                   enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden),
                   subtitle: field(old.subtitle, new.subtitle), series: field(old.series, new.series),
                   mark: field(old.mark, new.mark), note: field(old.note, new.note),
-                  rows: field(old.rows, new.rows), media: field(old.media, new.media))
+                  rows: field(old.rows, new.rows), media: field(old.media, new.media),
+                  weather: field(old.weather, new.weather))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -238,6 +247,7 @@ extension ControlStatePatch: Codable {
         note = try field(.note)
         rows = try field(.rows)
         media = try field(.media)
+        weather = try field(.weather)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -261,6 +271,7 @@ extension ControlStatePatch: Codable {
         try put(note, .note)
         try put(rows, .rows)
         try put(media, .media)
+        try put(weather, .weather)
     }
 }
 

@@ -211,6 +211,7 @@ public final class HostCore {
                 state.note = tile.note
                 state.rows = tile.rows
                 state.media = tile.media
+                state.weather = tile.weather
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
                 if state.media != nil, let app = dashboard.nowPlaying.app {
                     state.media?.appIconHash = icons.iconHash(bundleID: app.bundleID)

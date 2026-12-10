@@ -26,6 +26,8 @@ final class HostServer {
         case connectionsChanged
         /// The Claude permission socket opened or failed (menu text, security.md 5.5).
         case claudePermissionsChanged
+        /// Weather could not be fetched, or works again (menu text, security.md 5.7).
+        case weatherChanged
     }
 
     let core: HostCore
@@ -57,6 +59,8 @@ final class HostServer {
     private var claudeWaiting: [String: (client: Int, tool: String)] = [:]
     /// Music or Spotify for the Now Playing card (protocol.md 7.6, security.md 5.6).
     private let nowPlaying = NowPlayingMonitor()
+    /// Open-Meteo weather for the weather tile (security.md 5.7).
+    private let weather = WeatherMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -129,8 +133,24 @@ final class HostServer {
         nowPlaying.onSample = { [weak self] app, sample in self?.nowPlayingRead(app, sample) }
         nowPlaying.enabled = Self.hasNowPlayingTile(core.config)
         nowPlaying.start()
+        weather.onChange = { [weak self] card in  // nil clears a stale card (security.md 5.7)
+            guard let self else { return }
+            self.core.dashboard.weather = card
+            self.broadcastStates()
+        }
+        weather.onFailureChange = { [weak self] in self?.onEvent(.weatherChanged) }
+        weather.start()
+        configureWeather(core.config)
         loadIcons()
     }
+
+    private func configureWeather(_ config: HostConfig) {
+        let tile = config.pages.contains { $0.controls.contains { $0.show == .weather } }
+        weather.configure(enabled: tile, city: config.settings.weatherCity)
+    }
+
+    /// Why the weather tile has no data, for the panel (security.md 5.7).
+    var weatherFailure: String? { weather.failure }
 
     static func hasNowPlayingTile(_ config: HostConfig) -> Bool {
         config.pages.contains { $0.controls.contains { $0.show == .mediaNowPlaying } }
@@ -190,6 +210,7 @@ final class HostServer {
         let previous = core.config
         core.replaceConfig(config)
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
+        configureWeather(config)
         loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }

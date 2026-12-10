@@ -397,6 +397,12 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   yalnızca parça ya da çalma durumu değişince veya gerçek konum tahminden 2 sn'den fazla saptığında
   yeniden gönderir. Düğmeler `input`'a `part` ekler (6.1). Eski remote alanı yok sayar ve
   `subtitle`'ı (`Şarkı\nSanatçı`) normal kutucuk olarak çizer; `value` ilerlemedir.
+- Yeni isteğe bağlı alan `ControlState.weather` (yalnızca `weather`): iPadOS Hava durumu widget'ı
+  gibi çizilir. Alanlar: `city`, `temperature`, `high`, `low` (tam sayı °C), `condition` (kısa
+  Türkçe metin), `symbol`, `hours` (en fazla 6: `{label, symbol, temperature}`, ilki `Şimdi`),
+  `days` (en fazla 7: `{label, symbol, low, high}`, ilki `Bugün`). `symbol` sabit bir tablodan
+  (`WeatherSymbol`) SF Symbol adıdır; remote tabloda olmayan değeri `cloud.fill` olarak çizer
+  (adı olduğu gibi kullanmaz). Kutucuğun eylemi yoktur. Eski remote `subtitle`'ı çizer.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
@@ -408,6 +414,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
 | `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
 | `media.nowPlaying` | Şimdi Çalıyor | `Şarkı` / `Sanatçı`; çalan yoksa `Çalan yok` / `Müzik ya da Spotify` | ilerleme; `media` yukarıda |
+| `weather` | Hava | `9° · Parçalı bulutlu` / `İstanbul · Y:12° D:6°`; ilk veriye kadar `Veri bekleniyor` | yok; `weather` yukarıda |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 **Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
@@ -641,3 +648,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Claude Code izin soruları (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; yetenek `claudePrompt.v1`. İsteğe bağlı mesajlar, ana sürüm değişmez. |
 | 2026-12-10 | 1 | Pano: `media.nowPlaying` kutucuğu, isteğe bağlı `ControlState.media` (7.6) ve `input.part` (6.1). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: `weather` kutucuğu, isteğe bağlı `ControlState.weather` (7.6). Yeni mesaj yok. |

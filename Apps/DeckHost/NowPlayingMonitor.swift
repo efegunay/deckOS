@@ -126,7 +126,7 @@ final class NowPlayingMonitor {
                 completion(NowPlayingArtwork.rawData(fromScriptOutput: output).flatMap(Self.png))
             case .spotify:
                 guard let url = NowPlayingArtwork.url(fromScriptOutput: output) else { return completion(nil) }
-                ArtworkDownloader.shared.get(url) { data in completion(data.flatMap(Self.png)) }
+                BoundedDownloader.artwork.get(url) { data in completion(data.flatMap(Self.png)) }
             }
         }
     }
@@ -191,69 +191,5 @@ final class NowPlayingMonitor {
             let text = ok ? String(data: output, encoding: .utf8) : nil
             DispatchQueue.main.async { completion(text) }
         }
-    }
-}
-
-/// Downloads Spotify covers (security.md 5.6): allowed URLs only, no cookies or cache, no
-/// redirects, 5 s, and the transfer stops once it passes `NowPlayingArtwork.maxBytes`.
-final class ArtworkDownloader: NSObject, URLSessionDataDelegate {
-    static let shared = ArtworkDownloader()
-
-    private struct Transfer {
-        var data = Data()
-        let completion: (Data?) -> Void
-    }
-    /// Touched only on the session's serial delegate queue.
-    private var transfers: [Int: Transfer] = [:]
-    private let queue: OperationQueue = {
-        let q = OperationQueue()
-        q.maxConcurrentOperationCount = 1
-        return q
-    }()
-
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.httpShouldSetCookies = false
-        config.timeoutIntervalForRequest = 5
-        config.timeoutIntervalForResource = 5
-        return URLSession(configuration: config, delegate: self, delegateQueue: queue)
-    }()
-
-    /// Calls back on the main queue with the body, or nil.
-    func get(_ url: URL, completion: @escaping (Data?) -> Void) {
-        guard PlaybackApp.isAllowedArtworkURL(url) else { return completion(nil) }
-        let task = session.dataTask(with: url)
-        queue.addOperation {
-            self.transfers[task.taskIdentifier] = Transfer { data in DispatchQueue.main.async { completion(data) } }
-            task.resume()
-        }
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        let http = response as? HTTPURLResponse
-        let ok = http?.statusCode == 200 && response.expectedContentLength <= Int64(NowPlayingArtwork.maxBytes)
-        completionHandler(ok ? .allow : .cancel)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard var t = transfers[dataTask.taskIdentifier] else { return }
-        t.data.append(data)
-        transfers[dataTask.taskIdentifier] = t
-        if t.data.count > NowPlayingArtwork.maxBytes { dataTask.cancel() }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let t = transfers.removeValue(forKey: task.taskIdentifier) else { return }
-        let ok = error == nil && !t.data.isEmpty && t.data.count <= NowPlayingArtwork.maxBytes
-        t.completion(ok ? t.data : nil)
-    }
-
-    /// No redirects: the cover must come from the allowed host itself.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
     }
 }

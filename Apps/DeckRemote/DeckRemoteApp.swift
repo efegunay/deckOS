@@ -578,6 +578,10 @@ struct DeckGrid: View {
                                                enabled: controller.connected && media.controls != false,
                                                connected: controller.connected,
                                                onPart: { controller.mediaPress(control.controlID, $0) })
+                            } else if let weather = state?.weather {
+                                // Weather card (protocol.md 7.6).
+                                WeatherCardView(weather: weather, colSpan: control.colSpan, rowSpan: control.rowSpan,
+                                                connected: controller.connected)
                             } else if let subtitle = state?.subtitle {
                                 // A dashboard tile (protocol.md 7.6).
                                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
