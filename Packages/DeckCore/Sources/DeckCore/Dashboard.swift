@@ -210,8 +210,17 @@ public struct DashboardState: Equatable, Sendable {
             guard let w = source == .claudeFiveHour ? claude.fiveHour : claude.sevenDay else {
                 return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
             }
+            let window = source == .claudeFiveHour ? Self.fiveHourWindow : Self.sevenDayWindow
+            let pace = Self.pace(usedPercent: w.usedPercent, resetsAt: w.resetsAt, window: window, now: now)
+            var note: String?
+            if w.usedPercent >= 100 {
+                note = "Doldu"
+            } else if let pace {
+                note = pace.fullAt.map { "Bu hızla \(whenText($0, now: now)) civarı dolar" } ?? "Bu hızla yeter"
+            }
             return ControlState(title: title, value: w.usedPercent / 100,
-                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))")
+                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))",
+                                mark: pace?.mark, note: note)
         case .claudeSessions:
             guard let claude, claude.activeSessions > 0 else {
                 return ControlState(title: title, subtitle: "Aktif oturum yok")
@@ -236,14 +245,37 @@ public struct DashboardState: Equatable, Sendable {
 
     private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
 
+    /// Length of Claude's usage limit windows, in seconds.
+    static let fiveHourWindow: Double = 5 * 3_600
+    static let sevenDayWindow: Double = 7 * 86_400
+
+    /// Linear pace for a limit window (protocol.md 7.6). `mark` is the share of the window that
+    /// has passed (3 decimals); `fullAt` is when usage reaches 100% at the average rate so far,
+    /// nil if that is after the reset. Nil (no forecast) in the first 5% of the window or before
+    /// 1% is used, where a rate says little.
+    static func pace(usedPercent: Double, resetsAt: Double, window: Double,
+                     now: Double) -> (mark: Double, fullAt: Double?)? {
+        let elapsed = window - (resetsAt - now)
+        guard elapsed >= window * 0.05, elapsed <= window, usedPercent >= 1 else { return nil }
+        let mark = (elapsed / window * 1000).rounded() / 1000
+        guard usedPercent < 100 else { return (mark, now) }  // already full
+        let fullAt = now + (100 - usedPercent) * elapsed / usedPercent
+        return (mark, fullAt < resetsAt ? fullAt : nil)
+    }
+
     /// "Sıfırlanma 21:20" within a day, otherwise "Sıfırlanma Pzt 09:00" (Mac's time zone).
     func resetText(_ resetsAt: Double, now: Double) -> String {
+        "Sıfırlanma \(whenText(resetsAt, now: now))"
+    }
+
+    /// "21:20" within a day of `now`, otherwise "Pzt 09:00" (Mac's time zone).
+    func whenText(_ time: Double, now: Double) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
-        let c = cal.dateComponents([.weekday, .hour, .minute], from: Date(timeIntervalSince1970: resetsAt))
+        let c = cal.dateComponents([.weekday, .hour, .minute], from: Date(timeIntervalSince1970: time))
         let clock = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-        guard resetsAt - now >= 86_400 else { return "Sıfırlanma \(clock)" }
-        return "Sıfırlanma \(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
+        guard time - now >= 86_400 else { return clock }
+        return "\(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
     }
 
     /// "850", "18,4 bin", "1,2 mn" (Turkish decimal comma).

@@ -361,17 +361,30 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
 - Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
   Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
+- Yeni isteğe bağlı alan `ControlState.mark` (0-1): göstergenin üstünde bir çentik. Limit
+  kutucuklarında pencerenin geçen payıdır (tempo). `value > mark` ise kullanım tempodan öndedir,
+  remote göstergeyi kırmızı çizer.
+- Yeni isteğe bağlı alan `ControlState.note`: göstergenin altında tek kısa satır (ör. tempo
+  tahmini). `value > mark` ise kırmızı, değilse ikincil renkte çizilir.
 - Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
   Eylemi olan kutucuk normal tuş gibi çalışır.
 - Kutucuk metni yol, klasör, proje adı ya da oturum kimliği taşımaz (security.md 5.2).
 
 | Kaynak | Başlık (yoksa) | `subtitle` | `value` |
 |---|---|---|---|
-| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay |
+| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay; `mark` + `note` aşağıda |
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
+
+**Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
+kullanarak geçen payı hesaplar: `mark = (pencere − (resets_at − şimdi)) / pencere`, 3 basamak.
+Şimdiye kadarki ortalama hızla `%100`'e varış `şimdi + (100 − kullanılan) × geçen / kullanılan`.
+Bu sıfırlanmadan önceyse `note` = `Bu hızla 18:40 civarı dolar` (bir günden uzaksa `Çar 14:00`),
+değilse `Bu hızla yeter`; `%100`'de `Doldu`. Pencerenin ilk %5'inde ya da `%1`'in altında tahmin
+anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Host bu kutucukları yeni veri gelmese de dakikada bir
+yeniler (değişmeyen alan gönderilmez).
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
 oturum kutucuğu "Aktif oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
@@ -512,3 +525,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
