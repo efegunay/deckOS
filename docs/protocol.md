@@ -367,7 +367,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 
 - Yeni isteğe bağlı alan `ControlState.subtitle`: en fazla 2 satır kısa metin (`\n` ile). Remote,
   `subtitle` taşıyan bir `key`'i kutucuk olarak çizer: başlık, ilk satır büyük, ikinci satır
-  küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
+  küçük, `value` (0-1) gösterge (çubuk ya da halka). Eski remote alanı yok sayar ve normal tuş çizer.
 - Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
   Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
 - Yeni isteğe bağlı alan `ControlState.mark` (0-1): göstergenin üstünde bir çentik. Limit

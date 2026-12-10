@@ -122,12 +122,15 @@ struct TileView: View {
     private func ring(_ value: Double, size: CGSize) -> some View {
         let color: Color = ahead ? DeckStyle.danger : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
         let diameter = max(40, min(size.width - 36, size.height - 130))
+        // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
+        // shows the value as a percentage.
+        let inside = lines.main.count <= 6
         return VStack(spacing: 6) {
             header
             Spacer(minLength: 0)
             ZStack {
                 UsageRing(value: value, mark: mark, color: color, lineWidth: max(8, diameter * 0.11))
-                Text(lines.main)
+                Text(inside ? lines.main : "%\(Int((min(max(value, 0), 1) * 100).rounded()))")
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.text)
@@ -138,10 +141,15 @@ struct TileView: View {
             .frame(width: diameter, height: diameter)
             Spacer(minLength: 0)
             VStack(spacing: 1) {
+                if !inside {
+                    Text(lines.main)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DeckStyle.text)
+                }
                 if let note {
                     Text(note)
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.ok)
+                        .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
                 }
                 if let detail = lines.detail {
                     Text(detail)
@@ -172,23 +180,34 @@ struct TileView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                Text(lines.main)
-                    .font(.title2.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(DeckStyle.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(lines.main)
+                        .font(.title2.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DeckStyle.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let badge { BadgePill(text: badge) }
+                }
             }
             Spacer(minLength: 0)
             Sparkline(values: series, color: DeckStyle.warn)
                 .frame(maxHeight: 110)
+            if let note {
+                Text(note)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
     }
 
     /// Like a Reminders list widget: a header, then rows with a status dot, label and detail.
     private func list(_ rows: [TileRow], height: CGFloat) -> some View {
         // The header takes about 44 pt, each row about 50 pt.
-        let fit = max(1, Int((height - 80) / 50))
+        let extra: CGFloat = (lines.detail == nil ? 0 : 20) + (note == nil ? 0 : 20)
+        let fit = max(1, Int((height - 80 - extra) / 50))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
@@ -196,13 +215,26 @@ struct TileView: View {
                     .foregroundStyle(DeckStyle.text)
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                if let badge { BadgePill(text: badge) }
                 Text(lines.main)
                     .font(.subheadline)
                     .foregroundStyle(DeckStyle.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .padding(.bottom, 6)
+            if let detail = lines.detail {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+            }
+            if let note {
+                Text(note)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer().frame(height: 6)
             ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { i, row in
                 if i > 0 { Divider().padding(.leading, 44) }
                 TileRowView(row: row)

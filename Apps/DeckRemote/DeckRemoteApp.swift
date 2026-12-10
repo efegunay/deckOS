@@ -342,15 +342,25 @@ struct ContentView: View {
     }
 }
 
-/// A slim bar under the system status bar: the Mac and the connection state on the left, the
-/// settings button on the right. The page has no title bar, like the Home Screen; the dots under
-/// the deck say where the iPad is and name the page for VoiceOver.
+/// A slim bar under the system status bar: the page name and the Mac with its connection state on
+/// the left, the settings button on the right. No large title, so the deck reads like the Home
+/// Screen; the page name stays the screen's header for VoiceOver.
 struct DeckTopBar: View {
     @ObservedObject var controller: RemoteController
     let onSettings: () -> Void
 
     var body: some View {
+        let layout = controller.view?.layout
+        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title }
         HStack(spacing: 12) {
+            if let title, !title.isEmpty {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text("·").foregroundStyle(DeckStyle.secondaryText).accessibilityHidden(true)
+            }
             StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                        connected: controller.connected)
             Spacer(minLength: 8)
@@ -515,7 +525,7 @@ struct PageDots: View {
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(index.map { "\(visible[$0].title), sayfa \($0 + 1) / \(visible.count)" } ?? "")
+        .accessibilityLabel(index.map { "Sayfa \($0 + 1) / \(visible.count)" } ?? "")
     }
 }
 

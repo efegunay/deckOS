@@ -1,10 +1,10 @@
 import Foundation
 
-/// An SF Symbol in a tinted rounded square, the icon of a key that does not open an app
+/// An SF Symbol on a round plate, the icon of a key that does not open an app
 /// (protocol.md 7.4). The host picks it from the action kind and sends it as a PNG like an app
 /// icon; the remote only ever sees the image, never the symbol name or the action (K1).
 public struct KeySymbol: Codable, Hashable, Sendable {
-    /// System colors the host draws the square in.
+    /// A system color for the symbol; the current host look (a grey plate) does not use it.
     public enum Tint: String, Codable, Sendable, CaseIterable {
         case blue, gray, green, indigo, orange, pink, purple, red, teal
     }

@@ -128,8 +128,8 @@ struct KeyView: View {
     var body: some View {
         let t = KeyTitle(title)
         GeometryReader { geo in
-            // Room for two lines of text under the icon.
-            let side = max(36, min(geo.size.width * 0.5, geo.size.height - 74, 112))
+            // Room for the title (up to two lines) and the badge under the icon.
+            let side = max(36, min(geo.size.width * 0.5, geo.size.height - 90, 112))
             VStack(spacing: 10) {
                 Spacer(minLength: 0)
                 Group {
@@ -159,11 +159,15 @@ struct KeyView: View {
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 VStack(spacing: 1) {
                     if !t.text.isEmpty {
-                        Text(t.text)
+                        // Page keys keep a small chevron after the title so they read as navigation.
+                        let chevron = Text(Image(systemName: "chevron.forward"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundColor(.secondary)
+                        (t.arrow == .forward ? Text(t.text) + Text(" ") + chevron : Text(t.text))
                             .font(.headline)
                             .foregroundStyle(DeckStyle.text)
                             .multilineTextAlignment(.center)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.7)
                     }
                     if let badge {
@@ -325,11 +329,11 @@ struct FaderView: View {
             if let badge {
                 Text(badge)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(onFill ? Color.black.opacity(0.7) : DeckStyle.warn)
+                    .foregroundStyle(onFill && enabled ? Color.black.opacity(0.7) : DeckStyle.warn)
                     .lineLimit(1)
             }
         }
-        .foregroundStyle(onFill ? Color.black : DeckStyle.text)
+        .foregroundStyle(onFill && enabled ? Color.black : DeckStyle.text)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
