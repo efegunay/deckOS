@@ -31,7 +31,7 @@ struct TileView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top) {
                         Text(title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DeckStyle.secondaryText)
                             .lineLimit(1)
                         Spacer(minLength: 4)
@@ -39,8 +39,8 @@ struct TileView: View {
                     }
                     Spacer(minLength: 0)
                     Text(main)
-                        .font(.system(size: big ? 40 : 28, weight: .semibold))
-                        .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
+                        .font(big ? .largeTitle.weight(.semibold) : .title.weight(.semibold))
+                        .foregroundStyle(DeckStyle.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     if let series, series.count > 1 {
@@ -51,7 +51,7 @@ struct TileView: View {
                     }
                     if let detail {
                         Text(detail)
-                            .font(.system(size: 13))
+                            .font(.footnote)
                             .foregroundStyle(DeckStyle.secondaryText)
                             .lineLimit(2)
                             .minimumScaleFactor(0.8)
@@ -63,8 +63,7 @@ struct TileView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
-        .scaleEffect(isDown ? 0.97 : 1)
-        .animation(.easeOut(duration: 0.08), value: isDown)
+        .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         .gesture(
@@ -89,7 +88,7 @@ struct TileView: View {
     }
 }
 
-/// A small amber line chart with a soft fill, oldest value on the left.
+/// A small accent-coloured line chart with a soft fill, oldest value on the left.
 private struct Sparkline: View {
     let values: [Double]
 
@@ -116,7 +115,7 @@ private struct Sparkline: View {
     }
 }
 
-/// A 0...1 bar in a recessed well, amber like the deck's accent.
+/// A 0...1 bar on a system fill, in the accent colour.
 private struct Meter: View {
     let value: Double
 

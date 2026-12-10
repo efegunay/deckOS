@@ -231,63 +231,47 @@ final class HostController: ObservableObject {
     }
 }
 
-/// The Stüdyo look of the iPad app, on the Mac (dark, one amber accent).
-enum HostStyle {
-    static let background = Color(red: 0.051, green: 0.055, blue: 0.063)      // #0D0E10
-    static let surface = Color(red: 0.090, green: 0.098, blue: 0.110)         // #17191C
-    static let raised = Color(red: 0.141, green: 0.149, blue: 0.165)          // #24262A
-    static let edge = Color(red: 0.173, green: 0.184, blue: 0.204)            // #2C2F34
-    static let text = Color(red: 0.949, green: 0.949, blue: 0.953)
-    static let secondaryText = Color(red: 0.541, green: 0.553, blue: 0.576)
-    static let accent = Color(red: 0.961, green: 0.647, blue: 0.141)          // #F5A524
-    static let ok = Color(red: 0.239, green: 0.839, blue: 0.549)
-    static let warnFill = Color(red: 0.165, green: 0.122, blue: 0.039)        // #2A1F0A
-    static let warnText = Color(red: 0.961, green: 0.769, blue: 0.420)
-    static let errorFill = Color(red: 0.227, green: 0.090, blue: 0.098)
-    static let errorText = Color(red: 0.949, green: 0.627, blue: 0.655)
-}
-
-/// The menu bar panel: status, warnings, devices, remote access, displays, configuration.
+/// The menu bar panel, in the macOS style (Apple HIG): the system menu material behind it,
+/// grouped rows with a coloured symbol, a standard switch, and menu-like rows at the bottom.
+/// Light and dark follow the system.
 struct HostPanel: View {
     @ObservedObject var controller: HostController
     @Environment(\.openWindow) private var openWindow
-    /// The device whose × was pressed: its row asks before removing (security.md 4.4).
+    /// The device whose remove button was pressed: its row asks before removing (security.md 4.4).
     @State private var confirmRemove: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             header
             warnings
-            devicesCard
-            remoteAccessCard
-            displaysCard
-            claudeCard
+            devicesSection
+            remoteAccessSection
+            displaysSection
+            claudeSection
+            Divider().padding(.horizontal, 4)
             footer
         }
-        .padding(14)
-        .frame(width: 360)
-        .background(HostStyle.background)
-        .foregroundStyle(HostStyle.text)
-        .tint(HostStyle.accent)
-        .environment(\.colorScheme, .dark)
+        .padding(12)
+        .frame(width: 340)
         // A half-finished "remove?" does not wait for the next time the panel opens.
         .onDisappear { confirmRemove = nil }
     }
 
     private var header: some View {
         HStack {
-            Text("deckOS").font(.system(size: 16, weight: .bold))
+            Text("deckOS").font(.headline)
             Spacer()
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Circle()
-                    .fill(controller.connectedIDs.isEmpty ? HostStyle.secondaryText : HostStyle.ok)
+                    .fill(controller.connectedIDs.isEmpty ? Color.secondary : Color.green)
                     .frame(width: 7, height: 7)
-                Text(statusText).font(.system(size: 12, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(statusText)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(HostStyle.surface))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
+        .padding(.horizontal, 4)
     }
 
     private var statusText: String {
@@ -297,49 +281,52 @@ struct HostPanel: View {
 
     @ViewBuilder private var warnings: some View {
         if let error = controller.configError {
-            Banner(text: "config.json yüklenmedi: \(error)", fill: HostStyle.errorFill,
-                   ink: HostStyle.errorText, button: "Düzenle…") { controller.editConfig() }
+            PanelRow(symbol: "exclamationmark.triangle.fill", tint: .red,
+                     title: "config.json yüklenmedi", subtitle: error) {
+                Button("Düzenle…") { controller.editConfig() }
+            }
+            .modifier(Grouped())
         }
         if let error = controller.tokenReceiverError {
-            Text(error)
-                .font(.system(size: 12))
-                .foregroundStyle(HostStyle.warnText)
-                .fixedSize(horizontal: false, vertical: true)
+            PanelRow(symbol: "exclamationmark.triangle.fill", tint: .orange, title: error)
+                .modifier(Grouped())
         }
         if controller.missingPermissions.contains(.accessibility) {
-            Banner(text: "Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için "
-                       + "Erişilebilirlik izni gerekli.",
-                   fill: HostStyle.warnFill, ink: HostStyle.warnText, button: "İzin ver…") {
-                controller.requestAccessibility()
+            PanelRow(symbol: "hand.raised.fill", tint: .orange, title: "Erişilebilirlik izni gerekli",
+                     subtitle: "Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için.") {
+                Button("İzin ver…") { controller.requestAccessibility() }
             }
+            .modifier(Grouped())
         }
         if controller.missingPermissions.contains(.automation) {
-            Banner(text: "Kapat, yeniden başlat ve oturumu kapat ilk kullanımda Otomasyon izni ister.",
-                   fill: HostStyle.warnFill, ink: HostStyle.warnText, button: "Ayarları aç…") {
-                controller.openAutomationSettings()
+            PanelRow(symbol: "gearshape.2.fill", tint: .orange, title: "Otomasyon izni",
+                     subtitle: "Kapat, yeniden başlat ve oturumu kapat ilk kullanımda ister.") {
+                Button("Ayarları aç…") { controller.openAutomationSettings() }
             }
+            .modifier(Grouped())
         }
     }
 
-    private var devicesCard: some View {
-        Card {
+    private var devicesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("Cihazlar")
+            VStack(spacing: 0) {
+                if controller.devices.isEmpty {
+                    PanelRow(symbol: "ipad", tint: .gray, title: "Eşleşmiş cihaz yok")
+                }
+                ForEach(Array(controller.devices.enumerated()), id: \.element.deviceID) { i, device in
+                    if i > 0 { Divider().padding(.leading, 36) }
+                    deviceRow(device)
+                }
+            }
+            .modifier(Grouped())
             HStack {
-                CardTitle("CİHAZLAR")
                 Spacer()
-                Button("+ Eşleştir") {
+                Button("Cihaz eşleştir…") {
                     controller.startPairing()
                     openWindow(id: "pair")
                     NSApp.activate(ignoringOtherApps: true)
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(HostStyle.accent)
-            }
-            if controller.devices.isEmpty {
-                Text("Eşleşmiş cihaz yok").foregroundStyle(HostStyle.secondaryText)
-            }
-            ForEach(controller.devices, id: \.deviceID) { device in
-                deviceRow(device)
             }
         }
     }
@@ -356,194 +343,187 @@ struct HostPanel: View {
                     controller.remove(device)
                 }
             }
-            .controlSize(.small)
-            .padding(.vertical, 3)
+            .padding(.vertical, 6)
         } else {
-            HStack(spacing: 10) {
-                Circle().fill(connected ? HostStyle.ok : HostStyle.edge).frame(width: 8, height: 8)
-                Text(device.name).lineLimit(1)
-                Spacer()
-                Text(connected ? "bağlı" : lastSeen(device))
-                    .font(.system(size: 12))
-                    .foregroundStyle(HostStyle.secondaryText)
+            PanelRow(symbol: "ipad", tint: connected ? .blue : .gray, title: device.name,
+                     subtitle: connected ? "Bağlı" : lastSeen(device)) {
                 Button {
                     confirmRemove = device.deviceID
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                    Image(systemName: "xmark.circle.fill")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(HostStyle.secondaryText)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
                 .help("Bu cihazı kaldır")
                 .accessibilityLabel("\(device.name) kaldır")
             }
-            .padding(.vertical, 3)
         }
     }
 
     private func lastSeen(_ device: PairedDevice) -> String {
-        guard let date = device.lastSeen else { return "hiç bağlanmadı" }
+        guard let date = device.lastSeen else { return "Hiç bağlanmadı" }
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "tr_TR")
         f.unitsStyle = .short
         return f.localizedString(for: date, relativeTo: Date())
     }
 
-    private var remoteAccessCard: some View {
-        Card {
-            Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
-                get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
-                .toggleStyle(.switch)
-            if controller.allowVPN {
-                Group {
-                    if controller.fixedPortUnavailable {
-                        Text("Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz.")
-                            .foregroundStyle(HostStyle.warnText)
-                    } else if let address = controller.vpnAddress {
-                        Text("Uzak adres: \(address)").textSelection(.enabled)
-                    } else {
-                        Text("Tailscale adresi bulunamadı. Tailscale açık mı?")
-                            .foregroundStyle(HostStyle.warnText)
-                    }
-                    Text("Uzaktan bağlantılarda betikler kapalı.")
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(HostStyle.secondaryText)
+    private var remoteAccessSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("Uzaktan erişim")
+            PanelRow(symbol: "network", tint: .blue, title: "VPN üzerinden erişime izin ver",
+                     subtitle: vpnNote) {
+                Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
+                    get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
             }
+            .modifier(Grouped())
         }
     }
 
-    private var displaysCard: some View {
-        Card {
-            CardTitle("EKRANLAR")
-            if controller.displayNames.isEmpty {
-                Text("Ekran yok").foregroundStyle(HostStyle.secondaryText)
-            } else {
-                // Names to use in `app.open` `display` (config.md).
-                FlowChips(items: controller.displayNames)
-            }
+    /// What the VPN row says under its title (security.md 9).
+    private var vpnNote: String {
+        guard controller.allowVPN else { return "Kapalı" }
+        let scripts = "Uzaktan bağlantılarda betikler kapalı."
+        if controller.fixedPortUnavailable {
+            return "Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz."
+        }
+        if let address = controller.vpnAddress { return "Uzak adres: \(address). \(scripts)" }
+        return "Tailscale adresi bulunamadı. Tailscale açık mı? \(scripts)"
+    }
+
+    private var displaysSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("Ekranlar")
+            // Names to use in `app.open` `display` (config.md).
+            PanelRow(symbol: "display", tint: .gray,
+                     title: controller.displayNames.isEmpty ? "Ekran yok"
+                         : controller.displayNames.joined(separator: ", "))
+                .textSelection(.enabled)
+                .modifier(Grouped())
         }
     }
 
     /// Pano tiles read Claude Code's status line through this bridge (protocol.md 7.6).
-    private var claudeCard: some View {
-        Card {
-            HStack {
-                CardTitle("CLAUDE CODE")
-                Spacer()
-                Button("Köprüyü kur…") { controller.installClaudeBridge() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(HostStyle.accent)
-            }
-            if let note = controller.claudeBridgeNote {
-                Text(note)
-                    .font(.system(size: 12))
-                    .foregroundStyle(HostStyle.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private var claudeSection: some View {
+        PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code köprüsü",
+                 subtitle: controller.claudeBridgeNote) {
+            Button("Kur…") { controller.installClaudeBridge() }
         }
+        .modifier(Grouped())
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
-            Button("Yapılandırma…") { controller.editConfig() }
-                .frame(maxWidth: .infinity)
-            Button("Yeniden yükle") { controller.reloadConfig() }
+        VStack(spacing: 0) {
+            MenuRow(title: "Yapılandırmayı aç…") { controller.editConfig() }
+            MenuRow(title: "Yeniden yükle", shortcut: "⌘R") { controller.reloadConfig() }
                 .keyboardShortcut("r")
-                .frame(maxWidth: .infinity)
-            Button("Çık") { NSApplication.shared.terminate(nil) }
+            MenuRow(title: "deckOS’tan çık", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
-        .controlSize(.regular)
     }
 }
 
-private struct Card<Content: View>: View {
-    @ViewBuilder let content: Content
+/// A row like the ones in Control Center and System Settings: a white symbol in a coloured
+/// circle, a title and an optional secondary line, and an optional control on the right.
+private struct PanelRow<Accessory: View>: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var accessory: Accessory
+
+    init(symbol: String, tint: Color, title: String, subtitle: String? = nil,
+         @ViewBuilder accessory: () -> Accessory) {
+        self.symbol = symbol
+        self.tint = tint
+        self.title = title
+        self.subtitle = subtitle
+        self.accessory = accessory()
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) { content }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HostStyle.surface))
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(tint))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 4)
+            accessory.controlSize(.small)
+        }
+        .padding(.vertical, 6)
     }
 }
 
-private struct CardTitle: View {
+extension PanelRow where Accessory == EmptyView {
+    init(symbol: String, tint: Color, title: String, subtitle: String? = nil) {
+        self.init(symbol: symbol, tint: tint, title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// A rounded group of rows on a light system fill.
+private struct Grouped: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quinary))
+    }
+}
+
+private struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(HostStyle.secondaryText)
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// A warning with one action, at the top of the panel.
-private struct Banner: View {
-    let text: String
-    let fill: Color
-    let ink: Color
-    let button: String
+/// A row that looks like a menu item: highlighted in the accent colour under the pointer,
+/// with its keyboard shortcut on the right.
+private struct MenuRow: View {
+    let title: String
+    var shortcut: String?
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(text, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(button, action: action).controlSize(.small)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
-    }
-}
-
-/// Display names as wrapping chips.
-private struct FlowChips: View {
-    let items: [String]
-
-    var body: some View {
-        ChipLayout(spacing: 6) {
-            ForEach(items, id: \.self) { name in
-                Text(name)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(HostStyle.raised))
-                    .textSelection(.enabled)
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if let shortcut {
+                    Text(shortcut).foregroundStyle(hovering ? Color.white.opacity(0.8) : Color.secondary)
+                }
             }
+            .foregroundStyle(hovering ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(hovering ? Color.accentColor : Color.clear))
+            .contentShape(Rectangle())
         }
-    }
-}
-
-/// Left-to-right layout that wraps to the next line.
-private struct ChipLayout: SwiftUI.Layout {
-    var spacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width { x = 0; y += row + spacing; row = 0 }
-            x += size.width + spacing
-            row = max(row, size.height)
-            widest = max(widest, x - spacing)
-        }
-        return CGSize(width: min(widest, width), height: y + row)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            row = max(row, size.height)
-        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
