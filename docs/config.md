@@ -122,7 +122,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
   { "controlID": "claudeWeek", "kind": "key", "col": 2, "row": 0, "show": "claude.sevenDay" },
   { "controlID": "claudeSessions", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "show": "claude.sessions" },
   { "controlID": "deckos", "kind": "key", "col": 4, "row": 2, "show": "deckos.connection" },
-  { "controlID": "panoGeri", "kind": "key", "col": 0, "row": 2, "title": "‹ Geri", "action": { "type": "page", "pageID": "back" } }
+  { "controlID": "panoGeri", "kind": "key", "col": 0, "row": 2, "title": "‹ Geri", "action": { "type": "page", "back": true } }
 ] }
 ```
 
