@@ -57,8 +57,10 @@ struct TileView: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(enabled ? .isButton : [])
         .scaleEffect(isDown ? 0.97 : 1)
         .animation(.easeOut(duration: 0.08), value: isDown)
+        .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)

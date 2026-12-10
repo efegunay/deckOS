@@ -191,6 +191,7 @@ final class HostServer {
         // The secret is one-use (security.md 4.2): a rejected or failed request ends pairing too,
         // so whoever holds the QR cannot simply try again.
         if !ok { core.closePairing() }
+        if ok { broadcastStates() }
         updateListening()
         return ok
     }
@@ -202,7 +203,15 @@ final class HostServer {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.deviceRemoved(id) ?? [])
         }
+        broadcastStates()
         updateListening()
+    }
+
+    /// Paired-device count is shown on `deckos.connection` tiles (protocol.md 7.6).
+    private func broadcastStates() {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.statesChanged() ?? [])
+        }
     }
 
     // MARK: Listener
