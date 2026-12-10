@@ -90,13 +90,16 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var mark: Double?
     /// Dashboard tile: one short line under the meter, e.g. a pace forecast (protocol.md 7.6).
     public var note: String?
+    /// Dashboard tile: a short list under the subtitle, at most `maxRows` (protocol.md 7.6).
+    public var rows: [TileRow]?
 
+    public static let maxRows = 6
     public static let maxSeries = 60
 
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
                 badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil,
                 subtitle: String? = nil, series: [Double]? = nil, mark: Double? = nil,
-                note: String? = nil) {
+                note: String? = nil, rows: [TileRow]? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -107,6 +110,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.series = series
         self.mark = mark
         self.note = note
+        self.rows = rows
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -122,6 +126,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.series.apply(to: &s.series)
         patch.mark.apply(to: &s.mark)
         patch.note.apply(to: &s.note)
+        patch.rows.apply(to: &s.rows)
         return s
     }
 }
@@ -141,6 +146,21 @@ public enum PatchField<Value: Codable & Equatable & Sendable>: Equatable, Sendab
     }
 }
 
+/// One line of a list tile (protocol.md 7.6), e.g. a Claude Code session.
+public struct TileRow: Codable, Equatable, Sendable {
+    public var label: String
+    /// `running`, `waiting` or `idle`; a remote draws an unknown value like `idle`.
+    public var status: String
+    /// Short text on the right, e.g. how long it has been in this status.
+    public var detail: String?
+
+    public init(label: String, status: String, detail: String? = nil) {
+        self.label = label
+        self.status = status
+        self.detail = detail
+    }
+}
+
 public struct ControlStatePatch: Equatable, Sendable {
     public var title: PatchField<String>
     public var iconHash: PatchField<String>
@@ -152,12 +172,14 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var series: PatchField<[Double]>
     public var mark: PatchField<Double>
     public var note: PatchField<String>
+    public var rows: PatchField<[TileRow]>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
                 enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged,
                 subtitle: PatchField<String> = .unchanged, series: PatchField<[Double]> = .unchanged,
-                mark: PatchField<Double> = .unchanged, note: PatchField<String> = .unchanged) {
+                mark: PatchField<Double> = .unchanged, note: PatchField<String> = .unchanged,
+                rows: PatchField<[TileRow]> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -168,6 +190,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.series = series
         self.mark = mark
         self.note = note
+        self.rows = rows
     }
 }
 
@@ -182,12 +205,13 @@ extension ControlStatePatch {
                   value: field(old.value, new.value), badge: field(old.badge, new.badge),
                   enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden),
                   subtitle: field(old.subtitle, new.subtitle), series: field(old.series, new.series),
-                  mark: field(old.mark, new.mark), note: field(old.note, new.note))
+                  mark: field(old.mark, new.mark), note: field(old.note, new.note),
+                  rows: field(old.rows, new.rows))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -206,6 +230,7 @@ extension ControlStatePatch: Codable {
         series = try field(.series)
         mark = try field(.mark)
         note = try field(.note)
+        rows = try field(.rows)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -227,6 +252,7 @@ extension ControlStatePatch: Codable {
         try put(series, .series)
         try put(mark, .mark)
         try put(note, .note)
+        try put(rows, .rows)
     }
 }
 

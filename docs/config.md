@@ -132,6 +132,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `claude.sevenDay` | Haftalık limit, aynı biçimde |
 | `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
 | `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
+| `claude.sessionList` | Claude Code oturumları: hangisi seni bekliyor (kırmızı), hangisi çalışıyor, hangisi boşta; proje klasör adı ve süre. Kutucuk 2 satır yükseklikte (`rowSpan`) ya da geniş olursa daha çok satır sığar |
 | `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
 
 **Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu
@@ -146,10 +147,20 @@ bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
     "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/json",
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:4318/v1/metrics",
     "OTEL_METRIC_EXPORT_INTERVAL": "10000"
+},
+"hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "timeout": 3 }] }],
+    "UserPromptSubmit": [ …aynısı… ],
+    "PreToolUse": [ …aynısı… ],
+    "PostToolUse": [ …aynısı… ],
+    "Notification": [ …aynısı… ],
+    "Stop": [ …aynısı… ],
+    "SessionEnd": [ …aynısı… ]
 }
 ```
 
-`statusLine` limit ve oturum kutucuklarını, `env` token/dk kutucuğunu besler. `env` değişikliği
+`statusLine` limit ve oturum kutucuklarını, `env` token/dk kutucuğunu, `hooks` oturum listesini
+besler (menü tam metni kopyalar; zaten bir `hooks` bloğun varsa olayları ona ekle). `env` değişikliği
 yeni başlatılan Claude Code oturumlarında geçerli olur. Token verisi DeckHost'un yalnızca bu
 Mac'ten erişilebilen `127.0.0.1:4318` adresine gider (security.md 5.3); başka bir
 OpenTelemetry toplayıcın zaten bu portu kullanıyorsa menü "kullanımda" yazar.

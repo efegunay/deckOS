@@ -101,7 +101,55 @@ enum ClaudeBridge {
         ("OTEL_METRIC_EXPORT_INTERVAL", "10000"),
     ]
 
-    /// Writes the script (0700) and returns the `statusLine` and `env` settings to paste.
+    /// Claude Code events that feed the session list (security.md 5.4).
+    static let hookEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                             "Notification", "Stop", "SessionEnd"]
+
+    static var hookScriptURL: URL {
+        scriptURL.deletingLastPathComponent().appendingPathComponent("deckos-claude-hook")
+    }
+
+    /// The hook command (security.md 5.4). A command hook, not an HTTP hook: whatever listens on
+    /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
+    /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
+    /// them, prints nothing and always exits 0. Raw string: no Swift escapes inside.
+    static let hookScript = #"""
+    #!/bin/sh
+    # deckOS: Claude Code hook -> DeckHost session list (security.md 5.4). Prints nothing.
+    body=$(head -c 1048576)
+    cat >/dev/null  # drain anything past 1 MiB so Claude Code never sees a broken pipe
+    get() { printf '%s' "$body" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null; }
+    sid=$(get session_id); ev=$(get hook_event_name); nt=$(get notification_type); cwd=$(get cwd)
+    # If plutil cannot read the body (cut at 1 MiB, or a value it rejects), fall back to sed
+    # for the two fields the session list cannot do without.
+    pick() { printf '%s' "$body" | sed -n "s/.*\"$1\" *: *\"\([A-Za-z0-9-]\{1,64\}\)\".*/\1/p" | head -n 1; }
+    [ -n "$sid" ] || sid=$(pick session_id)
+    [ -n "$ev" ] || ev=$(pick hook_event_name)
+    case "$sid" in ''|*[!A-Za-z0-9-]*) exit 0 ;; esac
+    case "$ev" in ''|*[!A-Za-z]*) exit 0 ;; esac
+    case "$nt" in *[!a-z_]*) nt="" ;; esac
+    # Folder name only; control characters, quotes and backslashes dropped (no JSON escaping
+    # needed). DeckHost cuts it to 32 characters.
+    folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')
+    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s"}' \
+      "$sid" "$ev" "$nt" "$folder")
+    /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' \
+      --data-binary "$json" http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
+    exit 0
+
+    """#
+
+    /// The `hooks` block for settings.json: every event runs the hook script (3 s timeout).
+    static var hooksJSON: String {
+        let command = "'\(hookScriptURL.path)'"
+        let entries = hookEvents.map {
+            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", "
+                + "\"command\": \"\(command)\", \"timeout\": 3 }] }]"
+        }
+        return "\"hooks\": {\n" + entries.joined(separator: ",\n") + "\n}"
+    }
+
+    /// Writes the script (0700) and returns the `statusLine`, `env` and `hooks` settings to paste.
     static func install() throws -> String {
         let fm = FileManager.default
         let dir = scriptURL.deletingLastPathComponent()
@@ -110,12 +158,15 @@ enum ClaudeBridge {
                                attributes: [.posixPermissions: 0o700])
         try Data(script.utf8).write(to: scriptURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        try Data(hookScript.utf8).write(to: hookScriptURL, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hookScriptURL.path)
         let env = telemetryEnv.map { "    \"\($0.0)\": \"\($0.1)\"" }.joined(separator: ",\n")
         return """
         "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },
         "env": {
         \(env)
-        }
+        },
+        \(hooksJSON)
         """
     }
 }

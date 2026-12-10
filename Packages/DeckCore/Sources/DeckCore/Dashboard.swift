@@ -15,6 +15,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case deckosConnection = "deckos.connection"
     /// Claude Code tokens per minute and the last 10 minutes (OpenTelemetry, security.md 5.3).
     case claudeTokenRate = "claude.tokenRate"
+    /// Claude Code sessions from hooks: which wait for you, run or are idle (security.md 5.4).
+    case claudeSessionList = "claude.sessionList"
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -24,6 +26,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .claudeSessions: return "Claude Code"
         case .deckosConnection: return "deckOS"
         case .claudeTokenRate: return "Claude token/dk"
+        case .claudeSessionList: return "Claude oturumları"
         }
     }
 }
@@ -110,7 +113,7 @@ public struct ClaudeStatusSample: Equatable, Sendable {
 }
 
 /// A field that decodes to nil instead of failing when it has the wrong type.
-private struct Lossy<T: Decodable>: Decodable {
+struct Lossy<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(T.self) }
 }
@@ -189,13 +192,16 @@ public struct DashboardState: Equatable, Sendable {
     public var now: Double
     /// Nil until Claude Code sent its first token metric.
     public var tokens: ClaudeTokenRate?
+    /// Nil until the first Claude Code hook arrived; then the current list (may be empty).
+    public var sessions: [ClaudeSessionInfo]?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
-                tokens: ClaudeTokenRate? = nil) {
+                tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
         self.claude = claude
         self.timeZone = timeZone
         self.now = now
         self.tokens = tokens
+        self.sessions = sessions
     }
 
     /// What the tile shows. `value` is a 0...1 meter; text is short and has no paths (7.6).
@@ -240,7 +246,29 @@ public struct DashboardState: Equatable, Sendable {
             let detail = "çıktı \(Self.count(tokens.outputPerMinute)) · önbellek \(Self.count(tokens.cacheReadPerMinute))"
             return ControlState(title: title, subtitle: "\(Self.count(tokens.perMinute))\n\(detail)",
                                 series: Array(tokens.series.suffix(ControlState.maxSeries)))
+        case .claudeSessionList:
+            guard let sessions else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "Oturum yok") }
+            let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
+            let parts = [(ClaudeSessionStatus.waiting, "bekliyor"), (.running, "çalışıyor"), (.idle, "boşta")]
+                .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
+            let rows = sessions.prefix(ControlState.maxRows).map { s in
+                TileRow(label: s.folder ?? "Adsız oturum", status: s.status.rawValue,
+                        detail: Self.duration(now - s.since))
+            }
+            let rest = parts.dropFirst().joined(separator: " · ")
+            return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
+                                rows: Array(rows))
         }
+    }
+
+    /// "<1 dk", "12 dk", "1 sa 5 dk", "3 g" for a non-negative number of seconds.
+    static func duration(_ seconds: Double) -> String {
+        let minutes = Int(max(seconds, 0) / 60)
+        if minutes < 1 { return "<1 dk" }
+        if minutes < 60 { return "\(minutes) dk" }
+        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60) sa" : "\(minutes / 60) sa \(minutes % 60) dk" }
+        return "\(minutes / (24 * 60)) g"
     }
 
     private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]

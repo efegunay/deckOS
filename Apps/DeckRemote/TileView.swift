@@ -1,3 +1,4 @@
+import DeckCore
 import SwiftUI
 
 /// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`. Shows the host's
@@ -14,6 +15,8 @@ struct TileView: View {
     let mark: Double?
     /// One short line under the meter, red when usage is ahead of `mark` (protocol.md 7.6).
     let note: String?
+    /// A short list, e.g. Claude Code sessions (protocol.md 7.6); as many rows as fit are drawn.
+    let rows: [TileRow]?
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -47,7 +50,16 @@ struct TileView: View {
                         .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if let series, series.count > 1 {
+                    if let rows, !rows.isEmpty, geo.size.height >= 132 {
+                        // Title, big line and detail take about 110 pt; each row about 22 pt.
+                        // A one-cell tile shows only the counts.
+                        let fit = Int((geo.size.height - 110) / 22)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { _, row in
+                                TileRowView(row: row)
+                            }
+                        }
+                    } else if let series, series.count > 1 {
                         Sparkline(values: series)
                             .frame(maxHeight: big ? 64 : 36)
                     } else if let value {
@@ -97,6 +109,33 @@ struct TileView: View {
             guard isDown else { return }
             isDown = false
             onCancel()
+        }
+    }
+}
+
+/// One list row: a status dot, the label and a short detail on the right. Waiting is red.
+private struct TileRowView: View {
+    let row: TileRow
+
+    var body: some View {
+        let color: Color = switch row.status {
+        case "waiting": DeckStyle.danger
+        case "running": DeckStyle.ok
+        default: DeckStyle.secondaryText
+        }
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(row.label)
+                .font(.system(size: 14, weight: row.status == "waiting" ? .semibold : .regular))
+                .foregroundStyle(row.status == "waiting" ? DeckStyle.danger : DeckStyle.text)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if let detail = row.detail {
+                Text(detail)
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+            }
         }
     }
 }
