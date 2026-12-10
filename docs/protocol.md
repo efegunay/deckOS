@@ -383,7 +383,7 @@ kullanarak geçen payı hesaplar: `mark = (pencere − (resets_at − şimdi)) /
 Şimdiye kadarki ortalama hızla `%100`'e varış `şimdi + (100 − kullanılan) × geçen / kullanılan`.
 Bu sıfırlanmadan önceyse `note` = `Bu hızla 18:40 civarı dolar` (bir günden uzaksa `Çar 14:00`),
 değilse `Bu hızla yeter`; `%100`'de `Doldu`. Pencerenin ilk %5'inde ya da `%1`'in altında tahmin
-anlamsızdır: `mark` ve `note` gönderilmez. Host bu kutucukları yeni veri gelmese de dakikada bir
+anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Host bu kutucukları yeni veri gelmese de dakikada bir
 yeniler (değişmeyen alan gönderilmez).
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",

@@ -54,7 +54,7 @@ struct TileView: View {
                         Meter(value: value, mark: mark)
                     }
                     if let note {
-                        let ahead = (value ?? 0) > (mark ?? 1)
+                        let ahead = (value ?? 0) >= 1 || (value ?? 0) > (mark ?? 1)
                         Text(note)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
@@ -65,7 +65,7 @@ struct TileView: View {
                         Text(detail)
                             .font(.system(size: 13))
                             .foregroundStyle(DeckStyle.secondaryText)
-                            .lineLimit(2)
+                            .lineLimit(note == nil ? 2 : 1)
                             .minimumScaleFactor(0.8)
                     }
                 }
