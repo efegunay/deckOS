@@ -15,7 +15,8 @@ biçimini ve akışını tanımlar. İkisi çelişirse security.md kazanır ve b
 Temel kurallar:
 
 - Remote hiçbir zaman komut, betik, dosya yolu, URL ya da eylem tanımı göndermez. Yalnızca
-  "şu kontrol şu girdiyi aldı" der. Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
+  "şu kontrol şu girdiyi aldı" der. Tek istisna, host'un açtığı bir Claude Code izin sorusuna
+  evet/hayır cevabıdır (`prompt.answer`, bölüm 7.7). Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
   ([security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir)).
 - Durumun doğrusu host'tadır. Remote her bağlantıda tam anlık görüntü alır, sonra yalnızca
   değişiklikler gelir.
@@ -51,6 +52,7 @@ Temel kurallar:
 | fader `begin`/`change` ve döner `delta` hızı (kontrol başına) | 30/s | fazlası atılır |
 | `up`, `cancel`, fader `end` | sınırsız | hız sınırıyla atılmaz (takılı tuş ve kayıp son değer olmasın); `layoutRevision` kontrolü için bölüm 6 |
 | `resync` | bağlantı başına 1/s | fazlası yok sayılır |
+| `prompt.answer` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.7) |
 | Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
 | Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
 | `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
@@ -401,8 +403,11 @@ Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
 ### 7.7 Claude Code izin soruları
 
 Claude Code Mac'te bir araç için izin sorduğunda host soruyu iPad'e gösterebilir; iPad yalnızca
-"izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir. Yeni mesajlar
-yalnızca iki taraf da `claudePrompt.v1` yeteneğini bildirdiyse kullanılır (5.1).
+"izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir.
+
+**Yetenek.** Remote `claudePrompt.v1`'i her zaman bildirir; host onu yalnızca
+`settings.claudeApprovals` açıkken bildirir. İki taraf da bildirmediyse `prompt.*` mesajı
+gönderilmez; gelirse host `unknown_type` döner.
 
 **`prompt.show`** (host → remote):
 
@@ -411,6 +416,7 @@ yalnızca iki taraf da `claudePrompt.v1` yeteneğini bildirdiyse kullanılır (5
   "promptID": "9f2c0d7e5b1a4c3e8d6f0a2b4c6e8f10",
   "folder": "deckOS", "tool": "Bash",
   "summary": "rm -rf node_modules && npm install",
+  "truncated": false, "outsideProject": false, "canAllow": true,
   "expiresIn": 60
 } }
 ```
@@ -418,25 +424,49 @@ yalnızca iki taraf da `claudePrompt.v1` yeteneğini bildirdiyse kullanılır (5
 | Alan | Anlam |
 |---|---|
 | `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
-| `folder` | Claude Code oturumunun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
-| `tool` | Araç adı (`Bash`, `Edit`, `WebFetch`, `mcp__…`), en fazla 64 karakter. |
-| `summary` | Bash'te komutun ilk 300 karakteri; dosya araçlarında dosya adı; `WebFetch`'te alan adı; diğerlerinde yok. Kontrol karakterleri (satır sonu hariç) atılmıştır. |
-| `expiresIn` | Sorunun kalan ömrü, saniye (1-60). Saatler farklı olabileceği için mutlak zaman yok. |
+| `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
+| `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
+| `summary` | Bash: komut, en fazla 300 karakter ve 6 satır. Dosya araçları: proje klasörüne göre yol (`Sources/App.swift`) ya da dışındaysa `~/…` ile yol, en fazla 300 karakter. WebFetch: URL'nin şeması ve alan adı (`https://example.com`). |
+| `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
+| `outsideProject` | Dosya aracının yolu proje klasörünün dışındaysa `true`. |
+| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Host `truncated` ya da `outsideProject` iken `false` gönderir. |
+| `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
+
+Metinler host'ta temizlenir: Unicode Cc ve Cf sınıfındaki her karakter (bidi yön işaretleri,
+sıfır genişlikli karakterler dahil) atılır; yalnızca `summary`'deki satır sonu kalır. Bu
+`folder`, `tool` ve `summary`'nin hepsine uygulanır. Remote metni düz metin olarak çizer:
+Markdown, bağlantı algılama ya da veri algılama yok.
 
 **`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
-Remote kartı kapatır. Bilmediği `promptID`'yi yok sayar.
+`answered`: bir cihaz cevapladı. `expired`: süre doldu. `cancelled`: soru artık cevap
+beklemiyor (Claude Code hook'u kapattı, örneğin terminalden cevaplandığı ya da tur kesildiği için;
+ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `promptID`'yi yok sayar.
 
 **`prompt.answer`** (remote → host): `{ "promptID": "…", "allow": true }`. Yanıt yoktur.
-Host bilinmeyen, süresi geçmiş ya da zaten cevaplanmış `promptID`'yi sessizce yok sayar
-(hangi kimliklerin açık olduğu bu yolla öğrenilemez); `allow` boolean değilse `bad_message`.
-İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
 
-- Remote soruyu, hangi sayfada olursa olsun ekranın ortasında bir kartta gösterir: klasör ve
-  araç, `summary` eş aralıklı yazıyla, geri sayım, **Reddet** ve **İzin ver**. İzin ver kart
-  açıldıktan 0,5 s sonra etkin olur. Birden çok açık soru sırayla gösterilir.
-- Remote soruyu süresi dolunca kendi de kapatır; `prompt.clear` gelmese bile cevap göndermez.
-- Host VPN üzerinden bağlı remote'a `prompt.show` göndermez ve oradan gelen `prompt.answer`'ı
-  yok sayar (security.md 5.5).
+- Host cevabı yalnızca o `promptID` için `prompt.show` gönderdiği, kimliği doğrulanmış ve VPN
+  üzerinden olmayan bağlantıdan kabul eder. Başka her durum (bilinmeyen, süresi geçmiş,
+  cevaplanmış, başka bağlantıya gösterilmiş, biçimsiz `promptID`) sessizce yok sayılır; hangi
+  kimliklerin açık olduğu bu yolla öğrenilemez. `allow` boolean değilse `bad_message`.
+- `canAllow: false` olan bir soruya `allow: true` gelirse yok sayılır.
+- İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
+- Remote yeniden bağlandığında eski cevapları göndermez (K7). Host açık soruları kalan
+  `expiresIn` ile yeniden `prompt.show` olarak gönderir (yeni bir `promptID` üretmez).
+
+**Remote kartı.**
+
+- Hangi sayfada olursa olsun ekranın ortasında açılır ve alttaki tuşlara dokunmayı engeller.
+  Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
+- Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
+  ise metnin sonunda "… (kesildi)", `outsideProject` ise "Proje klasörü dışında" uyarısı.
+- **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
+  her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
+- Yeni sorular kuyruğa girer, görünen kartın yerine geçmez; kartta "1/2" yazar.
+- Süre dolunca remote kartı kendisi de kapatır ve cevap göndermez.
+- Uygulama arka plana geçerken kart gizlenir (uygulama değiştirici ekran görüntüsü almasın).
+  Soru metni diske, önbelleğe ya da günlüğe yazılmaz; bildirim gösterilmez.
+
+**Sınırlar.** `prompt.answer` en fazla 4 KiB ve bağlantı başına 10/s; fazlası atılır.
 
 ## 8. Birden çok cihaz ve bağlantı kopması
 
