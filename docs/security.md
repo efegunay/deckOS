@@ -322,6 +322,14 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
   anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle
   (bölüm 14) eklenecek, o zamana kadar her derleme giriş Keychain'ine düşer (bölüm 4.1).
+- Aşama 3 (temel eylemler) durumu: `app.open`, `keyboard.shortcut`, `shortcuts.run` ve `system`
+  eylemleri çalışır (`Apps/DeckHost/ActionRunner.swift`). Kestirmeler ve `pmset` K8'in 30 s,
+  tek-çalışma ve en fazla 4 sınırına uyar (`RunningActions`). "Mac'te onay iste" engellemeyen bir
+  uyarı penceresidir; varsayılan düğme "Vazgeç", 30 s'de yanıt yoksa iptal. Erişilebilirlik izni
+  her saniye okunur; eksikse ilgili tuşlar devre dışı ve "İzin gerekli" rozetlidir (bölüm 10).
+  Otomasyon izni soru sormadan okunamadığı için verilmiş sayılır; macOS ilk kullanımda sorar.
+  Yapılandırma menüden yeniden yüklenir; eylemi değişen basılı tuşlar iptal edilir (protocol.md
+  6.4). Biçim: [config.md](config.md).
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
   (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`

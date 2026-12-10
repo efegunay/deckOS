@@ -128,6 +128,8 @@ public enum ConfigError: Error, Equatable, Sendable {
     case actionNotSupported(controlID: String, kind: ControlKind)
     case controlOutsideGrid(controlID: String)
     case unknownPage(controlID: String, pageID: String)
+    /// A field the action passes to macOS is malformed (`Action.hasValidFields`).
+    case invalidAction(controlID: String)
 }
 
 extension HostConfig {
@@ -147,8 +149,8 @@ extension HostConfig {
         return try encoder.encode(self)
     }
 
-    /// Structural checks: unique IDs, actions bound to a control kind they support, page
-    /// targets that exist, controls inside the grid.
+    /// Structural checks: unique IDs, actions bound to a control kind they support, well-formed
+    /// action fields, page targets that exist, controls inside the grid.
     public func validate(grid: Grid) throws {
         guard !pages.isEmpty else { throw ConfigError.emptyPages }
         var pageIDs = Set<String>()
@@ -169,6 +171,9 @@ extension HostConfig {
                 if let action = control.action {
                     guard action.supportedControlKinds.contains(control.kind) else {
                         throw ConfigError.actionNotSupported(controlID: control.controlID, kind: control.kind)
+                    }
+                    guard action.hasValidFields else {
+                        throw ConfigError.invalidAction(controlID: control.controlID)
                     }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {
                         throw ConfigError.unknownPage(controlID: control.controlID, pageID: target)
@@ -209,6 +214,13 @@ extension HostConfig {
         let current = currentPageID.flatMap { id in pages.contains { $0.pageID == id } ? id : nil }
             ?? pages.first?.pageID ?? ""
         return Layout(grid: grid, pages: pageLayouts, currentPageID: current)
+    }
+
+    /// Permissions needed by the controls that can run (enabled, with an action). DeckHost asks
+    /// for these at launch and explains them in its menu (security.md 10).
+    public var requiredPermissions: Set<HostPermission> {
+        Set(pages.flatMap(\.controls).filter(\.enabled).compactMap(\.action)
+            .flatMap(\.requiredPermissions))
     }
 
     public func control(id: String) -> ControlConfig? {

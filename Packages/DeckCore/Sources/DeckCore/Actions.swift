@@ -88,6 +88,50 @@ public enum Action: Equatable, Sendable {
         if case .system(let a) = self { return a.isIrreversible }
         return false
     }
+
+    /// macOS permissions the host needs to run this action (security.md 10). Without them the
+    /// control shows a "permission needed" badge and is disabled.
+    public var requiredPermissions: Set<HostPermission> {
+        switch self {
+        case .keyboardShortcut, .mediaKey: return [.accessibility]
+        case .appleScript: return [.automation]
+        case .system(let a): return a.requiredPermissions
+        default: return []
+        }
+    }
+
+    /// Content checks for fields that reach a macOS API or argv. The values come from the Mac's
+    /// own config, never from the network (K2, K3); this only rejects malformed or option-like
+    /// values so a bad file fails at load instead of at a key press.
+    public var hasValidFields: Bool {
+        switch self {
+        case .openApp(let bundleID):
+            // Reverse-DNS characters only (CFBundleIdentifier).
+            return (1...255).contains(bundleID.utf8.count)
+                && bundleID.unicodeScalars.allSatisfy { Self.bundleIDCharacters.contains($0) }
+        case .appleShortcut(let name):
+            // Passed as one argv element to `/usr/bin/shortcuts run` (security.md 5). A leading
+            // "-" would read as an option; control characters have no place in a name.
+            return (1...255).contains(name.utf8.count) && !name.hasPrefix("-")
+                && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+        case .keyboardShortcut(let s):
+            // macOS virtual key codes (kVK_*) are 0...127.
+            return (0...127).contains(s.keyCode)
+        default:
+            return true
+        }
+    }
+
+    private static let bundleIDCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
+}
+
+/// A macOS privacy permission (TCC) an action needs on the host (security.md 10).
+public enum HostPermission: String, Codable, Sendable, CaseIterable {
+    /// Posting keyboard and media key events.
+    case accessibility
+    /// Sending Apple Events (AppleScript, log out / restart / shut down via loginwindow).
+    case automation
 }
 
 public struct KeyboardShortcut: Codable, Equatable, Sendable {
@@ -137,6 +181,16 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
         switch self {
         case .shutDown, .restart, .logOut, .quitAllApps: return true
         case .sleep, .lockScreen: return false
+        }
+    }
+
+    /// Lock screen posts Control-Command-Q; log out, restart and shut down are Apple Events to
+    /// loginwindow; sleep runs `pmset sleepnow` and quit-all uses NSRunningApplication.
+    public var requiredPermissions: Set<HostPermission> {
+        switch self {
+        case .lockScreen: return [.accessibility]
+        case .shutDown, .restart, .logOut: return [.automation]
+        case .sleep, .quitAllApps: return []
         }
     }
 }

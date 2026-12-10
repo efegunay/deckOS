@@ -4,7 +4,7 @@ import DeckCore
 import SwiftUI
 
 /// Mac host: menu bar item, pairing window and device list. Settings UI comes later; the
-/// configuration is `config.json` (see HostStore).
+/// configuration is `config.json` (docs/config.md), edited by hand and reloaded from the menu.
 @main
 struct DeckHostApp: App {
     @StateObject private var controller = HostController()
@@ -26,6 +26,10 @@ final class HostController: ObservableObject {
     @Published var invite: PairingInvite?
     @Published var pending: PendingPairing?
     @Published var pairedName: String?
+    /// Why `config.json` was not loaded, for the menu.
+    @Published var configError: String?
+    /// Permissions the configured actions need and the host does not have (security.md 10).
+    @Published var missingPermissions: Set<HostPermission> = []
 
     private var server: HostServer?
 
@@ -33,8 +37,9 @@ final class HostController: ObservableObject {
         let hostID = HostStore.hostID()
         do {
             let identity = try HostIdentity.loadOrCreate(hostID: hostID)
-            let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(),
-                                config: HostStore.loadConfig(),
+            let (config, configError) = HostStore.loadConfig()
+            self.configError = configError
+            let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(), config: config,
                                 grid: HostStore.grid, app: Self.appInfo)
             let server = HostServer(core: core, identity: identity)
             server.onEvent = { [weak self] in self?.handle($0) }
@@ -42,6 +47,9 @@ final class HostController: ObservableObject {
             devices = core.registry.devices
             status = devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı"
             server.start()
+            updatePermissions()
+            // Ask once at launch if a configured key needs it; the menu explains it later.
+            if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
             status = "Anahtar oluşturulamadı: \(error)"
         }
@@ -78,6 +86,53 @@ final class HostController: ObservableObject {
         server?.removeDevice(id: device.deviceID)
     }
 
+    // MARK: Configuration (docs/config.md)
+
+    func editConfig() {
+        // Make sure the file exists (first launch writes it), then open it in the default JSON
+        // editor; without one, show it in Finder (TextEdit's smart quotes would break JSON).
+        if !FileManager.default.fileExists(atPath: HostStore.configURL.path) { _ = HostStore.loadConfig() }
+        let url = HostStore.configURL
+        if NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+            NSWorkspace.shared.open(url)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+    /// Reads `config.json` again. A bad file keeps the running configuration.
+    func reloadConfig() {
+        guard FileManager.default.fileExists(atPath: HostStore.configURL.path) else {
+            configError = "config.json bulunamadı"
+            return
+        }
+        let (config, error) = HostStore.loadConfig()
+        configError = error
+        guard error == nil else { return }
+        server?.replaceConfig(config)
+        updatePermissions()
+    }
+
+    // MARK: Permissions (security.md 10)
+
+    func requestAccessibility() {
+        Permissions.requestAccessibility()
+        Permissions.openSettings(.accessibility)
+    }
+
+    func openAutomationSettings() {
+        Permissions.openSettings(.automation)
+    }
+
+    /// Accessibility is tracked live; Automation is asked by macOS on first use, so it is listed
+    /// whenever a configured action needs it.
+    private func updatePermissions() {
+        guard let core = server?.core else { return }
+        var missing = core.config.requiredPermissions.subtracting(core.grantedPermissions)
+        if core.config.requiredPermissions.contains(.automation) { missing.insert(.automation) }
+        missingPermissions = missing
+    }
+
     private func handle(_ event: HostServer.Event) {
         switch event {
         case .pairingPending(let p): pending = p
@@ -88,6 +143,8 @@ final class HostController: ObservableObject {
         case .pairingClosed:
             // The 120 s window ended: hide the QR so an expired code is not shown.
             invite = nil
+        case .permissionsChanged:
+            updatePermissions()
         }
     }
 }
@@ -109,6 +166,23 @@ struct HostMenu: View {
             ForEach(controller.devices, id: \.deviceID) { device in
                 Button("Kaldır: \(device.name)") { controller.remove(device) }
             }
+        }
+        Divider()
+        Button("Yapılandırmayı düzenle…") { controller.editConfig() }
+        Button("Yapılandırmayı yeniden yükle") { controller.reloadConfig() }
+            .keyboardShortcut("r")
+        if let error = controller.configError {
+            Text("config.json yüklenmedi: \(error)")
+        }
+        if controller.missingPermissions.contains(.accessibility) {
+            Divider()
+            Text("Kısayol tuşları ve ekran kilidi için Erişilebilirlik izni gerekli.")
+            Button("Erişilebilirlik izni ver…") { controller.requestAccessibility() }
+        }
+        if controller.missingPermissions.contains(.automation) {
+            Divider()
+            Text("Kapat, yeniden başlat ve oturumu kapat ilk kullanımda Otomasyon izni ister.")
+            Button("Otomasyon ayarlarını aç…") { controller.openAutomationSettings() }
         }
         Divider()
         Button("deckOS'tan çık") { NSApplication.shared.terminate(nil) }

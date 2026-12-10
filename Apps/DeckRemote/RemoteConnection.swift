@@ -52,6 +52,7 @@ final class RemoteConnection {
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
+    static let actionFailedStatus = "Eylem Mac'te çalışmadı"
 
     func start() {
         stopped = false
@@ -202,7 +203,7 @@ final class RemoteConnection {
             case .view(let v):
                 onEvent(.view(v))
             case .hostError(let e):
-                if e.code == .actionFailed { onEvent(.status("Eylem Mac'te çalışmadı")) }
+                if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):
                 fail(reason)
             }

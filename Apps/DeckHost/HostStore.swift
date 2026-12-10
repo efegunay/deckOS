@@ -39,21 +39,62 @@ enum HostStore {
         try write(registry.encoded(), to: devicesURL)
     }
 
-    /// The configuration, or a one-key default on first launch. There is no settings UI yet;
-    /// edit `config.json` by hand and relaunch.
-    static func loadConfig() -> HostConfig {
-        if let data = try? Data(contentsOf: configURL), let config = try? HostConfig.decode(data),
-           (try? config.validate(grid: grid)) != nil {
-            return config
+    /// Reads `config.json` (format: docs/config.md). On first launch writes the example
+    /// layout. A file that does not decode or validate is left untouched; the example layout
+    /// is used in memory and `error` says what is wrong, for the menu.
+    static func loadConfig() -> (config: HostConfig, error: String?) {
+        guard let data = try? Data(contentsOf: configURL) else {
+            let config = exampleConfig()
+            if !FileManager.default.fileExists(atPath: configURL.path), let data = try? config.encoded() {
+                try? write(data, to: configURL)
+            }
+            return (config, nil)
         }
-        let config = HostConfig(pages: [PageConfig(pageID: UUID().uuidString, title: "Ana", controls: [
-            ControlConfig(controlID: UUID().uuidString, kind: .key, col: 0, row: 0, title: "Hesap Makinesi",
-                          action: .openApp(bundleID: "com.apple.calculator")),
+        do {
+            let config = try HostConfig.decode(data)
+            try config.validate(grid: grid)
+            return (config, nil)
+        } catch {
+            return (exampleConfig(), describe(error))
+        }
+    }
+
+    /// The first-launch layout: a few apps, two shortcuts and two system actions. Apple
+    /// Shortcuts are left out because their names are the user's own (see docs/config.md).
+    static func exampleConfig() -> HostConfig {
+        func key(_ id: String, _ col: Int, _ row: Int, _ title: String, _ action: Action) -> ControlConfig {
+            ControlConfig(controlID: id, kind: .key, col: col, row: row, title: title, action: action)
+        }
+        return HostConfig(pages: [PageConfig(pageID: "main", title: "Ana", controls: [
+            key("safari", 0, 0, "Safari", .openApp(bundleID: "com.apple.Safari")),
+            key("finder", 1, 0, "Finder", .openApp(bundleID: "com.apple.finder")),
+            key("notes", 2, 0, "Notlar", .openApp(bundleID: "com.apple.Notes")),
+            key("music", 3, 0, "Müzik", .openApp(bundleID: "com.apple.Music")),
+            key("calculator", 4, 0, "Hesap Makinesi", .openApp(bundleID: "com.apple.calculator")),
+            // kVK_Space = 49, kVK_ANSI_4 = 21.
+            key("spotlight", 0, 1, "Spotlight",
+                .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
+            key("screenshot", 1, 1, "Ekran görüntüsü",
+                .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
+            key("lock", 3, 2, "Ekranı kilitle", .system(.lockScreen)),
+            key("sleep", 4, 2, "Uyku", .system(.sleep)),
         ])])
-        if !FileManager.default.fileExists(atPath: configURL.path), let data = try? config.encoded() {
-            try? write(data, to: configURL)
+    }
+
+    /// A short, user-facing reason for a bad `config.json`.
+    static func describe(_ error: Error) -> String {
+        switch error {
+        case ConfigError.unsupportedSchemaVersion(let v): return "Desteklenmeyen schemaVersion: \(v)"
+        case ConfigError.duplicateControlID(let id): return "controlID iki kez var: \(id)"
+        case ConfigError.duplicatePageID(let id): return "pageID iki kez var: \(id)"
+        case ConfigError.emptyPages: return "Hiç sayfa yok"
+        case ConfigError.actionNotSupported(let id, _): return "Bu eylem bu kontrol tipine bağlanamaz: \(id)"
+        case ConfigError.controlOutsideGrid(let id): return "Kontrol ızgaranın dışında (5×3): \(id)"
+        case ConfigError.unknownPage(let id, let page): return "\(id) bilinmeyen sayfaya gidiyor: \(page)"
+        case ConfigError.invalidAction(let id): return "Eylem alanı hatalı: \(id)"
+        case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
+        default: return error.localizedDescription
         }
-        return config
     }
 
     /// Writes through a 0600 temp file and an atomic replace, so the file is never readable by
@@ -73,25 +114,5 @@ enum HostStore {
             try fm.moveItem(at: tmp, to: url)
         }
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-    }
-}
-
-/// Runs the actions this build supports. Only `app.open` (the thin slice); the bundle ID comes
-/// from the Mac's config, never from the network (security.md K1, K3, section 5).
-enum ActionRunner {
-    static func run(_ action: Action, completion: @escaping (Bool) -> Void) {
-        switch action {
-        case .openApp(let bundleID):
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-                return completion(false)
-            }
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
-            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-                DispatchQueue.main.async { completion(error == nil) }
-            }
-        default:
-            completion(false)
-        }
     }
 }
