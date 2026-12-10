@@ -281,7 +281,7 @@ final class ClaudePromptSessionTests: XCTestCase {
                               capabilities: capabilities)
         let replies = sentMessages(host.receive(frame(.hello(hello), id: 1), now: 0))
         guard case .hello(let h)? = replies.first, case .authChallenge(let c)? = replies.last else {
-            throw XCTSkip("handshake failed: \(replies)")
+            XCTFail("handshake failed: \(replies)"); throw HandshakeFailed()
         }
         XCTAssertTrue(h.capabilities.contains(ClaudePermission.capability), "the host always declares it")
         let nonce = try XCTUnwrap(Base64URL.decode(c.nonce))
@@ -376,3 +376,5 @@ final class ClaudePromptSessionTests: XCTestCase {
         XCTAssertEqual(remote.answerPrompt(promptID: show.promptID, allow: true), [])
     }
 }
+
+private struct HandshakeFailed: Error {}

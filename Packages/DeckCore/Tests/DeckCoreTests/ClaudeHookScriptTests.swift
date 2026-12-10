@@ -155,6 +155,10 @@ final class ClaudeHookScriptTests: XCTestCase {
 
     func requireCurl() throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/curl") else {
+            // CI installs curl, so a missing curl there is a failure, not a skip.
+            if ProcessInfo.processInfo.environment["CI"] != nil {
+                XCTFail("/usr/bin/curl is missing in CI"); throw XCTSkip("no curl")
+            }
             throw XCTSkip("/usr/bin/curl is not installed here")
         }
     }
