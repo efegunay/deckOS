@@ -16,6 +16,9 @@ final class RemoteConnection {
         case icon(hash: String, png: Data)
         /// The open icon request is answered; more may be asked for.
         case iconsIdle
+        /// A Claude Code permission prompt for the card, or the end of one (protocol.md 7.7).
+        case promptShow(PromptShowBody)
+        case promptClear(PromptClearBody)
         case disconnected
         /// Stop retrying; the user must act (re-pair, update an app).
         case failed(String)
@@ -98,6 +101,11 @@ final class RemoteConnection {
 
     func rotary(controlID: String, delta: Int) {
         perform(session?.rotary(controlID: controlID, delta: delta, t: Self.now) ?? [])
+    }
+
+    /// "Allow" or "Deny" on the card. Sent only on the live connection; never queued (K7).
+    func answerPrompt(promptID: String, allow: Bool) {
+        perform(session?.answerPrompt(promptID: promptID, allow: allow) ?? [])
     }
 
     // MARK: Discovery
@@ -241,6 +249,10 @@ final class RemoteConnection {
                 onEvent(.icon(hash: hash, png: png))
             case .iconsIdle:
                 onEvent(.iconsIdle)
+            case .promptShow(let body):
+                onEvent(.promptShow(body))
+            case .promptClear(let body):
+                onEvent(.promptClear(body))
             case .hostError(let e):
                 if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):
