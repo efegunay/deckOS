@@ -602,9 +602,11 @@ public final class HostConnection {
         case .openAppMenu(let app):
             // The menu acts on this app until it is opened again, whatever the slots do later.
             view.appMenuTarget = app
+            view.appMenuDisplays = core.desktop.displays.map(\.id)
             return statesChanged() + showPage(.go(pageID: DynamicLayout.appMenuPageID))
         case .openAudioMenu(let appID):
             view.audioMenuTarget = appID
+            view.audioMenuDevices = core.mixr.devices.map(\.uid)
             return statesChanged() + showPage(.go(pageID: DynamicLayout.audioMenuPageID))
         case .nextGroup(let kind):
             if kind == .apps { view.appsGroup += 1 } else { view.audioGroup += 1 }
@@ -636,7 +638,7 @@ public final class HostConnection {
             dragBinding[body.controlID] = binding
         case .fader(let phase, _):
             guard dragBinding[body.controlID] == binding else {
-                if phase == .end { dragBinding[body.controlID] = nil }
+                dragBinding[body.controlID] = nil
                 dragging.remove(body.controlID)
                 return []
             }

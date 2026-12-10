@@ -422,3 +422,36 @@ final class DynamicPagesTests: XCTestCase {
         for case .send(let d) in host.statesChanged() { _ = remote.receive(d, now: 1) }
     }
 }
+
+/// Review follow-ups: per-connection menu targets and lists bound when a menu opens.
+extension DynamicPagesTests {
+    func testEachConnectionHasItsOwnMenuTarget() {
+        let core = makeCore()
+        let (h1, r1) = connected(core)
+        let (h2, r2) = connected(core)
+        tap("toApps", h1, r1)
+        tap("toApps", h2, r2)
+        tap(DynamicSlot.app(0).controlID, h1, r1)
+        tap(DynamicSlot.app(3).controlID, h2, r2)
+        XCTAssertEqual(state(r1, .appMenuTitle)?.title, "Safari")
+        XCTAssertEqual(state(r2, .appMenuTitle)?.title, "Chrome")
+        let quit = tap(DynamicSlot.appMenuQuit.controlID, h1, r1)
+        guard case .runDynamic(.app(.quit(let app)), _)? = quit.host.first else { return XCTFail("\(quit.host)") }
+        XCTAssertEqual(app, safari)
+    }
+
+    func testDisplayKeysKeepTheDisplayTheyShowed() {
+        let core = makeCore()
+        let (host, remote) = connected(core)
+        tap("toApps", host, remote)
+        tap(DynamicSlot.app(0).controlID, host, remote)
+        XCTAssertEqual(state(remote, .appMenuDisplay(0))?.title, "→ LG HDR 4K")
+        // A display connects on the left: the list reorders, the open menu does not.
+        let left = DisplayInfo(id: 9, name: "GIGABYTE", isBuiltin: false, frame: Rect(x: -1920, y: 0, width: 1920, height: 1080))
+        core.desktop.displays.insert(left, at: 0)
+        deliverPatch(host, remote)
+        let move = tap(DynamicSlot.appMenuDisplay(0).controlID, host, remote)
+        guard case .runDynamic(.app(.moveWindows(_, let d)), _)? = move.host.first else { return XCTFail("\(move.host)") }
+        XCTAssertEqual(d.id, lg.id)
+    }
+}

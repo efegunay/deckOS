@@ -6,6 +6,10 @@ public struct DynamicView: Equatable, Sendable {
     public var appMenuTarget: RunningApp?
     /// Mixr app ID of the audio menu.
     public var audioMenuTarget: String?
+    /// Display IDs and device UIDs as they were when the menu opened, so a key keeps pointing
+    /// at the display or device it showed even if the lists reorder (protocol.md 7.5).
+    public var appMenuDisplays: [UInt32] = []
+    public var audioMenuDevices: [String] = []
     public var appsGroup = 0
     public var audioGroup = 0
 
@@ -141,8 +145,10 @@ extension HostCore {
             }
             return key(DynamicText.quit, enabled: true, .app(.quit(app), thenBack: true))
         case .appMenuDisplay(let i):
-            guard desktop.displays.indices.contains(i) else { return hidden }
-            let display = desktop.displays[i]
+            guard view.appMenuDisplays.indices.contains(i),
+                  let display = desktop.displays.first(where: { $0.id == view.appMenuDisplays[i] }) else {
+                return hidden
+            }
             let title = "→ " + display.title
             guard accessibility else { return key(title, badge: Self.permissionBadge, enabled: false, .none) }
             guard let app = appMenuTarget else { return key(title, enabled: false, .none) }
@@ -159,7 +165,8 @@ extension HostCore {
                 return mixrControl(.mixrAppMute(appID: appID), title: muteTitle(appID), binding: appID)
             default:
                 let uid = mixr.app(appID)?.outputUID
-                let device = uid.map { u in mixr.devices.first { $0.uid == u }?.name ?? u }
+                // An unknown device shows a generic title, never its UID (security.md 5.1).
+                let device = uid.map { u in mixr.devices.first { $0.uid == u }?.name ?? DynamicText.output }
                 return key(device ?? DynamicText.systemOutput, badge: nil, enabled: true,
                            .openAudioMenu(appID: appID))
             }
@@ -171,7 +178,7 @@ extension HostCore {
 
         case .audioMenuTitle:
             guard let id = view.audioMenuTarget, let entry = audioEntry(id) else {
-                return key(view.audioMenuTarget ?? "—", badge: DynamicText.gone, enabled: false, .none)
+                return key("—", badge: view.audioMenuTarget == nil ? nil : DynamicText.gone, enabled: false, .none)
             }
             return key(entry.name, badge: entry.playing ? nil : MixrAPI.notPlayingBadge, enabled: false, .none)
         case .audioMenuPlayPause:
@@ -197,9 +204,12 @@ extension HostCore {
                 uid = nil
                 title = DynamicText.systemOutput
             } else {
-                guard mixr.devices.indices.contains(i - 1) else { return hidden }
-                uid = mixr.devices[i - 1].uid
-                title = mixr.devices[i - 1].name
+                guard view.audioMenuDevices.indices.contains(i - 1),
+                      let device = mixr.devices.first(where: { $0.uid == view.audioMenuDevices[i - 1] }) else {
+                    return hidden
+                }
+                uid = device.uid
+                title = device.name
             }
             var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id,
                                       thenBack: true)
