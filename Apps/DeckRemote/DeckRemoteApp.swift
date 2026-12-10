@@ -47,6 +47,9 @@ final class RemoteController: ObservableObject {
     /// Uptime of the last touch sent to the Mac, so a page change that follows it is not
     /// taken for an automatic one (DeckSounds.pageChanged).
     private var lastTouchAt: Double = -.infinity
+    /// The first view after a (re)connect starts on the Mac's page for a new connection; that
+    /// change is not an automatic page and plays no sound.
+    private var awaitingFirstView = true
 
     func resume() {
         guard connection == nil, let record else { return }
@@ -271,9 +274,11 @@ final class RemoteController: ObservableObject {
 
     private func showPrompt(_ body: PromptShowBody) {
         let wasEmpty = prompts.current == nil
+        let shownBefore = prompts.current?.body.promptID
         guard prompts.show(body, now: Self.uptime) else { return }
         if wasEmpty { releaseHeldControls() }
-        DeckSounds.prompt()
+        // Only a card that just came on screen sounds, not one queued behind it or sent again.
+        if prompts.current?.body.promptID != shownBefore { DeckSounds.prompt() }
         updatePromptTimer()
     }
 
@@ -312,6 +317,7 @@ final class RemoteController: ObservableObject {
 
     private func start(_ c: RemoteConnection) {
         connection = c
+        awaitingFirstView = true
         c.onEvent = { [weak self] in self?.handle($0) }
         c.start()
     }
@@ -339,10 +345,11 @@ final class RemoteController: ObservableObject {
             }
         case .view(let v):
             // A page change with no touch just before it came from the Mac's automatic pages.
-            if let old = view?.layout.currentPageID, old != v.layout.currentPageID,
+            if !awaitingFirstView, let old = view?.layout.currentPageID, old != v.layout.currentPageID,
                Self.uptime - lastTouchAt > Self.ownPageChangeWindow {
                 DeckSounds.pageChanged()
             }
+            awaitingFirstView = false
             view = v
             fetchIcons()
         case .icon(let hash, let png):
