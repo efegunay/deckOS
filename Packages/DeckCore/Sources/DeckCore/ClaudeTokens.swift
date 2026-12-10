@@ -49,7 +49,7 @@ public enum LocalHTTP {
             let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
-        if headers["transfer-encoding"] != nil { return .reject(status: 411) }
+        if headers["transfer-encoding"] != nil { return .reject(status: 501) }
         if let enc = headers["content-encoding"], enc.lowercased() != "identity" { return .reject(status: 415) }
         guard let lengthText = headers["content-length"], let length = Int(lengthText), length >= 0 else {
             return .reject(status: 411)
@@ -62,11 +62,25 @@ public enum LocalHTTP {
                                          headers: headers, body: Data(body)))
     }
 
+    /// Checks a request to the local OTLP receiver before its body is parsed; nil means accept
+    /// (security.md 5.3). The Host check stops DNS rebinding: a web page whose name now resolves
+    /// to 127.0.0.1 still sends its own name. `application/json` already needs a CORS preflight,
+    /// and OPTIONS gets 405.
+    public static func checkMetricsRequest(_ r: LocalHTTPRequest, port: UInt16) -> Int? {
+        let hosts: Set<String> = ["127.0.0.1:\(port)", "localhost:\(port)"]
+        guard let host = r.headers["host"]?.lowercased(), hosts.contains(host) else { return 421 }
+        guard r.path == "/v1/metrics" else { return 404 }
+        guard r.method == "POST" else { return 405 }
+        guard r.headers["content-type"]?.lowercased().hasPrefix("application/json") == true else { return 415 }
+        return nil
+    }
+
     /// A short response; the receiver closes the connection after it.
     public static func response(status: Int) -> Data {
         let reason = [200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed",
                       411: "Length Required", 413: "Payload Too Large", 415: "Unsupported Media Type",
-                      431: "Request Header Fields Too Large"][status] ?? "Error"
+                      421: "Misdirected Request", 431: "Request Header Fields Too Large",
+                      501: "Not Implemented"][status] ?? "Error"
         let body = status == 200 ? "{}" : ""
         return Data(("HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\n"
             + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)").utf8)
@@ -219,8 +233,9 @@ public struct ClaudeTokenTracker: Equatable, Sendable {
     }
 
     private var events: [Event] = []
-    /// Last total per cumulative series.
-    private var lastTotals: [String: Double] = [:]
+    /// Last total and when it was seen, per cumulative series.
+    private var lastTotals: [String: LastTotal] = [:]
+    private struct LastTotal: Equatable, Sendable { var total: Double; var seen: Double }
     /// True once any point arrived, so the tile can tell "no data yet" from "idle".
     public private(set) var hasData = false
 
@@ -230,10 +245,16 @@ public struct ClaudeTokenTracker: Equatable, Sendable {
         for p in points {
             var tokens = p.value
             if p.cumulative {
-                let last = lastTotals[p.seriesKey]
+                let last = lastTotals[p.seriesKey]?.total
                 // A smaller total means the series restarted: count it from zero.
                 tokens = last.map { p.value >= $0 ? p.value - $0 : p.value } ?? 0
-                if last != nil || lastTotals.count < Self.maxSeries { lastTotals[p.seriesKey] = p.value }
+                if last == nil, lastTotals.count >= Self.maxSeries {
+                    // Ended sessions leave stale series behind: forget those not seen in the window.
+                    lastTotals = lastTotals.filter { now - $0.value.seen <= Self.window }
+                }
+                if last != nil || lastTotals.count < Self.maxSeries {
+                    lastTotals[p.seriesKey] = LastTotal(total: p.value, seen: now)
+                }
             }
             hasData = true
             guard tokens > 0 else { continue }

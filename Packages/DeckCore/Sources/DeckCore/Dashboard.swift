@@ -251,11 +251,10 @@ public struct DashboardState: Equatable, Sendable {
         func one(_ v: Double) -> String {
             String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")
         }
-        switch value {
-        case ..<1_000: return String(Int(value.rounded()))
-        case ..<1_000_000: return one(value / 1_000) + " bin"
-        default: return one(value / 1_000_000) + " mn"
-        }
+        // Compare rounded values so 999.6 reads "1,0 bin", not "1000" (and likewise for "mn").
+        if value.rounded() < 1_000 { return String(Int(value.rounded())) }
+        if (value / 100).rounded() < 10_000 { return one(value / 1_000) + " bin" }
+        return one(value / 1_000_000) + " mn"
     }
 
     /// "$3,12" (Turkish decimal comma).

@@ -28,11 +28,28 @@ final class ClaudeTokensTests: XCTestCase {
         XCTAssertEqual(LocalHTTP.parse(Data("POST /v1/metrics HTTP/1.1\r\n\r\n".utf8)), .reject(status: 411))
         XCTAssertEqual(LocalHTTP.parse(request("{}", headers: "Content-Encoding: gzip\r\n")), .reject(status: 415))
         XCTAssertEqual(LocalHTTP.parse(Data("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".utf8)),
-                       .reject(status: 411))
+                       .reject(status: 501))
         let huge = "POST / HTTP/1.1\r\nContent-Length: \(LocalHTTP.maxBodyBytes + 1)\r\n\r\n"
         XCTAssertEqual(LocalHTTP.parse(Data(huge.utf8)), .reject(status: 413))
         let longHeaders = Data(("POST / HTTP/1.1\r\nX: " + String(repeating: "a", count: LocalHTTP.maxHeaderBytes)).utf8)
         XCTAssertEqual(LocalHTTP.parse(longHeaders), .reject(status: 431))
+    }
+
+    func testMetricsRequestChecks() throws {
+        func check(_ text: String) throws -> Int? {
+            guard case .request(let r) = LocalHTTP.parse(Data(text.utf8)) else { throw XCTSkip("unparsed") }
+            return LocalHTTP.checkMetricsRequest(r, port: 4318)
+        }
+        let json = "Content-Type: application/json\r\nContent-Length: 0\r\n\r\n"
+        XCTAssertNil(try check("POST /v1/metrics HTTP/1.1\r\nHost: 127.0.0.1:4318\r\n" + json))
+        XCTAssertNil(try check("POST /v1/metrics HTTP/1.1\r\nHost: LOCALHOST:4318\r\n" + json))
+        // DNS rebinding: a web page's own name in Host.
+        XCTAssertEqual(try check("POST /v1/metrics HTTP/1.1\r\nHost: evil.example:4318\r\n" + json), 421)
+        XCTAssertEqual(try check("POST /v1/metrics HTTP/1.1\r\n" + json), 421)
+        XCTAssertEqual(try check("POST /v1/traces HTTP/1.1\r\nHost: 127.0.0.1:4318\r\n" + json), 404)
+        XCTAssertEqual(try check("OPTIONS /v1/metrics HTTP/1.1\r\nHost: 127.0.0.1:4318\r\n" + json), 405)
+        XCTAssertEqual(try check("POST /v1/metrics HTTP/1.1\r\nHost: 127.0.0.1:4318\r\n"
+                                 + "Content-Type: text/plain\r\nContent-Length: 0\r\n\r\n"), 415)
     }
 
     func testHTTPResponse() {
@@ -123,6 +140,23 @@ final class ClaudeTokensTests: XCTestCase {
         t.record([p(.input, 800, cumulative: true)], at: 110)   // +300
         t.record([p(.input, 50, cumulative: true)], at: 120)    // restart: +50
         XCTAssertEqual(t.rate(now: 120).perMinute, 350)
+    }
+
+    func testStaleCumulativeSeriesAreForgotten() {
+        var t = ClaudeTokenTracker()
+        for i in 0..<ClaudeTokenTracker.maxSeries {
+            t.record([p(.input, 10, cumulative: true, key: "old\(i)")], at: 0)
+        }
+        // Long after the old sessions ended, a new session still gets a baseline.
+        t.record([p(.input, 100, cumulative: true, key: "new")], at: 10_000)
+        t.record([p(.input, 400, cumulative: true, key: "new")], at: 10_010)
+        XCTAssertEqual(t.rate(now: 10_010).perMinute, 300)
+    }
+
+    func testCountRoundsAtBoundaries() {
+        XCTAssertEqual(DashboardState.count(999.4), "999")
+        XCTAssertEqual(DashboardState.count(999.6), "1,0 bin")
+        XCTAssertEqual(DashboardState.count(999_960), "1,0 mn")
     }
 
     func testSeriesBucketsOldestFirst() {

@@ -41,7 +41,7 @@ final class OTLPReceiver {
                 guard let self else { return }
                 if case .failed(let error) = state {
                     self.log.error("OTLP listener failed: \(String(describing: error), privacy: .public)")
-                    self.failure = "127.0.0.1:\(Self.port) kullanımda; token/dk kutucuğu veri alamaz."
+                    self.failure = "127.0.0.1:\(Self.port) açılamadı (kullanımda olabilir); token/dk kutucuğu DeckHost yeniden açılana dek veri alamaz."
                     self.onFailureChange()
                     self.listener?.cancel()
                     self.listener = nil
@@ -94,9 +94,7 @@ final class OTLPReceiver {
     }
 
     private func handle(_ r: LocalHTTPRequest) -> Int {
-        guard r.path == "/v1/metrics" else { return 404 }
-        guard r.method == "POST" else { return 405 }
-        guard r.headers["content-type"]?.lowercased().hasPrefix("application/json") == true else { return 415 }
+        if let status = LocalHTTP.checkMetricsRequest(r, port: Self.port) { return status }
         guard let points = OTLPTokenUsage.parse(r.body) else { return 400 }
         tracker.record(points, at: Date().timeIntervalSince1970)
         publish()
