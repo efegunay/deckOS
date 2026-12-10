@@ -740,9 +740,10 @@ public final class HostConnection {
         lastTouch = now
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
+        // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Geri" (7.5).
+        guard let i = visible.firstIndex(of: shownPageID) else { return [] }
         let destination: String?
         if let direction = body.direction {
-            guard let i = visible.firstIndex(of: shownPageID) else { return [] }
             let j = direction == .next ? i + 1 : i - 1
             destination = visible.indices.contains(j) ? visible[j] : nil
         } else {

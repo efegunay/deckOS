@@ -122,6 +122,7 @@ remote                                     host
   | <-- state.patch / page.show / icon.data - |
   | <-- prompt.show / prompt.clear ---------- |   yalnızca claudePrompt.v1 (7.7)
   | --- prompt.answer ----------------------> |
+  | --- page.request -----------------------> |   yalnızca pageRequest.v1 (7.3)
   | <-> ping / pong                           |
 ```
 
@@ -144,7 +145,7 @@ Host yanıtı aynı biçimdedir ve `body.selected` alanında seçilen ana sürü
 
 ```json
 { "type": "hello", "re": 1, "body": { "selected": 1, "hostID": "…", "app": { … },
-  "role": "host", "capabilities": ["icons.v1"] } }
+  "role": "host", "capabilities": ["icons.v1", "claudePrompt.v1", "pageRequest.v1"] } }
 ```
 
 Sürüm kuralları:

@@ -61,13 +61,13 @@ Remote → host yönünde izinli mesajların tam listesi:
   (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `page.request`
   (`next`/`previous` ya da host'un verdiği gizli olmayan bir `pageID`), `ping`, `pong`.
 
-Eylemi tetikleyen tek mesaj `input`'tur. `page.request` eylem değildir: yalnızca o bağlantının
-gösterdiği sayfayı değiştirmeyi ister, Mac'te bir şey çalıştırmaz; hangi sayfanın gösterileceğine
-host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3). Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
+Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
 anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
 komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
-eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yapan her değişiklik bu
-belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
+eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. `page.request` eylem değildir: yalnızca o
+bağlantının gösterdiği sayfayı değiştirmeyi ister, Mac'te bir şey çalıştırmaz; hangi sayfanın
+gösterileceğine host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3). Bu
+listeye ekleme yapan her değişiklik bu belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
 
 Dinamik sayfalarda da (bölüm 5.1) remote yalnızca host'un ürettiği bir yuva kimliği
@@ -575,8 +575,8 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 ### 5.10 Otomatik sayfa ve gece saati
 
 - Kurallar (`autoPages`) yalnızca Mac'teki yapılandırmadadır (K2) ve yalnızca bir bağlantının
-  gösterdiği sayfayı değiştirir; hiçbir eylem çalıştırmaz. iPad'den sayfa seçen mesaj yine yoktur
-  (K1). İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
+  gösterdiği sayfayı değiştirir; hiçbir eylem çalıştırmaz. iPad yalnızca kaydırma ve sayfa
+  noktalarıyla `page.request` gönderebilir; o da eylem değildir ve host karar verir (K1). İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
 - `app.front` için DeckHost öndeki uygulamanın paket kimliğini `NSWorkspace`'ten okur (ek izin
   gerekmez); bu kimlik iPad'e gönderilmez, günlüğe yazılmaz.
 - Gece saati iPad'de yereldir, Mac'e bir şey göndermez. Bir izin sorusu kartı açıkken gösterilmez,

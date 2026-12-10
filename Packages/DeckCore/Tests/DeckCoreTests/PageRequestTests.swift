@@ -55,7 +55,19 @@ extension DynamicPagesTests {
         XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.appMenuPageID)
         XCTAssertEqual(pageShows(swipe(.next, host, remote).sent), [])
         XCTAssertEqual(pageShows(swipe(.previous, host, remote).sent), [])
+        let dot = deliver(remote.requestPage(PageRequestBody(pageID: "main")), host, remote)
+        XCTAssertEqual(pageShows(dot.sent), [], "a dot does not leave a menu either")
         XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.appMenuPageID)
+    }
+
+    func testOversizedRequestIsDropped() {
+        let (host, _) = connected(makeCore())
+        // Valid apart from its size (unknown fields are ignored): without the limit it would move.
+        let pad = String(repeating: "x", count: PageRequest.maxBytes)
+        let frame = Data(#"{"type":"page.request","id":7,"body":{"direction":"next","pad":"\#(pad)"}}"#.utf8)
+        XCTAssertEqual(host.receive(frame, now: 1), [])
+        let small = Data(#"{"type":"page.request","id":8,"body":{"direction":"next","pad":"x"}}"#.utf8)
+        XCTAssertEqual(host.receive(small, now: 1).count, 1, "the same request under the limit moves")
     }
 
     func testPageDotGoesOnlyToVisiblePages() {

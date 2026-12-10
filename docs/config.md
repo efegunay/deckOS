@@ -71,14 +71,15 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 
 - Sayfa tuşu yalnızca o iPad'in görünümünü değiştirir; Mac'te bir şey çalışmaz (protocol.md 7.3,
   security.md 5). İki iPad farklı sayfalarda olabilir.
-- iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. Sayfalar arasında kaydırarak
-  geçiş yoktur: her sayfaya bir dönüş tuşu (ör. `back`) koy, yoksa o sayfadan çıkılamaz.
+- iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. iPad'de sola/sağa kaydırmak ya da
+  bir noktaya dokunmak dosyadaki sırayla sonraki/önceki ya da o sayfaya geçer (uçlarda sarmaz;
+  protocol.md 7.3). Menü sayfalarına kaydırılamaz, menüden de kaydırarak çıkılmaz.
 - Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
 
 ### Otomatik sayfa (`autoPages`)
 
 Mac'te bir şey olunca iPad'i bir sayfaya götüren kurallar. Kurallar yalnızca bu dosyadadır;
-iPad sayfa seçemez (protocol.md 7.3, K1).
+iPad yalnızca kaydırma ve sayfa noktalarıyla sayfa isteyebilir (protocol.md 7.3, K1).
 
 ```json
 "autoPages": [

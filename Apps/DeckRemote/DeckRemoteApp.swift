@@ -130,6 +130,7 @@ final class RemoteController: ObservableObject {
             guard prompts.current == nil else { return }
             heldKeys.insert(controlID)
             lastTouchAt = Self.uptime
+            lastControlAt = Self.uptime
             DeckSounds.click()
         } else {
             heldKeys.remove(controlID)
@@ -142,12 +143,19 @@ final class RemoteController: ObservableObject {
     func mediaPress(_ controlID: String, _ part: MediaPart) {
         guard prompts.current == nil else { return }
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         DeckSounds.click()
         connection?.press(controlID: controlID, event: .down, part: part)
     }
 
-    /// A finger is on a key or fader now: a swipe that started there is not a page swipe.
-    var isTouchingControl: Bool { !heldKeys.isEmpty || !draggedFaders.isEmpty }
+    /// Uptime of the last key, card button, fader or rotary event (not page requests).
+    private var lastControlAt: Double = -.infinity
+
+    /// A finger is on a key or fader, or just turned a rotary or pressed a card button: a drag
+    /// that started there is not a page swipe.
+    var isTouchingControl: Bool {
+        !heldKeys.isEmpty || !draggedFaders.isEmpty || Self.uptime - lastControlAt < 0.5
+    }
 
     /// Swipe or page dot (protocol.md 7.3): only a request; the Mac picks the page and answers
     /// with `page.show`. Not under the permission card.
@@ -169,6 +177,7 @@ final class RemoteController: ObservableObject {
 
     func fader(_ controlID: String, _ phase: FaderPhase, _ value: Double) {
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         if phase == .end {
             // A drag the card already ended was sent its `end`; the host ignores a second one.
             guard draggedFaders.removeValue(forKey: controlID) != nil else { return }
@@ -191,6 +200,7 @@ final class RemoteController: ObservableObject {
     func rotary(_ controlID: String, _ delta: Int) {
         guard delta != 0, prompts.current == nil else { return }
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         pendingDelta[controlID, default: 0] += delta
         throttle(controlID)
     }
@@ -393,9 +403,10 @@ struct ContentView: View {
     @State private var showingSettings = false
     /// Last touch anywhere on the deck, for the night clock.
     @State private var lastTouch = Date()
-    /// Whether the drag in progress may become a page swipe: false when it began on a key or
-    /// fader (that touch already went to the Mac as `down`/`begin`).
-    @State private var swipeAllowed: Bool?
+    /// Whether the drag that started at `start` may become a page swipe: false when it began on
+    /// a key, fader or rotary (that touch already went to the Mac). Keyed by the start point,
+    /// so a drag SwiftUI cancelled without `onEnded` cannot leave a stale answer.
+    @State private var swipe: (start: CGPoint, allowed: Bool)?
 
     var body: some View {
         ZStack {
@@ -458,12 +469,14 @@ struct ContentView: View {
     /// keys and faders (empty cells, gaps, tiles without an action, the dots).
     private var pageSwipe: some Gesture {
         DragGesture(minimumDistance: 30)
-            .onChanged { _ in
-                if swipeAllowed == nil { swipeAllowed = !controller.isTouchingControl }
+            .onChanged { value in
+                if swipe?.start != value.startLocation {
+                    swipe = (value.startLocation, !controller.isTouchingControl)
+                }
             }
             .onEnded { value in
-                defer { swipeAllowed = nil }
-                guard swipeAllowed == true else { return }
+                defer { swipe = nil }
+                guard let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
                 let dx = value.translation.width, dy = value.translation.height
                 guard abs(dx) > 80, abs(dx) > 2 * abs(dy) else { return }
                 controller.requestPage(PageRequestBody(direction: dx < 0 ? .next : .previous))
