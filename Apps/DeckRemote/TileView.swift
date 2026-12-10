@@ -10,6 +10,10 @@ struct TileView: View {
     let value: Double?
     /// History, oldest first, 0...1 (protocol.md 7.6); drawn instead of the meter.
     let series: [Double]?
+    /// Elapsed share of a limit window, drawn as a notch on the meter (protocol.md 7.6).
+    let mark: Double?
+    /// One short line under the meter, red when usage is ahead of `mark` (protocol.md 7.6).
+    let note: String?
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -47,7 +51,15 @@ struct TileView: View {
                         Sparkline(values: series)
                             .frame(maxHeight: big ? 64 : 36)
                     } else if let value {
-                        Meter(value: value)
+                        Meter(value: value, mark: mark)
+                    }
+                    if let note {
+                        let ahead = (value ?? 0) > (mark ?? 1)
+                        Text(note)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     if let detail {
                         Text(detail)
@@ -116,18 +128,30 @@ private struct Sparkline: View {
     }
 }
 
-/// A 0...1 bar in a recessed well, amber like the deck's accent.
+/// A 0...1 bar in a recessed well, amber like the deck's accent. With a `mark` (time passed in
+/// the limit window) it draws a notch there, and turns red when usage is ahead of that pace.
 private struct Meter: View {
     let value: Double
+    var mark: Double?
 
     var body: some View {
+        let v = min(max(value, 0), 1)
+        let ahead = mark.map { v > $0 } ?? false
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(DeckStyle.well)
-                Capsule().fill(DeckStyle.accent)
-                    .frame(width: geo.size.width * min(max(value, 0), 1))
+                Capsule().fill(DeckStyle.well).frame(height: 8)
+                Capsule().fill(ahead ? DeckStyle.danger : DeckStyle.accent)
+                    .frame(width: geo.size.width * v, height: 8)
+                if let mark {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(DeckStyle.text)
+                        .frame(width: 2, height: 14)
+                        .offset(x: geo.size.width * min(max(mark, 0), 1) - 1)
+                }
             }
+            .frame(height: geo.size.height)
         }
-        .frame(height: 8)
+        .frame(height: mark == nil ? 8 : 14)
+        .accessibilityHidden(true)
     }
 }

@@ -368,6 +368,12 @@ final class HostServer {
             updateListening()
         }
         ticks += 1
+        // Limit tiles show pace and reset times relative to now (protocol.md 7.6): refresh them
+        // each minute even when no new Claude Code sample arrived. Unchanged tiles send nothing.
+        if ticks % 60 == 0, core.dashboard.claude != nil {
+            core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
+            broadcastStates()
+        }
         // The fixed port may free up later (another app quit, or sockets of the previous
         // listener closed after a VPN toggle or relaunch): try it again every 60 s. No address
         // reuse option: it could let the bind share a port another process listens on.

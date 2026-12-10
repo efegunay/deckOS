@@ -128,7 +128,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 
 | `show` | Gösterir |
 |---|---|
-| `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır |
+| `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır; bu hızla ne zaman dolar (tempo çentiği, protocol.md 7.6) |
 | `claude.sevenDay` | Haftalık limit, aynı biçimde |
 | `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
 | `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
