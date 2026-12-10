@@ -537,12 +537,15 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 
 - CPU `host_processor_info`, bellek `host_statistics64` (uygulama belleği + kablolu + sıkıştırılmış,
   Etkinlik Monitörü gibi), ağ `sysctl NET_RT_IFLIST2` (loopback dışı arayüzlerin 64 bit sayaçları).
-  Hepsi belgeli, ayrıcalık gerektirmeyen çağrılardır.
+  Hepsi genel başlık dosyalarındaki, ayrıcalık gerektirmeyen çağrılardır (`NET_RT_IFLIST2`'nin
+  Apple belgesi azdır). Ağda tünel (`utun`, VPN; trafiği fiziksel arayüzde yeniden sayılır),
+  köprü ve AWDL arayüzleri sayılmaz.
 - GPU kullanımı IOKit kayıt defterinden, GPU sürücüsünün `PerformanceStatistics` sözlüğündeki
   `Device Utilization %` değeridir. Okumak ayrıcalık istemez ama Apple bunu belgelememiştir; bir
   macOS sürümünde kaybolabilir, o zaman kutu "Veri yok" der.
 - Sıcaklık (CPU/GPU) ve GPU gücü için genel API yoktur: SMC ve `IOHIDEventSystem` yolları özel
-  API'dir ya da root ister. deckOS bunları göstermez (Efe'ye 2026-12-10'da bildirildi).
+  API'dir ya da root ister. deckOS bunları göstermez. Genel olan tek şey kaba bir ısınma düzeyidir
+  (`ProcessInfo.thermalState`: normal, orta, yüksek, kritik); bu sürümde kullanılmaz.
 - iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
   gider; gizli sayılmaz.
 

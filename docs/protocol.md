@@ -418,8 +418,8 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `media.nowPlaying` | Şimdi Çalıyor | `Şarkı` / `Sanatçı`; çalan yoksa `Çalan yok` / `Müzik ya da Spotify` | ilerleme; `media` yukarıda |
 | `weather` | Hava | `9° · Parçalı bulutlu` / `İstanbul · Y:12° D:6°`; ilk veriye kadar `Veri bekleniyor` | yok; `weather` yukarıda |
 | `mac.cpu` | CPU | `%14` / `Kullanıcı %9 · Sistem %5` | yok; `series` son 2 dk (2 sn'de bir, 0-1), `tint` `green` |
-| `mac.gpu` | GPU | `%6` / `Kullanım`; sürücü bildirmiyorsa `Veri yok` / `Bu Mac GPU kullanımı bildirmiyor` | yok; `series`, `tint` `green` |
-| `mac.memory` | Bellek | `21,2 GB` / `64,0 GB içinden` | yok; `series` kullanılan / toplam, `tint` `blue` |
+| `mac.gpu` | GPU | `%6` / `Kullanım`; ilk okumaya kadar `Veri bekleniyor`, sürücü bildirmiyorsa `Veri yok` / `Bu Mac GPU kullanımı bildirmiyor` | yok; `series`, `tint` `green` |
+| `mac.memory` | Bellek | `21,2 GB` / `64,0 GB içinden` (ikili GB, Etkinlik Monitörü gibi) | yok; `series` kullanılan / toplam, `tint` `blue` |
 | `mac.network` | Ağ | `↓ 7,9 MB/s` / `↑ 245 KB/s` | yok; `series` indirme, pencerenin en yükseğine göre 0-1, `tint` `orange` |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 

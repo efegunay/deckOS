@@ -68,9 +68,10 @@ public struct SystemStats: Equatable, Sendable {
     public private(set) var cpu: [Double] = []
     public private(set) var cpuUser: Double?
     public private(set) var cpuSystem: Double?
-    /// Nil until a GPU utilisation was read; stays nil on Macs whose GPU driver does not
-    /// report one.
+    /// Empty until a GPU utilisation was read.
     public private(set) var gpu: [Double] = []
+    /// The GPU driver was asked and reported no utilisation.
+    public private(set) var gpuMissing = false
     public private(set) var memoryUsed: [Double] = []
     public private(set) var memoryTotal: Double?
     /// Bytes per second.
@@ -95,6 +96,12 @@ public struct SystemStats: Equatable, Sendable {
     public mutating func addGPU(percent: Double) {
         guard percent.isFinite else { return }
         Self.push(min(max(percent, 0), 100) / 100, to: &gpu)
+        gpuMissing = false
+    }
+
+    /// The GPU was asked and reported nothing (security.md 5.8).
+    public mutating func gpuNotReported() {
+        if gpu.isEmpty { gpuMissing = true }
     }
 
     public mutating func addMemory(used: Double, total: Double) {
@@ -122,13 +129,14 @@ public struct SystemStats: Equatable, Sendable {
                                 series: chartable(cpu), tint: .green)
         case .macGPU:
             guard let last = gpu.last else {
+                guard gpuMissing else { return waiting(title) }
                 return ControlState(title: title, subtitle: "Veri yok\nBu Mac GPU kullanımı bildirmiyor")
             }
             return ControlState(title: title, subtitle: Self.percent(last) + "\nKullanım",
                                 series: chartable(gpu), tint: .green)
         case .macMemory:
             guard let last = memoryUsed.last, let total = memoryTotal else { return waiting(title) }
-            return ControlState(title: title, subtitle: "\(Self.gigabytes(last))\n\(Self.gigabytes(total)) içinden",
+            return ControlState(title: title, subtitle: "\(Self.memory(last))\n\(Self.memory(total)) içinden",
                                 series: chartable(memoryUsed.map { $0 / total }), tint: .blue)
         case .macNetwork:
             guard let d = down.last, let u = up.last else { return waiting(title) }
@@ -154,9 +162,10 @@ public struct SystemStats: Equatable, Sendable {
     /// "%14".
     static func percent(_ share: Double) -> String { "%\(Int((share * 100).rounded()))" }
 
-    /// "21,2 GB" (decimal gigabytes, like Activity Monitor; Turkish comma).
-    static func gigabytes(_ bytes: Double) -> String {
-        let gb = bytes / 1_000_000_000
+    /// "21,2 GB": binary gigabytes, as Activity Monitor shows memory (a 64 GiB Mac reads
+    /// "64,0 GB"); Turkish comma.
+    static func memory(_ bytes: Double) -> String {
+        let gb = bytes / 1_073_741_824
         let text = gb >= 100 ? String(Int(gb.rounded())) : String(format: "%.1f", gb)
         return text.replacingOccurrences(of: ".", with: ",") + " GB"
     }

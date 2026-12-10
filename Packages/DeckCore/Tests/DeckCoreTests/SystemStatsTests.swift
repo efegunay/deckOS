@@ -38,6 +38,8 @@ final class SystemStatsTests: XCTestCase {
     func testTiles() {
         var s = SystemStats()
         XCTAssertEqual(s.state(for: .macCPU, title: "CPU"), ControlState(title: "CPU", subtitle: "Veri bekleniyor"))
+        XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "Veri bekleniyor", "not asked yet")
+        s.gpuNotReported()
         XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "Veri yok\nBu Mac GPU kullanımı bildirmiyor")
         s.addCPU(busy: 0.1, user: 0.06, system: 0.04)
         XCTAssertNil(s.state(for: .macCPU, title: "CPU").series, "one point is no chart")
@@ -51,11 +53,12 @@ final class SystemStatsTests: XCTestCase {
         s.addGPU(percent: 250)
         XCTAssertEqual(s.state(for: .macGPU, title: "GPU").series, [0.06, 1])
 
-        s.addMemory(used: 21_200_000_000, total: 64_000_000_000)
-        s.addMemory(used: 32_000_000_000, total: 64_000_000_000)
+        let gib = 1_073_741_824.0
+        s.addMemory(used: 16 * gib, total: 64 * gib)
+        s.addMemory(used: 21.2 * gib, total: 64 * gib)
         let mem = s.state(for: .macMemory, title: "Bellek")
-        XCTAssertEqual(mem.subtitle, "32,0 GB\n64,0 GB içinden")
-        XCTAssertEqual(mem.series, [0.331, 0.5])
+        XCTAssertEqual(mem.subtitle, "21,2 GB\n64,0 GB içinden", "binary GB like Activity Monitor")
+        XCTAssertEqual(mem.series, [0.25, 0.331])
         XCTAssertEqual(mem.tint, .blue)
 
         s.addNetwork(down: 4_000_000, up: 1_000)
@@ -68,7 +71,7 @@ final class SystemStatsTests: XCTestCase {
     func testFormats() {
         XCTAssertEqual(SystemStats.rate(850), "850 B/s")
         XCTAssertEqual(SystemStats.rate(1_200_000_000), "1,2 GB/s")
-        XCTAssertEqual(SystemStats.gigabytes(128_000_000_000), "128 GB")
+        XCTAssertEqual(SystemStats.memory(128 * 1_073_741_824), "128 GB")
     }
 
     func testTintCodingAndHostTile() throws {
