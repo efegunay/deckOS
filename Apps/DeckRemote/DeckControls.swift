@@ -61,10 +61,10 @@ struct KeyTitle: Equatable {
 
     init(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasSuffix("›"), trimmed.count > 1 {
+        if trimmed.hasSuffix("›") {
             text = String(trimmed.dropLast()).trimmingCharacters(in: .whitespaces)
             arrow = .forward
-        } else if trimmed.hasPrefix("‹"), trimmed.count > 1 {
+        } else if trimmed.hasPrefix("‹") {
             text = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces)
             arrow = .back
         } else {
@@ -98,12 +98,14 @@ struct KeyView: View {
                             .font(.system(size: big ? 34 : 24, weight: .semibold))
                             .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.secondaryText)
                     }
-                    Text(t.text)
-                        .font(.system(size: big ? 19 : 15, weight: .semibold))
-                        .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.7)
+                    if !t.text.isEmpty {
+                        Text(t.text)
+                            .font(.system(size: big ? 19 : 15, weight: .semibold))
+                            .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
                 .padding(12)
                 .opacity(enabled ? 1 : 0.5)
@@ -138,8 +140,16 @@ struct KeyView: View {
             onCancel()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(t.text + (badge.map { ", \($0)" } ?? ""))
+        .accessibilityLabel(accessibilityTitle(t) + (badge.map { ", \($0)" } ?? ""))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+private func accessibilityTitle(_ t: KeyTitle) -> String {
+    switch t.arrow {
+    case .forward: return t.text.isEmpty ? "İleri" : "\(t.text), sayfa"
+    case .back: return t.text.isEmpty ? "Geri" : "\(t.text), geri"
+    case nil: return t.text
     }
 }
 
@@ -201,11 +211,12 @@ struct FaderView: View {
             .padding(14)
             .opacity(enabled ? 1 : 0.5)
         }
+        // The track measures itself in the card's space; the drag below uses the same (local) space.
         .coordinateSpace(.named(Self.space))
         .contentShape(Rectangle())
         // The whole card takes the drag; the finger's height on the track is the value.
         .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { g in
                     guard enabled || dragValue != nil else { return }
                     let v = level(g.location.y)
@@ -319,7 +330,7 @@ struct RotaryView: View {
                     turning = false
                 }
         )
-        .sensoryFeedback(.selection, trigger: sentSteps)
+        .sensoryFeedback(.selection, trigger: sentSteps) { _, new in new != 0 }
         .allowsHitTesting(enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)

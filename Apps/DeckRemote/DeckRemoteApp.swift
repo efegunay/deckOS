@@ -336,7 +336,7 @@ struct StatusPill: View {
     private var dot: Color {
         if failed { return DeckStyle.danger }
         if connected { return DeckStyle.ok }
-        return status.hasSuffix("…") ? DeckStyle.accent : DeckStyle.danger
+        return status.isEmpty || status.hasSuffix("…") ? DeckStyle.accent : DeckStyle.danger
     }
 
     var body: some View {
