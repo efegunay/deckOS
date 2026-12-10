@@ -1,0 +1,107 @@
+import DeckCore
+import Foundation
+
+/// Reads what the Claude Code statusline bridge writes and keeps `ClaudeUsage` current
+/// (protocol.md 7.6, security.md 5.2). The files are untrusted: size-capped, parsed by
+/// `ClaudeStatusSample.parse`, and only numbers and the model name are kept.
+final class ClaudeUsageMonitor {
+    /// Called on the main queue when the usage changed.
+    var onChange: (ClaudeUsage) -> Void = { _ in }
+    private(set) var usage: ClaudeUsage?
+    private var timer: DispatchSourceTimer?
+    private let queue = DispatchQueue(label: "com.efegunay.deckos.host.claude", qos: .utility)
+
+    /// At most this many of the newest files are read per pass.
+    static let maxFiles = 32
+    /// Files older than this are ignored (the weekly window is the longest we show).
+    static let maxAge: Double = 8 * 86_400
+
+    /// `~/Library/Application Support/deckOS/claude`, 0700; the bridge writes one file per
+    /// Claude Code session here.
+    static var folder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("deckOS/claude", isDirectory: true)
+    }
+
+    func start() {
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now(), repeating: 2, leeway: .milliseconds(500))
+        t.setEventHandler { [weak self] in self?.poll() }
+        t.resume()
+        timer = t
+    }
+
+    private func poll() {
+        let now = Date().timeIntervalSince1970
+        let new = ClaudeUsage(samples: Self.readSamples(now: now), now: now)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, new != self.usage else { return }
+            self.usage = new
+            self.onChange(new)
+        }
+    }
+
+    static func readSamples(now: Double) -> [ClaudeStatusSample] {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys:
+                [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey], options: [.skipsHiddenFiles])
+        else { return [] }
+        let files: [(URL, Double)] = urls.compactMap { url in
+            guard url.pathExtension == "json",
+                  let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]),
+                  v.isRegularFile == true, let date = v.contentModificationDate,
+                  (v.fileSize ?? .max) <= ClaudeStatusSample.maxBytes else { return nil }
+            let t = date.timeIntervalSince1970
+            return now - t <= maxAge ? (url, t) : nil
+        }
+        return files.sorted { $0.1 > $1.1 }.prefix(maxFiles).compactMap { url, t in
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
+            return ClaudeStatusSample.parse(data, updatedAt: t)
+        }
+    }
+}
+
+/// The statusline bridge: a small `/bin/sh` script that Claude Code runs as its status line
+/// (security.md 5.2). It stores the JSON Claude Code passes on stdin in a 0600 file named after
+/// the session, then passes it to the user's own status line command, if any, so
+/// the terminal looks the same.
+enum ClaudeBridge {
+    static var scriptURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("deckOS/bin/deckos-claude-bridge")
+    }
+
+    /// The script. It never interprets the JSON; DeckHost parses it.
+    static let script = """
+    #!/bin/sh
+    # deckOS: Claude Code status line bridge (security.md 5.2). Usage in ~/.claude/settings.json:
+    #   "statusLine": {"type": "command", "command": "<this file> ['<your own status line command>']"}
+    umask 077
+    dir="$HOME/Library/Application Support/deckOS/claude"
+    mkdir -p "$dir"
+    input=$(head -c 65536)
+    # One file per session. Only letters, digits and "-" are kept, so the name stays in $dir.
+    sid=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\\([A-Za-z0-9-]\\{1,64\\}\\)".*/\\1/p' | head -n 1)
+    [ -n "$sid" ] || sid=unknown
+    tmp="$dir/.$sid.$$.tmp"
+    printf '%s' "$input" > "$tmp" && mv -f "$tmp" "$dir/$sid.json"
+    if [ -n "$1" ]; then
+      printf '%s' "$input" | /bin/sh -c "$1"
+    fi
+
+    """
+
+    /// Writes the script (0700) and returns the `statusLine` setting to paste.
+    static func install() throws -> String {
+        let fm = FileManager.default
+        let dir = scriptURL.deletingLastPathComponent()
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fm.createDirectory(at: ClaudeUsageMonitor.folder, withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        try Data(script.utf8).write(to: scriptURL, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        return """
+        "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" }
+        """
+    }
+}

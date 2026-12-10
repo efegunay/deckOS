@@ -38,6 +38,8 @@ final class HostController: ObservableObject {
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
     @Published var displayNames: [String] = []
+    /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
+    @Published var claudeBridgeNote: String?
 
     private var server: HostServer?
 
@@ -165,6 +167,19 @@ final class HostController: ObservableObject {
         Permissions.openSettings(.accessibility)
     }
 
+    /// Writes the status line bridge and copies the `statusLine` setting for
+    /// `~/.claude/settings.json` (protocol.md 7.6). DeckHost never edits that file itself.
+    func installClaudeBridge() {
+        do {
+            let setting = try ClaudeBridge.install()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(setting, forType: .string)
+            claudeBridgeNote = "Ayar panoya kopyalandı: ~/.claude/settings.json içine ekle."
+        } catch {
+            claudeBridgeNote = "Köprü yazılamadı: \(error.localizedDescription)"
+        }
+    }
+
     func openAutomationSettings() {
         Permissions.openSettings(.automation)
     }
@@ -242,6 +257,8 @@ struct HostMenu: View {
         if let error = controller.configError {
             Text("config.json yüklenmedi: \(error)")
         }
+        Button("Claude Code köprüsünü kur…") { controller.installClaudeBridge() }
+        if let note = controller.claudeBridgeNote { Text(note) }
         if controller.missingPermissions.contains(.accessibility) {
             Divider()
             Text("Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için Erişilebilirlik izni gerekli.")
