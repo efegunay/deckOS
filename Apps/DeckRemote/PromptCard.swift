@@ -67,7 +67,7 @@ private struct PromptCard: View {
             .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
                 .fill(DeckStyle.surface))
             .overlay(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
-                .strokeBorder(DeckStyle.keyEdge))
+                .strokeBorder(DeckStyle.separator))
         }
     }
 

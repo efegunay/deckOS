@@ -216,10 +216,15 @@ public final class HostCore {
         return states
     }
 
-    /// An `app.open` key shows its app's icon, if DeckHost has it (protocol.md 7.4).
+    /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
+    /// (`KeySymbols`), if DeckHost has rendered it (protocol.md 7.4).
     func iconHash(_ control: ControlConfig) -> String? {
-        guard case .openApp(let bundleID, _)? = control.action else { return nil }
-        return icons.iconHash(bundleID: bundleID)
+        guard let action = control.action else { return nil }
+        if case .openApp(let bundleID, _) = action { return icons.iconHash(bundleID: bundleID) }
+        var muted = false
+        if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
+        if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
+        return icons.iconHash(symbol: KeySymbols.symbol(for: action, muted: muted))
     }
 
     /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`

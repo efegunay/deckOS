@@ -55,6 +55,8 @@ final class HostServer {
     private let permissions = ClaudePermissionServer()
     /// Hook connections waiting for an answer, by promptID, with the tool for the log.
     private var claudeWaiting: [String: (client: Int, tool: String)] = [:]
+    /// Key symbols this macOS could not draw; not tried again.
+    private var symbolFailures: Set<KeySymbol> = []
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
@@ -130,6 +132,12 @@ final class HostServer {
             if let png = AppIcons.png(bundleID: bundleID),
                core.icons.setAppIcon(bundleID: bundleID, png: png) { continue }
             iconFailures.insert(bundleID)
+        }
+        // Key symbols are a fixed set: rendered once (protocol.md 7.4).
+        let missing = KeySymbols.all.filter { !core.icons.hasSymbolIcon($0) && !symbolFailures.contains($0) }
+        for symbol in missing {
+            if let png = AppIcons.png(symbol: symbol), core.icons.setSymbolIcon(symbol, png: png) { continue }
+            symbolFailures.insert(symbol)
         }
     }
 
