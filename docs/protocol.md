@@ -53,6 +53,7 @@ Temel kurallar:
 | `up`, `cancel`, fader `end` | sınırsız | hız sınırıyla atılmaz (takılı tuş ve kayıp son değer olmasın); `layoutRevision` kontrolü için bölüm 6 |
 | `resync` | bağlantı başına 1/s | fazlası yok sayılır |
 | `prompt.answer` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.7) |
+| `page.request` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.3) |
 | Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
 | Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
 | `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
@@ -121,6 +122,7 @@ remote                                     host
   | <-- state.patch / page.show / icon.data - |
   | <-- prompt.show / prompt.clear ---------- |   yalnızca claudePrompt.v1 (7.7)
   | --- prompt.answer ----------------------> |
+  | --- page.request -----------------------> |   yalnızca pageRequest.v1 (7.3)
   | <-> ping / pong                           |
 ```
 
@@ -143,7 +145,7 @@ Host yanıtı aynı biçimdedir ve `body.selected` alanında seçilen ana sürü
 
 ```json
 { "type": "hello", "re": 1, "body": { "selected": 1, "hostID": "…", "app": { … },
-  "role": "host", "capabilities": ["icons.v1"] } }
+  "role": "host", "capabilities": ["icons.v1", "claudePrompt.v1", "pageRequest.v1"] } }
 ```
 
 Sürüm kuralları:
@@ -296,11 +298,22 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   değişikliğinde sayfa korunur; sayfa silindiyse ilk sayfaya dönülür.
 - Remote sayfa değişince ekrandan kalkan basılı tuş için `cancel`, sürüklenen fader için son
   değerle `end` gönderir (K7).
-- Remote'tan sayfa seçen bir mesaj yoktur (K1); sayfa göstergesi yalnızca bilgi verir.
+- **Kaydırma ve sayfa noktaları** (`pageRequest.v1`): host bu yeteneği `hello`'da ilan ederse
+  remote sayfa değiştirmeyi isteyebilir:
+  `page.request { "direction": "next" | "previous" }` (yatay kaydırma) ya da
+  `page.request { "pageID": "…" }` (sayfa noktasına dokunma). Gövdede ikisinden tam biri olur,
+  değilse `bad_message`. Bu bir istektir, eylem değildir: Mac'te hiçbir şey çalışmaz, karar
+  host'undur ve sonuç yine `page.show`'dur. Host yalnızca gizli olmayan sayfalara götürür
+  (`PageLayout.hidden`; menülere kaydırılamaz), `next`/`previous` uçlarda sarmaz, menü
+  sayfasındayken ya da bağlantıda basılı tuş veya sürüklenen fader varken isteği yok sayar.
+  Bilinmeyen ya da gizli `pageID` ve uçta kaydırma sessizce yok sayılır (yerleşim az önce
+  değişmiş olabilir). İstek otomatik sayfa için dokunuş sayılır. Yetenek ilan etmeyen host'a
+  remote bu mesajı göndermez; eski host `unknown_type` döner. Remote bağlantı yokken isteği
+  kuyruğa almaz (6.5).
 - **Otomatik sayfa** (config.md `autoPages`, `settings.idleHomeMinutes`): host bir bağlantıyı
   kendisi de taşıyabilir; mesaj aynı `page.show`'dur. Bir kural geçerli olunca host bağlantıyı
   kuralın sayfasına götürür; kural bitince bağlantı hâlâ o sayfadaysa önceki sayfasına döner.
-  Son 15 sn'de `input` ya da `prompt.answer` gönderen bağlantı taşınmaz, sessizleşince taşınır.
+  Son 15 sn'de `input`, `page.request` ya da `prompt.answer` gönderen bağlantı taşınmaz, sessizleşince taşınır.
   Hiçbir kural geçerli değilken `idleHomeMinutes` boyunca girdi gelmeyen bağlantı ilk sayfaya
   döner. Ping/pong girdi sayılmaz; basılı tuş ya da tutulan fader varken de taşınmaz. Kural
   bittiğinde boşta kalma süresi zaten dolmuşsa doğrudan ilk sayfaya gidilir. Otomatik geçişler de
@@ -674,3 +687,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` kutucukları ve isteğe bağlı `ControlState.tint` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `calendar.next` kutucuğu ve isteğe bağlı `ControlState.calendar` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Otomatik sayfa ve boşta ilk sayfaya dönüş (7.3): host `page.show`'u kendisi gönderebilir. Yeni mesaj yok. |
+| 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |

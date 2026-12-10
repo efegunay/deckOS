@@ -130,6 +130,7 @@ final class RemoteController: ObservableObject {
             guard prompts.current == nil else { return }
             heldKeys.insert(controlID)
             lastTouchAt = Self.uptime
+            lastControlAt = Self.uptime
             DeckSounds.click()
         } else {
             heldKeys.remove(controlID)
@@ -142,8 +143,26 @@ final class RemoteController: ObservableObject {
     func mediaPress(_ controlID: String, _ part: MediaPart) {
         guard prompts.current == nil else { return }
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         DeckSounds.click()
         connection?.press(controlID: controlID, event: .down, part: part)
+    }
+
+    /// Uptime of the last key, card button, fader or rotary event (not page requests).
+    private var lastControlAt: Double = -.infinity
+
+    /// A finger is on a key or fader, or just turned a rotary or pressed a card button: a drag
+    /// that started there is not a page swipe.
+    var isTouchingControl: Bool {
+        !heldKeys.isEmpty || !draggedFaders.isEmpty || Self.uptime - lastControlAt < 0.5
+    }
+
+    /// Swipe or page dot (protocol.md 7.3): only a request; the Mac picks the page and answers
+    /// with `page.show`. Not under the permission card.
+    func requestPage(_ body: PageRequestBody) {
+        guard prompts.current == nil else { return }
+        lastTouchAt = Self.uptime
+        connection?.requestPage(body)
     }
 
     // MARK: Fader and rotary (protocol.md 6.2, 6.3)
@@ -158,6 +177,7 @@ final class RemoteController: ObservableObject {
 
     func fader(_ controlID: String, _ phase: FaderPhase, _ value: Double) {
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         if phase == .end {
             // A drag the card already ended was sent its `end`; the host ignores a second one.
             guard draggedFaders.removeValue(forKey: controlID) != nil else { return }
@@ -180,6 +200,7 @@ final class RemoteController: ObservableObject {
     func rotary(_ controlID: String, _ delta: Int) {
         guard delta != 0, prompts.current == nil else { return }
         lastTouchAt = Self.uptime
+        lastControlAt = Self.uptime
         pendingDelta[controlID, default: 0] += delta
         throttle(controlID)
     }
@@ -382,6 +403,10 @@ struct ContentView: View {
     @State private var showingSettings = false
     /// Last touch anywhere on the deck, for the night clock.
     @State private var lastTouch = Date()
+    /// Whether the drag that started at `start` may become a page swipe: false when it began on
+    /// a key, fader or rotary (that touch already went to the Mac). Keyed by the start point,
+    /// so a drag SwiftUI cancelled without `onEnded` cannot leave a stale answer.
+    @State private var swipe: (start: CGPoint, allowed: Bool)?
 
     var body: some View {
         ZStack {
@@ -395,9 +420,12 @@ struct ContentView: View {
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     if let layout = controller.view?.layout {
-                        PageDots(layout: layout)
+                        PageDots(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
                     }
                 }
+                // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
+                .contentShape(Rectangle())
+                .simultaneousGesture(pageSwipe)
                 .padding(.horizontal, 28)
                 .padding(.top, 6)
                 .padding(.bottom, 8)
@@ -435,6 +463,24 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
+    }
+
+    /// Left swipe = next page, right swipe = previous, like the Home Screen. Starts only off
+    /// keys and faders (empty cells, gaps, tiles without an action, the dots).
+    private var pageSwipe: some Gesture {
+        DragGesture(minimumDistance: 30)
+            .onChanged { value in
+                if swipe?.start != value.startLocation {
+                    swipe = (value.startLocation, !controller.isTouchingControl)
+                }
+            }
+            .onEnded { value in
+                defer { swipe = nil }
+                guard let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
+                let dx = value.translation.width, dy = value.translation.height
+                guard abs(dx) > 80, abs(dx) > 2 * abs(dy) else { return }
+                controller.requestPage(PageRequestBody(direction: dx < 0 ? .next : .previous))
+            }
     }
 
     private func pairingCodeView(_ code: String) -> some View {
@@ -667,27 +713,37 @@ struct DeckGrid: View {
     }
 }
 
-/// One dot per page, like UIPageControl, under the deck. Pages change only through page keys
-/// the Mac defines (protocol.md 7.3); the dots only show where the iPad is.
+/// One dot per page, like UIPageControl, under the deck. Tapping a dot asks the Mac for that
+/// page (`page.request`, protocol.md 7.3); the Mac decides and answers with `page.show`.
 struct PageDots: View {
     let layout: DeckCore.Layout
+    let onSelect: (String) -> Void
 
     var body: some View {
         // Menu pages are hidden: no dot (protocol.md 7.5).
         let visible = layout.pages.filter { $0.hidden != true }
         let index = visible.firstIndex { $0.pageID == layout.currentPageID }
-        HStack(spacing: 9) {
+        HStack(spacing: 0) {
             ForEach(visible, id: \.pageID) { p in
                 Circle()
                     .fill(p.pageID == layout.currentPageID ? DeckStyle.text : DeckStyle.text.opacity(0.25))
                     .frame(width: 8, height: 8)
+                    // A bigger tap target than the dot itself.
+                    .frame(width: 18, height: 28)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onSelect(p.pageID) }
             }
         }
-        .frame(height: 16)
+        .frame(height: 28)
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(index.map { "Sayfa \($0 + 1) / \(visible.count)" } ?? "")
+        .accessibilityAdjustableAction { direction in
+            guard let index else { return }
+            let next = direction == .increment ? index + 1 : index - 1
+            if visible.indices.contains(next) { onSelect(visible[next].pageID) }
+        }
     }
 }
 

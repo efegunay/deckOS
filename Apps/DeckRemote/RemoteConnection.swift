@@ -103,6 +103,11 @@ final class RemoteConnection {
         perform(session?.rotary(controlID: controlID, delta: delta, t: Self.now) ?? [])
     }
 
+    /// Swipe or page dot (protocol.md 7.3). The Mac decides; nothing is queued (6.5).
+    func requestPage(_ body: PageRequestBody) {
+        perform(session?.requestPage(body) ?? [])
+    }
+
     /// "Allow" or "Deny" on the card. Sent only on the live connection; never queued (K7).
     func answerPrompt(promptID: String, allow: Bool) {
         perform(session?.answerPrompt(promptID: promptID, allow: allow) ?? [])
