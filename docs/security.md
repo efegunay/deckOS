@@ -582,7 +582,7 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR,
   proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
   ek bir Codex incelemesi alır.
-- Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL üretimi,
+- Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL kuralı,
   karakter işaretleme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
   testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren

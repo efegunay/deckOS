@@ -467,7 +467,8 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
   Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
 - Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
   ise metnin sonunda "… (kesildi)". `canAllow: false` iken nedeni tek satırla yazılır
-  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `url` "Adres doğrulanamadı: Mac'te onayla", `long` "Uzun metin: Mac'te onayla",
+  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `url` "Adres doğrulanamadı: Mac'te onayla",
+  `long` "Uzun metin: Mac'te onayla",
   `characters` "Özel karakter: Mac'te onayla").
 - **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
   her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
