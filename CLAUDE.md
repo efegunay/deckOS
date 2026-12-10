@@ -14,7 +14,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`.
 - DeckCore build: `swift build --package-path Packages/DeckCore`
 - DeckCore test: `swift test --package-path Packages/DeckCore`
 - Cloud (no swift installed): `docker run --rm -v "$PWD/Packages/DeckCore:/pkg" -w /pkg swift:6.1-noble bash -c "swift build --scratch-path /tmp/b && swift test --scratch-path /tmp/b"`
-  (start `dockerd` first if `docker info` fails).
+  (start `dockerd` first if `docker info` fails; behind the cloud proxy also pass
+  `--network host -e HTTPS_PROXY -e GIT_SSL_CAINFO=/ca.crt -v "$SSL_CERT_FILE:/ca.crt:ro"`, the hook does).
 - Apps (macOS only): `xcodegen generate`, then `xcodebuild build -project deckOS.xcodeproj -scheme DeckHost -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO`
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
@@ -34,6 +35,11 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`.
 - `Packages/DeckCore/Sources/DeckCore/Protocol.swift` (pre/post-auth allow list, limits),
   `Input.swift` (input validation), `HostConfig.swift` (import disables scripts),
   `Actions.swift` (script and value-taking actions): security rules K1, K3, K4, K8.
+- `DeckCrypto.swift`, `Pairing.swift`, `HostSession.swift`, `RemoteSession.swift`,
+  `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
+- `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift` (listener, Keychain,
+  devices.json, action runner); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
+  (pinning, device key).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
@@ -42,7 +48,8 @@ the current diff summary and open review findings. Drop file dumps already acted
 
 ## Code style
 - Match the surrounding code. Swift, 4-space indent, lines up to ~110 columns.
-- DeckCore: Foundation only, no third-party dependencies; public model types are
+- DeckCore: Foundation only, no third-party dependencies (exception: apple/swift-crypto, Linux only,
+  security.md 12); public model types are
   `Codable`, `Equatable`, `Sendable`. Tests use XCTest (runs on Linux).
 - Comments cite the rule they implement (`protocol.md 6.4`, `security.md K4`).
 

@@ -373,3 +373,4 @@ DeckCore ile tanımlanır.
 | Tarih | Sürüm | Değişiklik |
 |---|---|---|
 | 2026-12-10 | 1 (taslak) | İlk sürüm. |
+| 2026-12-10 | 1 (taslak) | İmza biçimi (ham `r ‖ s`) ve transkript girdileri netleşti (security.md 4.2). Host `hello`'dan hemen sonra, eşleşmemiş cihaza da `auth.challenge` gönderir; `pair.accept`'ten sonra yeni bir `auth.challenge` gelir. |
