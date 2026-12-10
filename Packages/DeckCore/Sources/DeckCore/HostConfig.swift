@@ -8,21 +8,33 @@ public struct HostConfig: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var pages: [PageConfig]
     public var settings: HostSettings
+    /// Automatic page rules (config.md, protocol.md 7.3); invalid ones are skipped.
+    public var autoPages: [AutoPageRule]
 
     public init(schemaVersion: Int = HostConfig.currentSchemaVersion, pages: [PageConfig],
-                settings: HostSettings = HostSettings()) {
+                settings: HostSettings = HostSettings(), autoPages: [AutoPageRule] = []) {
         self.schemaVersion = schemaVersion
         self.pages = pages
         self.settings = settings
+        self.autoPages = autoPages
     }
 
-    private enum CodingKeys: String, CodingKey { case schemaVersion, pages, settings }
+    enum CodingKeys: String, CodingKey { case schemaVersion, pages, settings, autoPages }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         pages = try c.decode([PageConfig].self, forKey: .pages)
         settings = try c.decodeIfPresent(HostSettings.self, forKey: .settings) ?? HostSettings()
+        autoPages = AutoPages.decodeRules(c, key: .autoPages)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(schemaVersion, forKey: .schemaVersion)
+        try c.encode(pages, forKey: .pages)
+        try c.encode(settings, forKey: .settings)
+        if !autoPages.isEmpty { try c.encode(autoPages, forKey: .autoPages) }
     }
 }
 
@@ -38,18 +50,22 @@ public struct HostSettings: Codable, Equatable, Sendable {
     public var claudeApprovals: Bool
     /// City of the weather tile (security.md 5.7); nil = İstanbul. Set in the Mac panel.
     public var weatherCity: String?
+    /// Minutes without a touch before an iPad goes back to the first page (protocol.md 7.3);
+    /// nil = 5, 0 = off.
+    public var idleHomeMinutes: Int?
 
     public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false,
-                claudeApprovals: Bool = false, weatherCity: String? = nil) {
+                claudeApprovals: Bool = false, weatherCity: String? = nil, idleHomeMinutes: Int? = nil) {
         self.allowScripts = allowScripts
         self.allowVPN = allowVPN
         self.allowScriptsOverVPN = allowScriptsOverVPN
         self.claudeApprovals = claudeApprovals
         self.weatherCity = weatherCity
+        self.idleHomeMinutes = idleHomeMinutes
     }
 
     private enum CodingKeys: String, CodingKey {
-        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity
+        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity, idleHomeMinutes
     }
 
     public init(from decoder: Decoder) throws {
@@ -60,6 +76,9 @@ public struct HostSettings: Codable, Equatable, Sendable {
         claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
         // A city of the wrong type is ignored, not a config error (the default city is used).
         weatherCity = (try? c.decodeIfPresent(String.self, forKey: .weatherCity)) ?? nil
+        // Negative or of the wrong type: ignored (the default is used).
+        idleHomeMinutes = ((try? c.decodeIfPresent(Int.self, forKey: .idleHomeMinutes)) ?? nil)
+            .flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 

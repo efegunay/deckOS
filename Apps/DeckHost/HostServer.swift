@@ -1,3 +1,4 @@
+import AppKit
 import DeckCore
 import Foundation
 import Network
@@ -85,6 +86,14 @@ final class HostServer {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         updateListening()
+        // The frontmost app, for `app.front` page rules; the tick applies them (AutoPages.swift).
+        core.frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.core.frontmostBundleID = app?.bundleIdentifier
+        }
         // Mixr state drives Mixr controls; remotes get a `state.patch` (protocol.md 9.3).
         mixr.onChange = { [weak self] in
             guard let self else { return }
