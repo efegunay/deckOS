@@ -418,7 +418,7 @@ kapanabilir, yeniden bağlanmak gerekmez.
   "promptID": "9f2c0d7e5b1a4c3e8d6f0a2b4c6e8f10",
   "folder": "deckOS", "tool": "Bash",
   "summary": "rm -rf node_modules && npm install",
-  "truncated": false, "outsideProject": false, "canAllow": true,
+  "truncated": false, "canAllow": true, "reason": null,
   "expiresIn": 60
 } }
 ```
@@ -428,18 +428,20 @@ kapanabilir, yeniden bağlanmak gerekmez.
 | `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
 | `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
 | `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
-| `summary` | Bash: komut, en fazla 300 karakter ve 6 satır. Dosya araçları: proje klasörüne göre yol (`Sources/App.swift`) ya da dışındaysa `~/…` ile yol, en fazla 300 karakter. WebFetch: URL ayrıştırıcıdan gelen şema ve alan adı, uluslararası alan adları punycode ile (`https://xn--…`); `https://github.com@evil.com` `https://evil.com` olur. |
+| `summary` | Bash: komut. WebFetch: tam URL, ayrıştırıcıdan yeniden kurulmuş (şema, kullanıcı bilgisi atılmış alan adı punycode ile, port, yol, sorgu, parça); `https://github.com@evil.com/x` `https://evil.com/x` olur. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, değilse `~/…`). En fazla 300 karakter ve 6 satır. |
 | `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
-| `outsideProject` | Dosya aracının yolu proje klasörünün dışındaysa `true`. |
-| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Ne zaman `false` olduğu security.md 5.5 "Görmeden onay yok"tadır. |
+| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Dosya araçlarında her zaman `false`; diğer durumlar security.md 5.5 "Görmeden onay yok"tadır. |
+| `reason` | `canAllow: false` iken nedeni: `file`, `long`, `characters`. |
 | `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
 
 Metinler host'ta işaretlenir, silinmez: Unicode Cc, Cf, Zl ve Zp sınıfındaki her karakter
 (sekme, bidi yön işaretleri, sıfır genişlikli karakterler, U+2028/2029) görünür bir işaretle
 değiştirilir (`⟨U+0009⟩`); yalnızca `summary`'deki `\n` satır sonu kalır. Bu `folder`, `tool` ve
-`summary`'nin hepsine uygulanır. Böyle bir karakter varsa `canAllow` `false` olur: gösterilen
-metin çalışacak metinden farklı görünebilir (`rm -rf ./build⟨TAB⟩~`). Remote metni düz metin
-olarak çizer: Markdown, bağlantı ya da veri algılama yok; uzun satırlar kaydırılır, asla
+`summary`'nin hepsine uygulanır. `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve `\n`
+dışında tek bir karakter varsa `canAllow` `false` olur (security.md 5.5): sekme, görünmez
+boşluklar, benzer görünen harfler ve sağdan sola harfler gösterilen metni çalışacak metinden
+farklı gösterebilir (`rm -rf ./build⟨TAB⟩~`). Remote metni düz metin olarak, zorunlu soldan
+sağa yönde çizer: Markdown, bağlantı ya da veri algılama yok; uzun satırlar kaydırılır, asla
 kesilmez, gerekirse kart kaydırılır.
 
 **`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
@@ -463,7 +465,9 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
 - Hangi sayfada olursa olsun ekranın ortasında açılır ve alttaki tuşlara dokunmayı engeller.
   Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
 - Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
-  ise metnin sonunda "… (kesildi)", `outsideProject` ise "Proje klasörü dışında" uyarısı.
+  ise metnin sonunda "… (kesildi)". `canAllow: false` iken nedeni tek satırla yazılır
+  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `long` "Uzun metin: Mac'te onayla",
+  `characters` "Özel karakter: Mac'te onayla").
 - **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
   her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
 - Yeni sorular kuyruğa girer, görünen kartın yerine geçmez; kartta "1/2" yazar.
