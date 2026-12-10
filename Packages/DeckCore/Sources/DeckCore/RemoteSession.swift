@@ -90,6 +90,28 @@ public final class RemoteSession {
         return [send(.input(body), id: takeID())]
     }
 
+    /// A fader moved (protocol.md 6.2). The caller limits `change` to 30/s and always sends
+    /// `end`; values outside 0...1 are clamped here, non-finite ones are not sent.
+    public func fader(controlID: String, phase: FaderPhase, value: Double, t: Double) -> [RemoteOutput] {
+        guard value.isFinite else { return [] }
+        let clamped = min(Limits.faderRange.upperBound, max(Limits.faderRange.lowerBound, value))
+        return input(controlID: controlID, event: .fader(phase: phase, value: clamped), t: t)
+    }
+
+    /// A rotary turned by `delta` detents (protocol.md 6.3), clamped to -100...100.
+    public func rotary(controlID: String, delta: Int, t: Double) -> [RemoteOutput] {
+        guard delta != 0 else { return [] }
+        let range = Limits.rotaryDeltaRange
+        return input(controlID: controlID, event: .rotary(delta: min(range.upperBound, max(range.lowerBound, delta))),
+                     t: t)
+    }
+
+    private func input(controlID: String, event: InputEvent, t: Double) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, let view else { return [] }
+        let body = InputBody(layoutRevision: view.layoutRevision, controlID: controlID, event: event, t: t)
+        return [send(.input(body), id: takeID())]
+    }
+
     /// Liveness (protocol.md 5.3): the host pings after 15 s of silence, so 45 s without any
     /// frame means the connection is dead.
     public func tick(now: Double) -> [RemoteOutput] {

@@ -300,53 +300,91 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
 
 ## 9. Mixr yerel kontrol API'si (DeckHost → Mixr)
 
-Karar: sesi Mixr yönetir; DeckHost ses için process tap kurmaz. Bu bölüm Mixr'a eklenecek API'nin
-sözleşme önerisidir. Uygulaması Mixr reposunda ayrı bir PR'dır (Aşama 4); son biçimi o PR'da
-Mixr tarafı belirler ve bu bölüm ona göre güncellenir.
+Karar: sesi Mixr yönetir; DeckHost ses için process tap kurmaz. API Mixr reposunda
+`Mixr/Control/` altındadır (Aşama 4); bu bölüm onun son biçimidir. Mixr'daki her değişiklik
+menünün kullandığı denetleyicilerden geçer, yani API ikinci bir ses yolu açmaz.
 
 ### 9.1 Taşıma
 
 - Unix domain socket: `~/Library/Application Support/Mixr/control.sock`. Klasör izni `0700`,
   soket `0600`. TCP ya da loopback portu açılmaz.
-- Mixr bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kontrol eder; kendi uid'i değilse
-  bağlantıyı kapatır. Ayrıntı: [security.md, bölüm 8](security.md#8-mixr-yerel-api).
-- Çerçeveleme: satır başına bir JSON nesnesi (JSON Lines), en fazla 64 KiB.
+- Mixr bağlanan sürecin kullanıcı kimliğini `getpeereid` (altında `LOCAL_PEERCRED`) ile okur;
+  kendi uid'i değilse bağlantıyı kapatır. DeckHost da yalnızca kendi kullanıcısına ait bir sokete
+  bağlanır. Ayrıntı: [security.md, bölüm 8](security.md#8-mixr-yerel-api).
+- Çerçeveleme: satır başına bir JSON nesnesi (JSON Lines), satır en fazla 64 KiB; uzun satır
+  bağlantıyı kapatır. Mixr en fazla 4 istemci kabul eder; okumayan istemci (1 MiB gönderilmemiş
+  veri) kapatılır.
 - Mixr çalışmıyorsa soket yoktur; DeckHost Mixr tuşlarını `enabled: false` ve "Mixr kapalı"
   rozetiyle gösterir, 5 s arayla yeniden dener. Mixr'ı başlatmak ayrı ve açık bir eylemdir.
+- İkinci bir Mixr canlı soketi silmez (bağlanabiliyorsa API'siz çalışır); çökmeden kalan ölü
+  soket silinip yeniden oluşturulur; yolda soket olmayan bir dosya varsa ona dokunulmaz.
 
 ### 9.2 Mesajlar
 
-Zarf deckOS protokolüyle aynıdır (`type`, `id`, `re`, `body`). İlk mesaj `hello`:
+İstek: `{ "type", "id", "body" }`; `id` negatif olmayan tamsayıdır ve zorunludur. Yanıt aynı
+`type` ve `re: id` taşır. Hata: `{ "type": "error", "re": id, "body": { "code" } }`. Olaylarda
+`re` yoktur. İlk mesaj `hello` olmalıdır; önce başka bir şey gelirse Mixr `bad_message` yanıtlayıp
+kapatır. `hello`'dan sonraki hatalı istekler bağlantıyı kapatmaz.
 
 ```json
 {"type":"hello","id":1,"body":{"api":{"min":1,"max":1},"client":"DeckHost/0.1.0"}}
+{"type":"hello","re":1,"body":{"api":1,"server":"Mixr/0.1"}}
 ```
 
-| İstek | `body` | Yanıt / not |
+| İstek | `body` | Yanıt `body` / not |
 |---|---|---|
-| `apps.list` | `{}` | `{ "apps": [ { "appID", "name", "bundleID", "volume", "muted", "outputUID" } ] }` Yalnızca şu an ses çalan uygulamalar (Mixr'ın `AudioAppMonitor` listesi). |
-| `app.setVolume` | `{ "appID", "volume" }` | `volume` 0...1; Mixr `AppVolume.clampedVolume` ile kırpar. |
-| `app.setMuted` | `{ "appID", "muted": bool }` | Toggle yerine mutlak değer: tekrar gönderilse de sonuç aynıdır. |
-| `app.setOutput` | `{ "appID", "outputUID": string \| null }` | `null` = sistem varsayılanı. |
-| `output.setVolume` | `{ "volume" }` | Sistem çıkış cihazı sesi. |
-| `output.setMuted` | `{ "muted": bool }` | |
-| `devices.list` | `{}` | `{ "devices": [ { "uid", "name" } ] }` |
-| `subscribe` | `{ "topics": ["apps", "output", "devices"] }` | Sonrasında olaylar gelir. |
+| `apps.list` | `{}` ya da yok | `{ "apps": [ { "appID", "name", "bundleID"?, "volume", "muted", "outputUID"? } ] }` Yalnızca şu an ses çalan uygulamalar (Mixr'ın `AudioAppMonitor` listesi). |
+| `app.setVolume` | `{ "appID", "volume" }` | `{ "app" }`. `volume` sayı; Mixr `AppVolume.clampedVolume` ile 0...1'e kırpar. |
+| `app.setMuted` | `{ "appID", "muted": bool }` | `{ "app" }`. Toggle yerine mutlak değer: tekrar gönderilse de sonuç aynıdır. |
+| `app.setOutput` | `{ "appID", "outputUID": string \| null }` | `{ "app" }`. Anahtar zorunlu; `null` = sistem varsayılanı. |
+| `output.get` | `{}` ya da yok | `{ "output": { "name"?, "volume"?, "muted", "canSetVolume", "canMute" } }` |
+| `output.setVolume` | `{ "volume" }` | `{ "output" }`. Sistem çıkış cihazı sesi, 0...1'e kırpılır. |
+| `output.setMuted` | `{ "muted": bool }` | `{ "output" }` |
+| `devices.list` | `{}` ya da yok | `{ "devices": [ { "uid", "name" } ] }` |
+| `subscribe` | `{ "topics": ["apps", "output", "devices"] }` | `{ "topics" }`. Bilinmeyen konu `bad_message`. Sonrasında olaylar gelir. |
 
-Olaylar (Mixr → DeckHost, `id` yok): `apps.changed { apps }`, `app.changed { app }`,
-`output.changed { name, volume, muted }`, `devices.changed { devices }`.
+Olaylar (Mixr → DeckHost, yalnızca abone olunan konular): `apps.changed { apps }`,
+`output.changed { output }`, `devices.changed { devices }`. Mixr bir konuyu yalnızca içeriği
+değiştiğinde gönderir.
 
-- `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa PID metni).
+- `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa `pid:<n>`).
+  `appID` ve `outputUID` en fazla 512 bayt.
 - Mixr yalnızca ses çalan uygulamaları kontrol edebilir. Listede olmayan `appID` için
-  `error` (`app_not_running`) döner; DeckHost tuşu "çalmıyor" olarak gösterir.
-- Hata kodları: `bad_message`, `app_not_running`, `device_not_found`, `permission_denied`
-  (Mixr'ın ses yakalama izni yoksa), `version_unsupported`.
+  `error` (`app_not_running`) döner; DeckHost tuşu "Çalmıyor" olarak gösterir.
+- Hata kodları: `bad_message`, `unknown_type`, `app_not_running`, `device_not_found`,
+  `permission_denied` (Mixr'ın ses yakalama izni yoksa), `not_supported` (çıkış cihazında ses ya
+  da sessiz ayarı yok), `version_unsupported` (Mixr sonra kapatır).
 
 ### 9.3 Durum akışı
 
-DeckHost `subscribe` ile Mixr olaylarını dinler, bunları kendi kontrol durumlarına çevirir ve
-remote'a `state.patch` olarak gönderir. Böylece ses Mixr menüsünden de değişse iPad aynı değeri
-gösterir. Mixr ayarları kendi `UserDefaults`'unda kalır; DeckHost onları kopyalamaz.
+DeckHost bağlanınca `hello`, sonra `subscribe` (üç konu), `apps.list`, `output.get` ve
+`devices.list` gönderir. Gelen yanıt ve olayları kendi Mixr durumuna işler, kontrol durumlarına
+çevirir ve remote'a `state.patch` olarak gönderir (yalnızca değişen alanlar). Böylece ses Mixr
+menüsünden de değişse iPad aynı değeri gösterir. Mixr ayarları kendi `UserDefaults`'unda kalır;
+DeckHost onları kopyalamaz.
+
+| Eylem | Durum |
+|---|---|
+| Hepsi, Mixr kapalı | `enabled: false`, rozet "Mixr kapalı" |
+| `mixr.app.*`, uygulama çalmıyor | `enabled: false`, rozet "Çalmıyor" |
+| `mixr.app.volume` | `value` = uygulama sesi; sessizse rozet "Sessiz" |
+| `mixr.app.mute`, `mixr.output.mute` | sessizse rozet "Sessiz"; cihazda sessiz ayarı yoksa `enabled: false` |
+| `mixr.app.output` | seçilen cihaz bağlı değilse `enabled: false` |
+| `mixr.output.volume` | `value` = çıkış sesi; cihazın ses ayarı yoksa `enabled: false` |
+
+Eksik macOS izni rozeti ("İzin gerekli") Mixr rozetinden önce gelir.
+
+### 9.4 Girdiden isteğe
+
+| Eylem | Tuş `down` | Fader (`begin`/`change`/`end`) | Döner (`delta`) |
+|---|---|---|---|
+| `mixr.app.volume`, `mixr.output.volume` | `step` varsa mevcut + `step`, yoksa bir şey yapmaz | değerin kendisi | mevcut + `delta` × `step` (yoksa 0,02) |
+| `mixr.app.mute`, `mixr.output.mute` | mevcudun tersi (mutlak `setMuted`) | - | - |
+| `mixr.app.output` | `setOutput` | - | - |
+
+Sonuç her zaman 0...1'e kırpılır. Tuş `up` bir şey yapmaz. Host ses isteğini gönderir göndermez
+kendi kopyasındaki değeri günceller (hızlı döner adımları birikir); Mixr'ın yanıtı ya da olayı
+gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
 
 ## 10. Uzaktan erişim (ileride)
 
@@ -374,3 +412,4 @@ DeckCore ile tanımlanır.
 |---|---|---|
 | 2026-12-10 | 1 (taslak) | İlk sürüm. |
 | 2026-12-10 | 1 (taslak) | İmza biçimi (ham `r ‖ s`) ve transkript girdileri netleşti (security.md 4.2). Host `hello`'dan hemen sonra, eşleşmemiş cihaza da `auth.challenge` gönderir; `pair.accept`'ten sonra yeni bir `auth.challenge` gelir. |
+| 2026-12-10 | 1 (taslak) | Bölüm 9 Mixr PR'ıyla kesinleşti: `output.get`, `unknown_type`, `not_supported`, `app.changed` yerine tam liste `apps.changed`, durum tablosu ve girdi eşlemesi (9.3, 9.4). Host fader/döner girdisini işler (6.2-6.4) ve Mixr durumunu `state.patch` ile gönderir. |

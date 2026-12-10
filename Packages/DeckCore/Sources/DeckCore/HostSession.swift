@@ -22,6 +22,13 @@ public final class HostCore {
     /// user grants or revokes a permission, then calls `HostConnection.hostChanged`.
     public var grantedPermissions: Set<HostPermission> = Set(HostPermission.allCases)
     public let app: AppInfo
+    /// What DeckHost last heard from Mixr (protocol.md 9). Mixr controls follow it; after a
+    /// change DeckHost calls `HostConnection.statesChanged` so remotes get a `state.patch`.
+    public var mixr = MixrState()
+
+    /// Mixr actions; DeckHost runs them through Mixr's local API.
+    public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
+                                                        .mixrOutputVolume, .mixrOutputMute]
 
     /// Badge text on a control that waits for a macOS permission (security.md 10).
     public static let permissionBadge = "İzin gerekli"
@@ -100,8 +107,11 @@ public final class HostCore {
 
     public func isRunnable(_ control: ControlConfig) -> Bool {
         guard control.enabled, let action = control.action else { return false }
-        return supportedActions.contains(action.kind) && !action.isScript
-            && !needsPermission(control)
+        guard supportedActions.contains(action.kind), !action.isScript, !needsPermission(control) else {
+            return false
+        }
+        // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
+        return mixr.display(for: action)?.available ?? true
     }
 
     /// True if the control's action needs a macOS permission the host does not have.
@@ -110,15 +120,27 @@ public final class HostCore {
         return !action.requiredPermissions.isSubset(of: grantedPermissions)
     }
 
-    public func snapshot() -> SnapshotBody {
+    /// Current state of every control (protocol.md 7.1). Mixr controls carry Mixr's value and
+    /// badge, if their action is supported and enabled (protocol.md 9.3).
+    public func controlStates() -> [String: ControlState] {
         var states: [String: ControlState] = [:]
         for control in config.pages.flatMap(\.controls) {
-            let badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
-            states[control.controlID] = ControlState(title: control.title, iconHash: nil, badge: badge,
-                                                     enabled: isRunnable(control))
+            var badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
+            var value: Double?
+            if control.enabled, let action = control.action, supportedActions.contains(action.kind),
+               let mixr = mixr.display(for: action) {
+                badge = badge ?? mixr.badge
+                value = mixr.value
+            }
+            states[control.controlID] = ControlState(title: control.title, iconHash: nil, value: value,
+                                                     badge: badge, enabled: isRunnable(control))
         }
-        return SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
-                            layout: config.layout(grid: grid), states: states)
+        return states
+    }
+
+    public func snapshot() -> SnapshotBody {
+        SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
+                     layout: config.layout(grid: grid), states: controlStates())
     }
 }
 
@@ -136,6 +158,9 @@ public enum HostOutput: Equatable, Sendable {
     /// Run the action of this control (a validated key `down`). Report failure with
     /// `actionFailed(inputID:)`.
     case runAction(controlID: String, inputID: Int?)
+    /// Apply a validated fader or rotary input to the control's value-taking action
+    /// (`Action.acceptsValue`). Report failure with `actionFailed(inputID:)`.
+    case runInput(controlID: String, event: InputEvent, inputID: Int?)
 }
 
 /// One remote connection on the host: handshake, pairing, auth and input checks
@@ -161,6 +186,13 @@ public final class HostConnection {
     private var lastPing: Double
     private var nextID = 1
     private var pressed: Set<String> = []
+    /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
+    private var dragging: Set<String> = []
+    /// Accepted `begin`/`change`/`delta` times per control, for the 30/s limit (protocol.md 2).
+    private var continuous: [String: [Double]] = [:]
+    /// The states the remote has, and the stream counter it has seen (protocol.md 7.2).
+    private var sentStates: [String: ControlState] = [:]
+    private var revision = 1
     private var keyDowns: [Double] = []
     private var lastResync = -Double.infinity
 
@@ -267,13 +299,34 @@ public final class HostConnection {
     /// and a new `down` starts fresh. Authenticated connections get a new `snapshot`.
     public func hostChanged(previous: HostConfig) -> [HostOutput] {
         guard isAuthenticated else { return [] }
-        pressed = pressed.filter { id in
-            guard let now = core.config.control(id: id), let before = previous.control(id: id) else {
+        let unchanged: (String) -> Bool = { id in
+            guard let now = self.core.config.control(id: id), let before = previous.control(id: id) else {
                 return false
             }
             return now.action == before.action && now.kind == before.kind
         }
-        return [send(.snapshot(core.snapshot()))]
+        pressed = pressed.filter(unchanged)
+        // A dragged fader whose action changed stops; its later `end` is ignored (6.4). Mixr
+        // already has the last value, so nothing needs to be applied.
+        dragging = dragging.filter(unchanged)
+        return [sendSnapshot()]
+    }
+
+    /// Control states changed on the host without a layout change (Mixr state, protocol.md
+    /// 9.3). Sends one `state.patch` with the fields that differ from what the remote has.
+    public func statesChanged() -> [HostOutput] {
+        guard isAuthenticated else { return [] }
+        let now = core.controlStates()
+        var changes: [String: ControlStatePatch] = [:]
+        for (id, state) in now {
+            let old = sentStates[id] ?? ControlState()
+            let patch = ControlStatePatch(diff: old, state)
+            if patch != ControlStatePatch() { changes[id] = patch }
+        }
+        guard !changes.isEmpty else { return [] }
+        revision += 1
+        for (id, state) in now { sentStates[id] = state }
+        return [send(.statePatch(StatePatchBody(epoch: core.epoch, revision: revision, changes: changes)))]
     }
 
     /// The device was removed on the Mac (security.md 4.4).
@@ -349,7 +402,7 @@ public final class HostConnection {
         phase = .authenticated(deviceID: device.deviceID)
         lastPing = now
         return [send(.authOK, re: id), .authenticated(deviceID: device.deviceID),
-                send(.snapshot(core.snapshot()))]
+                sendSnapshot()]
     }
 
     // MARK: After auth (K1)
@@ -363,7 +416,7 @@ public final class HostConnection {
                               controlKinds: core.config.layout(grid: core.grid).controlKinds)
         } catch let error as InputValidationError {
             var out = [send(.error(ErrorBody(code: error.code)), re: id)]
-            if error == .staleLayout { out.append(send(.snapshot(core.snapshot()))) }
+            if error == .staleLayout { out.append(sendSnapshot()) }
             return out
         } catch {
             return [send(.error(ErrorBody(code: .badMessage)), re: id)]
@@ -387,10 +440,40 @@ public final class HostConnection {
             // Finishing events are never rate limited or revision checked (K7).
             pressed.remove(body.controlID)
             return []
-        case .fader, .rotary:
-            // No value-taking actions in this build; valid input is accepted and ignored.
+        case .fader(.end, _):
+            // Finishing: never rate limited; only for a fader whose `begin` was accepted.
+            guard dragging.remove(body.controlID) != nil,
+                  let control = core.config.control(id: body.controlID), core.isRunnable(control) else {
+                return []
+            }
+            return [.runInput(controlID: body.controlID, event: body.event, inputID: id)]
+        case .fader(.change, _):
+            guard dragging.contains(body.controlID) else { return [] }
+            return continuousInput(body, id: id, now: now)
+        case .fader(.begin, _):
+            let out = continuousInput(body, id: id, now: now)
+            if case .runInput? = out.first { dragging.insert(body.controlID) }
+            return out
+        case .rotary:
+            return continuousInput(body, id: id, now: now)
+        }
+    }
+
+    /// Fader `begin`/`change` and rotary `delta` (protocol.md 2, 6.2, 6.3): 30 per second per
+    /// control, extra ones are dropped; only for runnable controls with a value-taking action.
+    private func continuousInput(_ body: InputBody, id: Int?, now: Double) -> [HostOutput] {
+        let recent = (continuous[body.controlID] ?? []).filter { now - $0 < 1 }
+        guard recent.count < Limits.continuousEventsPerSecondPerControl else {
+            continuous[body.controlID] = recent
             return []
         }
+        // Refused inputs count too, so a disabled control is not an unlimited error source.
+        continuous[body.controlID] = recent + [now]
+        guard let control = core.config.control(id: body.controlID), core.isRunnable(control),
+              control.action?.acceptsValue == true else {
+            return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+        return [.runInput(controlID: body.controlID, event: body.event, inputID: id)]
     }
 
     private func iconRequest(_ body: IconRequestBody, id: Int?) -> [HostOutput] {
@@ -402,7 +485,7 @@ public final class HostConnection {
     private func resync(now: Double) -> [HostOutput] {
         guard now - lastResync >= 1.0 / Double(Limits.resyncPerSecondPerConnection) else { return [] }
         lastResync = now
-        return [send(.snapshot(core.snapshot()))]
+        return [sendSnapshot()]
     }
 
     // MARK: Helpers
@@ -411,6 +494,14 @@ public final class HostConnection {
         // Encoding our own value types cannot fail; fall back to closing if it ever does.
         guard let data = try? WireCoding.encode(Envelope(id: id, re: re, message)) else { return .close }
         return .send(data)
+    }
+
+    /// A full `snapshot` restarts the stream counter at 1 (protocol.md 7.2).
+    private func sendSnapshot() -> HostOutput {
+        let snapshot = core.snapshot()
+        sentStates = snapshot.states
+        revision = snapshot.revision
+        return send(.snapshot(snapshot))
     }
 
     private func close() -> [HostOutput] {
@@ -423,6 +514,7 @@ public final class HostConnection {
         if isAuthenticated { core.authenticatedConnections -= 1 }
         phase = .closed
         pressed.removeAll()
+        dragging.removeAll()
         return out + [.close]
     }
 }
