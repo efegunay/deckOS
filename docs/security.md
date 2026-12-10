@@ -351,24 +351,39 @@ vermek demektir. Bu yüzden deckOS'un en hassas yüzeyidir; tasarım Efe tarafı
 onaylandı ve merge öncesi Codex incelemesi alır.
 
 **Akış.** Claude Code'un belgeli `PermissionRequest` hook'u `deckos-claude-permission`
-betiğini çalıştırır. Ayar: `"type": "command"`, `"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch"`,
-`"timeout": 70`; `onFailure` yazılmaz (`block` olsaydı zaman aşımı bir ret olurdu, terminal
-sorusu kaybolurdu). Betik hook girdisini olduğu gibi (en fazla 1 MiB) Mac içi sokete gönderir,
-en fazla 65 s bekler. Metni betik değil DeckHost işler: `ClaudePermissionRequest` (DeckCore,
+betiğini çalıştırır (Claude Code'un ayarı: `"type": "command"`, `"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch"`,
+`"timeout": 70`). `onFailure` yazılmaz (`block` olsaydı zaman aşımı bir ret olurdu, terminal
+sorusu kaybolurdu). Betik hook girdisini olduğu gibi Mac içi sokete gönderir ve en fazla 65 s
+bekler; girdi 1 MiB'tan büyükse hiçbir şey göndermez ve yazmaz (terminal sorar). Metni betik değil DeckHost işler: `ClaudePermissionRequest` (DeckCore,
 Linux'ta test edilir) araç adını, `tool_input`'tan yalnızca `command`, `file_path`,
 `notebook_path` ve `url` alanlarını ve `cwd`'yi okur, `summary`'yi üretir ve temizler
 (protocol.md 7.7). Bash'in `description` alanı ve `permission_suggestions` hiç okunmaz.
 
 **İzin listesi.** Yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch`
-iPad'e gider; bunlar için kullanıcı ne onayladığını görebilir. MCP araçları, `Monitor`
-(izin vermenin etkisi yok), `AskUserQuestion`, `ExitPlanMode` ve diğer her araç terminalde
-kalır. Liste hem hook `matcher`'ında hem DeckCore'da (test edilir) uygulanır.
+iPad'e gider; bunlar için kullanıcı ne onayladığını görebilir. MCP araçları,
+`AskUserQuestion`, `ExitPlanMode` ve diğer her araç terminalde kalır. Liste hem hook
+`matcher`'ında hem DeckCore'da (test edilir) uygulanır.
 
-**Görmeden onay yok.** Komut 300 karakteri ya da 6 satırı aşarsa, ya da dosya aracının yolu
-proje klasörünün (`cwd`) dışındaysa (`~/.zshrc`, `~/Library/LaunchAgents/…`) host
-`canAllow: false` gönderir: iPad yalnızca **Reddet** ve "Mac'te cevapla" gösterir. Yol proje
-içindeyse göreli, dışındaysa `~/…` ile gösterilir. Unicode Cc ve Cf karakterleri (bidi yön
-işaretleri, sıfır genişlikli karakterler) her metinden atılır.
+**İzin modu.** Hook, Claude Code'un soramadığı ve kendiliğinden reddedeceği çağrılarda da çalışır.
+DeckHost yalnızca `permission_mode` `default`, `acceptEdits` ya da `plan` iken soruyu iPad'e
+gönderir; `dontAsk`, `bypassPermissions`, `auto`, eksik ya da bilinmeyen değerde hemen `none`
+döner. Böylece iPad, kullanıcının seçtiği "sorma, reddet" kuralını aşamaz.
+
+**Görmeden onay yok.** Host şu durumların her birinde `canAllow: false` gönderir; iPad yalnızca
+**Reddet** ve "Mac'te cevapla" gösterir:
+
+- Komut 300 karakteri ya da 6 satırı aşıyor.
+- Herhangi bir metinde Cc, Cf, Zl ya da Zp karakteri var (sekme dahil; protocol.md 7.7 bunları
+  silmez, görünür işaretle gösterir).
+- Dosya aracının yolu proje klasörünün dışında. Kontrol metin üzerinde değil, çözülmüş yol
+  üzerinde yapılır: yol `cwd`'ye göre birleştirilir, var olan üst klasörlerdeki sembolik
+  bağlar çözülür, `..` içeren her yol dışarıda sayılır. `cwd` ev klasörü, onun bir üstü ya da `/`
+  ise proje yok sayılır ve her dosya dışarıdadır.
+- Dosya yolunun proje içindeki herhangi bir bileşeni `.` ile başlıyor (`.claude/`, `.git/`,
+  `.mcp.json`, `.envrc`, `.vscode/`…): bu dosyalar izin kurallarını, hook'ları ya da çalışacak
+  kodu değiştirebilir.
+
+Yol proje içindeyse göreli, dışındaysa `~/…` ile gösterilir.
 
 **Mac içi kanal: Unix soketi, TCP değil.** Soket
 `~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port
@@ -425,8 +440,15 @@ DeckHost bunu yalnızca o soru için, o soruyu gösterdiği bağlantıdan gelen 
 
 - `folder` yalnızca `cwd`'nin son bileşenidir; bir depo kendine güven veren bir ad verebilir.
   Kararı verdiren `summary`'dir.
-- Hook, terminali olmayan (`-p`, SDK) çalıştırmalarda da çalışır. Bu çalıştırmalarda iPad tek
-  onaylayan olabilir; cevap verilmezse Claude Code'un kendi davranışı (ret) geçerlidir.
+- Dosya araçlarında yalnızca yol görünür, içerik görünmez. Proje içindeki sıradan bir dosyaya
+  (ör. `package.json` betikleri, `Makefile`) yazma izni, o dosya sonra çalıştırılırsa kod
+  çalıştırabilir. Nokta ile başlayan yollar engellenir; geri kalanı kabul edilen risktir
+  (bölüm 14).
+- Claude Code `Bash` eşleştiricisini `Monitor` komutlarına da uygular; bunlar iPad'e `Bash`
+  olarak gelir. İzin vermenin onlarda etkisi yoktur (Claude Code kendi davranışını sürdürür),
+  reddetmek çalışır. Girdi ikisini ayırmıyorsa bu kabul edilir.
+- Hook, terminali olmayan (`-p`, SDK) çalıştırmalarda da çalışır; izin modu kuralı (yukarıda)
+  dışında bu çalıştırmalar ayrılamaz.
 
 **Açık nokta (uygulama PR'ında "bitti" şartı).** Hook çalışırken terminaldeki sorunun görünüp
 görünmediği ve terminalden cevap verilince Claude Code'un hook'u öldürüp öldürmediği belgelerde
@@ -439,7 +461,7 @@ ekranı açıkken yönlendirilir.
 | Veri | Yer | Koruma |
 |---|---|---|
 | Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; Developer ID imzada veri koruma Keychain'i ve `AfterFirstUnlockThisDeviceOnly`, ad-hoc imzada giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
-| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; yalnızca açık anahtarlar |
+| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude izinlerine cevap verebilir" işareti (bölüm 5.5) |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
@@ -547,6 +569,9 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR,
   proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
   ek bir Codex incelemesi alır.
+- Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` üretimi, karakter
+  işaretleme, yol çözme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
+  testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
   `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
   Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host
@@ -613,5 +638,7 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 - Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
 - iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,
   VPN'de kapalı, soru ömrü 60 s, yalnızca bu seferlik izin, merge öncesi Codex incelemesi.
-  İnceleme sonrası eklenenler (daha sıkı): araç izin listesi, kesilen ya da proje dışı istekte
-  "İzin ver" yok, cevap verebilecek cihaz Mac'te tek tek işaretlenir.
+  İnceleme sonrası eklenenler (daha sıkı): araç izin listesi, kesilen, işaretli karakter içeren,
+  proje dışı ya da nokta ile başlayan yollu istekte "İzin ver" yok, yalnızca sorulabilen izin
+  modlarında yönlendirme, cevap verebilecek cihaz Mac'te tek tek işaretlenir. Dosya içeriği
+  görünmeden proje içi dosyaya yazma izni kabul edilen risktir.

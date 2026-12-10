@@ -405,9 +405,11 @@ Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
 Claude Code Mac'te bir araç için izin sorduğunda host soruyu iPad'e gösterebilir; iPad yalnızca
 "izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir.
 
-**Yetenek.** Remote `claudePrompt.v1`'i her zaman bildirir; host onu yalnızca
-`settings.claudeApprovals` açıkken bildirir. İki taraf da bildirmediyse `prompt.*` mesajı
-gönderilmez; gelirse host `unknown_type` döner.
+**Yetenek.** İki taraf da `claudePrompt.v1`'i her zaman bildirir. Taraflardan biri
+bildirmediyse `prompt.*` mesajı gönderilmez; gelirse host `unknown_type` döner. Özelliğin açık
+olup olmadığını yetenek değil Mac'teki ayar belirler: `settings.claudeApprovals` kapalıyken
+host `prompt.show` göndermez ve gelen `prompt.answer`'ı yok sayar; bağlantı sırasında açılıp
+kapanabilir, yeniden bağlanmak gerekmez.
 
 **`prompt.show`** (host → remote):
 
@@ -426,16 +428,19 @@ gönderilmez; gelirse host `unknown_type` döner.
 | `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
 | `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
 | `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
-| `summary` | Bash: komut, en fazla 300 karakter ve 6 satır. Dosya araçları: proje klasörüne göre yol (`Sources/App.swift`) ya da dışındaysa `~/…` ile yol, en fazla 300 karakter. WebFetch: URL'nin şeması ve alan adı (`https://example.com`). |
+| `summary` | Bash: komut, en fazla 300 karakter ve 6 satır. Dosya araçları: proje klasörüne göre yol (`Sources/App.swift`) ya da dışındaysa `~/…` ile yol, en fazla 300 karakter. WebFetch: URL ayrıştırıcıdan gelen şema ve alan adı, uluslararası alan adları punycode ile (`https://xn--…`); `https://github.com@evil.com` `https://evil.com` olur. |
 | `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
 | `outsideProject` | Dosya aracının yolu proje klasörünün dışındaysa `true`. |
-| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Host `truncated` ya da `outsideProject` iken `false` gönderir. |
+| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Ne zaman `false` olduğu security.md 5.5 "Görmeden onay yok"tadır. |
 | `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
 
-Metinler host'ta temizlenir: Unicode Cc ve Cf sınıfındaki her karakter (bidi yön işaretleri,
-sıfır genişlikli karakterler dahil) atılır; yalnızca `summary`'deki satır sonu kalır. Bu
-`folder`, `tool` ve `summary`'nin hepsine uygulanır. Remote metni düz metin olarak çizer:
-Markdown, bağlantı algılama ya da veri algılama yok.
+Metinler host'ta işaretlenir, silinmez: Unicode Cc, Cf, Zl ve Zp sınıfındaki her karakter
+(sekme, bidi yön işaretleri, sıfır genişlikli karakterler, U+2028/2029) görünür bir işaretle
+değiştirilir (`⟨U+0009⟩`); yalnızca `summary`'deki `\n` satır sonu kalır. Bu `folder`, `tool` ve
+`summary`'nin hepsine uygulanır. Böyle bir karakter varsa `canAllow` `false` olur: gösterilen
+metin çalışacak metinden farklı görünebilir (`rm -rf ./build⟨TAB⟩~`). Remote metni düz metin
+olarak çizer: Markdown, bağlantı ya da veri algılama yok; uzun satırlar kaydırılır, asla
+kesilmez, gerekirse kart kaydırılır.
 
 **`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
 `answered`: bir cihaz cevapladı. `expired`: süre doldu. `cancelled`: soru artık cevap
