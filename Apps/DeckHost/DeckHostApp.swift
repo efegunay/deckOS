@@ -48,6 +48,9 @@ final class HostController: ObservableObject {
     @Published var claudeBridgeNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
     @Published var tokenReceiverError: String?
+    /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
+    @Published var weatherCity = OpenMeteo.defaultCity
+    @Published var weatherError: String?
     /// Paired devices with a live, authenticated connection.
     @Published var connectedIDs: Set<String> = []
     /// "Send Claude Code permission prompts to the iPad" (`settings.claudeApprovals`,
@@ -77,6 +80,7 @@ final class HostController: ObservableObject {
             updatePermissions()
             updateRemoteAccess()
             updateClaudeApprovals()
+            updateWeather()
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -143,6 +147,7 @@ final class HostController: ObservableObject {
         updatePermissions()
         updateRemoteAccess()
         updateClaudeApprovals()
+        updateWeather()
     }
 
     // MARK: Remote access (security.md 9)
@@ -171,6 +176,41 @@ final class HostController: ObservableObject {
         server.replaceConfig(config)
         updatePermissions()
         updateRemoteAccess()
+    }
+
+    // MARK: Weather (security.md 5.7)
+
+    /// The panel's city field. Saved in `config.json` (`settings.weatherCity`) the same way as
+    /// the VPN switch: the file is read again and only this setting changes.
+    func setWeatherCity(_ text: String) {
+        guard let server else { return }
+        let city = OpenMeteo.city(text)
+        guard city != OpenMeteo.city(server.core.config.settings.weatherCity) else { return updateWeather() }
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
+            return updateWeather()
+        }
+        configError = nil
+        var config = loaded
+        config.settings.weatherCity = city
+        do {
+            try HostStore.saveConfig(config)
+        } catch {
+            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            return updateWeather()
+        }
+        server.replaceConfig(config)
+        updatePermissions()
+        updateRemoteAccess()
+        updateWeather()
+    }
+
+    func updateWeather() {
+        weatherCity = OpenMeteo.city(server?.core.config.settings.weatherCity)
+        weatherError = server?.weatherFailure
     }
 
     // MARK: Claude Code permission prompts (security.md 5.5)
@@ -270,6 +310,8 @@ final class HostController: ObservableObject {
             tokenReceiverError = server?.tokenReceiverFailure
         case .claudePermissionsChanged:
             claudePermissionError = server?.claudePermissionFailure
+        case .weatherChanged:
+            weatherError = server?.weatherFailure
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -294,6 +336,7 @@ struct HostPanel: View {
             devicesSection
             remoteAccessSection
             displaysSection
+            weatherSection
             claudeSection
             Divider().padding(.horizontal, 4)
             footer
@@ -461,6 +504,18 @@ struct HostPanel: View {
                          : controller.displayNames.joined(separator: ", "))
                 .textSelection(.enabled)
                 .modifier(Grouped())
+        }
+    }
+
+    /// The weather tile's city (security.md 5.7): typed here, sent only to Open-Meteo.
+    private var weatherSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("Hava durumu")
+            PanelRow(symbol: "cloud.sun.fill", tint: .blue, title: "Şehir",
+                     subtitle: controller.weatherError ?? "Open-Meteo'dan, 30 dakikada bir") {
+                CityField(city: controller.weatherCity) { controller.setWeatherCity($0) }
+            }
+            .modifier(Grouped())
         }
     }
 
@@ -652,5 +707,25 @@ struct PairingView: View {
         let image = NSImage(size: rep.size)
         image.addRepresentation(rep)
         return image
+    }
+}
+
+/// A short text field that saves on Return or when it loses focus.
+private struct CityField: View {
+    let city: String
+    let onCommit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Şehir", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .controlSize(.small)
+            .frame(width: 120)
+            .focused($focused)
+            .onAppear { text = city }
+            .onChange(of: city) { _, new in if !focused { text = new } }
+            .onSubmit { onCommit(text) }
+            .onChange(of: focused) { _, now in if !now { onCommit(text) } }
     }
 }

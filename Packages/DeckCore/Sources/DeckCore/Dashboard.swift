@@ -19,6 +19,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case claudeSessionList = "claude.sessionList"
     /// What Music or Spotify plays, with previous, play/pause and next (security.md 5.6).
     case mediaNowPlaying = "media.nowPlaying"
+    /// Weather for the city set on the Mac, from Open-Meteo (security.md 5.7).
+    case weather = "weather"
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -30,6 +32,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .claudeTokenRate: return "Claude token/dk"
         case .claudeSessionList: return "Claude oturumları"
         case .mediaNowPlaying: return "Şimdi Çalıyor"
+        case .weather: return "Hava"
         }
     }
 }
@@ -199,6 +202,8 @@ public struct DashboardState: Equatable, Sendable {
     public var sessions: [ClaudeSessionInfo]?
     /// Music or Spotify on this Mac (security.md 5.6).
     public var nowPlaying = NowPlayingTracker()
+    /// Nil until the first forecast arrived (security.md 5.7).
+    public var weather: WeatherCard?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -272,6 +277,9 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, value: progress,
                                 subtitle: [media.title, media.artist].compactMap { $0 }.joined(separator: "\n"),
                                 media: media)
+        case .weather:
+            guard let weather else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            return ControlState(title: title, subtitle: weather.subtitle, weather: weather)
         }
     }
 

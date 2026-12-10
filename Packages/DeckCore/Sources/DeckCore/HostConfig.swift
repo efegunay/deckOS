@@ -36,16 +36,21 @@ public struct HostSettings: Codable, Equatable, Sendable {
     /// Send Claude Code permission prompts to the iPad (security.md 5.5, config.md). Off by
     /// default; the menu switch writes it; an import turns it off (K4).
     public var claudeApprovals: Bool
+    /// City of the weather tile (security.md 5.7); nil = İstanbul. Set in the Mac panel.
+    public var weatherCity: String?
 
     public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false,
-                claudeApprovals: Bool = false) {
+                claudeApprovals: Bool = false, weatherCity: String? = nil) {
         self.allowScripts = allowScripts
         self.allowVPN = allowVPN
         self.allowScriptsOverVPN = allowScriptsOverVPN
         self.claudeApprovals = claudeApprovals
+        self.weatherCity = weatherCity
     }
 
-    private enum CodingKeys: String, CodingKey { case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals }
+    private enum CodingKeys: String, CodingKey {
+        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -53,6 +58,8 @@ public struct HostSettings: Codable, Equatable, Sendable {
         allowVPN = try c.decodeIfPresent(Bool.self, forKey: .allowVPN) ?? false
         allowScriptsOverVPN = try c.decodeIfPresent(Bool.self, forKey: .allowScriptsOverVPN) ?? false
         claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
+        // A city of the wrong type is ignored, not a config error (the default city is used).
+        weatherCity = (try? c.decodeIfPresent(String.self, forKey: .weatherCity)) ?? nil
     }
 }
 

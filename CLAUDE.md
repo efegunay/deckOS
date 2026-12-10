@@ -58,7 +58,10 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   answering Claude Code permission prompts from the iPad (security.md 5.5, K1 exception, protocol.md 7.7).
 - `DeckCore/NowPlaying.swift` (fixed AppleScript, untrusted script output, cover URL allow list),
   `part` in `Input.swift`/`HostSession.swift`, `Apps/DeckHost/NowPlayingMonitor.swift` (osascript,
-  cover download): Now Playing card (security.md 5.6, protocol.md 6.1, 7.6).
+  cover download via `BoundedDownloader.swift`): Now Playing card (security.md 5.6, protocol.md 6.1, 7.6).
+- `DeckCore/Weather.swift` (Open-Meteo URLs and allow list, untrusted forecast JSON),
+  `Apps/DeckHost/WeatherMonitor.swift`, `BoundedDownloader.swift` (the host's internet requests):
+  weather tile (security.md 5.7).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
