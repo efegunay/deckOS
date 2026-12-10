@@ -1,21 +1,22 @@
 import DeckCore
 import SwiftUI
 
-/// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`. Shows the host's
-/// title, the subtitle (first line large, second line small) and `value` as a meter. A tile
-/// without an action is display-only: it is not dimmed and sends nothing. A tile with one
-/// behaves like a key: down, up and cancel (K7).
+/// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`, drawn as an iPadOS
+/// widget. The data picks the widget: `rows` a list (like Reminders), `series` a Stocks-style
+/// chart, `value` a ring (like the Batteries widget) with `mark` as a pace notch, otherwise the
+/// subtitle's first line large. A tile without an action is display-only and sends nothing; a
+/// tile with one behaves like a key: down, up and cancel (K7).
 struct TileView: View {
     let title: String
     let subtitle: String
     let value: Double?
-    /// History, oldest first, 0...1 (protocol.md 7.6); drawn instead of the meter.
+    /// History, oldest first, 0...1 (protocol.md 7.6).
     let series: [Double]?
-    /// Elapsed share of a limit window, drawn as a notch on the meter (protocol.md 7.6).
+    /// Elapsed share of a limit window (protocol.md 7.6).
     let mark: Double?
-    /// One short line under the meter, red when usage is ahead of `mark` (protocol.md 7.6).
+    /// One short line, red when usage is ahead of `mark` (protocol.md 7.6).
     let note: String?
-    /// A short list, e.g. Claude Code sessions (protocol.md 7.6); as many rows as fit are drawn.
+    /// A short list, e.g. Claude Code sessions (protocol.md 7.6).
     let rows: [TileRow]?
     let badge: String?
     /// The host says the tile has an action it can run now.
@@ -27,68 +28,40 @@ struct TileView: View {
     let onCancel: () -> Void
     @State private var isDown = false
 
+    private var lines: (main: String, detail: String?) {
+        let parts = subtitle.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        return (parts.first.map(String.init) ?? "", parts.count > 1 ? String(parts[1]) : nil)
+    }
+
+    /// Usage is past the elapsed share of its window, or the limit is full.
+    private var ahead: Bool {
+        guard let value else { return false }
+        return value >= 1 || value > (mark ?? 1)
+    }
+
     var body: some View {
-        let lines = subtitle.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-        let main = lines.first.map(String.init) ?? ""
-        let detail = lines.count > 1 ? String(lines[1]) : nil
         GeometryReader { geo in
-            let big = geo.size.height > 150
             ZStack(alignment: .topLeading) {
                 KeySlab(pressed: isDown, enabled: connected)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top) {
-                        Text(title)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(DeckStyle.secondaryText)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if let badge { BadgePill(text: badge) }
-                    }
-                    Spacer(minLength: 0)
-                    Text(main)
-                        .font(.system(size: big ? 40 : 28, weight: .semibold))
-                        .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                Group {
                     if let rows, !rows.isEmpty, geo.size.height >= 132 {
-                        // Title, big line and detail take about 110 pt; each row about 22 pt.
-                        // A one-cell tile shows only the counts.
-                        let fit = Int((geo.size.height - 110) / 22)
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { _, row in
-                                TileRowView(row: row)
-                            }
-                        }
+                        list(rows, height: geo.size.height)
                     } else if let series, series.count > 1 {
-                        Sparkline(values: series)
-                            .frame(maxHeight: big ? 64 : 36)
+                        chart(series)
                     } else if let value {
-                        Meter(value: value, mark: mark)
-                    }
-                    if let note {
-                        let ahead = (value ?? 0) >= 1 || (value ?? 0) > (mark ?? 1)
-                        Text(note)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    if let detail {
-                        Text(detail)
-                            .font(.system(size: 13))
-                            .foregroundStyle(DeckStyle.secondaryText)
-                            .lineLimit(note == nil ? 2 : 1)
-                            .minimumScaleFactor(0.8)
+                        ring(value, size: geo.size)
+                    } else {
+                        plain
                     }
                 }
-                .padding(16)
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
-        .scaleEffect(isDown ? 0.97 : 1)
-        .animation(.easeOut(duration: 0.08), value: isDown)
+        .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         .gesture(
@@ -111,86 +84,230 @@ struct TileView: View {
             onCancel()
         }
     }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(DeckStyle.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            if let badge { BadgePill(text: badge) }
+        }
+    }
+
+    /// Title, the first line large, the second small.
+    private var plain: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            header
+            Spacer(minLength: 0)
+            Text(lines.main)
+                .font(.system(.largeTitle, design: .default).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(DeckStyle.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            if let detail = lines.detail {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    /// Like the Batteries widget: a ring with the value in it, the note under it.
+    private func ring(_ value: Double, size: CGSize) -> some View {
+        let color: Color = ahead ? DeckStyle.danger : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
+        let diameter = max(40, min(size.width - 36, size.height - 130))
+        return VStack(spacing: 6) {
+            header
+            Spacer(minLength: 0)
+            ZStack {
+                UsageRing(value: value, mark: mark, color: color, lineWidth: max(8, diameter * 0.11))
+                Text(lines.main)
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(diameter * 0.18)
+            }
+            .frame(width: diameter, height: diameter)
+            Spacer(minLength: 0)
+            VStack(spacing: 1) {
+                if let note {
+                    Text(note)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.ok)
+                }
+                if let detail = lines.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(DeckStyle.secondaryText)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    /// Like the Stocks widget: title and detail left, the value right, a line chart under them.
+    private func chart(_ series: [Double]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(DeckStyle.text)
+                    if let detail = lines.detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(DeckStyle.secondaryText)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Text(lines.main)
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Spacer(minLength: 0)
+            Sparkline(values: series, color: DeckStyle.warn)
+                .frame(maxHeight: 110)
+        }
+    }
+
+    /// Like a Reminders list widget: a header, then rows with a status dot, label and detail.
+    private func list(_ rows: [TileRow], height: CGFloat) -> some View {
+        // The header takes about 44 pt, each row about 50 pt.
+        let fit = max(1, Int((height - 80) / 50))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.title3.bold())
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(lines.main)
+                    .font(.subheadline)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.bottom, 6)
+            ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { i, row in
+                if i > 0 { Divider().padding(.leading, 44) }
+                TileRowView(row: row)
+            }
+            Spacer(minLength: 0)
+        }
+    }
 }
 
-/// One list row: a status dot, the label and a short detail on the right. Waiting is red.
+/// One list row: a status dot in a tinted circle, the label and a short detail on the right.
+/// Waiting is red.
 private struct TileRowView: View {
     let row: TileRow
 
     var body: some View {
         let color: Color = switch row.status {
         case "waiting": DeckStyle.danger
-        case "running": DeckStyle.ok
-        default: DeckStyle.secondaryText
+        case "running": DeckStyle.warn
+        default: Color(uiColor: .systemGray)
         }
-        HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8)
+        HStack(spacing: 12) {
+            Circle()
+                .fill(color.opacity(0.2))
+                .frame(width: 32, height: 32)
+                .overlay(Circle().fill(color).frame(width: 11, height: 11))
+                .accessibilityHidden(true)
             Text(row.label)
-                .font(.system(size: 14, weight: row.status == "waiting" ? .semibold : .regular))
+                .font(.headline)
                 .foregroundStyle(row.status == "waiting" ? DeckStyle.danger : DeckStyle.text)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if let detail = row.detail {
                 Text(detail)
-                    .font(.system(size: 13).monospacedDigit())
+                    .font(.subheadline)
+                    .monospacedDigit()
                     .foregroundStyle(DeckStyle.secondaryText)
                     .lineLimit(1)
             }
         }
+        .padding(.vertical, 8)
     }
 }
 
-/// A small amber line chart with a soft fill, oldest value on the left.
+/// A ring from the top, clockwise, over a track of the same colour. A `mark` (time passed in a
+/// limit window) is drawn as a short notch across the ring.
+private struct UsageRing: View {
+    let value: Double
+    let mark: Double?
+    let color: Color
+    let lineWidth: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.25), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: min(max(value, 0), 1))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if let mark {
+                GeometryReader { geo in
+                    let r = min(geo.size.width, geo.size.height) / 2
+                    Capsule()
+                        .fill(DeckStyle.text)
+                        .frame(width: 3, height: lineWidth + 6)
+                        .offset(y: -(r))
+                        .rotationEffect(.degrees(360 * min(max(mark, 0), 1)))
+                        .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+        }
+        .padding(lineWidth / 2)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A line chart with a soft fill and a dotted line at the first value, oldest on the left.
 private struct Sparkline: View {
     let values: [Double]
+    let color: Color
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
+            let y = { (v: Double) in h - 2 - (h - 4) * CGFloat(min(max(v, 0), 1)) }
             let pts = values.enumerated().map { i, v in
-                CGPoint(x: w * CGFloat(i) / CGFloat(values.count - 1),
-                        y: h - 2 - (h - 4) * CGFloat(min(max(v, 0), 1)))
+                CGPoint(x: w * CGFloat(i) / CGFloat(values.count - 1), y: y(v))
             }
-            let line = Path { p in p.addLines(pts) }
             ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: y(values[0])))
+                    p.addLine(to: CGPoint(x: w, y: y(values[0])))
+                }
+                .stroke(DeckStyle.secondaryText.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [1.5, 3]))
                 Path { p in
                     p.addLines(pts)
                     p.addLine(to: CGPoint(x: w, y: h))
                     p.addLine(to: CGPoint(x: 0, y: h))
                     p.closeSubpath()
                 }
-                .fill(DeckStyle.accent.opacity(0.15))
-                line.stroke(DeckStyle.accent, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0)], startPoint: .top,
+                                     endPoint: .bottom))
+                Path { p in p.addLines(pts) }
+                    .stroke(color, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
             }
         }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A 0...1 bar in a recessed well, amber like the deck's accent. With a `mark` (time passed in
-/// the limit window) it draws a notch there, and turns red when usage is ahead of that pace.
-private struct Meter: View {
-    let value: Double
-    var mark: Double?
-
-    var body: some View {
-        let v = min(max(value, 0), 1)
-        let ahead = mark.map { v > $0 } ?? false
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(DeckStyle.well).frame(height: 8)
-                Capsule().fill(ahead ? DeckStyle.danger : DeckStyle.accent)
-                    .frame(width: geo.size.width * v, height: 8)
-                if let mark {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(DeckStyle.text)
-                        .frame(width: 2, height: 14)
-                        .offset(x: geo.size.width * min(max(mark, 0), 1) - 1)
-                }
-            }
-            .frame(height: geo.size.height)
-        }
-        .frame(height: mark == nil ? 8 : 14)
         .accessibilityHidden(true)
     }
 }

@@ -2,39 +2,57 @@ import DeckCore
 import SwiftUI
 import UIKit
 
-/// The iPadOS look (Apple HIG): system background and grouped surfaces, the system accent, text
-/// styles that follow Dynamic Type, light and dark mode from the system. Display only: the remote
-/// still never knows what a control does (security.md K1).
+/// The iPadOS look (Apple HIG), dark like StandBy and the Lock Screen: a soft wallpaper,
+/// widget surfaces without borders or glows, system colours, SF Pro text styles that follow
+/// Dynamic Type. Display only: the remote still never knows what a control does (security.md K1).
 enum DeckStyle {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    /// Widget surface (secondary system background in dark mode).
+    static let surface = Color(uiColor: .secondarySystemBackground)
     /// Laid over a surface while it is pressed.
     static let pressedOverlay = Color(uiColor: .systemFill)
-    /// Empty part of a meter, arc or track.
+    /// Empty part of a meter, ring or track.
     static let well = Color(uiColor: .tertiarySystemFill)
-    static let keyEdge = Color(uiColor: .separator)
+    static let separator = Color(uiColor: .separator)
     static let text = Color.primary
     static let secondaryText = Color.secondary
     static let accent = Color.accentColor
     static let ok = Color.green
     static let warn = Color.orange
     static let danger = Color.red
-    static let keyRadius: CGFloat = 22
+    static let keyRadius: CGFloat = 24
 }
 
-/// The body of a key, fader or rotary: a flat rounded card on the grouped background, darker
-/// while pressed. A soft shadow lifts it in light mode only.
+/// The deck's background: a dark, soft wallpaper of three colour glows, like an iPadOS wallpaper.
+struct Wallpaper: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.024, green: 0.027, blue: 0.05)
+            glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
+            glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
+            glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func glow(_ color: Color, at point: UnitPoint) -> some View {
+        GeometryReader { geo in
+            RadialGradient(colors: [color, color.opacity(0)], center: point, startRadius: 0,
+                           endRadius: max(geo.size.width, geo.size.height) * 0.6)
+        }
+    }
+}
+
+/// The body of a tile or rotary: a widget surface, darker while pressed. No border, no glow.
 struct KeySlab: View {
     var pressed = false
     var enabled = true
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
         shape
             .fill(DeckStyle.surface)
             .overlay(shape.fill(DeckStyle.pressedOverlay).opacity(pressed ? 1 : 0))
-            .shadow(color: .black.opacity(scheme == .light && enabled ? 0.06 : 0), radius: 3, y: 1)
     }
 }
 
@@ -91,14 +109,14 @@ extension View {
     func pressEffect(_ pressed: Bool) -> some View { modifier(PressEffect(pressed: pressed)) }
 }
 
-/// One key, laid out like an iPadOS tile: icon top left, title bottom left, a chevron top right
-/// on page keys. Sends `down` on touch and `up` on release. A disabled key (no connection,
-/// unsupported action, missing Mac permission) is dimmed; the host's badge is under the title.
+/// One key, drawn like an icon on the iPadOS Home Screen: no card, the host's icon large in the
+/// middle (an app's own icon, or a round Control Center button for other actions), the title
+/// under it and the host's badge under that. Sends `down` on touch and `up` on release. A
+/// disabled key (no connection, unsupported action, missing Mac permission) is dimmed.
 struct KeyView: View {
     let title: String
     let badge: String?
-    /// The icon the host sent for this key (protocol.md 7.4): the app's own icon, or the
-    /// symbol the Mac picked for the action, both full colour.
+    /// The icon the host sent for this key (protocol.md 7.4).
     let icon: UIImage?
     let enabled: Bool
     let onDown: () -> Void
@@ -110,52 +128,56 @@ struct KeyView: View {
     var body: some View {
         let t = KeyTitle(title)
         GeometryReader { geo in
-            let big = min(geo.size.width, geo.size.height) > 150
-            let side: CGFloat = big ? 60 : 44
-            ZStack(alignment: .topLeading) {
-                KeySlab(pressed: isDown, enabled: enabled)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .top) {
-                        if let icon {
-                            Image(uiImage: icon)
-                                .resizable()
-                                .interpolation(.high)
-                                .scaledToFit()
-                                .frame(width: side, height: side)
-                        } else if t.arrow == .back {
-                            Image(systemName: "chevron.backward")
-                                .font(big ? .title.weight(.semibold) : .title3.weight(.semibold))
-                                .foregroundStyle(DeckStyle.secondaryText)
-                                .frame(height: side)
-                        }
-                        Spacer(minLength: 0)
-                        if t.arrow == .forward {
-                            Image(systemName: "chevron.forward")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
+            // Room for two lines of text under the icon.
+            let side = max(36, min(geo.size.width * 0.5, geo.size.height - 74, 112))
+            VStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Group {
+                    if let icon {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                    } else {
+                        // No icon from the host: a round button with the page arrow or an initial.
+                        Circle()
+                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .overlay {
+                                if let arrow = t.arrow {
+                                    Image(systemName: arrow == .back ? "chevron.backward" : "chevron.forward")
+                                        .font(.system(size: side * 0.36, weight: .semibold))
+                                } else {
+                                    Text(t.text.prefix(1).uppercased())
+                                        .font(.system(size: side * 0.4, weight: .semibold, design: .rounded))
+                                }
+                            }
+                            .foregroundStyle(DeckStyle.text)
                     }
-                    Spacer(minLength: 4)
+                }
+                .frame(width: side, height: side)
+                .brightness(isDown ? -0.2 : 0)
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                VStack(spacing: 1) {
                     if !t.text.isEmpty {
                         Text(t.text)
-                            .font(big ? .headline : .subheadline.weight(.semibold))
+                            .font(.headline)
                             .foregroundStyle(DeckStyle.text)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(icon == nil ? 3 : 2)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
                     if let badge {
                         Text(badge)
-                            .font(.caption.weight(.medium))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(DeckStyle.warn)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
                 }
-                .padding(big ? 18 : 14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .opacity(enabled ? 1 : 0.4)
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(enabled ? 1 : 0.4)
         }
         .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
@@ -199,8 +221,8 @@ private func accessibilityTitle(_ t: KeyTitle) -> String {
     }
 }
 
-/// A vertical fader (protocol.md 6.2) drawn like a Control Center slider: the card fills from
-/// the bottom with the accent colour. Dragging anywhere on it sends `begin`, `change` (throttled
+/// A vertical fader (protocol.md 6.2) drawn like a Control Center slider: a material plate that
+/// fills white from the bottom. Dragging anywhere on it sends `begin`, `change` (throttled
 /// by the controller) and `end` with absolute values 0...1. While the finger is down it shows its
 /// own value, so the host's echo does not make it jump; afterwards it follows the host's value.
 struct FaderView: View {
@@ -224,12 +246,12 @@ struct FaderView: View {
             let h = geo.size.height
             let fill = hasValue ? h * shown : 0
             ZStack(alignment: .bottom) {
-                Rectangle().fill(DeckStyle.surface)
+                Rectangle().fill(.regularMaterial)
                 Rectangle()
-                    .fill(enabled ? DeckStyle.accent : Color(uiColor: .systemGray3))
+                    .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
                     .frame(height: fill)
                 labels(shown: shown, hasValue: hasValue, onFill: false)
-                // The part of the labels over the fill turns white, as in Control Center.
+                // The part of the labels over the fill turns black, as in Control Center.
                 labels(shown: shown, hasValue: hasValue, onFill: true)
                     .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
             }
@@ -257,7 +279,6 @@ struct FaderView: View {
                     }
             )
         }
-        .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
         .opacity(enabled || dragValue != nil ? 1 : 0.5)
         .sensoryFeedback(.selection, trigger: dragValue == nil)
         .allowsHitTesting(enabled || dragValue != nil)
@@ -304,11 +325,11 @@ struct FaderView: View {
             if let badge {
                 Text(badge)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(onFill ? Color.white.opacity(0.85) : DeckStyle.warn)
+                    .foregroundStyle(onFill ? Color.black.opacity(0.7) : DeckStyle.warn)
                     .lineLimit(1)
             }
         }
-        .foregroundStyle(onFill ? Color.white : DeckStyle.text)
+        .foregroundStyle(onFill ? Color.black : DeckStyle.text)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

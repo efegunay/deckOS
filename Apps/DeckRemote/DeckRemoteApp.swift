@@ -253,11 +253,11 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            DeckStyle.background.ignoresSafeArea()
+            Wallpaper()
             if let code = controller.pairingCode {
                 pairingCodeView(code)
             } else if controller.record != nil {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     DeckTopBar(controller: controller) { showingSettings = true }
                     DeckGrid(controller: controller)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
@@ -267,12 +267,14 @@ struct ContentView: View {
                     }
                 }
                 .padding(.horizontal, 28)
-                .padding(.top, 12)
-                .padding(.bottom, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
             } else {
                 pairingPrompt.padding(32)
             }
         }
+        // Dark like StandBy: widgets and icons sit on a dark wallpaper (HIG: Dark Mode).
+        .preferredColorScheme(.dark)
         .alert(controller.error ?? "", isPresented: Binding(
             get: { controller.error != nil }, set: { if !$0 { controller.error = nil } })) {
             Button("Tamam") { controller.error = nil }
@@ -340,32 +342,23 @@ struct ContentView: View {
     }
 }
 
-/// The page title as a large title, the Mac and connection state under it, and the settings
-/// button: an iPadOS navigation header (HIG: large titles).
+/// A slim bar under the system status bar: the Mac and the connection state on the left, the
+/// settings button on the right. The page has no title bar, like the Home Screen; the dots under
+/// the deck say where the iPad is and name the page for VoiceOver.
 struct DeckTopBar: View {
     @ObservedObject var controller: RemoteController
     let onSettings: () -> Void
 
     var body: some View {
-        let layout = controller.view?.layout
-        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? "deckOS"
-        HStack(alignment: .bottom, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(DeckStyle.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .accessibilityAddTraits(.isHeader)
-                StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
-                           connected: controller.connected)
-            }
+        HStack(spacing: 12) {
+            StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
+                       connected: controller.connected)
             Spacer(minLength: 8)
             Button(action: onSettings) {
-                Image(systemName: "gearshape")
-                    .font(.title3.weight(.medium))
+                Image(systemName: "gearshape.fill")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(DeckStyle.secondaryText)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(DeckStyle.surface))
             }
             .accessibilityLabel("Ayarlar")
         }
@@ -522,7 +515,7 @@ struct PageDots: View {
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(index.map { "Sayfa \($0 + 1) / \(visible.count)" } ?? "")
+        .accessibilityLabel(index.map { "\(visible[$0].title), sayfa \($0 + 1) / \(visible.count)" } ?? "")
     }
 }
 
