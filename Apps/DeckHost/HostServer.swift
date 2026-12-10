@@ -20,6 +20,8 @@ final class HostServer {
         case remoteAccessChanged
         /// Open apps or connected displays changed (menu "Displays").
         case desktopChanged
+        /// A device finished auth or a connection closed (menu: who is connected).
+        case connectionsChanged
     }
 
     let core: HostCore
@@ -90,6 +92,11 @@ final class HostServer {
                core.icons.setAppIcon(bundleID: bundleID, png: png) { continue }
             iconFailures.insert(bundleID)
         }
+    }
+
+    /// Devices with an authenticated connection now, for the menu.
+    var connectedDeviceIDs: Set<String> {
+        Set(connections.values.compactMap { $0.session?.deviceID })
     }
 
     /// Connected displays, for the menu (names to use in `app.open` `display`).
@@ -290,7 +297,10 @@ final class HostServer {
         let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log, overVPN: verdict == .vpn)
         let key = ObjectIdentifier(driver)
         driver.onEvent = { [weak self] output in self?.handle(output) }
-        driver.onClose = { [weak self] in self?.connections[key] = nil }
+        driver.onClose = { [weak self] in
+            self?.connections[key] = nil
+            self?.onEvent(.connectionsChanged)
+        }
         connections[key] = driver
         driver.start()
     }
@@ -302,6 +312,7 @@ final class HostServer {
         case .authenticated(let id):
             core.touchDevice(id: id)
             persistDevices()
+            onEvent(.connectionsChanged)
         case .send, .close, .runAction, .runInput, .runDynamic:
             break   // handled by the driver
         }

@@ -10,9 +10,15 @@ struct DeckHostApp: App {
     @StateObject private var controller = HostController()
 
     var body: some Scene {
-        MenuBarExtra("deckOS", systemImage: "square.grid.3x3") {
-            HostMenu(controller: controller)
+        MenuBarExtra {
+            HostPanel(controller: controller)
+        } label: {
+            // Filled while an iPad is connected; a warning sign when something needs the user.
+            Image(systemName: controller.needsAttention ? "exclamationmark.triangle"
+                  : (controller.connectedIDs.isEmpty ? "square.grid.3x3" : "square.grid.3x3.fill"))
+                .accessibilityLabel("deckOS")
         }
+        .menuBarExtraStyle(.window)
         Window("Cihaz eşleştir", id: "pair") {
             PairingView(controller: controller)
         }
@@ -38,6 +44,11 @@ final class HostController: ObservableObject {
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
     @Published var displayNames: [String] = []
+    /// Paired devices with a live, authenticated connection.
+    @Published var connectedIDs: Set<String> = []
+
+    /// A missing permission or a config error: the menu bar icon shows a warning.
+    var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
 
     private var server: HostServer?
 
@@ -183,6 +194,7 @@ final class HostController: ObservableObject {
         case .pairingPending(let p): pending = p
         case .pairingAbandoned(let id): if pending?.deviceID == id { pending = nil }
         case .devicesChanged: devices = server?.core.registry.devices ?? []
+        case .connectionsChanged: connectedIDs = server?.connectedDeviceIDs ?? []
         case .listening(let on):
             status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
         case .pairingClosed:
@@ -200,61 +212,289 @@ final class HostController: ObservableObject {
     }
 }
 
-struct HostMenu: View {
+/// The Stüdyo look of the iPad app, on the Mac (dark, one amber accent).
+enum HostStyle {
+    static let background = Color(red: 0.051, green: 0.055, blue: 0.063)      // #0D0E10
+    static let surface = Color(red: 0.090, green: 0.098, blue: 0.110)         // #17191C
+    static let raised = Color(red: 0.141, green: 0.149, blue: 0.165)          // #24262A
+    static let edge = Color(red: 0.173, green: 0.184, blue: 0.204)            // #2C2F34
+    static let text = Color(red: 0.949, green: 0.949, blue: 0.953)
+    static let secondaryText = Color(red: 0.541, green: 0.553, blue: 0.576)
+    static let accent = Color(red: 0.961, green: 0.647, blue: 0.141)          // #F5A524
+    static let ok = Color(red: 0.239, green: 0.839, blue: 0.549)
+    static let warnFill = Color(red: 0.165, green: 0.122, blue: 0.039)        // #2A1F0A
+    static let warnText = Color(red: 0.961, green: 0.769, blue: 0.420)
+    static let errorFill = Color(red: 0.227, green: 0.090, blue: 0.098)
+    static let errorText = Color(red: 0.949, green: 0.627, blue: 0.655)
+}
+
+/// The menu bar panel: status, warnings, devices, remote access, displays, configuration.
+struct HostPanel: View {
     @ObservedObject var controller: HostController
     @Environment(\.openWindow) private var openWindow
+    /// The device whose × was pressed: its row asks before removing (security.md 4.4).
+    @State private var confirmRemove: String?
 
     var body: some View {
-        Text("deckOS: \(controller.status)")
-        Divider()
-        Button("Yeni cihaz eşleştir…") {
-            controller.startPairing()
-            openWindow(id: "pair")
-            NSApp.activate(ignoringOtherApps: true)
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            warnings
+            devicesCard
+            remoteAccessCard
+            displaysCard
+            footer
         }
-        Menu("Cihazlar") {
-            if controller.devices.isEmpty { Text("Cihaz yok") }
-            ForEach(controller.devices, id: \.deviceID) { device in
-                Button("Kaldır: \(device.name)") { controller.remove(device) }
+        .padding(14)
+        .frame(width: 360)
+        .background(HostStyle.background)
+        .foregroundStyle(HostStyle.text)
+        .tint(HostStyle.accent)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var header: some View {
+        HStack {
+            Text("deckOS").font(.system(size: 16, weight: .bold))
+            Spacer()
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(controller.connectedIDs.isEmpty ? HostStyle.secondaryText : HostStyle.ok)
+                    .frame(width: 7, height: 7)
+                Text(statusText).font(.system(size: 12, weight: .medium))
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(HostStyle.surface))
         }
-        Divider()
-        Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
-            get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
-        if controller.allowVPN {
-            if controller.fixedPortUnavailable {
-                Text("Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz.")
-            } else if let address = controller.vpnAddress {
-                Text("Uzak adres: \(address)")
-            } else {
-                Text("Tailscale adresi bulunamadı. Tailscale açık mı?")
-            }
-            Text("Uzaktan bağlantılarda betikler kapalı.")
-        }
-        Menu("Ekranlar") {
-            if controller.displayNames.isEmpty { Text("Ekran yok") }
-            ForEach(controller.displayNames, id: \.self) { Text($0) }
-        }
-        Divider()
-        Button("Yapılandırmayı düzenle…") { controller.editConfig() }
-        Button("Yapılandırmayı yeniden yükle") { controller.reloadConfig() }
-            .keyboardShortcut("r")
+    }
+
+    private var statusText: String {
+        let n = controller.connectedIDs.count
+        return n > 0 ? "\(n) iPad bağlı" : controller.status
+    }
+
+    @ViewBuilder private var warnings: some View {
         if let error = controller.configError {
-            Text("config.json yüklenmedi: \(error)")
+            Banner(text: "config.json yüklenmedi: \(error)", fill: HostStyle.errorFill,
+                   ink: HostStyle.errorText, button: "Düzenle…") { controller.editConfig() }
         }
         if controller.missingPermissions.contains(.accessibility) {
-            Divider()
-            Text("Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için Erişilebilirlik izni gerekli.")
-            Button("Erişilebilirlik izni ver…") { controller.requestAccessibility() }
+            Banner(text: "Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için "
+                       + "Erişilebilirlik izni gerekli.",
+                   fill: HostStyle.warnFill, ink: HostStyle.warnText, button: "İzin ver…") {
+                controller.requestAccessibility()
+            }
         }
         if controller.missingPermissions.contains(.automation) {
-            Divider()
-            Text("Kapat, yeniden başlat ve oturumu kapat ilk kullanımda Otomasyon izni ister.")
-            Button("Otomasyon ayarlarını aç…") { controller.openAutomationSettings() }
+            Banner(text: "Kapat, yeniden başlat ve oturumu kapat ilk kullanımda Otomasyon izni ister.",
+                   fill: HostStyle.warnFill, ink: HostStyle.warnText, button: "Ayarları aç…") {
+                controller.openAutomationSettings()
+            }
         }
-        Divider()
-        Button("deckOS'tan çık") { NSApplication.shared.terminate(nil) }
-            .keyboardShortcut("q")
+    }
+
+    private var devicesCard: some View {
+        Card {
+            HStack {
+                CardTitle("CİHAZLAR")
+                Spacer()
+                Button("+ Eşleştir") {
+                    controller.startPairing()
+                    openWindow(id: "pair")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(HostStyle.accent)
+            }
+            if controller.devices.isEmpty {
+                Text("Eşleşmiş cihaz yok").foregroundStyle(HostStyle.secondaryText)
+            }
+            ForEach(controller.devices, id: \.deviceID) { device in
+                deviceRow(device)
+            }
+        }
+    }
+
+    @ViewBuilder private func deviceRow(_ device: PairedDevice) -> some View {
+        let connected = controller.connectedIDs.contains(device.deviceID)
+        if confirmRemove == device.deviceID {
+            HStack(spacing: 8) {
+                Text("“\(device.name)” kaldırılsın mı?").lineLimit(1)
+                Spacer()
+                Button("Vazgeç") { confirmRemove = nil }
+                Button("Kaldır", role: .destructive) {
+                    confirmRemove = nil
+                    controller.remove(device)
+                }
+            }
+            .controlSize(.small)
+            .padding(.vertical, 3)
+        } else {
+            HStack(spacing: 10) {
+                Circle().fill(connected ? HostStyle.ok : HostStyle.edge).frame(width: 8, height: 8)
+                Text(device.name).lineLimit(1)
+                Spacer()
+                Text(connected ? "bağlı" : lastSeen(device))
+                    .font(.system(size: 12))
+                    .foregroundStyle(HostStyle.secondaryText)
+                Button {
+                    confirmRemove = device.deviceID
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(HostStyle.secondaryText)
+                .help("Bu cihazı kaldır")
+                .accessibilityLabel("\(device.name) kaldır")
+            }
+            .padding(.vertical, 3)
+        }
+    }
+
+    private func lastSeen(_ device: PairedDevice) -> String {
+        guard let date = device.lastSeen else { return "hiç bağlanmadı" }
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "tr_TR")
+        f.unitsStyle = .short
+        return f.localizedString(for: date, relativeTo: Date())
+    }
+
+    private var remoteAccessCard: some View {
+        Card {
+            Toggle("VPN üzerinden erişim", isOn: Binding(
+                get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
+                .toggleStyle(.switch)
+            if controller.allowVPN {
+                Group {
+                    if controller.fixedPortUnavailable {
+                        Text("Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz.")
+                            .foregroundStyle(HostStyle.warnText)
+                    } else if let address = controller.vpnAddress {
+                        Text("\(address) · uzaktan betikler kapalı").textSelection(.enabled)
+                    } else {
+                        Text("Tailscale adresi bulunamadı. Tailscale açık mı?")
+                            .foregroundStyle(HostStyle.warnText)
+                    }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(HostStyle.secondaryText)
+            }
+        }
+    }
+
+    private var displaysCard: some View {
+        Card {
+            CardTitle("EKRANLAR")
+            if controller.displayNames.isEmpty {
+                Text("Ekran yok").foregroundStyle(HostStyle.secondaryText)
+            } else {
+                // Names to use in `app.open` `display` (config.md).
+                FlowChips(items: controller.displayNames)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button("Yapılandırma…") { controller.editConfig() }
+                .frame(maxWidth: .infinity)
+            Button("Yeniden yükle") { controller.reloadConfig() }
+                .keyboardShortcut("r")
+                .frame(maxWidth: .infinity)
+            Button("Çık") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
+        }
+        .controlSize(.regular)
+    }
+}
+
+private struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) { content }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(HostStyle.surface))
+    }
+}
+
+private struct CardTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(HostStyle.secondaryText)
+    }
+}
+
+/// A warning with one action, at the top of the panel.
+private struct Banner: View {
+    let text: String
+    let fill: Color
+    let ink: Color
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(text, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(button, action: action).controlSize(.small)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
+    }
+}
+
+/// Display names as wrapping chips.
+private struct FlowChips: View {
+    let items: [String]
+
+    var body: some View {
+        ChipLayout(spacing: 6) {
+            ForEach(items, id: \.self) { name in
+                Text(name)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(HostStyle.raised))
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+/// Left-to-right layout that wraps to the next line.
+private struct ChipLayout: SwiftUI.Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for s in subviews {
+            let size = s.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += row + spacing; row = 0 }
+            x += size.width + spacing
+            row = max(row, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: min(widest, width), height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for s in subviews {
+            let size = s.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
+            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            row = max(row, size.height)
+        }
     }
 }
 
