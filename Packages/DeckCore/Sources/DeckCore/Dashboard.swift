@@ -1,0 +1,241 @@
+import Foundation
+
+// Dashboard tiles (protocol.md 7.6, security.md 5.2): keys whose state the host fills from data
+// it reads on the Mac. The remote only shows them and, like any key, sends `input` (K1).
+
+/// What a dashboard tile shows. Set as `show` on a key in config.json (config.md).
+public enum DashboardSource: String, Codable, Sendable, CaseIterable {
+    /// Claude Code: share of the 5-hour usage limit used, and when it resets.
+    case claudeFiveHour = "claude.fiveHour"
+    /// Claude Code: share of the weekly usage limit used, and when it resets.
+    case claudeSevenDay = "claude.sevenDay"
+    /// Claude Code sessions on this Mac: how many are active, model, context, estimated cost.
+    case claudeSessions = "claude.sessions"
+    /// This connection: local network or VPN, and how many devices are paired.
+    case deckosConnection = "deckos.connection"
+
+    /// Title when the control has none in config.json.
+    public var defaultTitle: String {
+        switch self {
+        case .claudeFiveHour: return "Claude 5 saat"
+        case .claudeSevenDay: return "Claude haftalık"
+        case .claudeSessions: return "Claude Code"
+        case .deckosConnection: return "deckOS"
+        }
+    }
+}
+
+// MARK: - Claude Code statusline data (security.md 5.2)
+
+/// One rate limit window from Claude Code's statusline JSON (`rate_limits.five_hour`, ...).
+public struct ClaudeRateWindow: Equatable, Sendable {
+    /// 0...100.
+    public var usedPercent: Double
+    /// Unix seconds.
+    public var resetsAt: Double
+
+    public init(usedPercent: Double, resetsAt: Double) {
+        self.usedPercent = usedPercent
+        self.resetsAt = resetsAt
+    }
+}
+
+/// The few fields DeckHost keeps from one Claude Code statusline update. Everything else in
+/// that JSON (working folder, transcript path, workspace) is dropped here and never leaves the
+/// Mac (security.md 5.2).
+public struct ClaudeStatusSample: Equatable, Sendable {
+    /// When the bridge wrote the file (Unix seconds, the file's modification time).
+    public var updatedAt: Double
+    public var fiveHour: ClaudeRateWindow?
+    public var sevenDay: ClaudeRateWindow?
+    /// Estimated session cost in USD (Claude Code computes it at list price).
+    public var costUSD: Double?
+    /// Context window use, 0...100.
+    public var contextPercent: Double?
+    /// Model display name, at most `maxModelLength` printable characters.
+    public var model: String?
+
+    /// A statusline JSON larger than this is ignored.
+    public static let maxBytes = 64 * 1024
+    public static let maxModelLength = 32
+    /// Costs above this are treated as garbage.
+    static let maxCostUSD = 1_000_000.0
+
+    public init(updatedAt: Double, fiveHour: ClaudeRateWindow? = nil, sevenDay: ClaudeRateWindow? = nil,
+                costUSD: Double? = nil, contextPercent: Double? = nil, model: String? = nil) {
+        self.updatedAt = updatedAt
+        self.fiveHour = fiveHour
+        self.sevenDay = sevenDay
+        self.costUSD = costUSD
+        self.contextPercent = contextPercent
+        self.model = model
+    }
+
+    /// Parses the JSON Claude Code passes to its statusline command. The file is untrusted
+    /// (any local process can write it): over-size or non-JSON input gives nil; a field of the
+    /// wrong type, out of range or not finite is left out.
+    public static func parse(_ data: Data, updatedAt: Double) -> ClaudeStatusSample? {
+        guard data.count <= maxBytes, let raw = try? JSONDecoder().decode(RawStatus.self, from: data) else {
+            return nil
+        }
+        var sample = ClaudeStatusSample(updatedAt: updatedAt)
+        sample.fiveHour = window(raw.rate_limits?.value?.five_hour?.value)
+        sample.sevenDay = window(raw.rate_limits?.value?.seven_day?.value)
+        if let cost = raw.cost?.value?.total_cost_usd?.value, (0...maxCostUSD).contains(cost) {
+            sample.costUSD = cost
+        }
+        if let pct = raw.context_window?.value?.used_percentage?.value {
+            sample.contextPercent = min(max(pct, 0), 100)
+        }
+        sample.model = raw.model?.value?.display_name?.value.flatMap(cleanName)
+        return sample
+    }
+
+    private static func window(_ w: RawWindow?) -> ClaudeRateWindow? {
+        guard let used = w?.used_percentage?.value, let reset = w?.resets_at?.value, reset > 0 else { return nil }
+        return ClaudeRateWindow(usedPercent: min(max(used, 0), 100), resetsAt: reset)
+    }
+
+    private static func cleanName(_ s: String) -> String? {
+        let printable = String(String.UnicodeScalarView(s.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0)
+        }))
+        let trimmed = printable.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(maxModelLength))
+    }
+}
+
+/// A field that decodes to nil instead of failing when it has the wrong type.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(T.self) }
+}
+
+// Only the fields DeckHost keeps (statusline docs); everything else is never decoded.
+private struct RawStatus: Decodable {
+    var rate_limits: Lossy<RawLimits>?
+    var cost: Lossy<RawCost>?
+    var context_window: Lossy<RawContext>?
+    var model: Lossy<RawModel>?
+}
+private struct RawLimits: Decodable { var five_hour: Lossy<RawWindow>?; var seven_day: Lossy<RawWindow>? }
+private struct RawWindow: Decodable { var used_percentage: Lossy<Double>?; var resets_at: Lossy<Double>? }
+private struct RawCost: Decodable { var total_cost_usd: Lossy<Double>? }
+private struct RawContext: Decodable { var used_percentage: Lossy<Double>? }
+private struct RawModel: Decodable { var display_name: Lossy<String>? }
+
+/// Claude Code usage on this Mac, combined from the latest statusline files.
+public struct ClaudeUsage: Equatable, Sendable {
+    /// A session whose file changed in the last 10 minutes counts as active.
+    public static let activeWindow: Double = 600
+
+    /// Account-wide limits from the newest file that has them; nil once the window has reset.
+    public var fiveHour: ClaudeRateWindow?
+    public var sevenDay: ClaudeRateWindow?
+    /// When the newest limit value was written.
+    public var limitsUpdatedAt: Double?
+    public var activeSessions: Int
+    /// Sum of the active sessions' estimated cost.
+    public var activeCostUSD: Double?
+    /// Model and context of the most recently updated active session.
+    public var model: String?
+    public var contextPercent: Double?
+
+    public init(fiveHour: ClaudeRateWindow? = nil, sevenDay: ClaudeRateWindow? = nil,
+                limitsUpdatedAt: Double? = nil, activeSessions: Int = 0, activeCostUSD: Double? = nil,
+                model: String? = nil, contextPercent: Double? = nil) {
+        self.fiveHour = fiveHour
+        self.sevenDay = sevenDay
+        self.limitsUpdatedAt = limitsUpdatedAt
+        self.activeSessions = activeSessions
+        self.activeCostUSD = activeCostUSD
+        self.model = model
+        self.contextPercent = contextPercent
+    }
+
+    public init(samples: [ClaudeStatusSample], now: Double) {
+        self.init()
+        let newest = samples.sorted { $0.updatedAt > $1.updatedAt }
+        // The limits belong to the account, so the newest value wins. Claude Code drops a window
+        // once its reset time passes; so do we (statusline docs).
+        if let s = newest.first(where: { $0.fiveHour != nil || $0.sevenDay != nil }) {
+            limitsUpdatedAt = s.updatedAt
+            fiveHour = s.fiveHour.flatMap { $0.resetsAt > now ? $0 : nil }
+            sevenDay = s.sevenDay.flatMap { $0.resetsAt > now ? $0 : nil }
+        }
+        let active = newest.filter { now - $0.updatedAt <= Self.activeWindow }
+        activeSessions = active.count
+        let costs = active.compactMap(\.costUSD)
+        activeCostUSD = costs.isEmpty ? nil : costs.reduce(0, +)
+        model = active.first?.model
+        contextPercent = active.first?.contextPercent
+    }
+}
+
+// MARK: - Tile states
+
+/// Data the dashboard tiles read, kept in `HostCore.dashboard`. DeckHost refreshes it, then
+/// calls `HostConnection.statesChanged`.
+public struct DashboardState: Equatable, Sendable {
+    /// Nil until DeckHost has looked for Claude Code data.
+    public var claude: ClaudeUsage?
+    /// The Mac's time zone, for reset times.
+    public var timeZone: TimeZone
+    /// When DeckHost last refreshed `claude` (Unix seconds).
+    public var now: Double
+
+    public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0) {
+        self.claude = claude
+        self.timeZone = timeZone
+        self.now = now
+    }
+
+    /// What the tile shows. `value` is a 0...1 meter; text is short and has no paths (7.6).
+    public func state(for source: DashboardSource, title: String?, overVPN: Bool,
+                      pairedDevices: Int) -> ControlState {
+        let title = title ?? source.defaultTitle
+        switch source {
+        case .claudeFiveHour, .claudeSevenDay:
+            guard let claude, claude.limitsUpdatedAt != nil else {
+                return ControlState(title: title, subtitle: "Veri bekleniyor")
+            }
+            guard let w = source == .claudeFiveHour ? claude.fiveHour : claude.sevenDay else {
+                return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
+            }
+            return ControlState(title: title, value: w.usedPercent / 100,
+                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))")
+        case .claudeSessions:
+            guard let claude, claude.activeSessions > 0 else {
+                return ControlState(title: title, subtitle: "Aktif oturum yok")
+            }
+            var first = "\(claude.activeSessions) aktif"
+            if let model = claude.model { first += " · \(model)" }
+            var second: [String] = []
+            if let pct = claude.contextPercent { second.append("Bağlam %\(Int(pct.rounded()))") }
+            if let cost = claude.activeCostUSD { second.append(Self.dollars(cost)) }
+            let subtitle = second.isEmpty ? first : first + "\n" + second.joined(separator: " · ")
+            return ControlState(title: title, value: claude.contextPercent.map { $0 / 100 }, subtitle: subtitle)
+        case .deckosConnection:
+            let link = overVPN ? "VPN" : "Yerel ağ"
+            return ControlState(title: title, subtitle: "\(link)\n\(pairedDevices) eşleşmiş cihaz")
+        }
+    }
+
+    private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
+
+    /// "Sıfırlanma 21:20" within a day, otherwise "Sıfırlanma Pzt 09:00" (Mac's time zone).
+    func resetText(_ resetsAt: Double, now: Double) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.weekday, .hour, .minute], from: Date(timeIntervalSince1970: resetsAt))
+        let clock = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        guard resetsAt - now >= 86_400 else { return "Sıfırlanma \(clock)" }
+        return "Sıfırlanma \(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
+    }
+
+    /// "$3,12" (Turkish decimal comma).
+    static func dollars(_ value: Double) -> String {
+        "$" + String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
+    }
+}

@@ -259,6 +259,32 @@ halkasını sınırlar. Eylem tiplerine göre:
   adları. VPN üzerinden de gönderilir; gizli sayılmaz ama bu belge onu açıkça kaydeder.
 - Bu eylemlerin hepsi tipli yerleşik eylemlerdir; VPN üzerinden de çalışırlar (bölüm 9).
 
+### 5.2 Pano kutucukları ve Claude Code verisi
+
+Pano kutucukları (protocol.md 7.6) iPad'e yeni bir yönde veri götürür: Mac'ten iPad'e gösterim
+verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `input`'tur.
+
+- Claude Code verisi, Claude Code'un belgeli status line arayüzünden gelir. DeckHost'un menüsündeki
+  "Claude Code köprüsünü kur…" `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
+  betiğini (0700) yazar ve `statusLine` ayarını panoya kopyalar. `~/.claude/settings.json`'ı
+  DeckHost değiştirmez; kullanıcı ekler.
+- Betik Claude Code'un stdin'e verdiği JSON'u yorumlamadan, en fazla 64 KiB,
+  `~/Library/Application Support/deckOS/claude/<oturum>.json`'a (0600, klasör 0700) yazar. Dosya
+  adı yalnızca harf, rakam ve `-`'dir; başka değer `unknown` olur, klasör dışına yazılamaz.
+  Kullanıcının kendi status line komutu varsa betiğe argüman olarak verilir ve aynı girdiyle
+  çalışır; bu, kullanıcının kendi ayarındaki komuttur, ağdan gelen bir değer değildir (K3).
+- Bu dosyalar güvenilmez girdidir: Mac'teki başka bir süreç de yazabilir. DeckHost en yeni 32
+  dosyayı, 8 günden eskiyse okumadan, dosya başına 64 KiB sınırıyla okur. `ClaudeStatusSample`
+  yalnızca limit yüzdeleri ve sıfırlanma zamanları, tahmini maliyet, bağlam yüzdesi ve model
+  adını (en fazla 32 yazdırılabilir karakter) alır; tip tutmayan, sonlu olmayan ya da aralık
+  dışı değer atılır veya kırpılır. Sahte bir dosya yalnızca ekrandaki sayıyı bozar; hiçbir eylem
+  tetiklemez.
+- Çalışma klasörü, `transcript_path`, proje adı ve oturum kimliği DeckCore'a bile alınmaz,
+  iPad'e gitmez. Konuşma metni (JSONL kayıtları) hiç okunmaz.
+- Kutucuk verisi VPN üzerinden de gider; Claude kullanım yüzdeleri ve bağlantı türü gizli
+  sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
+  kuralı ayrıca belirlenir.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

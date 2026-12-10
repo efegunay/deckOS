@@ -39,6 +39,8 @@ final class HostServer {
     private let mixr = MixrClient()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
+    /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
+    private let claude = ClaudeUsageMonitor()
     /// Bundle IDs whose icon could not be rendered (not installed); not tried again.
     private var iconFailures: Set<String> = []
 
@@ -79,6 +81,16 @@ final class HostServer {
             }
         }
         desktop.start()
+        // Claude Code usage drives dashboard tiles; remotes get a `state.patch` (7.6).
+        claude.onChange = { [weak self] usage in
+            guard let self else { return }
+            self.core.dashboard = DashboardState(claude: usage, timeZone: .current,
+                                                 now: Date().timeIntervalSince1970)
+            for driver in Array(self.connections.values) {
+                driver.perform(driver.session?.statesChanged() ?? [])
+            }
+        }
+        claude.start()
         loadIcons()
     }
 

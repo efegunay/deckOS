@@ -110,6 +110,45 @@ Otomasyon izni sorar). Sağdaki sütun sistem çıkışının sesi ve "‹ Geri"
   sessizi kullan.
 - Mixr kapalıyken sütunlar "Mixr kapalı" yazar.
 
+## Pano kutucukları
+
+Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (protocol.md 7.6).
+`colSpan: 2` ile iki hücre genişlikte durabilir. `title` yazılmazsa varsayılan başlık kullanılır.
+`action` isteğe bağlıdır; yoksa kutucuk yalnızca gösterir.
+
+```json
+{ "pageID": "pano", "title": "Pano", "controls": [
+  { "controlID": "claude5", "kind": "key", "col": 0, "row": 0, "colSpan": 2, "show": "claude.fiveHour" },
+  { "controlID": "claudeWeek", "kind": "key", "col": 2, "row": 0, "show": "claude.sevenDay" },
+  { "controlID": "claudeSessions", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "show": "claude.sessions" },
+  { "controlID": "deckos", "kind": "key", "col": 4, "row": 2, "show": "deckos.connection" },
+  { "controlID": "panoGeri", "kind": "key", "col": 0, "row": 2, "title": "‹ Geri", "action": { "type": "page", "pageID": "back" } }
+] }
+```
+
+| `show` | Gösterir |
+|---|---|
+| `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır |
+| `claude.sevenDay` | Haftalık limit, aynı biçimde |
+| `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
+| `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
+
+**Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu
+satır kopyalanır; `~/.claude/settings.json`'daki en dış `{ }` içine ekle:
+
+```json
+"statusLine": { "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-bridge'" }
+```
+
+Zaten bir `statusLine` komutun varsa onu kaybetme: köprüden sonra tırnak içinde argüman olarak
+ver, terminaldeki görünüm aynı kalır, ör.
+`"command": "'…/deckos-claude-bridge' '~/.claude/statusline.sh'"`.
+
+- Limit yüzdeleri yalnızca Claude Pro, Max ya da Ultra aboneliğinde ve bir oturumun ilk
+  yanıtından sonra gelir; değer hesabın tamamına aittir (bulutta çalışan oturumlar dahil), ama
+  yalnızca Mac'te bir Claude Code oturumu istek attığında tazelenir.
+- Status line, Claude Code'un terminal (CLI) özelliğidir.
+
 ## Eylemler (Aşama 3)
 
 ### Uygulama aç / uygulamaya geç

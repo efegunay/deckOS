@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`. Shows the host's
+/// title, the subtitle (first line large, second line small) and `value` as a meter. A tile
+/// without an action is display-only: it is not dimmed and sends nothing. A tile with one
+/// behaves like a key: down, up and cancel (K7).
+struct TileView: View {
+    let title: String
+    let subtitle: String
+    let value: Double?
+    let badge: String?
+    /// The host says the tile has an action it can run now.
+    let enabled: Bool
+    /// The iPad is connected; a disconnected deck dims everything.
+    let connected: Bool
+    let onDown: () -> Void
+    let onUp: () -> Void
+    let onCancel: () -> Void
+    @State private var isDown = false
+
+    var body: some View {
+        let lines = subtitle.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let main = lines.first.map(String.init) ?? ""
+        let detail = lines.count > 1 ? String(lines[1]) : nil
+        GeometryReader { geo in
+            let big = geo.size.height > 150
+            ZStack(alignment: .topLeading) {
+                KeySlab(pressed: isDown, enabled: connected)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top) {
+                        Text(title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DeckStyle.secondaryText)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let badge { BadgePill(text: badge) }
+                    }
+                    Spacer(minLength: 0)
+                    Text(main)
+                        .font(.system(size: big ? 40 : 28, weight: .semibold))
+                        .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    if let value {
+                        Meter(value: value)
+                    }
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: 13))
+                            .foregroundStyle(DeckStyle.secondaryText)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                .padding(16)
+                .opacity(connected ? 1 : 0.5)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .scaleEffect(isDown ? 0.97 : 1)
+        .animation(.easeOut(duration: 0.08), value: isDown)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard enabled, !isDown else { return }
+                    isDown = true
+                    onDown()
+                }
+                .onEnded { _ in
+                    guard isDown else { return }
+                    isDown = false
+                    onUp()
+                }
+        )
+        .allowsHitTesting(enabled || isDown)
+        .onDisappear {
+            guard isDown else { return }
+            isDown = false
+            onCancel()
+        }
+    }
+}
+
+/// A 0...1 bar in a recessed well, amber like the deck's accent.
+private struct Meter: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(DeckStyle.well)
+                Capsule().fill(DeckStyle.accent)
+                    .frame(width: geo.size.width * min(max(value, 0), 1))
+            }
+        }
+        .frame(height: 8)
+    }
+}

@@ -79,15 +79,20 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var enabled: Bool?
     /// An empty slot of a dynamic page (protocol.md 7.5): not drawn, not pressable.
     public var hidden: Bool?
+    /// Dashboard tile text under the title, at most 2 lines (protocol.md 7.6). A key with a
+    /// subtitle is drawn as a tile: `value` is its meter.
+    public var subtitle: String?
 
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
-                badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil) {
+                badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil,
+                subtitle: String? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
         self.badge = badge
         self.enabled = enabled
         self.hidden = hidden
+        self.subtitle = subtitle
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -99,6 +104,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.badge.apply(to: &s.badge)
         patch.enabled.apply(to: &s.enabled)
         patch.hidden.apply(to: &s.hidden)
+        patch.subtitle.apply(to: &s.subtitle)
         return s
     }
 }
@@ -125,16 +131,19 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var badge: PatchField<String>
     public var enabled: PatchField<Bool>
     public var hidden: PatchField<Bool>
+    public var subtitle: PatchField<String>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
-                enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged) {
+                enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged,
+                subtitle: PatchField<String> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
         self.badge = badge
         self.enabled = enabled
         self.hidden = hidden
+        self.subtitle = subtitle
     }
 }
 
@@ -147,12 +156,13 @@ extension ControlStatePatch {
         }
         self.init(title: field(old.title, new.title), iconHash: field(old.iconHash, new.iconHash),
                   value: field(old.value, new.value), badge: field(old.badge, new.badge),
-                  enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden))
+                  enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden),
+                  subtitle: field(old.subtitle, new.subtitle))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -167,6 +177,7 @@ extension ControlStatePatch: Codable {
         badge = try field(.badge)
         enabled = try field(.enabled)
         hidden = try field(.hidden)
+        subtitle = try field(.subtitle)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -184,6 +195,7 @@ extension ControlStatePatch: Codable {
         try put(badge, .badge)
         try put(enabled, .enabled)
         try put(hidden, .hidden)
+        try put(subtitle, .subtitle)
     }
 }
 
