@@ -43,9 +43,10 @@ Temel kurallar:
 | Kimlik doğrulamadan önce çerçeve boyutu | 8 KiB | bağlantı kapanır |
 | Kimlik doğrulamadan sonra çerçeve boyutu | 1 MiB | bağlantı kapanır |
 | `input` mesajı boyutu | 4 KiB | mesaj atılır, `error` döner |
-| `key` `down` hızı (bağlantı başına) | 60/s | fazla `down` atılır, `rate_limited` |
-| fader/döner `change` hızı (kontrol başına) | 30/s | fazlası atılır |
-| `up`, `cancel`, fader `end` | sınırsız | hiçbir zaman atılmaz (takılı tuş ve kayıp son değer olmasın) |
+| `key` `down` hızı (bağlantı başına) | 60/s | fazla `down` atılır, `rate_limited`; host, `down`'u atılmış bir tuşun `up`/`cancel`'ını yok sayar |
+| fader `begin`/`change` ve döner `delta` hızı (kontrol başına) | 30/s | fazlası atılır |
+| `up`, `cancel`, fader `end` | sınırsız | hız sınırıyla atılmaz (takılı tuş ve kayıp son değer olmasın); `layoutRevision` kontrolü için bölüm 6 |
+| `resync` | bağlantı başına 1/s | fazlası yok sayılır |
 | Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
 | Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
 | `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
@@ -175,7 +176,7 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 
 | Alan | Anlam |
 |---|---|
-| `layoutRevision` | Remote'un çizdiği yerleşimin revizyonu (bölüm 7.1). Host'un güncel `layoutRevision`'ından farklıysa girdi çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. Durum değişiklikleri (`state.patch`) ve sayfa geçişi bu değeri değiştirmez, yani fader sürüklerken gelen durum güncellemeleri girdiyi bayatlatmaz. |
+| `layoutRevision` | Remote'un çizdiği yerleşimin revizyonu (bölüm 7.1). Host'un güncel `layoutRevision`'ından farklıysa `down`, `begin`, `change` ve `delta` çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. Durum değişiklikleri (`state.patch`) ve sayfa geçişi bu değeri değiştirmez, yani fader sürüklerken gelen durum güncellemeleri girdiyi bayatlatmaz. Bitiren olaylar (`up`, `cancel`, `end`) bu kontrole tabi değildir: host onları kendi "basılı / sürükleniyor" kaydına göre işler (bölüm 6.4). |
 | `controlID` | Host'un verdiği kontrol kimliği. Bilinmiyorsa `unknown_control`. |
 | `kind` | `key`, `fader`, `rotary`. Kontrolün yerleşimdeki tipiyle aynı olmalıdır, değilse `bad_message`. |
 | `t` | Remote'un monoton saatinden saniye (yalnızca uzun basma ve sıralama için; host kendi saatine güvenir, bu değeri yalnızca aynı kontrolün olayları arasındaki farkı ölçmek için kullanır). |
@@ -201,7 +202,15 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 - `delta`: işaretli tamsayı adım, mesaj başına -100...100. Remote 30/s'ye kadar birleştirir.
 - Döner kontrolün basılması ayrı bir `key` kontrolü olarak yerleşimde tanımlanır.
 
-### 6.4 Teslim kuralı
+### 6.4 Basılı kontroller ve yerleşim değişikliği
+
+Host her bağlantı için basılı tuşların ve sürüklenen fader'ların kaydını tutar. Bitiren olay
+(`up`, `cancel`, `end`) bu kayıtta olan bir kontrole aitse `layoutRevision`'dan bağımsız işlenir.
+Yerleşim değişikliği bir kontrolü siler ya da eylemini değiştirirse host, o kontrol için kayıtta
+bekleyen basmaya `cancel`, sürüklemeye son bilinen değerle `end` uygular ve kaydı temizler;
+sonra gelen bitiren olay yok sayılır.
+
+### 6.5 Teslim kuralı
 
 Remote bağlantı yokken girdileri kuyruğa almaz. Yeniden bağlanınca eski basmalar asla tekrar
 gönderilmez (geç çalışan bir "kilitle" ya da "betik çalıştır" tehlikelidir). Bağlantı yoksa
@@ -269,7 +278,9 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   istek; sınırlar bölüm 2).
 - Host her biri için `icon.data { "hash": "…", "mime": "image/png", "data": "<base64>" }`
   gönderir. İkon başına en fazla 256 KiB. Remote gelen baytların SHA-256'sını `hash` ile
-  karşılaştırır, uymuyorsa atar.
+  karşılaştırır, uymuyorsa atar. `icon.data` ve `unknown_icon` hataları `re` alanında
+  `icon.request`'in `id`'sini taşır; istenen her hash için ikisinden biri geldiğinde istek
+  kapanmış sayılır ve remote yenisini gönderebilir.
 - Bilinmeyen hash için host `error` (`unknown_icon`) döner.
 
 ## 8. Birden çok cihaz ve bağlantı kopması

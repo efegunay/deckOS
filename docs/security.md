@@ -101,12 +101,15 @@ CLAUDE.md "Risky areas" kapsamında ek inceleme alır.
 `auth.ok` gelmeden önce host yalnızca K1'deki kimlik doğrulama öncesi mesajları kabul eder;
 başka her mesajda bağlantıyı kapatır. Bu aşamada çerçeve sınırı 8 KiB'tır. Süre sınırı
 bağlantıdan sonra 10 s'dir; eşleştirme kipi açıkken geçerli bir `pair.request` gelen bağlantı
-için bu süre, Mac'teki onay beklemesini kapsayacak şekilde en fazla 90 s'ye uzar.
+için süre, Mac'teki onay beklemesini kapsayacak şekilde `pair.request` geldikten sonra en fazla
+90 s'dir.
 
 ### K7. Kuyruksuz teslim ve takılı tuş yok
 
 Remote bağlantı yokken girdileri biriktirmez; yeniden bağlanınca eski basmaları göndermez.
-Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular.
+Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular. Bitiren olaylar (`up`,
+`cancel`, fader `end`) ne hız sınırıyla ne de yerleşim revizyonu kontrolüyle atılır; yerleşim
+değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (protocol.md 6.4).
 
 ### K8. Eylem sınırları
 
@@ -166,8 +169,9 @@ Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular.
 6. Host `proof`'u sabit zamanlı karşılaştırır ve imzayı doğrular. Hatalıysa `pairing_rejected`
    döner ve bağlantıyı kapatır. Aynı kaynak adresten 3 hatalı `proof` o adresi eşleştirme
    kipinin sonuna kadar engeller; toplam 10 hatalı `proof` sırrı geçersiz kılar ve kipi kapatır
-   (yerel ağdaki birinin birkaç çöp istekle eşleştirmeyi kolayca bozmasın, ama tahmin de
-   denenemesin: 256 bit sır zaten tahmin edilemez). Host aynı anda tek bir geçerli
+   (256 bit sır zaten tahmin edilemez; sınır, sırrın sonsuz denenmesini önler). Birden çok
+   kaynak adres kullanan biri kipi yine de kapatabilir; bu bilinen bir ödünleşimdir, kullanıcı
+   eşleştirmeyi yeniden başlatır ve günlükte denemeler görünür. Host aynı anda tek bir geçerli
    `pair.request` işler; Mac'te onay beklenirken gelen diğerleri `busy` alır.
 7. Host Mac ekranında onay ister: cihaz adı ve `cb`'den türetilen 6 haneli doğrulama kodu
    (`HMAC-SHA256(cb, "deckos-sas-v1")`'in ilk 4 baytı mod 10^6). iPad aynı kodu gösterir. Kodlar
@@ -218,7 +222,7 @@ halkasını sınırlar. Eylem tiplerine göre:
 
 | Veri | Yer | Koruma |
 |---|---|---|
-| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; veri koruma Keychain'inde `AfterFirstUnlockThisDeviceOnly` |
+| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; Developer ID imzada veri koruma Keychain'i ve `AfterFirstUnlockThisDeviceOnly`, ad-hoc imzada giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
 | Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; yalnızca açık anahtarlar |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
@@ -303,7 +307,8 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   `swift-crypto` kullanılır. Kendi kriptografi ilkelimizi yazmayız.
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
-  (`up`/`cancel`/`end`'in hiç atılmaması dahil); kaynak adres süzgeci;
+  (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`
+  uygulanması; kaynak adres süzgeci;
   aralık dışı ve sayı olmayan değerlerin reddi; bilinmeyen `controlID`; `stale_layout`;
   kopan bağlantıda `cancel`; içe aktarılan betik eylemlerinin kapalı gelmesi.
 
