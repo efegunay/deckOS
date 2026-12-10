@@ -166,8 +166,11 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
      "signature": "<ECDSA-P256-SHA256(cihaz anahtarı, T_pair), base64url>" } }
    ```
    `T_pair = enc("deckos-pair-v1") ‖ enc(hostID) ‖ enc(publicKey) ‖ enc(cb)`; `enc(x)` = 4 bayt
-   büyük-endian uzunluk + `x`'in baytları. Bu kodlama DeckCore'da tek bir fonksiyondur ve test
-   vektörleriyle sınanır.
+   büyük-endian uzunluk + `x`'in baytları. Etiketler ve `hostID` UTF-8 metin olarak; `publicKey`
+   (X9.63, 65 bayt), `nonce` ve `cb` base64url değil ham baytları olarak girer. Bütün imzalar
+   (`pair.request`, `auth.response`) ECDSA-P256-SHA256'nın ham `r ‖ s` biçimidir (64 bayt, DER
+   değil), sonra base64url (dolgusuz). Bu kodlama DeckCore'da tek bir fonksiyondur
+   (`Transcript`) ve test vektörleriyle sınanır.
 6. Host `proof`'u sabit zamanlı karşılaştırır ve imzayı doğrular. Hatalıysa `pairing_rejected`
    döner ve bağlantıyı kapatır. Aynı kaynak adresten 3 hatalı `proof` o adresi eşleştirme
    kipinin sonuna kadar engeller; toplam 10 hatalı `proof` sırrı geçersiz kılar ve kipi kapatır
@@ -308,7 +311,17 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
   ek bir Codex incelemesi alır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
-  `swift-crypto` kullanılır. Kendi kriptografi ilkelimizi yazmayız.
+  `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
+  Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host
+  anahtarı atar; özel anahtar DeckCore'dan geçmez.
+- Aşama 2 (ince dilim) durumu: eşleştirme, kimlik doğrulama, kimlik doğrulama öncesi sınırlar,
+  `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
+  VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi,
+  fader/döner hız sınırları ve `icon.request` bayt bütçesi sonraki aşamalardadır. WebSocket yolu
+  (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
+  öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
+  anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle
+  (bölüm 14) eklenecek, o zamana kadar her derleme giriş Keychain'ine düşer (bölüm 4.1).
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
   (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`

@@ -1,15 +1,164 @@
+import AppKit
+import CoreImage.CIFilterBuiltins
 import DeckCore
 import SwiftUI
 
-/// Mac host skeleton: a menu bar item only. Listener, pairing and action execution come later.
+/// Mac host: menu bar item, pairing window and device list. Settings UI comes later; the
+/// configuration is `config.json` (see HostStore).
 @main
 struct DeckHostApp: App {
+    @StateObject private var controller = HostController()
+
     var body: some Scene {
         MenuBarExtra("deckOS", systemImage: "square.grid.3x3") {
-            Text("deckOS protocol v\(DeckProtocol.version)")
-            Divider()
-            Button("Quit deckOS") { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
+            HostMenu(controller: controller)
         }
+        Window("Cihaz eşleştir", id: "pair") {
+            PairingView(controller: controller)
+        }
+        .windowResizability(.contentSize)
+    }
+}
+
+final class HostController: ObservableObject {
+    @Published var status = "Başlatılıyor…"
+    @Published var devices: [PairedDevice] = []
+    @Published var invite: PairingInvite?
+    @Published var pending: PendingPairing?
+    @Published var pairedName: String?
+
+    private var server: HostServer?
+
+    init() {
+        let hostID = HostStore.hostID()
+        do {
+            let identity = try HostIdentity.loadOrCreate(hostID: hostID)
+            let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(),
+                                config: HostStore.loadConfig(),
+                                grid: HostStore.grid, app: Self.appInfo)
+            let server = HostServer(core: core, identity: identity)
+            server.onEvent = { [weak self] in self?.handle($0) }
+            self.server = server
+            devices = core.registry.devices
+            status = devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı"
+            server.start()
+        } catch {
+            status = "Anahtar oluşturulamadı: \(error)"
+        }
+    }
+
+    static var appInfo: AppInfo {
+        let info = Bundle.main.infoDictionary
+        return AppInfo(name: "DeckHost", version: info?["CFBundleShortVersionString"] as? String ?? "0",
+                       build: info?["CFBundleVersion"] as? String ?? "0")
+    }
+
+    func startPairing() {
+        pending = nil
+        pairedName = nil
+        invite = server?.openPairing()
+    }
+
+    func stopPairing() {
+        server?.cancelPairing()
+        invite = nil
+        pending = nil
+    }
+
+    func answer(accept: Bool) {
+        guard let p = pending else { return }
+        // Only claim success if the device was really stored (the 60 s confirm may have passed).
+        let stored = server?.resolvePairing(deviceID: p.deviceID, accepted: accept) ?? false
+        pending = nil
+        invite = nil
+        pairedName = stored ? p.deviceName : nil
+    }
+
+    func remove(_ device: PairedDevice) {
+        server?.removeDevice(id: device.deviceID)
+    }
+
+    private func handle(_ event: HostServer.Event) {
+        switch event {
+        case .pairingPending(let p): pending = p
+        case .pairingAbandoned(let id): if pending?.deviceID == id { pending = nil }
+        case .devicesChanged: devices = server?.core.registry.devices ?? []
+        case .listening(let on):
+            status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
+        case .pairingClosed:
+            // The 120 s window ended: hide the QR so an expired code is not shown.
+            invite = nil
+        }
+    }
+}
+
+struct HostMenu: View {
+    @ObservedObject var controller: HostController
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text("deckOS: \(controller.status)")
+        Divider()
+        Button("Yeni cihaz eşleştir…") {
+            controller.startPairing()
+            openWindow(id: "pair")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        Menu("Cihazlar") {
+            if controller.devices.isEmpty { Text("Cihaz yok") }
+            ForEach(controller.devices, id: \.deviceID) { device in
+                Button("Kaldır: \(device.name)") { controller.remove(device) }
+            }
+        }
+        Divider()
+        Button("deckOS'tan çık") { NSApplication.shared.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}
+
+struct PairingView: View {
+    @ObservedObject var controller: HostController
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let p = controller.pending {
+                Text("“\(p.deviceName)” eklensin mi?").font(.title2)
+                Text("iPad'deki kod bununla aynı olmalı:")
+                Text("\(String(p.sas.prefix(3))) \(String(p.sas.suffix(3)))")
+                    .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                HStack {
+                    Button("Reddet") { controller.answer(accept: false) }
+                    Button("Ekle") { controller.answer(accept: true) }.keyboardShortcut(.defaultAction)
+                }
+            } else if let invite = controller.invite {
+                Text("iPad'de deckOS ile bu kodu okut").font(.title2)
+                if let image = qrImage(invite.uri) {
+                    Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
+                }
+                Text("Kod 2 dakika geçerli ve tek kullanımlık.").foregroundStyle(.secondary)
+                Button("İptal") { controller.stopPairing() }
+            } else if let name = controller.pairedName {
+                Text("“\(name)” eşleşti.").font(.title2)
+            } else {
+                Text("Eşleştirme kapalı.")
+                Button("Yeni kod oluştur") { controller.startPairing() }
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 340)
+        .onDisappear { if controller.pending == nil { controller.stopPairing() } }
+    }
+
+    /// The QR holds the one-use secret; it is only drawn on screen (security.md 4.2 step 2).
+    private func qrImage(_ text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let rep = NSCIImageRep(ciImage: scaled)
+        let image = NSImage(size: rep.size)
+        image.addRepresentation(rep)
+        return image
     }
 }
