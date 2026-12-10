@@ -118,6 +118,20 @@ extension Envelope: Codable {
     }
 }
 
+/// Only `type`, `id` and `re` of a frame. When `WireCoding.decode` fails on a bad body, the
+/// receiver decodes this to answer `error bad_message` with `re` (protocol.md 3).
+public struct EnvelopeHeader: Codable, Equatable, Sendable {
+    public var type: String
+    public var id: Int?
+    public var re: Int?
+
+    public var messageType: MessageType { MessageType(rawValue: type) }
+
+    public static func decode(_ data: Data) throws -> EnvelopeHeader {
+        try JSONDecoder().decode(EnvelopeHeader.self, from: data)
+    }
+}
+
 /// JSON coding with the protocol's rules: UTF-8, no NaN/infinity (the default Foundation
 /// strategies throw on them), stable key order for tests and logs.
 public enum WireCoding {

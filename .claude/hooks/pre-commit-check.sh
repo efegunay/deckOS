@@ -6,7 +6,7 @@
 # Exit 2 blocks the commit and shows the message to Claude.
 input="$(cat)"
 cmd="$(printf '%s' "$input" | grep -oE '"command" *: *"([^"\\]|\\.)*"' | head -1)"
-printf '%s' "$cmd" | grep -qE 'git( -C [^ ]+)? commit' || exit 0
+printf '%s' "$cmd" | grep -qE 'git( +-[Cc] +[^ ]+)* +commit' || exit 0
 
 root="${CLAUDE_PROJECT_DIR:-.}"
 cd "$root" || exit 0
@@ -16,7 +16,14 @@ if ! out="$(git diff --cached --check 2>&1)"; then
   exit 2
 fi
 
-git diff --cached --name-only | grep -q '^Packages/DeckCore/' || exit 0
+# The hook runs before the whole command, so `git add -A && git commit` or `git commit -a`
+# has not staged anything yet: then also look at unstaged and untracked DeckCore files.
+changed="$(git diff --cached --name-only)"
+if printf '%s' "$cmd" | grep -qE 'git( +-[Cc] +[^ ]+)* +add|commit[^&;|]* -[a-zA-Z]*a'; then
+  changed="$changed
+$(git status --porcelain -- Packages/DeckCore)"
+fi
+printf '%s' "$changed" | grep -q 'Packages/DeckCore/' || exit 0
 
 pkg="Packages/DeckCore"
 if command -v swift >/dev/null 2>&1; then

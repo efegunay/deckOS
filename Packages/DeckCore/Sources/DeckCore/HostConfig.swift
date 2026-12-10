@@ -179,12 +179,16 @@ extension HostConfig {
     }
 
     /// A configuration coming from outside (import, shared file): every script action is
-    /// disabled and must be turned on one by one on the Mac (K4, T8).
+    /// disabled and must be turned on one by one on the Mac (K4, T8), and irreversible system
+    /// actions confirm on the Mac (K8).
     public func preparedForImport() -> HostConfig {
         var copy = self
         for p in copy.pages.indices {
-            for i in copy.pages[p].controls.indices where copy.pages[p].controls[i].action?.isScript == true {
-                copy.pages[p].controls[i].enabled = false
+            for i in copy.pages[p].controls.indices {
+                guard let action = copy.pages[p].controls[i].action else { continue }
+                if action.isScript { copy.pages[p].controls[i].enabled = false }
+                // A file cannot switch off "confirm on Mac" for irreversible actions (K8).
+                if action.confirmsOnMacByDefault { copy.pages[p].controls[i].confirmOnMac = true }
             }
         }
         // Global script switches never come from a file.
