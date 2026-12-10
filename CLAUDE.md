@@ -62,6 +62,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - `DeckCore/Weather.swift` (Open-Meteo URLs and allow list, untrusted forecast JSON),
   `Apps/DeckHost/WeatherMonitor.swift`, `BoundedDownloader.swift` (the host's internet requests):
   weather tile (security.md 5.7).
+- `DeckCore/CalendarTile.swift`, `Apps/DeckHost/CalendarMonitor.swift`: calendar data, titles hidden
+  over VPN (security.md 5.9).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
