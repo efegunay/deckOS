@@ -43,8 +43,12 @@ Temel kurallar:
 | Kimlik doğrulamadan önce çerçeve boyutu | 8 KiB | bağlantı kapanır |
 | Kimlik doğrulamadan sonra çerçeve boyutu | 1 MiB | bağlantı kapanır |
 | `input` mesajı boyutu | 4 KiB | mesaj atılır, `error` döner |
-| `input` hızı (bağlantı başına) | 60/s, fader için 30/s | fazlası atılır |
+| `key` `down` hızı (bağlantı başına) | 60/s | fazla `down` atılır, `rate_limited` |
+| fader/döner `change` hızı (kontrol başına) | 30/s | fazlası atılır |
+| `up`, `cancel`, fader `end` | sınırsız | hiçbir zaman atılmaz (takılı tuş ve kayıp son değer olmasın) |
 | Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
+| Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
+| `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
 | Aynı anda kimliği doğrulanmış bağlantı | 4 | yenisi `busy` ile reddedilir |
 
 Performans hedefi (yerel ağ): tuşa basma ile eylemin başlaması arasında 100 ms'nin altı.
@@ -106,7 +110,9 @@ remote                                     host
   | --- auth.response ----------------------> |
   | <-- auth.ok ----------------------------- |
   | <-- snapshot ---------------------------- |
-  | <-> input / state.patch / icon.* / ping   |
+  | --- input / icon.request / resync ------> |
+  | <-- state.patch / page.show / icon.data - |
+  | <-> ping / pong                           |
 ```
 
 ### 5.1 `hello`
@@ -148,8 +154,9 @@ Sürüm kuralları:
 
 `auth.challenge`, `auth.response`, `auth.ok` ile eşleştirme mesajlarının (`pair.*`) alanları ve
 imza kuralları [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama) içinde
-tanımlıdır. `auth.ok` gelmeden önce host yalnızca `hello`, `auth.*`, `pair.*` ve `ping`
-mesajlarını kabul eder.
+tanımlıdır. `auth.ok` gelmeden önce host yalnızca `hello`, `pair.request`, `auth.response`, `ping` ve
+`pong` mesajlarını kabul eder. Remote'un kimlik doğrulamadan sonra gönderebileceği mesajların
+tam listesi [security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir) içindedir.
 
 ### 5.3 Canlılık
 
@@ -168,7 +175,7 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 
 | Alan | Anlam |
 |---|---|
-| `layoutRevision` | Remote'un çizdiği yerleşimin `snapshot`/`layout` revizyonu. Host'unkinden farklıysa girdi çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. |
+| `layoutRevision` | Remote'un çizdiği yerleşimin revizyonu (bölüm 7.1). Host'un güncel `layoutRevision`'ından farklıysa girdi çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. Durum değişiklikleri (`state.patch`) ve sayfa geçişi bu değeri değiştirmez, yani fader sürüklerken gelen durum güncellemeleri girdiyi bayatlatmaz. |
 | `controlID` | Host'un verdiği kontrol kimliği. Bilinmiyorsa `unknown_control`. |
 | `kind` | `key`, `fader`, `rotary`. Kontrolün yerleşimdeki tipiyle aynı olmalıdır, değilse `bad_message`. |
 | `t` | Remote'un monoton saatinden saniye (yalnızca uzun basma ve sıralama için; host kendi saatine güvenir, bu değeri yalnızca aynı kontrolün olayları arasındaki farkı ölçmek için kullanır). |
@@ -185,8 +192,9 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 - `value`: 0.0 ile 1.0 arası mutlak değer. Aralık dışı ya da sayı değilse `bad_message`.
 - `phase`: `begin` | `change` | `end`. Remote `change` mesajlarını en fazla 30/s gönderir ve
   aradakileri birleştirir; parmak kalkınca son değeri `end` ile her zaman gönderir.
-- Host gelen değeri eyleme uygulamadan önce yeniden sınırlar (Mixr'ın `clampedVolume`
-  kuralıyla aynı: sayı değilse yok say, 0...1'e kırp).
+- Host sayı olmayan değeri `bad_message` ile reddeder, geçerli değeri eyleme uygulamadan önce
+  0...1'e kırpar. Mixr de kendi tarafında `AppVolume.clampedVolume` ile yeniden kırpar (Mixr
+  sonsuz/NaN değeri 1'e çevirir; host böyle bir değeri Mixr'a hiç göndermez).
 
 ### 6.3 Döner (`rotary`)
 
@@ -209,7 +217,8 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
 ```json
 { "type": "snapshot", "body": {
   "epoch": "k3j9…",
-  "revision": 7,
+  "revision": 1,
+  "layoutRevision": 7,
   "layout": {
     "grid": { "columns": 5, "rows": 3 },
     "pages": [ { "pageID": "…", "title": "Ana",
@@ -222,8 +231,12 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
 } }
 ```
 
-- `epoch`: host her açılışta yeni rastgele değer üretir. `revision`: epoch içinde her
-  `snapshot` ve `state.patch` ile 1 artar.
+- `epoch`: host her açılışta yeni rastgele değer üretir.
+- `layoutRevision`: host genelinde tek sayaçtır; yalnızca yerleşim değişince (yapılandırma
+  düzenlendi, kontrol eklendi ya da silindi) artar. Girdiler bu değeri taşır (bölüm 6).
+- `revision`: bağlantı başına mesaj akışı sayacıdır. Her `snapshot` onu 1'e sıfırlar, aynı
+  bağlantıdaki her `state.patch` ve `page.show` 1 artırır. Bir iPad'deki sayfa geçişi diğer
+  bağlantıların sayaçlarını etkilemez.
 - `grid`: host, `hello`'daki ekran boyutuna göre seçer. Remote kendi yerleşim hesabı yapmaz,
   yalnızca verilen ızgarayı ekrana sığdırır.
 - `states`: kontrolün görünen durumu (başlık, ikon, değer, rozet, etkin mi). Eylem tanımı,
@@ -232,25 +245,28 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
 ### 7.2 `state.patch`
 
 ```json
-{ "type": "state.patch", "body": { "epoch": "k3j9…", "revision": 8,
+{ "type": "state.patch", "body": { "epoch": "k3j9…", "revision": 2,
   "changes": { "6F1C…": { "value": 0.55 } } } }
 ```
 
 - `changes` içindeki her kontrolün durumu alan alan birleştirilir; `null` alanı siler.
 - Remote `epoch` farklıysa ya da `revision` bir öncekinin tam bir fazlası değilse patch'i
-  uygulamaz ve `resync` gönderir; host yeni `snapshot` ile yanıtlar.
+  uygulamaz ve `resync { "lastRevision": n }` gönderir (`n` = son uyguladığı revizyon); host
+  o bağlantıya yeni `snapshot` ile yanıtlar.
 - Host aynı kontrol için değişiklikleri 30/s'ye kadar birleştirir.
 
 ### 7.3 Sayfa değiştirme
 
 Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönderir, host
-`page.show { "pageID": "…", "revision": n }` ile yanıtlar. `page.show` de revizyonu artırır.
+`page.show { "pageID": "…", "revision": n }` ile yanıtlar. `page.show` yalnızca o bağlantının
+`revision` sayacını artırır; `layoutRevision` değişmez.
 
 ### 7.4 İkonlar
 
 - Yerleşim ve durumlar ikonu yalnızca `iconHash` ile anar.
 - Remote ikonları hash ile diskte önbelleğe alır (LRU, en fazla 50 MB). Önbellekte olmayanları
-  toplu ister: `icon.request { "hashes": ["…"] }` (mesaj başına en fazla 64).
+  toplu ister: `icon.request { "hashes": ["…"] }` (mesaj başına en fazla 16, aynı anda tek açık
+  istek; sınırlar bölüm 2).
 - Host her biri için `icon.data { "hash": "…", "mime": "image/png", "data": "<base64>" }`
   gönderir. İkon başına en fazla 256 KiB. Remote gelen baytların SHA-256'sını `hash` ile
   karşılaştırır, uymuyorsa atar.

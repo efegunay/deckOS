@@ -53,9 +53,15 @@ Bu kurallar kodda ve incelemede kontrol edilir. Kural numaraları PR'larda ve te
 
 ### K1. Remote yalnızca girdi gönderir
 
-Remote → host yönünde tek iş mesajı `input`'tur: `controlID`, girdi tipi ve sayısal değer.
-Komut metni, betik, dosya yolu, URL, uygulama adı ya da eylem tanımı taşıyan hiçbir mesaj yoktur
-ve eklenmez. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
+Remote → host yönünde izinli mesajların tam listesi:
+
+- Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
+- Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
+  (ikon hash'leri), `resync` (son revizyon), `ping`, `pong`.
+
+Eylemi tetikleyen tek mesaj `input`'tur. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
+eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yapan her değişiklik bu
+belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
 
 ### K2. Eylemler yalnızca Mac'te tanımlanır
@@ -92,8 +98,10 @@ CLAUDE.md "Risky areas" kapsamında ek inceleme alır.
 
 ### K6. Kimlik doğrulamadan önce dar yüzey
 
-`auth.ok` gelmeden önce host yalnızca `hello`, `pair.*`, `auth.*` ve `ping` kabul eder; başka
-her mesajda bağlantıyı kapatır. Bu aşamada çerçeve sınırı 8 KiB, süre sınırı 10 s'dir.
+`auth.ok` gelmeden önce host yalnızca K1'deki kimlik doğrulama öncesi mesajları kabul eder;
+başka her mesajda bağlantıyı kapatır. Bu aşamada çerçeve sınırı 8 KiB'tır. Süre sınırı
+bağlantıdan sonra 10 s'dir; eşleştirme kipi açıkken geçerli bir `pair.request` gelen bağlantı
+için bu süre, Mac'teki onay beklemesini kapsayacak şekilde en fazla 90 s'ye uzar.
 
 ### K7. Kuyruksuz teslim ve takılı tuş yok
 
@@ -114,8 +122,13 @@ Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular.
 ### 4.1 Host kimliği ve sabitleme
 
 - Host ilk açılışta bir P-256 anahtarı ve kendinden imzalı X.509 sertifikası (10 yıl geçerli)
-  üretir. Özel anahtar giriş Keychain'inde, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
-  ve senkronize edilmeyen olarak saklanır.
+  üretir. Özel anahtar Keychain'de, senkronize edilmeyen olarak saklanır. Hedef, veri koruma
+  Keychain'i (`kSecUseDataProtectionKeychain`) ve
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`'dir; bu, takım kimliğiyle imzalanmış
+  (Developer ID) ve keychain-access-group yetkisi olan bir uygulama ister. Uygulama ad-hoc
+  imzalanırsa dosya tabanlı giriş Keychain'i kullanılır: orada `kSecAttrAccessible` etkisizdir,
+  koruma yalnızca öğenin erişim listesidir (yalnızca DeckHost). Seçim imza kararına bağlıdır
+  (bölüm 14).
 - `fingerprint` = sertifikanın SubjectPublicKeyInfo'sunun SHA-256'sı.
 - Remote, `sec_protocol_options_set_verify_block` ile yalnızca bu parmak izini doğrular: zincir
   ve ana bilgisayar adı kullanılmaz, parmak izi tutmazsa bağlantı hemen kesilir. Sabitlenen
@@ -150,8 +163,12 @@ Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular.
    `T_pair = enc("deckos-pair-v1") ‖ enc(hostID) ‖ enc(publicKey) ‖ enc(cb)`; `enc(x)` = 4 bayt
    büyük-endian uzunluk + `x`'in baytları. Bu kodlama DeckCore'da tek bir fonksiyondur ve test
    vektörleriyle sınanır.
-6. Host `proof`'u sabit zamanlı karşılaştırır ve imzayı doğrular. Hatalı `proof` sayısı 3'e
-   ulaşırsa sır geçersiz olur ve kip kapanır.
+6. Host `proof`'u sabit zamanlı karşılaştırır ve imzayı doğrular. Hatalıysa `pairing_rejected`
+   döner ve bağlantıyı kapatır. Aynı kaynak adresten 3 hatalı `proof` o adresi eşleştirme
+   kipinin sonuna kadar engeller; toplam 10 hatalı `proof` sırrı geçersiz kılar ve kipi kapatır
+   (yerel ağdaki birinin birkaç çöp istekle eşleştirmeyi kolayca bozmasın, ama tahmin de
+   denenemesin: 256 bit sır zaten tahmin edilemez). Host aynı anda tek bir geçerli
+   `pair.request` işler; Mac'te onay beklenirken gelen diğerleri `busy` alır.
 7. Host Mac ekranında onay ister: cihaz adı ve `cb`'den türetilen 6 haneli doğrulama kodu
    (`HMAC-SHA256(cb, "deckos-sas-v1")`'in ilk 4 baytı mod 10^6). iPad aynı kodu gösterir. Kodlar
    aynıysa kullanıcı Mac'te "Ekle"ye basar. Onay 60 s içinde gelmezse istek reddedilir.
@@ -192,7 +209,7 @@ halkasını sınırlar. Eylem tiplerine göre:
 | Uygulama aç, URL aç | Yalnızca "basıldı" | Hedef Mac'teki yapılandırmada |
 | Kısayol tuşu | Yalnızca "basıldı" | Erişilebilirlik izni gerekir |
 | Apple Shortcuts | Yalnızca "basıldı" | `/usr/bin/shortcuts run <ad>`, ad Mac'te; argv ile, kabuk yok |
-| Medya tuşları, sistem sesi | Basma ya da 0...1 sayı | Değer kırpılır |
+| Medya tuşları, sistem sesi | Basma ya da 0...1 sayı | Değer kırpılır; medya tuşu olayı göndermek Erişilebilirlik izni ister |
 | Mixr (uygulama sesi, sessiz, çıkış) | Basma ya da 0...1 sayı | Bölüm 8; değer Mixr'da da kırpılır |
 | Kabuk, AppleScript | Yalnızca "basıldı" | K3, K4, K8; varsayılan kapalı |
 | Sayfa/klasör | Yalnızca "basıldı" | Yalnızca görünümü değiştirir |
@@ -201,7 +218,7 @@ halkasını sınırlar. Eylem tiplerine göre:
 
 | Veri | Yer | Koruma |
 |---|---|---|
-| Host özel anahtarı | Mac giriş Keychain'i | `AfterFirstUnlockThisDeviceOnly`, senkronize değil |
+| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; veri koruma Keychain'inde `AfterFirstUnlockThisDeviceOnly` |
 | Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; yalnızca açık anahtarlar |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
@@ -212,9 +229,11 @@ halkasını sınırlar. Eylem tiplerine göre:
 
 - Host yalnızca en az bir eşleşmiş cihaz varken ya da eşleştirme kipi açıkken dinler.
 - Kaynak adres süzgeci (derinlemesine savunma, kimlik doğrulamanın yerine geçmez): varsayılan
-  olarak yalnızca loopback (`127.0.0.0/8`, `::1`), özel IPv4 (`10/8`, `172.16/12`,
-  `192.168/16`), link-local (`169.254/16`, `fe80::/10`) ve ULA (`fc00::/7`) kabul edilir. Diğer
-  adreslerden gelen bağlantı TLS'den önce kapatılır. VPN adresleri için bölüm 9.
+  olarak yalnızca loopback, link-local (`169.254/16`, `fe80::/10`) ve host'un fiziksel ağ
+  arayüzlerinden (Wi-Fi, Ethernet) birine doğrudan bağlı bir önekteki adresler kabul edilir.
+  Böylece evdeki global IPv6 adresleri de çalışır, ama yönlendirilen uzak adresler girmez. VPN
+  arayüzleri (`utun*`) ve onlara ait aralıklar (ör. `100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
+  varsayılan olarak reddedilir. Reddedilen bağlantı TLS'den önce kapatılır. VPN için bölüm 9.
 - Bağlantı, çerçeve boyutu, mesaj hızı ve süre sınırları protocol.md bölüm 2'deki tablodadır.
   Kimliği doğrulanmamış yarım bağlantılar en fazla 8 tanedir; fazlası hemen kapatılır.
 - Bonjour TXT kaydı yalnızca `hid` ve `pv` taşır.
@@ -239,9 +258,9 @@ v1'de yoktur. Tasarım bunu sonradan güvenle eklemeye izin verir:
   delme ya da üçüncü taraf aktarma sunucusu kullanılmaz ve önerilmez.
 - Kimlik doğrulama ağ yolundan bağımsızdır (bölüm 4); VPN üzerinden aynı sabitleme ve cihaz
   anahtarı kullanılır, ek güvenlik katmanı gerekmez.
-- Mac'te "VPN üzerinden erişime izin ver" ayarı açılınca kaynak süzgecine CGNAT aralığı
-  (`100.64.0.0/10`, Tailscale IPv4) eklenir. Tailscale IPv6 adresleri (`fd7a:115c:a1e0::/48`)
-  zaten ULA içindedir.
+- Mac'te "VPN üzerinden erişime izin ver" ayarı kapalıyken VPN arayüzlerinden gelen bağlantılar
+  reddedilir (bölüm 7). Açılınca `utun*` arayüzlerinin önekleri (Tailscale için `100.64.0.0/10`
+  ve `fd7a:115c:a1e0::/48`) kaynak süzgecine eklenir.
 - Uzaktan erişim açıldığında betik eylemleri için ayrı bir "uzaktan bağlantılarda da çalıştır"
   ayarı düşünülecek (açık konu).
 
@@ -252,7 +271,7 @@ v1'de yoktur. Tasarım bunu sonradan güvenle eklemeye izin verir:
 | İzin / ayar | Neden | Nasıl |
 |---|---|---|
 | Yerel Ağ (macOS 15+) | Dinleme ve Bonjour | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
-| Erişilebilirlik | Kısayol tuşu göndermek | TCC; ayar yoksa tuş "izin gerekli" rozeti gösterir |
+| Erişilebilirlik | Kısayol ve medya tuşu olayı göndermek | TCC; ayar yoksa tuş "izin gerekli" rozeti gösterir |
 | Otomasyon (Apple Events) | AppleScript, hedef uygulama başına | `NSAppleEventsUsageDescription` ve hardened runtime yetkisi `com.apple.security.automation.apple-events` |
 | Keychain | Host anahtarı | Kendi öğeleri; ek yetki yok |
 | Hardened runtime | Notarize ve kod enjeksiyonuna karşı | Açık |
@@ -277,12 +296,14 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
 ## 12. Uygulama ve inceleme kuralları
 
 - Eşleştirme, kimlik doğrulama, dinleyici, eylem çalıştırıcı, Keychain ve Mixr soket istemcisi
-  kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR proje
-  kuralı 4'e göre merge öncesi ek (Codex) inceleme alır.
+  kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR,
+  proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
+  ek bir Codex incelemesi alır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
   `swift-crypto` kullanılır. Kendi kriptografi ilkelimizi yazmayız.
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
-  kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları;
+  kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
+  (`up`/`cancel`/`end`'in hiç atılmaması dahil); kaynak adres süzgeci;
   aralık dışı ve sayı olmayan değerlerin reddi; bilinmeyen `controlID`; `stale_layout`;
   kopan bağlantıda `cancel`; içe aktarılan betik eylemlerinin kapalı gelmesi.
 
@@ -307,7 +328,7 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 ## 14. Açık konular
 
 - Dağıtım imzası: Developer ID ve notarize mi, Mixr gibi ad-hoc imza mı? Ad-hoc imzada macOS
-  izinleri (Erişilebilirlik, Otomasyon) her yeni derlemede yeniden istenebilir. Aşama 1'de karar
-  verilmeli.
+  izinleri (Erişilebilirlik, Otomasyon) her yeni derlemede yeniden istenebilir ve veri koruma
+  Keychain'i kullanılamaz (bölüm 4.1). Aşama 1'de karar verilmeli.
 - "Mac'te onay iste" (K8) varsayılan olarak hangi eylemlerde açık gelsin?
 - Uzaktan erişimde betik eylemleri ayrıca kısıtlansın mı (bölüm 9)?

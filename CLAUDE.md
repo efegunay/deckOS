@@ -22,7 +22,7 @@ write "not built or tested; CI runs it" in PRs.
   brief says "Tests: may change". New test files are fine.
 
 ## Risky areas (say so in the brief; reviewer looks harder)
-- None yet. Add exact paths here when auth, data, network or privileged code appears.
+- Add exact paths here when auth, data, network or privileged code appears.
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
