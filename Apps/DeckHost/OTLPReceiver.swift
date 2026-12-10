@@ -5,7 +5,8 @@ import os
 
 /// A tiny OTLP/HTTP JSON receiver for Claude Code's metrics (protocol.md 7.6, security.md 5.3).
 /// Listens on 127.0.0.1:4318 only, accepts `POST /v1/metrics`, keeps only
-/// `claude_code.token.usage`, and answers every request with an empty body. Separate from the
+/// `claude_code.token.usage`, and `POST /v1/claude/hooks` for Claude Code's HTTP hooks (session
+/// list, security.md 5.4). Answers every request with an empty JSON object. Separate from the
 /// deckOS listener; nothing here reaches the network. Main queue only.
 final class OTLPReceiver {
     static let port: UInt16 = 4318
@@ -17,6 +18,9 @@ final class OTLPReceiver {
     /// Called on the main queue with the newest rate, after data or every few seconds while
     /// there is any.
     var onChange: (ClaudeTokenRate) -> Void = { _ in }
+    /// Called on the main queue with the session list after each Claude Code hook
+    /// (security.md 5.4), and when stale sessions drop out.
+    var onSessionsChange: ([ClaudeSessionInfo]) -> Void = { _ in }
     /// Why the listener is not running (port taken), for the menu.
     private(set) var failure: String?
     var onFailureChange: () -> Void = {}
@@ -26,6 +30,8 @@ final class OTLPReceiver {
     private var open: [ObjectIdentifier: NWConnection] = [:]
     private var tracker = ClaudeTokenTracker()
     private var last: ClaudeTokenRate?
+    private var sessions = ClaudeSessionTracker()
+    private var lastSessions: [ClaudeSessionInfo]?
     private var timer: Timer?
 
     func start() {
@@ -94,7 +100,17 @@ final class OTLPReceiver {
     }
 
     private func handle(_ r: LocalHTTPRequest) -> Int {
-        if let status = LocalHTTP.checkMetricsRequest(r, port: Self.port) { return status }
+        let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath]
+        if let status = LocalHTTP.checkLocalRequest(r, port: Self.port, paths: paths) { return status }
+        if r.path == LocalHTTP.hooksPath {
+            // Unknown events and bad bodies still get 200: a hook error would only add noise
+            // in Claude Code, and nothing here can change what Claude Code does.
+            if let event = ClaudeHookEvent.parse(r.body) {
+                sessions.apply(event, at: Date().timeIntervalSince1970)
+                publishSessions()
+            }
+            return 200
+        }
         guard let points = OTLPTokenUsage.parse(r.body) else { return 400 }
         tracker.record(points, at: Date().timeIntervalSince1970)
         publish()
@@ -105,7 +121,16 @@ final class OTLPReceiver {
         c.send(content: LocalHTTP.response(status: status), completion: .contentProcessed { _ in c.cancel() })
     }
 
+    private func publishSessions() {
+        guard sessions.hasData else { return }
+        let list = sessions.list(now: Date().timeIntervalSince1970)
+        guard list != lastSessions else { return }
+        lastSessions = list
+        onSessionsChange(list)
+    }
+
     private func publish() {
+        publishSessions()
         guard tracker.hasData else { return }
         let rate = tracker.rate(now: Date().timeIntervalSince1970)
         guard rate != last else { return }

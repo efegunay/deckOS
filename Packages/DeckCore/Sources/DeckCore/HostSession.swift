@@ -175,6 +175,7 @@ public final class HostCore {
                 state.series = tile.series
                 state.mark = tile.mark
                 state.note = tile.note
+                state.rows = tile.rows
             }
             states[control.controlID] = state
         }

@@ -368,7 +368,11 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   tahmini). `value > mark` ise kırmızı, değilse ikincil renkte çizilir.
 - Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
   Eylemi olan kutucuk normal tuş gibi çalışır.
-- Kutucuk metni yol, klasör, proje adı ya da oturum kimliği taşımaz (security.md 5.2).
+- Yeni isteğe bağlı alan `ControlState.rows`: en fazla 6 satırlık kısa liste, her satır
+  `{label, status, detail?}`. `status` `running`, `waiting` ya da `idle`; remote bilinmeyen değeri
+  `idle` gibi çizer, `waiting` kırmızıdır. Remote sığdığı kadar satır çizer.
+- Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
+  `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
 | Kaynak | Başlık (yoksa) | `subtitle` | `value` |
 |---|---|---|---|
@@ -376,6 +380,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
+| `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 **Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
@@ -387,7 +392,8 @@ anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Hos
 yeniler (değişmeyen alan gönderilmez).
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
-oturum kutucuğu "Aktif oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
+oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekleniyor", sonra
+oturum yoksa "Oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
 Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
 
 ## 8. Birden çok cihaz ve bağlantı kopması
@@ -526,3 +532,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |

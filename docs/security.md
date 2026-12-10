@@ -279,8 +279,8 @@ verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `inpu
   adını (en fazla 32 yazdırılabilir karakter) alır; tip tutmayan, sonlu olmayan ya da aralık
   dışı değer atılır veya kırpılır. Sahte bir dosya yalnızca ekrandaki sayıyı bozar; hiçbir eylem
   tetiklemez.
-- Çalışma klasörü, `transcript_path`, proje adı ve oturum kimliği DeckCore'a bile alınmaz,
-  iPad'e gitmez. Konuşma metni (JSONL kayıtları) hiç okunmaz.
+- Status line dosyalarından çalışma klasörü, `transcript_path`, proje adı ve oturum kimliği
+  DeckCore'a bile alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Konuşma metni (JSONL kayıtları) hiç okunmaz.
 - Kutucuk verisi VPN üzerinden de gider; Claude kullanım yüzdeleri ve bağlantı türü gizli
   sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
   kuralı ayrıca belirlenir.
@@ -309,6 +309,27 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 - Claude Code ayarı (`env`) yalnızca ölçümleri açar. İstem, yanıt ve araç ayrıntıları
   varsayılan olarak dışa aktarılmaz; deckOS bunları açan bir ayar önermez ve log ucunu
   (`/v1/logs`) kabul etmez.
+
+### 5.4 Claude Code oturum listesi (HTTP hook'ları)
+
+`claude.sessionList` kutucuğu Claude Code'un belgeli HTTP hook'larını kullanır: Claude Code her
+olayda hook girdisini 5.3'teki aynı dinleyicinin `POST /v1/claude/hooks` yoluna gönderir. Aynı
+sınırlar geçerlidir (yalnızca 127.0.0.1, `Host` kontrolü, 8 KiB başlık, 1 MiB gövde, 4 bağlantı).
+
+- Kullanılan olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `Notification`, `Stop`, `SessionEnd`. Gövdeden yalnızca `session_id` (yalnızca harf, rakam,
+  `-`, en fazla 64), `hook_event_name`, `notification_type` ve `cwd`'nin **son bileşeni**
+  (klasör adı, kontrol karakterleri atılır, en fazla 32 karakter) alınır. İstem metni, araç
+  girdisi ve çıktısı, komutlar, `transcript_path` ve `last_assistant_message` okunmaz.
+- iPad'e oturum başına yalnızca klasör adı, durum (`running`, `waiting`, `idle`) ve o durumdaki
+  süre gider (Efe kararı, 2026-12-10). Oturum kimliği ve tam yol iPad'e gitmez.
+- DeckHost her isteğe `200 {}` yanıt verir ve hiçbir karar döndürmez: bu hook'lar Claude
+  Code'un ne yaptığını değiştiremez. DeckHost kapalıysa bağlantı reddedilir, Claude Code bunu
+  engellemeyen hata sayar ve devam eder. 1 MiB'tan büyük bir araç girdisi/çıktısı 413 alır; bu da
+  engellemez.
+- En fazla 32 oturum tutulur; 2 saattir hook gelmeyen oturum düşer (kapanan terminal
+  `SessionEnd` göndermeyebilir). Sahte bir istek yalnızca listeyi bozar; hiçbir eylem tetiklemez.
+- Kutucuk verisi VPN üzerinden de gider; klasör adları da buna dahildir.
 
 ## 6. Anahtar ve veri saklama
 

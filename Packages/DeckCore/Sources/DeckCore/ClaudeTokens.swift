@@ -67,9 +67,18 @@ public enum LocalHTTP {
     /// to 127.0.0.1 still sends its own name. `application/json` already needs a CORS preflight,
     /// and OPTIONS gets 405.
     public static func checkMetricsRequest(_ r: LocalHTTPRequest, port: UInt16) -> Int? {
+        checkLocalRequest(r, port: port, paths: [metricsPath])
+    }
+
+    public static let metricsPath = "/v1/metrics"
+    /// Claude Code HTTP hooks for the session list (security.md 5.4).
+    public static let hooksPath = "/v1/claude/hooks"
+
+    /// `checkMetricsRequest` for any of `paths` (same Host, method and content type rules).
+    public static func checkLocalRequest(_ r: LocalHTTPRequest, port: UInt16, paths: Set<String>) -> Int? {
         let hosts: Set<String> = ["127.0.0.1:\(port)", "localhost:\(port)"]
         guard let host = r.headers["host"]?.lowercased(), hosts.contains(host) else { return 421 }
-        guard r.path == "/v1/metrics" else { return 404 }
+        guard paths.contains(r.path) else { return 404 }
         guard r.method == "POST" else { return 405 }
         guard r.headers["content-type"]?.lowercased().hasPrefix("application/json") == true else { return 415 }
         return nil

@@ -101,7 +101,21 @@ enum ClaudeBridge {
         ("OTEL_METRIC_EXPORT_INTERVAL", "10000"),
     ]
 
-    /// Writes the script (0700) and returns the `statusLine` and `env` settings to paste.
+    /// Claude Code events that feed the session list (security.md 5.4), as HTTP hooks.
+    static let hookEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                             "Notification", "Stop", "SessionEnd"]
+
+    /// The `hooks` block for settings.json: each event POSTs to the local listener, 2 s timeout.
+    /// If DeckHost is not running the call fails at once and Claude Code goes on (non-blocking).
+    static var hooksJSON: String {
+        let url = "http://127.0.0.1:\(OTLPReceiver.port)\(LocalHTTP.hooksPath)"
+        let entries = hookEvents.map {
+            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"\(url)\", \"timeout\": 2 }] }]"
+        }
+        return "\"hooks\": {\n" + entries.joined(separator: ",\n") + "\n}"
+    }
+
+    /// Writes the script (0700) and returns the `statusLine`, `env` and `hooks` settings to paste.
     static func install() throws -> String {
         let fm = FileManager.default
         let dir = scriptURL.deletingLastPathComponent()
@@ -115,7 +129,8 @@ enum ClaudeBridge {
         "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },
         "env": {
         \(env)
-        }
+        },
+        \(hooksJSON)
         """
     }
 }
