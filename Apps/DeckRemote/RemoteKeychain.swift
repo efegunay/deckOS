@@ -37,7 +37,8 @@ enum RemoteKeychain {
     static func deviceSigner(createIfMissing: Bool) throws -> DeviceSigner? {
         if let blob = read(keyAccount) {
             if SecureEnclave.isAvailable {
-                return SecureEnclaveSigner(key: try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob))
+                let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob)
+                return SecureEnclaveSigner(key: key)
             }
             return SoftwareDeviceSigner(privateKey: try P256.Signing.PrivateKey(rawRepresentation: blob))
         }

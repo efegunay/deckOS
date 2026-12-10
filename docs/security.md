@@ -318,7 +318,10 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
   VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi,
   fader/döner hız sınırları ve `icon.request` bayt bütçesi sonraki aşamalardadır. WebSocket yolu
-  (`/v1`) host'ta denetlenmez.
+  (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
+  öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
+  anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle
+  (bölüm 14) eklenecek, o zamana kadar her derleme giriş Keychain'ine düşer (bölüm 4.1).
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
   (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`

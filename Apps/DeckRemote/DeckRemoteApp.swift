@@ -194,8 +194,9 @@ struct DeckGrid: View {
             GeometryReader { geo in
                 let grid = view.layout.grid
                 let spacing: CGFloat = 12
-                let cell = min((geo.size.width - spacing * CGFloat(grid.columns - 1)) / CGFloat(max(grid.columns, 1)),
-                               (geo.size.height - spacing * CGFloat(grid.rows - 1)) / CGFloat(max(grid.rows, 1)))
+                let cols = CGFloat(max(grid.columns, 1)), rows = CGFloat(max(grid.rows, 1))
+                let cell = min((geo.size.width - spacing * (cols - 1)) / cols,
+                               (geo.size.height - spacing * (rows - 1)) / rows)
                 ZStack(alignment: .topLeading) {
                     ForEach(page.controls, id: \.controlID) { control in
                         let state = view.states[control.controlID]
@@ -203,9 +204,10 @@ struct DeckGrid: View {
                                 enabled: controller.connected && (state?.enabled ?? false),
                                 onDown: { controller.press(control.controlID, .down) },
                                 onUp: { controller.press(control.controlID, .up) })
-                            .frame(width: cell * CGFloat(control.colSpan) + spacing * CGFloat(control.colSpan - 1),
-                                   height: cell * CGFloat(control.rowSpan) + spacing * CGFloat(control.rowSpan - 1))
-                            .offset(x: CGFloat(control.col) * (cell + spacing), y: CGFloat(control.row) * (cell + spacing))
+                            .frame(width: span(control.colSpan, cell, spacing),
+                                   height: span(control.rowSpan, cell, spacing))
+                            .offset(x: CGFloat(control.col) * (cell + spacing),
+                                    y: CGFloat(control.row) * (cell + spacing))
                     }
                 }
             }
@@ -217,6 +219,10 @@ struct DeckGrid: View {
             }
         }
     }
+}
+
+private func span(_ n: Int, _ cell: CGFloat, _ spacing: CGFloat) -> CGFloat {
+    cell * CGFloat(n) + spacing * CGFloat(n - 1)
 }
 
 struct KeyView: View {

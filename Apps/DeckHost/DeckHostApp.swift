@@ -33,7 +33,8 @@ final class HostController: ObservableObject {
         let hostID = HostStore.hostID()
         do {
             let identity = try HostIdentity.loadOrCreate(hostID: hostID)
-            let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(), config: HostStore.loadConfig(),
+            let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(),
+                                config: HostStore.loadConfig(),
                                 grid: HostStore.grid, app: Self.appInfo)
             let server = HostServer(core: core, identity: identity)
             server.onEvent = { [weak self] in self?.handle($0) }
@@ -66,10 +67,11 @@ final class HostController: ObservableObject {
 
     func answer(accept: Bool) {
         guard let p = pending else { return }
-        server?.resolvePairing(deviceID: p.deviceID, accepted: accept)
+        // Only claim success if the device was really stored (the 60 s confirm may have passed).
+        let stored = server?.resolvePairing(deviceID: p.deviceID, accepted: accept) ?? false
         pending = nil
         invite = nil
-        if accept { pairedName = p.deviceName }
+        pairedName = stored ? p.deviceName : nil
     }
 
     func remove(_ device: PairedDevice) {
@@ -81,7 +83,11 @@ final class HostController: ObservableObject {
         case .pairingPending(let p): pending = p
         case .pairingAbandoned(let id): if pending?.deviceID == id { pending = nil }
         case .devicesChanged: devices = server?.core.registry.devices ?? []
-        case .listening(let on): status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
+        case .listening(let on):
+            status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
+        case .pairingClosed:
+            // The 120 s window ended: hide the QR so an expired code is not shown.
+            if pending == nil { invite = nil }
         }
     }
 }

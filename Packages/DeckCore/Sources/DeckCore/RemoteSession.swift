@@ -141,7 +141,8 @@ public final class RemoteSession {
 
     private func hello(_ body: HelloBody, re: Int?) -> [RemoteOutput] {
         guard !helloDone, re == helloID, body.role == .host,
-              let selected = body.selected, DeckProtocol.supported.min...DeckProtocol.supported.max ~= selected
+              let selected = body.selected,
+              (DeckProtocol.supported.min...DeckProtocol.supported.max).contains(selected)
         else { return fail(.protocolError) }
         // A spoofed Bonjour record with the right fingerprint is impossible, but a host that
         // is not the one we paired with must still be refused (security.md T3).

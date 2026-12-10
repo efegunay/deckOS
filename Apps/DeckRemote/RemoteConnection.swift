@@ -147,12 +147,10 @@ final class RemoteConnection {
         case .pair(let invite): mode = .pair(invite, deviceName: UIDevice.current.name)
         case .paired(let record): mode = .connect(hostID: record.hostID)
         }
-        let screen = UIScreen.main.bounds
-        let s = RemoteSession(mode: mode, signer: signer, channelBinding: cb,
-                              app: Self.appInfo,
-                              device: DeviceInfo(kind: "ipad", name: UIDevice.current.name,
-                                                 screen: ScreenInfo(width: screen.width, height: screen.height,
-                                                                    scale: UIScreen.main.scale)),
+        let bounds = UIScreen.main.bounds
+        let screen = ScreenInfo(width: bounds.width, height: bounds.height, scale: UIScreen.main.scale)
+        let s = RemoteSession(mode: mode, signer: signer, channelBinding: cb, app: Self.appInfo,
+                              device: DeviceInfo(kind: "ipad", name: UIDevice.current.name, screen: screen),
                               now: Self.now)
         session = s
         retryDelay = 0.5

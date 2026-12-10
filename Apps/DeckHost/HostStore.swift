@@ -27,7 +27,8 @@ enum HostStore {
         guard let data = try? Data(contentsOf: devicesURL) else { return DeviceRegistry() }
         // An unreadable file is kept aside rather than overwritten; devices pair again.
         guard let registry = try? DeviceRegistry.decode(data) else {
-            let aside = folder.appendingPathComponent("devices.unreadable.\(Int(Date().timeIntervalSince1970)).json")
+            let stamp = Int(Date().timeIntervalSince1970)
+            let aside = folder.appendingPathComponent("devices.unreadable.\(stamp).json")
             try? FileManager.default.moveItem(at: devicesURL, to: aside)
             return DeviceRegistry()
         }

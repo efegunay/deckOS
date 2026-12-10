@@ -12,6 +12,8 @@ final class HostServer {
         case pairingAbandoned(deviceID: String)
         case devicesChanged
         case listening(Bool)
+        /// The pairing window expired or was closed.
+        case pairingClosed
     }
 
     let core: HostCore
@@ -51,8 +53,10 @@ final class HostServer {
         updateListening()
     }
 
-    /// "Add" or "Reject" on the Mac for a waiting device (security.md 4.2 step 7).
-    func resolvePairing(deviceID: String, accepted: Bool) {
+    /// "Add" or "Reject" on the Mac for a waiting device (security.md 4.2 step 7). Returns true
+    /// if the device was stored.
+    @discardableResult
+    func resolvePairing(deviceID: String, accepted: Bool) -> Bool {
         var ok = accepted
         if accepted {
             if core.confirmPairing(deviceID: deviceID, now: Self.now) != nil {
@@ -68,6 +72,7 @@ final class HostServer {
             driver.perform(driver.session?.pairingResolved(deviceID: deviceID, accepted: ok) ?? [])
         }
         updateListening()
+        return ok
     }
 
     /// "Remove" in the device list: forget the key and drop its connections (security.md 4.4).
@@ -120,7 +125,8 @@ final class HostServer {
 
         let l = try NWListener(using: params)
         l.service = NWListener.Service(name: nil, type: DeckProtocol.bonjourServiceType, domain: nil,
-                                       txtRecord: NWTXTRecord(["hid": core.hostID, "pv": String(DeckProtocol.version)]))
+                                       txtRecord: NWTXTRecord(["hid": core.hostID,
+                                                               "pv": String(DeckProtocol.version)]))
         l.newConnectionHandler = { [weak self] nw in self?.accept(nw) }
         l.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -168,8 +174,18 @@ final class HostServer {
 
     private func tick() {
         let now = Self.now
-        for driver in Array(connections.values) { driver.perform(driver.session?.tick(now: now) ?? []) }
-        if core.expirePairing(now: now) { updateListening() }
+        for driver in Array(connections.values) {
+            if let session = driver.session {
+                driver.perform(session.tick(now: now))
+            } else if now - driver.acceptedAt >= Limits.authTimeoutSeconds {
+                // TCP or TLS never finished: the 10 s pre-auth limit counts from connect (K6).
+                driver.cancel()
+            }
+        }
+        if core.expirePairing(now: now) {
+            onEvent(.pairingClosed)
+            updateListening()
+        }
     }
 
     private func persistDevices() {
@@ -188,6 +204,7 @@ final class ConnectionDriver {
     private let core: HostCore
     private let log: Logger
     private(set) var session: HostConnection?
+    let acceptedAt = HostServer.now
     var onEvent: (HostOutput) -> Void = { _ in }
     var onClose: () -> Void = {}
     private var closed = false
@@ -254,6 +271,7 @@ final class ConnectionDriver {
         for output in outputs {
             switch output {
             case .send(let data):
+                logIfRefusal(data)
                 send(data)
             case .close:
                 closeAfterPendingSends(nw)
@@ -264,6 +282,15 @@ final class ConnectionDriver {
                 onEvent(output)
             }
         }
+    }
+
+    /// Refusals are logged with the source address, never with secrets (security.md 11).
+    private func logIfRefusal(_ data: Data) {
+        guard case .error(let e)? = try? WireCoding.decode(data).message else { return }
+        let logged: [ErrorCode] = [.authFailed, .pairingRejected, .pairingClosed, .busy, .rateLimited,
+                                   .versionUnsupported]
+        guard logged.contains(e.code) else { return }
+        log.notice("refused \(self.address, privacy: .public): \(e.code.rawValue, privacy: .public)")
     }
 
     private func send(_ data: Data) {
