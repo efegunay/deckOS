@@ -108,9 +108,11 @@ extension HostCore {
     /// State and behavior of one generated control for one connection's view.
     public func dynamicControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
         let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
-        func key(_ title: String?, badge: String? = nil, enabled: Bool, _ behavior: DynamicBehavior)
-            -> DynamicControl {
-            DynamicControl(state: ControlState(title: title, badge: badge, enabled: enabled), behavior: behavior)
+        func key(_ title: String?, badge: String? = nil, icon bundleID: String? = nil, enabled: Bool,
+                 _ behavior: DynamicBehavior) -> DynamicControl {
+            // App icons by hash only (protocol.md 7.4).
+            DynamicControl(state: ControlState(title: title, iconHash: icons.iconHash(bundleID: bundleID),
+                                               badge: badge, enabled: enabled), behavior: behavior)
         }
         func group(_ kind: DynamicPageKind, count: Int) -> DynamicControl {
             guard count > 1 else { return hidden }
@@ -125,7 +127,7 @@ extension HostCore {
             let per = DynamicLayout.appSlots(grid)
             guard let pid = appSlots.item(group: view.appsGroup, index: i, perGroup: per),
                   let app = desktop.apps.first(where: { $0.pid == pid }) else { return hidden }
-            return key(app.name, enabled: true, .openAppMenu(app))
+            return key(app.name, icon: app.bundleID, enabled: true, .openAppMenu(app))
         case .appsMore:
             return group(.apps, count: appSlots.groupCount(perGroup: DynamicLayout.appSlots(grid)))
         case .appsBack, .appMenuBack, .audioBack, .audioMenuBack:
@@ -134,7 +136,7 @@ extension HostCore {
         case .appMenuTitle:
             let gone = view.appMenuTarget != nil && appMenuTarget == nil
             return key(view.appMenuTarget?.name ?? "—", badge: gone ? DynamicText.gone : nil,
-                       enabled: false, .none)
+                       icon: view.appMenuTarget?.bundleID, enabled: false, .none)
         case .appMenuFront:
             guard let app = appMenuTarget else { return key(DynamicText.front, enabled: false, .none) }
             return key(DynamicText.front, enabled: true, .app(.activate(app), thenBack: true))
@@ -160,7 +162,10 @@ extension HostCore {
                   let entry = audioEntry(appID) else { return hidden }
             switch slot {
             case .audioVolume:
-                return mixrControl(.mixrAppVolume(appID: appID, step: nil), title: entry.name, binding: appID)
+                var fader = mixrControl(.mixrAppVolume(appID: appID, step: nil), title: entry.name,
+                                        binding: appID)
+                fader.state.iconHash = icons.iconHash(bundleID: audioKnown[appID]?.bundleID)
+                return fader
             case .audioMute:
                 return mixrControl(.mixrAppMute(appID: appID), title: muteTitle(appID), binding: appID)
             default:
@@ -180,7 +185,8 @@ extension HostCore {
             guard let id = view.audioMenuTarget, let entry = audioEntry(id) else {
                 return key("—", badge: view.audioMenuTarget == nil ? nil : DynamicText.gone, enabled: false, .none)
             }
-            return key(entry.name, badge: entry.playing ? nil : MixrAPI.notPlayingBadge, enabled: false, .none)
+            return key(entry.name, badge: entry.playing ? nil : MixrAPI.notPlayingBadge,
+                       icon: audioKnown[id]?.bundleID, enabled: false, .none)
         case .audioMenuPlayPause:
             guard let id = view.audioMenuTarget, let entry = audioEntry(id), let playback = entry.playback else {
                 return hidden

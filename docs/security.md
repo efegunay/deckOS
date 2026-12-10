@@ -377,7 +377,7 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
 - Aşama 2 (ince dilim) durumu: eşleştirme, kimlik doğrulama, kimlik doğrulama öncesi sınırlar,
   `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
   VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi
-  Aşama 5'te eklendi, `icon.request` bayt bütçesi sonraki aşamalardadır. Fader/döner hız sınırı
+  Aşama 5'te, `icon.request` bayt bütçesi (bağlantı başına 32 MiB/dk) Aşama 7'de eklendi. Fader/döner hız sınırı
   (kontrol başına 30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
   (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
   öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
