@@ -101,10 +101,13 @@ public struct ControlConfig: Codable, Equatable, Sendable {
     public var enabled: Bool
     /// "Confirm on Mac" (K8). Defaults from the action when absent.
     public var confirmOnMac: Bool
+    /// A dashboard tile: the host fills the key's state from this source (protocol.md 7.6).
+    public var show: DashboardSource?
 
     public init(controlID: String, kind: ControlKind, col: Int, row: Int, colSpan: Int = 1,
                 rowSpan: Int = 1, title: String? = nil, iconHash: String? = nil,
-                action: Action? = nil, enabled: Bool = true, confirmOnMac: Bool? = nil) {
+                action: Action? = nil, enabled: Bool = true, confirmOnMac: Bool? = nil,
+                show: DashboardSource? = nil) {
         self.controlID = controlID
         self.kind = kind
         self.col = col
@@ -116,10 +119,11 @@ public struct ControlConfig: Codable, Equatable, Sendable {
         self.action = action
         self.enabled = enabled
         self.confirmOnMac = confirmOnMac ?? (action?.confirmsOnMacByDefault ?? false)
+        self.show = show
     }
 
     private enum CodingKeys: String, CodingKey {
-        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac
+        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac, show
     }
 
     public init(from decoder: Decoder) throws {
@@ -135,7 +139,8 @@ public struct ControlConfig: Codable, Equatable, Sendable {
                   iconHash: try c.decodeIfPresent(String.self, forKey: .iconHash),
                   action: action,
                   enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
-                  confirmOnMac: try c.decodeIfPresent(Bool.self, forKey: .confirmOnMac))
+                  confirmOnMac: try c.decodeIfPresent(Bool.self, forKey: .confirmOnMac),
+                  show: try c.decodeIfPresent(DashboardSource.self, forKey: .show))
     }
 
     public var layout: ControlLayout {
@@ -161,6 +166,8 @@ public enum ConfigError: Error, Equatable, Sendable {
     case duplicateDynamicPage(DynamicPageKind)
     /// IDs starting with `deckos.` belong to the host's generated controls and pages.
     case reservedID(String)
+    /// `show` (dashboard tile) is only for keys (protocol.md 7.6).
+    case dashboardNeedsKey(controlID: String)
     /// Dynamic pages need at least a 3 × 3 grid.
     case gridTooSmallForDynamicPage
 }
@@ -212,6 +219,9 @@ extension HostConfig {
                       control.col + control.colSpan <= grid.columns,
                       control.row + control.rowSpan <= grid.rows else {
                     throw ConfigError.controlOutsideGrid(controlID: control.controlID)
+                }
+                if control.show != nil, control.kind != .key {
+                    throw ConfigError.dashboardNeedsKey(controlID: control.controlID)
                 }
                 if let action = control.action {
                     guard action.supportedControlKinds.contains(control.kind) else {

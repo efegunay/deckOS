@@ -449,11 +449,21 @@ struct DeckGrid: View {
                     Group {
                         switch control.kind {
                         case .key:
-                            KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                                    enabled: enabled,
-                                    onDown: { controller.press(control.controlID, .down) },
-                                    onUp: { controller.press(control.controlID, .up) },
-                                    onCancel: { controller.press(control.controlID, .cancel) })
+                            if let subtitle = state?.subtitle {
+                                // A dashboard tile (protocol.md 7.6).
+                                TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
+                                         badge: state?.badge, enabled: enabled,
+                                         connected: controller.connected,
+                                         onDown: { controller.press(control.controlID, .down) },
+                                         onUp: { controller.press(control.controlID, .up) },
+                                         onCancel: { controller.press(control.controlID, .cancel) })
+                            } else {
+                                KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
+                                        enabled: enabled,
+                                        onDown: { controller.press(control.controlID, .down) },
+                                        onUp: { controller.press(control.controlID, .up) },
+                                        onCancel: { controller.press(control.controlID, .cancel) })
+                            }
                         case .fader:
                             FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,
                                       value: state?.value, enabled: enabled,

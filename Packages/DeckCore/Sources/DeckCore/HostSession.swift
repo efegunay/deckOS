@@ -28,6 +28,9 @@ public final class HostCore {
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
+    /// Data of dashboard tiles (protocol.md 7.6, security.md 5.2). After a change DeckHost
+    /// calls `HostConnection.statesChanged`.
+    public var dashboard = DashboardState()
     /// App icons DeckHost rendered (protocol.md 7.4). After adding one DeckHost calls
     /// `HostConnection.statesChanged` so remotes get the new `iconHash`.
     public var icons = IconStore()
@@ -160,10 +163,17 @@ public final class HostCore {
                 badge = badge ?? mixr.badge
                 value = mixr.value
             }
-            states[control.controlID] = ControlState(title: control.title, iconHash: iconHash(control),
-                                                     value: value,
-                                                     badge: badge,
-                                                     enabled: isRunnable(control, overVPN: overVPN))
+            var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
+                                     badge: badge, enabled: isRunnable(control, overVPN: overVPN))
+            // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
+            if let source = control.show {
+                let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
+                                           pairedDevices: registry.devices.count)
+                state.title = tile.title
+                state.subtitle = tile.subtitle
+                state.value = tile.value
+            }
+            states[control.controlID] = state
         }
         return states
     }

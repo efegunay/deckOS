@@ -44,6 +44,8 @@ final class HostController: ObservableObject {
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
     @Published var displayNames: [String] = []
+    /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
+    @Published var claudeBridgeNote: String?
     /// Paired devices with a live, authenticated connection.
     @Published var connectedIDs: Set<String> = []
 
@@ -176,6 +178,19 @@ final class HostController: ObservableObject {
         Permissions.openSettings(.accessibility)
     }
 
+    /// Writes the status line bridge and copies the `statusLine` setting for
+    /// `~/.claude/settings.json` (protocol.md 7.6). DeckHost never edits that file itself.
+    func installClaudeBridge() {
+        do {
+            let setting = try ClaudeBridge.install()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(setting, forType: .string)
+            claudeBridgeNote = "Ayar panoya kopyalandı: ~/.claude/settings.json içine ekle."
+        } catch {
+            claudeBridgeNote = "Köprü yazılamadı: \(error.localizedDescription)"
+        }
+    }
+
     func openAutomationSettings() {
         Permissions.openSettings(.automation)
     }
@@ -242,6 +257,7 @@ struct HostPanel: View {
             devicesCard
             remoteAccessCard
             displaysCard
+            claudeCard
             footer
         }
         .padding(14)
@@ -394,6 +410,26 @@ struct HostPanel: View {
             } else {
                 // Names to use in `app.open` `display` (config.md).
                 FlowChips(items: controller.displayNames)
+            }
+        }
+    }
+
+    /// Pano tiles read Claude Code's status line through this bridge (protocol.md 7.6).
+    private var claudeCard: some View {
+        Card {
+            HStack {
+                CardTitle("CLAUDE CODE")
+                Spacer()
+                Button("Köprüyü kur…") { controller.installClaudeBridge() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(HostStyle.accent)
+            }
+            if let note = controller.claudeBridgeNote {
+                Text(note)
+                    .font(.system(size: 12))
+                    .foregroundStyle(HostStyle.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -349,6 +349,30 @@ Hücre numarası `satır × sütun sayısı + sütun`'dur. Ses sayfasının list
 (bölüm 9); duran bir uygulama, Mac'te açık kaldıkça "Çalmıyor" olarak yuvasında kalır. Oynat/duraklat
 destekleyen uygulamalar (Müzik, Spotify) açıkken çalmasa da listededir.
 
+### 7.6 Pano kutucukları
+
+Yapılandırmada `"show": "<kaynak>"` taşıyan bir `key` bir pano kutucuğudur (config.md). Durumunu
+host Mac'te okuduğu veriden doldurur; remote yine yalnızca gösterir ve tuş girdisi gönderir (K1).
+Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabilir), veri
+`state.patch` ile gelir.
+
+- Yeni isteğe bağlı alan `ControlState.subtitle`: en fazla 2 satır kısa metin (`\n` ile). Remote,
+  `subtitle` taşıyan bir `key`'i kutucuk olarak çizer: başlık, ilk satır büyük, ikinci satır
+  küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
+- Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
+  Eylemi olan kutucuk normal tuş gibi çalışır.
+- Kutucuk metni yol, klasör, proje adı ya da oturum kimliği taşımaz (security.md 5.2).
+
+| Kaynak | Başlık (yoksa) | `subtitle` | `value` |
+|---|---|---|---|
+| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay |
+| `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
+| `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
+| `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
+
+Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
+oturum kutucuğu "Aktif oturum yok" yazar. Claude Code verisinin kaynağı security.md 5.2'dedir.
+
 ## 8. Birden çok cihaz ve bağlantı kopması
 
 - v1 tek iPad içindir, ama host her kimliği doğrulanmış bağlantıya aynı yerleşimi ve aynı durumu
@@ -482,3 +506,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 (taslak) | Bölüm 9 Mixr PR'ıyla kesinleşti: `output.get`, `unknown_type`, `not_supported`, `app.changed` yerine tam liste `apps.changed`, durum tablosu ve girdi eşlemesi (9.3, 9.4). Host fader/döner girdisini işler (6.2-6.4) ve Mixr durumunu `state.patch` ile gönderir. |
 | 2026-12-10 | 1 | Aşama 5: sayfa geçişi kuralları (7.3), sabit port 48590 (2), uzaktan erişim ve QR `a` (10). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
