@@ -192,7 +192,9 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 
 - `value`: 0.0 ile 1.0 arası mutlak değer. Aralık dışı ya da sayı değilse `bad_message`.
 - `phase`: `begin` | `change` | `end`. Remote `change` mesajlarını en fazla 30/s gönderir ve
-  aradakileri birleştirir; parmak kalkınca son değeri `end` ile her zaman gönderir.
+  aradakileri birleştirir; parmak kalkınca son değeri `end` ile her zaman gönderir. Host,
+  `begin`'i kaydedilmemiş (ör. hız sınırıyla atılmış) bir fader'ın `change` ve `end`
+  mesajlarını yok sayar.
 - Host sayı olmayan değeri `bad_message` ile reddeder, geçerli değeri eyleme uygulamadan önce
   0...1'e kırpar. Mixr de kendi tarafında `AppVolume.clampedVolume` ile yeniden kırpar (Mixr
   sonsuz/NaN değeri 1'e çevirir; host böyle bir değeri Mixr'a hiç göndermez).

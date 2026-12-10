@@ -117,8 +117,10 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
   basma yok sayılır. Aynı anda en fazla 4 betik eylemi çalışır.
 - Betik çıktısı (stdout/stderr) remote'a gönderilmez; remote yalnızca başarılı/başarısız
   durumunu görür. Çıktı Mac'te günlüğe yazılabilir.
-- Her eyleme "Mac'te onay iste" seçeneği konabilir (ör. ekranı kilitle, uygulamaları kapat).
-  Açıksa eylem, Mac'teki bildirim onaylanınca çalışır.
+- Her eyleme "Mac'te onay iste" seçeneği konabilir. Açıksa eylem, Mac'teki bildirim
+  onaylanınca çalışır. Varsayılan olarak kapalıdır; yalnızca geri alınamayan sistem
+  eylemlerinde açık gelir: kapat, yeniden başlat, oturumu kapat, tüm uygulamaları kapat
+  (karar 2026-12-10). Betik eylemleri zaten K4 ile ayrıca kilitlidir.
 
 ## 4. Eşleştirme ve kimlik doğrulama
 
@@ -265,8 +267,10 @@ v1'de yoktur. Tasarım bunu sonradan güvenle eklemeye izin verir:
 - Mac'te "VPN üzerinden erişime izin ver" ayarı kapalıyken VPN arayüzlerinden gelen bağlantılar
   reddedilir (bölüm 7). Açılınca `utun*` arayüzlerinin önekleri (Tailscale için `100.64.0.0/10`
   ve `fd7a:115c:a1e0::/48`) kaynak süzgecine eklenir.
-- Uzaktan erişim açıldığında betik eylemleri için ayrı bir "uzaktan bağlantılarda da çalıştır"
-  ayarı düşünülecek (açık konu).
+- VPN üzerinden gelen bağlantılarda kabuk ve AppleScript eylemleri varsayılan olarak
+  çalışmaz (`action_failed`, Mac'te günlük kaydı). Tipli eylemler (Mixr, uygulama aç, kısayol,
+  Shortcuts) çalışır. Kullanıcı bunu Mac'te ayrı bir "uzaktan bağlantılarda betik çalıştır"
+  ayarıyla açabilir (karar 2026-12-10).
 
 ## 10. İzinler
 
@@ -330,10 +334,11 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 | Uzaktan erişim sonra, VPN (Tailscale gibi) ile çalışabilir tasarım | Bölüm 9; protocol.md bölüm 10 |
 | Mixr sesi sahiplenir, Deck komut yollar | Bölüm 8; protocol.md bölüm 9 |
 
-## 14. Açık konular
+## 14. Kararlar (2026-12-10, Efe)
 
-- Dağıtım imzası: Developer ID ve notarize mi, Mixr gibi ad-hoc imza mı? Ad-hoc imzada macOS
-  izinleri (Erişilebilirlik, Otomasyon) her yeni derlemede yeniden istenebilir ve veri koruma
-  Keychain'i kullanılamaz (bölüm 4.1). Aşama 1'de karar verilmeli.
-- "Mac'te onay iste" (K8) varsayılan olarak hangi eylemlerde açık gelsin?
-- Uzaktan erişimde betik eylemleri ayrıca kısıtlansın mı (bölüm 9)?
+- Dağıtım imzası: DeckHost Developer ID ile imzalanır ve notarize edilir; DeckRemote aynı ücretli
+  Apple Developer hesabıyla imzalanır (ücretsiz hesapla iPad'e kurulan uygulama 7 günde sona
+  erer). Bu yüzden host anahtarı veri koruma Keychain'inde tutulur (bölüm 4.1); ad-hoc yedek yol
+  yalnızca yerel geliştirme içindir. macOS izinleri güncellemeler arasında korunur.
+- "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
+- Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
