@@ -54,7 +54,9 @@ final class WeatherMonitor {
     }
 
     private func tick() {
-        if let cardAt, Self.now - cardAt > Self.maxCardAge { clearCard() }
+        // The clock was set back: fetch now rather than wait out the jump.
+        if nextFetch - Self.now > OpenMeteo.refreshSeconds { nextFetch = 0 }
+        if let cardAt, Self.now - cardAt > Self.maxCardAge || cardAt > Self.now { clearCard() }
         guard enabled, !fetching, Self.now >= nextFetch else { return }
         fetching = true
         let city = self.city
