@@ -198,9 +198,6 @@ final class HostServer {
         // Not a replacement for auth.
         params.prohibitedInterfaceTypes = core.config.settings.allowVPN ? [.cellular] : [.other, .cellular]
         params.includePeerToPeer = false
-        // SO_REUSEADDR: re-binding 48590 must work while accepted connections from the previous
-        // listener (VPN toggle) or TIME_WAIT sockets (relaunch) still hold the port.
-        params.allowLocalEndpointReuse = true
 
         // A fixed port so the iPad can reach the Mac over VPN, where Bonjour does not work
         // (protocol.md 2, 10). If it is taken, a random port keeps the local network working.
@@ -220,12 +217,14 @@ final class HostServer {
                 self.log.error("listener: \(error.localizedDescription, privacy: .public)")
                 self.listener?.cancel()
                 self.listener = nil
-                self.onEvent(.listening(false))
                 if usesFixedPort, case .posix(.EADDRINUSE) = error {
+                    // Not reported as "not listening": a random port follows at once.
                     self.log.notice("port \(DeckProtocol.port) in use; local network only")
                     self.fixedPortUnavailable = true
                     self.onEvent(.remoteAccessChanged)
                     self.updateListening()
+                } else {
+                    self.onEvent(.listening(false))
                 }
             default:
                 break
@@ -291,8 +290,10 @@ final class HostServer {
             updateListening()
         }
         ticks += 1
-        // The fixed port may free up later (another app quit): try it again every 30 s.
-        if ticks % 30 == 0, fixedPortUnavailable, listener != nil {
+        // The fixed port may free up later (another app quit, or sockets of the previous
+        // listener closed after a VPN toggle or relaunch): try it again every 60 s. No address
+        // reuse option: it could let the bind share a port another process listens on.
+        if ticks % 60 == 0, fixedPortUnavailable, listener != nil {
             restartListener()
             onEvent(.remoteAccessChanged)
         }

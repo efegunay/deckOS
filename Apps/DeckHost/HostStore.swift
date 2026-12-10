@@ -59,6 +59,14 @@ enum HostStore {
         }
     }
 
+    /// Reads and validates the file itself, with no fallback: a missing, unreadable or invalid
+    /// file throws, so a menu switch never writes over a file it could not load.
+    static func readConfigFile() throws -> HostConfig {
+        let config = try HostConfig.decode(Data(contentsOf: configURL))
+        try config.validate(grid: grid)
+        return config
+    }
+
     /// Writes `config.json` (a setting changed from the menu). The file is rewritten in the
     /// canonical format (sorted keys); unknown fields are not kept.
     static func saveConfig(_ config: HostConfig) throws {

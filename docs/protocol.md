@@ -36,7 +36,8 @@ Temel kurallar:
   eşleştirmede öğrendiği ya da kullanıcının girdiği adresi saklar (bölüm 10).
 - Port: host sabit TCP 48590'da dinler (Bonjour da bu portu ilan eder), böylece VPN üzerinden
   bilinen bir porta bağlanılır. Port doluysa host rastgele bir portta dinler; o zaman yalnızca
-  Bonjour (yerel ağ) çalışır ve Mac menüsü bunu söyler.
+  Bonjour (yerel ağ) çalışır ve Mac menüsü bunu söyler; host sabit portu 60 s'de bir yeniden
+  dener.
 - Çerçeveler: WebSocket metin çerçevesi, UTF-8 JSON, çerçeve başına tek mesaj.
 
 ### Boyut ve hız sınırları

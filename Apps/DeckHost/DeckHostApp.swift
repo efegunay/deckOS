@@ -129,13 +129,11 @@ final class HostController: ObservableObject {
     /// overwritten. Edits saved but not yet reloaded are loaded with it.
     func setAllowVPN(_ on: Bool) {
         guard let server else { return }
-        guard FileManager.default.fileExists(atPath: HostStore.configURL.path) else {
-            configError = "config.json bulunamadı"
-            return updateRemoteAccess()
-        }
-        let (loaded, error) = HostStore.loadConfig()
-        guard error == nil else {
-            configError = error
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
             return updateRemoteAccess()
         }
         configError = nil
@@ -192,6 +190,8 @@ final class HostController: ObservableObject {
             updatePermissions()
         case .remoteAccessChanged:
             updateRemoteAccess()
+            // The port check finishes after the QR is drawn: drop `a` if the port is taken.
+            if invite != nil { inviteAddress = server?.vpnAddress }
         }
     }
 }
