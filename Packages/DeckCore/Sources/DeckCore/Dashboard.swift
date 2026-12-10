@@ -26,6 +26,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case macGPU = "mac.gpu"
     case macMemory = "mac.memory"
     case macNetwork = "mac.network"
+    /// The next events from the Mac's Calendar, with a countdown (security.md 5.9).
+    case calendarNext = "calendar.next"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -45,6 +47,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .macGPU: return "GPU"
         case .macMemory: return "Bellek"
         case .macNetwork: return "Ağ"
+        case .calendarNext: return "Takvim"
         }
     }
 }
@@ -218,6 +221,9 @@ public struct DashboardState: Equatable, Sendable {
     public var weather: WeatherCard?
     /// Mac stats, the last two minutes (security.md 5.8).
     public var system = SystemStats()
+    /// Events in the next 48 hours; nil until read. `calendarAllowed` false: no permission.
+    public var calendarEvents: [CalendarEventInfo]?
+    public var calendarAllowed = true
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -296,6 +302,16 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: weather.subtitle, weather: weather)
         case .macCPU, .macGPU, .macMemory, .macNetwork:
             return system.state(for: source, title: title)
+        case .calendarNext:
+            guard calendarAllowed else {
+                return ControlState(title: title, subtitle: "Takvim izni gerekli\nMac: Ayarlar → Gizlilik → Takvimler")
+            }
+            guard let events = calendarEvents else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            // Event titles never go over VPN (security.md 5.9, Efe's decision).
+            let card = CalendarTile.card(events: events, now: now, timeZone: timeZone, hideTitles: overVPN)
+            let first = card.items.first
+            let subtitle = first.map { "\($0.title)\n\($0.day) \($0.time)" } ?? "Yaklaşan etkinlik yok"
+            return ControlState(title: title, subtitle: subtitle, calendar: card)
         }
     }
 

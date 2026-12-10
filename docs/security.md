@@ -550,6 +550,25 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 - iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
   gider; gizli sayılmaz.
 
+### 5.9 Takvim kutusu
+
+`calendar.next` kutucuğu (protocol.md 7.6) Mac'teki Takvim'den sıradaki etkinlikleri gösterir.
+
+- DeckHost EventKit'i yalnızca bir `calendar.next` kutucuğu varken kullanır; izni (`tam erişim`,
+  macOS 14'te yalnızca okumak için de gereken tek seviye) o an ister. Hardened runtime için
+  `com.apple.security.personal-information.calendars` yetkisi vardır. Yalnızca okur, hiçbir şey
+  yazmaz; 5 dakikada bir ve Takvim değişince okur.
+- Etkinliklerden yalnızca başlık (kontrol ve satır ayırıcı karakterleri atılır, en fazla 60
+  karakter ve 240 Unicode skaler), başlangıç, bitiş, tüm gün bilgisi ve takvim rengi (sabit beş
+  renkten en yakını) alınır. Konum, notlar, URL ve takvim adı okunmaz, iPad'e gitmez; katılımcı
+  listesine yalnızca kullanıcının daveti reddedip reddetmediğine bakmak için bakılır. İptal edilen
+  ve reddedilen etkinlikler gösterilmez. En fazla 3 etkinlik, 48 saat içinde.
+- Son takvim kutucuğu kaldırılınca okunan etkinlikler bellekten silinir.
+- **VPN:** VPN bağlantısında etkinlik başlıkları gönderilmez; yerine `Etkinlik` yazar. Saat, gün ve
+  geri sayım gider (Efe'nin kararı, 2026-12-10). Kural host'ta, bağlantı başına uygulanır.
+- İzin yoksa kutucuk "Takvim izni gerekli" yazar; DeckHost tekrar sormaz (macOS da sormaz),
+  kullanıcı Sistem Ayarları'ndan açar.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

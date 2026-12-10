@@ -63,6 +63,8 @@ final class HostServer {
     private let weather = WeatherMonitor()
     /// CPU, GPU, memory and network for `mac.*` tiles (security.md 5.8).
     private let system = SystemMonitor()
+    /// Next events for the calendar tile (security.md 5.9).
+    private let calendar = CalendarMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -112,6 +114,12 @@ final class HostServer {
             self.core.dashboard.now = Date().timeIntervalSince1970
             self.broadcastStates()
         }
+        calendar.onDisable = { [weak self] in
+            guard let self else { return }
+            self.core.dashboard.calendarEvents = nil
+            self.core.dashboard.calendarAllowed = true
+            self.broadcastStates()
+        }
         claude.start()
         tokens.onSessionsChange = { [weak self] list in
             guard let self else { return }
@@ -150,7 +158,21 @@ final class HostServer {
         }
         system.enabled = Self.hasSystemTile(core.config)
         system.start()
+        calendar.onChange = { [weak self] events in
+            guard let self else { return }
+            self.core.dashboard.calendarAllowed = events != nil
+            self.core.dashboard.calendarEvents = events
+            self.core.dashboard.timeZone = .current
+            self.core.dashboard.now = Date().timeIntervalSince1970
+            self.broadcastStates()
+        }
+        calendar.start()
+        calendar.enabled = Self.hasCalendarTile(core.config)
         loadIcons()
+    }
+
+    static func hasCalendarTile(_ config: HostConfig) -> Bool {
+        config.pages.contains { $0.controls.contains { $0.show == .calendarNext } }
     }
 
     static func hasSystemTile(_ config: HostConfig) -> Bool {
@@ -226,6 +248,7 @@ final class HostServer {
         configureWeather(config)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
+        calendar.enabled = Self.hasCalendarTile(config)
         loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
@@ -547,7 +570,9 @@ final class HostServer {
         ticks += 1
         // Limit and session tiles show times relative to now (protocol.md 7.6): refresh them
         // each minute even when no new Claude Code sample arrived. Unchanged tiles send nothing.
-        if ticks % 60 == 0, core.dashboard.claude != nil || core.dashboard.sessions != nil {
+        // The calendar countdown too (security.md 5.9).
+        if ticks % 60 == 0,
+           core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil {
             core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
             broadcastStates()
         }

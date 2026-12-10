@@ -29,12 +29,15 @@ targets:
         LSUIElement: true
         NSLocalNetworkUsageDescription: deckOS listens on the local network so your paired iPad can control this Mac.
         NSBonjourServices: [_deckos._tcp]
+        NSCalendarsFullAccessUsageDescription: deckOS shows your next events on the iPad's calendar tile. It only reads them.
         NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down, and to show and control what Music or Spotify plays on your Now Playing card.
     # Hardened runtime needs this to send Apple Events (security.md 10). Generated, not committed.
     entitlements:
       path: Apps/DeckHost/DeckHost.entitlements
       properties:
         com.apple.security.automation.apple-events: true
+        # Calendar tile (security.md 5.9): hardened runtime needs it for EventKit.
+        com.apple.security.personal-information.calendars: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.host
