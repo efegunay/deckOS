@@ -114,6 +114,12 @@ final class HostServer {
             self.core.dashboard.now = Date().timeIntervalSince1970
             self.broadcastStates()
         }
+        calendar.onDisable = { [weak self] in
+            guard let self else { return }
+            self.core.dashboard.calendarEvents = nil
+            self.core.dashboard.calendarAllowed = true
+            self.broadcastStates()
+        }
         claude.start()
         tokens.onSessionsChange = { [weak self] list in
             guard let self else { return }

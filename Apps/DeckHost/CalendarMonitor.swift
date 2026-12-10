@@ -8,8 +8,13 @@ import EventKit
 final class CalendarMonitor {
     /// Events, or nil when access is denied; on the main queue.
     var onChange: (([CalendarEventInfo]?) -> Void)?
+    /// The last calendar tile was removed: forget what was read (security.md 5.9).
+    var onDisable: (() -> Void)?
     var enabled = false {
-        didSet { if enabled && !oldValue { requestAndRead() } }
+        didSet {
+            if enabled && !oldValue { requestAndRead() }
+            if !enabled && oldValue { onDisable?() }
+        }
     }
 
     private let store = EKEventStore()
@@ -48,7 +53,9 @@ final class CalendarMonitor {
                                                  end: now.addingTimeInterval(CalendarTile.horizon),
                                                  calendars: nil)
         let events = store.events(matching: predicate).prefix(200).compactMap { e -> CalendarEventInfo? in
-            guard let start = e.startDate, let end = e.endDate else { return nil }
+            guard let start = e.startDate, let end = e.endDate, e.status != .canceled else { return nil }
+            // Like the Calendar widget: invitations the user declined are not shown.
+            if e.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined { return nil }
             let color = e.calendar?.color?.usingColorSpace(.sRGB)
             return CalendarEventInfo(title: e.title ?? "", start: start.timeIntervalSince1970,
                                      end: end.timeIntervalSince1970, allDay: e.isAllDay,

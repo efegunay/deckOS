@@ -99,9 +99,11 @@ public enum CalendarTile {
 
     static func cleanTitle(_ s: String) -> String {
         let printable = String(String.UnicodeScalarView(s.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0)
+            !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0)
         }))
-        let cut = String(printable.trimmingCharacters(in: .whitespaces).prefix(maxTitleLength))
+        // Characters, then at most 4 scalars per character (combining marks can stack).
+        let chars = String(printable.trimmingCharacters(in: .whitespaces).prefix(maxTitleLength))
+        let cut = String(String.UnicodeScalarView(chars.unicodeScalars.prefix(maxTitleLength * 4)))
             .trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? "Adsız etkinlik" : cut
     }

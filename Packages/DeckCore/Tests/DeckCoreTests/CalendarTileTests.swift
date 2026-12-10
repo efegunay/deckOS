@@ -54,6 +54,36 @@ final class CalendarTileTests: XCTestCase {
         XCTAssertEqual(card.items[1].title, "Adsız etkinlik")
     }
 
+    func testAtMostThreeAndAllDayHasNoCountdown() {
+        let many = CalendarTile.card(events: (1...6).map { event("E\($0)", in: Double($0) * 30) }, now: now,
+                                     timeZone: istanbul, hideTitles: false)
+        XCTAssertEqual(many.items.map(\.title), ["E1", "E2", "E3"])
+        let allDay = CalendarTile.card(events: [event("Tatil", in: 60, length: 24 * 60, allDay: true)], now: now,
+                                       timeZone: istanbul, hideTitles: false)
+        XCTAssertEqual(allDay.items.count, 1)
+        XCTAssertNil(allDay.countdown)
+    }
+
+    func testTitleLosesLineSeparatorsAndStackedMarks() {
+        let stacked = "a" + String(repeating: "\u{301}", count: 5_000)
+        let card = CalendarTile.card(events: [event("Bir\u{2028}iki\nüç", in: 30), event(stacked, in: 40)],
+                                     now: now, timeZone: istanbul, hideTitles: false)
+        XCTAssertEqual(card.items[0].title, "Birikiüç")
+        XCTAssertLessThanOrEqual(card.items[1].title.unicodeScalars.count, CalendarTile.maxTitleLength * 4)
+    }
+
+    func testDayLabelsAcrossDaylightSaving() {
+        // 2026-03-28 22:00 UTC = Saturday 23:00 in Berlin; clocks go forward that night.
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        let t = 1_774_735_200.0
+        let card = CalendarTile.card(events: [CalendarEventInfo(title: "Kahvaltı", start: t + 10 * 3_600,
+                                                                end: t + 11 * 3_600)],
+                                     now: t, timeZone: berlin, hideTitles: false)
+        XCTAssertEqual(card.weekday, "CUMARTESİ")
+        XCTAssertEqual(card.items[0].day, "Yarın")
+        XCTAssertEqual(card.items[0].time, "10:00 – 11:00", "09:00 UTC is 10:00 CEST after the change")
+    }
+
     func testTints() {
         XCTAssertEqual(CalendarTile.tint(red: 1, green: 0.2, blue: 0.2), .pink)
         XCTAssertEqual(CalendarTile.tint(red: 1, green: 0.6, blue: 0), .orange)
