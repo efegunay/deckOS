@@ -210,6 +210,11 @@ public final class HostCore {
                 state.mark = tile.mark
                 state.note = tile.note
                 state.rows = tile.rows
+                state.media = tile.media
+                // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
+                if state.media != nil, let app = dashboard.nowPlaying.app {
+                    state.media?.appIconHash = icons.iconHash(bundleID: app.bundleID)
+                }
             }
             states[control.controlID] = state
         }
@@ -233,6 +238,7 @@ public final class HostCore {
         var ids = Set<String>()
         for control in config.pages.flatMap(\.controls) {
             if case .openApp(let bundleID, _)? = control.action { ids.insert(bundleID) }
+            if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
         }
         ids.formUnion(desktop.apps.compactMap(\.bundleID))
         ids.formUnion(audioKnown.values.compactMap(\.bundleID))
@@ -584,6 +590,7 @@ public final class HostConnection {
                 return [send(.error(ErrorBody(code: .rateLimited)), re: id)]
             }
             keyDowns.append(now)
+            if let part = body.part { return mediaKeyDown(body.controlID, part, id: id) }
             if let slot = core.dynamicSlot(body.controlID) { return dynamicKeyDown(slot, id: id) }
             guard !pressed.contains(body.controlID) else { return [] }
             guard let control = core.config.control(id: body.controlID),
@@ -597,7 +604,9 @@ public final class HostConnection {
             pressed.insert(body.controlID)
             return [.runAction(controlID: body.controlID, inputID: id)]
         case .key(.up), .key(.cancel):
-            // Finishing events are never rate limited or revision checked (K7).
+            // Finishing events are never rate limited or revision checked (K7). A card
+            // button is never recorded as pressed (protocol.md 6.1).
+            guard body.part == nil else { return [] }
             pressed.remove(body.controlID)
             return []
         case .fader(.end, _):
@@ -624,6 +633,16 @@ public final class HostConnection {
         case .rotary:
             return continuousInput(body, id: id, now: now)
         }
+    }
+
+    /// A Now Playing card button (protocol.md 6.1, security.md 5.6): only on a
+    /// `media.nowPlaying` tile, sent to the app the card shows now; nothing if none runs.
+    private func mediaKeyDown(_ controlID: String, _ part: MediaPart, id: Int?) -> [HostOutput] {
+        guard core.config.control(id: controlID)?.show == .mediaNowPlaying,
+              let app = core.dashboard.nowPlaying.app else {
+            return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+        return [.runDynamic(.app(.media(app, part)), inputID: id)]
     }
 
     /// Fader `begin`/`change` and rotary `delta` (protocol.md 2, 6.2, 6.3): 30 per second per

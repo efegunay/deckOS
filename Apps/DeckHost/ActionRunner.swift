@@ -17,6 +17,8 @@ final class ActionRunner {
 
     /// Mixr's API client; Mixr actions fail while it is nil or not connected.
     var mixr: MixrClient?
+    /// Called after a Now Playing card button ran, so the card is read again soon (security.md 5.6).
+    var onMediaCommand: (() -> Void)?
 
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "actions")
     /// Shortcuts, `pmset` and confirm prompts in flight (K8: one per control, at most 4).
@@ -153,6 +155,14 @@ final class ActionRunner {
             // Fixed AppleScript text from DeckCore, argv, no shell (K3, K8).
             runProcess("/usr/bin/osascript", ["-e", playback.appleScriptSource],
                        controlID: "playPause.\(playback.bundleID)", completion)
+        case .app(.media(let playback, let part)):
+            // Now Playing card button: fixed text from DeckCore that does nothing if the app is
+            // not running (security.md 5.6, K3).
+            runProcess("/usr/bin/osascript", ["-e", playback.commandScript(part)],
+                       controlID: "media.\(playback.bundleID).\(part.rawValue)") { [weak self] ok in
+                self?.onMediaCommand?()
+                completion(ok)
+            }
         }
     }
 
