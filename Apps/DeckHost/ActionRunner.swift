@@ -5,13 +5,15 @@ import Foundation
 import os
 
 /// Runs the actions this build supports: open or switch to an app, send a keyboard shortcut,
-/// run an Apple Shortcut, system actions (Phase 3) and Mixr keys, faders and rotaries through
-/// Mixr's local API (Phase 4, protocol.md 9). Every target (bundle ID, key code,
+/// run an Apple Shortcut, system actions (Phase 3), Mixr keys, faders and rotaries through
+/// Mixr's local API (Phase 4, protocol.md 9) and media keys (Phase 5). Page keys never get here:
+/// DeckCore handles them per connection (protocol.md 7.3). Every target (bundle ID, key code,
 /// shortcut name) comes from the Mac's config; the network only says "key down" (security.md
 /// K1, K2, K3, section 5). Main queue only.
 final class ActionRunner {
     static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
-                                                               .system]).union(HostCore.mixrActions)
+                                                               .system, .mediaKey])
+        .union(HostCore.mixrActions)
 
     /// Mixr's API client; Mixr actions fail while it is nil or not connected.
     var mixr: MixrClient?
@@ -45,6 +47,8 @@ final class ActionRunner {
             openApp(bundleID, completion)
         case .keyboardShortcut(let shortcut):
             completion(Self.post(shortcut))
+        case .mediaKey(let key):
+            completion(Self.post(key))
         case .appleShortcut(let name):
             // argv, no shell; the name is from the Mac's config (security.md 5, K3).
             runProcess("/usr/bin/shortcuts", ["run", name], controlID: controlID, completion)
@@ -122,6 +126,36 @@ final class ActionRunner {
         up.flags = flags
         down.post(tap: .cghidEventTap)
         up.post(tap: .cghidEventTap)
+        return true
+    }
+
+    // MARK: Media keys (security.md 5, 10)
+
+    /// Posts the media key the way a Mac keyboard does (an `NX_SYSDEFINED` event, subtype 8),
+    /// so it reaches the app that owns "Now Playing" and volume keys show the system overlay.
+    /// Needs the Accessibility permission. Nothing from the network is in the event (K3).
+    static func post(_ key: MediaKey) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        // NX_KEYTYPE_* from IOKit/hidsystem/ev_keymap.h. Next/previous are FAST/REWIND, the
+        // codes the F9/F7 keys send.
+        let code: Int
+        switch key {
+        case .volumeUp: code = 0       // NX_KEYTYPE_SOUND_UP
+        case .volumeDown: code = 1     // NX_KEYTYPE_SOUND_DOWN
+        case .mute: code = 7           // NX_KEYTYPE_MUTE
+        case .playPause: code = 16     // NX_KEYTYPE_PLAY
+        case .next: code = 19          // NX_KEYTYPE_FAST
+        case .previous: code = 20      // NX_KEYTYPE_REWIND
+        }
+        for down in [true, false] {
+            let state = down ? 0xa : 0xb
+            guard let event = NSEvent.otherEvent(
+                with: .systemDefined, location: .zero,
+                modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
+                timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+                data1: (code << 16) | (state << 8), data2: -1), let cg = event.cgEvent else { return false }
+            cg.post(tap: .cghidEventTap)
+        }
         return true
     }
 
@@ -221,6 +255,7 @@ final class ActionRunner {
         case .system(.lockScreen): return "Ekranı kilitle"
         case .openApp(let id): return id
         case .appleShortcut(let name): return name
+        case .mediaKey(let key): return key.rawValue
         default: return action.kind.rawValue
         }
     }

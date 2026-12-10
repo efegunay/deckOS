@@ -30,7 +30,12 @@ public struct PairingInvite: Equatable, Sendable {
         case notAnInvite, unsupportedVersion, badField(String)
     }
 
-    public var uri: String {
+    public var uri: String { uri(address: nil) }
+
+    /// The QR text. `address` is the optional `a` for remote access over the user's VPN
+    /// (protocol.md 10), e.g. the Mac's Tailscale IP; an invalid one is left out. It only tells
+    /// the iPad where to look: identity still comes from `fp` alone (security.md 9).
+    public func uri(address: String?) -> String {
         var c = URLComponents()
         c.scheme = Self.scheme
         c.host = "pair"
@@ -42,10 +47,14 @@ public struct PairingInvite: Equatable, Sendable {
             URLQueryItem(name: "exp", value: String(expires)),
             URLQueryItem(name: "n", value: hostName),
         ]
+        if let address, RemoteHostAddress.isValid(address) {
+            c.queryItems?.append(URLQueryItem(name: "a", value: address))
+        }
         return c.string ?? ""
     }
 
-    /// Parses and checks every field. Unknown parameters (e.g. a future `a`) are ignored.
+    /// Parses and checks every field. Unknown parameters are ignored, and so is `a`: read it
+    /// with `address(in:)`.
     public static func parse(_ uri: String) throws -> PairingInvite {
         guard uri.utf8.count <= 1024, let c = URLComponents(string: uri),
               c.scheme?.lowercased() == scheme, c.host?.lowercased() == "pair" else {
@@ -62,6 +71,15 @@ public struct PairingInvite: Equatable, Sendable {
         guard let exp = q["exp"].flatMap(Int.init), exp > 0 else { throw ParseError.badField("exp") }
         let name = q["n"] ?? ""
         return PairingInvite(hostID: hid, fingerprint: fp, secret: s, expires: exp, hostName: name)
+    }
+
+    /// The optional remote-access address `a` of a QR text (protocol.md 10), if it is a valid
+    /// host name or IP (`RemoteHostAddress`). A malformed one is dropped: the iPad then finds
+    /// the Mac over Bonjour only.
+    public static func address(in uri: String) -> String? {
+        guard uri.utf8.count <= 1024, let c = URLComponents(string: uri) else { return nil }
+        guard let a = c.queryItems?.first(where: { $0.name == "a" })?.value else { return nil }
+        return RemoteHostAddress.isValid(a) ? a : nil
     }
 }
 

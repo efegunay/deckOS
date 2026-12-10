@@ -3,8 +3,9 @@ import Foundation
 import Network
 import UIKit
 
-/// Finds the Mac over Bonjour, opens a pinned TLS 1.3 WebSocket and drives a DeckCore
-/// `RemoteSession` (protocol.md 2, 5, 8; security.md 4). Main queue only.
+/// Finds the Mac over Bonjour (or, when Bonjour finds nothing, at its saved VPN address), opens
+/// a pinned TLS 1.3 WebSocket and drives a DeckCore `RemoteSession` (protocol.md 2, 5, 8, 10;
+/// security.md 4, 9). Main queue only.
 final class RemoteConnection {
     enum Event {
         case status(String)
@@ -26,6 +27,12 @@ final class RemoteConnection {
     private var timer: Timer?
     private var retryDelay = 0.5
     private var stopped = false
+    /// Remote-access address (protocol.md 10). Same pinning and auth as on the local network.
+    private let address: String?
+    /// Counts `browse()` calls so an old VPN fallback timer does nothing.
+    private var attempt = 0
+    /// Bonjour gets this long before the VPN address is tried.
+    private static let bonjourHeadStart = 2.0
 
     enum Target {
         case pair(PairingInvite)
@@ -46,9 +53,10 @@ final class RemoteConnection {
         }
     }
 
-    init(target: Target, signer: DeviceSigner) {
+    init(target: Target, signer: DeviceSigner, address: String? = nil) {
         self.target = target
         self.signer = signer
+        self.address = address.flatMap { RemoteHostAddress.isValid($0) ? $0 : nil }
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -102,6 +110,16 @@ final class RemoteConnection {
         }
         browser = b
         b.start(queue: .main)
+        // Bonjour does not cross a VPN: after a short head start, try the saved address on the
+        // fixed port. TLS pinning and the hostID check work the same way (security.md 9).
+        attempt += 1
+        let current = attempt
+        if let address, let port = NWEndpoint.Port(rawValue: DeckProtocol.port) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.bonjourHeadStart) { [weak self] in
+                guard let self, !self.stopped, self.nw == nil, self.attempt == current else { return }
+                self.connect(to: .hostPort(host: NWEndpoint.Host(address), port: port))
+            }
+        }
     }
 
     private func connect(to endpoint: NWEndpoint) {
@@ -201,7 +219,7 @@ final class RemoteConnection {
             case .paired(let deviceID):
                 if case .pair(let invite) = target {
                     let record = PairingRecord(hostID: invite.hostID, fingerprint: invite.fingerprint,
-                                               hostName: invite.hostName, deviceID: deviceID)
+                                               hostName: invite.hostName, deviceID: deviceID, address: address)
                     // From now on reconnects authenticate; the invite is never used again.
                     target = .paired(record)
                     onEvent(.paired(record))

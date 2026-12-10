@@ -30,6 +30,10 @@ public final class HostCore {
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
                                                         .mixrOutputVolume, .mixrOutputMute]
 
+    /// Actions DeckCore runs itself: page keys only change one connection's view (protocol.md
+    /// 7.3, security.md 5), so every build supports them.
+    public static let builtInActions: Set<Action.Kind> = [.page]
+
     /// Badge text on a control that waits for a macOS permission (security.md 10).
     public static let permissionBadge = "İzin gerekli"
 
@@ -105,9 +109,14 @@ public final class HostCore {
         self.config = config
     }
 
-    public func isRunnable(_ control: ControlConfig) -> Bool {
+    /// - Parameter overVPN: the connection came in over the user's VPN (security.md 9).
+    public func isRunnable(_ control: ControlConfig, overVPN: Bool = false) -> Bool {
         guard control.enabled, let action = control.action else { return false }
-        guard supportedActions.contains(action.kind), !action.isScript, !needsPermission(control) else {
+        // security.md 9: over VPN, scripts run only with "Run scripts on remote connections".
+        // Scripts have no runner yet (K4), so today this only keeps the rule in place.
+        if action.isScript, overVPN, !config.settings.allowScriptsOverVPN { return false }
+        let supported = supportedActions.contains(action.kind) || Self.builtInActions.contains(action.kind)
+        guard supported, !action.isScript, !needsPermission(control) else {
             return false
         }
         // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
@@ -122,7 +131,7 @@ public final class HostCore {
 
     /// Current state of every control (protocol.md 7.1). Mixr controls carry Mixr's value and
     /// badge, if their action is supported and enabled (protocol.md 9.3).
-    public func controlStates() -> [String: ControlState] {
+    public func controlStates(overVPN: Bool = false) -> [String: ControlState] {
         var states: [String: ControlState] = [:]
         for control in config.pages.flatMap(\.controls) {
             var badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
@@ -133,14 +142,18 @@ public final class HostCore {
                 value = mixr.value
             }
             states[control.controlID] = ControlState(title: control.title, iconHash: nil, value: value,
-                                                     badge: badge, enabled: isRunnable(control))
+                                                     badge: badge,
+                                                     enabled: isRunnable(control, overVPN: overVPN))
         }
         return states
     }
 
-    public func snapshot() -> SnapshotBody {
+    /// - Parameter currentPageID: the page this connection shows (protocol.md 7.3); nil or a
+    ///   page that no longer exists means the first page.
+    public func snapshot(currentPageID: String? = nil, overVPN: Bool = false) -> SnapshotBody {
         SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
-                     layout: config.layout(grid: grid), states: controlStates())
+                     layout: config.layout(grid: grid, currentPageID: currentPageID),
+                     states: controlStates(overVPN: overVPN))
     }
 }
 
@@ -178,6 +191,9 @@ public final class HostConnection {
 
     public private(set) var phase: Phase = .awaitingHello
     public let address: String
+    /// The connection came in over the user's VPN (security.md 9): scripts stay off unless
+    /// "Run scripts on remote connections" is on.
+    public let overVPN: Bool
     private let core: HostCore
     private let channelBinding: Data
     private var nonce: Data?
@@ -195,14 +211,21 @@ public final class HostConnection {
     private var revision = 1
     private var keyDowns: [Double] = []
     private var lastResync = -Double.infinity
+    /// The page this connection shows (protocol.md 7.3, 8: page choice is per connection) and
+    /// the pages before it, for `back`. nil = the first page.
+    private var currentPageID: String?
+    private var pageHistory: [String] = []
+    static let pageHistoryLimit = 32
 
     /// - Parameters:
     ///   - channelBinding: `cb`, the 32-byte TLS exporter value of this session (security.md 4.2).
     ///   - address: source address, for throttling and logs.
-    public init(core: HostCore, channelBinding: Data, address: String, now: Double) {
+    ///   - overVPN: the source filter accepted it as a VPN address (security.md 7, 9).
+    public init(core: HostCore, channelBinding: Data, address: String, now: Double, overVPN: Bool = false) {
         self.core = core
         self.channelBinding = channelBinding
         self.address = address
+        self.overVPN = overVPN
         self.preAuthDeadline = now + Limits.authTimeoutSeconds
         self.lastReceived = now
         self.lastPing = now
@@ -306,6 +329,10 @@ public final class HostConnection {
             return now.action == before.action && now.kind == before.kind
         }
         pressed = pressed.filter(unchanged)
+        // A page that is gone falls back to the first page (protocol.md 7.3).
+        let pageIDs = Set(core.config.pages.map(\.pageID))
+        if let id = currentPageID, !pageIDs.contains(id) { currentPageID = nil }
+        pageHistory = pageHistory.filter(pageIDs.contains)
         // A dragged fader whose action changed stops; its later `end` is ignored (6.4). Mixr
         // already has the last value, so nothing needs to be applied.
         dragging = dragging.filter(unchanged)
@@ -316,7 +343,7 @@ public final class HostConnection {
     /// 9.3). Sends one `state.patch` with the fields that differ from what the remote has.
     public func statesChanged() -> [HostOutput] {
         guard isAuthenticated else { return [] }
-        let now = core.controlStates()
+        let now = core.controlStates(overVPN: overVPN)
         var changes: [String: ControlStatePatch] = [:]
         for (id, state) in now {
             let old = sentStates[id] ?? ControlState()
@@ -431,9 +458,14 @@ public final class HostConnection {
             }
             keyDowns.append(now)
             guard !pressed.contains(body.controlID) else { return [] }
-            guard let control = core.config.control(id: body.controlID), core.isRunnable(control) else {
+            guard let control = core.config.control(id: body.controlID),
+                  core.isRunnable(control, overVPN: overVPN) else {
                 return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
             }
+            // Page keys change only this connection's view; nothing runs on the Mac (7.3). They
+            // are not recorded as pressed: the key leaves the screen with its page, so its `up`
+            // may never come, and nothing is held that a `cancel` would have to release.
+            if case .page(let target)? = control.action { return showPage(target) }
             pressed.insert(body.controlID)
             return [.runAction(controlID: body.controlID, inputID: id)]
         case .key(.up), .key(.cancel):
@@ -443,7 +475,8 @@ public final class HostConnection {
         case .fader(.end, _):
             // Finishing: never rate limited; only for a fader whose `begin` was accepted.
             guard dragging.remove(body.controlID) != nil,
-                  let control = core.config.control(id: body.controlID), core.isRunnable(control) else {
+                  let control = core.config.control(id: body.controlID),
+                  core.isRunnable(control, overVPN: overVPN) else {
                 return []
             }
             return [.runInput(controlID: body.controlID, event: body.event, inputID: id)]
@@ -469,11 +502,51 @@ public final class HostConnection {
         }
         // Refused inputs count too, so a disabled control is not an unlimited error source.
         continuous[body.controlID] = recent + [now]
-        guard let control = core.config.control(id: body.controlID), core.isRunnable(control),
+        guard let control = core.config.control(id: body.controlID),
+              core.isRunnable(control, overVPN: overVPN),
               control.action?.acceptsValue == true else {
             return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
         }
         return [.runInput(controlID: body.controlID, event: body.event, inputID: id)]
+    }
+
+    // MARK: Pages (protocol.md 7.3)
+
+    /// The page this connection shows now.
+    public var shownPageID: String {
+        let pages = core.config.pages
+        if let id = currentPageID, pages.contains(where: { $0.pageID == id }) { return id }
+        return pages.first?.pageID ?? ""
+    }
+
+    /// Moves this connection to another page and sends `page.show`. Going to the page already
+    /// shown sends nothing. `page.show` advances only this connection's `revision`; the
+    /// `layoutRevision` stays the same.
+    private func showPage(_ target: PageTarget) -> [HostOutput] {
+        let pages = core.config.pages.map(\.pageID)
+        let current = shownPageID
+        var destination: String?
+        switch target {
+        case .go(let id):
+            destination = id
+        case .back:
+            while let last = pageHistory.popLast() {
+                if last != current, pages.contains(last) { destination = last; break }
+            }
+            destination = destination ?? pages.first
+        case .next, .previous:
+            guard let i = pages.firstIndex(of: current), !pages.isEmpty else { break }
+            let step = target == .next ? 1 : -1
+            destination = pages[(i + step + pages.count) % pages.count]
+        }
+        guard let destination, destination != current, pages.contains(destination) else { return [] }
+        if target != .back {
+            pageHistory.append(current)
+            if pageHistory.count > Self.pageHistoryLimit { pageHistory.removeFirst() }
+        }
+        currentPageID = destination
+        revision += 1
+        return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))]
     }
 
     private func iconRequest(_ body: IconRequestBody, id: Int?) -> [HostOutput] {
@@ -498,7 +571,7 @@ public final class HostConnection {
 
     /// A full `snapshot` restarts the stream counter at 1 (protocol.md 7.2).
     private func sendSnapshot() -> HostOutput {
-        let snapshot = core.snapshot()
+        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN)
         sentStates = snapshot.states
         revision = snapshot.revision
         return send(.snapshot(snapshot))
