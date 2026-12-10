@@ -108,16 +108,18 @@ extension HostCore {
     /// State and behavior of one generated control for one connection's view.
     public func dynamicControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
         let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
-        func key(_ title: String?, badge: String? = nil, icon bundleID: String? = nil, enabled: Bool,
-                 _ behavior: DynamicBehavior) -> DynamicControl {
-            // App icons by hash only (protocol.md 7.4).
-            DynamicControl(state: ControlState(title: title, iconHash: icons.iconHash(bundleID: bundleID),
-                                               badge: badge, enabled: enabled), behavior: behavior)
+        func key(_ title: String?, badge: String? = nil, icon bundleID: String? = nil,
+                 symbol: KeySymbol? = nil, enabled: Bool, _ behavior: DynamicBehavior) -> DynamicControl {
+            // Icons by hash only (protocol.md 7.4): the app's icon, else the key's symbol.
+            let hash = icons.iconHash(bundleID: bundleID) ?? icons.iconHash(symbol: symbol)
+            return DynamicControl(state: ControlState(title: title, iconHash: hash, badge: badge,
+                                                      enabled: enabled), behavior: behavior)
         }
         func group(_ kind: DynamicPageKind, count: Int) -> DynamicControl {
             guard count > 1 else { return hidden }
             let g = (kind == .apps ? view.appsGroup : view.audioGroup) % count
-            return key(DynamicText.more, badge: "\(g + 1)/\(count)", enabled: true, .nextGroup(kind))
+            return key(DynamicText.more, badge: "\(g + 1)/\(count)", symbol: KeySymbols.more, enabled: true,
+                       .nextGroup(kind))
         }
         let appMenuTarget = view.appMenuTarget.flatMap(desktop.current)
         let accessibility = grantedPermissions.contains(.accessibility)
@@ -131,30 +133,37 @@ extension HostCore {
         case .appsMore:
             return group(.apps, count: appSlots.groupCount(perGroup: DynamicLayout.appSlots(grid)))
         case .appsBack, .appMenuBack, .audioBack, .audioMenuBack:
-            return key(DynamicText.back, enabled: true, .back)
+            return key(DynamicText.back, symbol: KeySymbols.back, enabled: true, .back)
 
         case .appMenuTitle:
             let gone = view.appMenuTarget != nil && appMenuTarget == nil
             return key(view.appMenuTarget?.name ?? "—", badge: gone ? DynamicText.gone : nil,
                        icon: view.appMenuTarget?.bundleID, enabled: false, .none)
         case .appMenuFront:
-            guard let app = appMenuTarget else { return key(DynamicText.front, enabled: false, .none) }
-            return key(DynamicText.front, enabled: true, .app(.activate(app), thenBack: true))
+            guard let app = appMenuTarget else {
+                return key(DynamicText.front, symbol: KeySymbols.front, enabled: false, .none)
+            }
+            return key(DynamicText.front, symbol: KeySymbols.front, enabled: true,
+                       .app(.activate(app), thenBack: true))
         case .appMenuQuit:
             // Finder cannot be quit the normal way (security.md 5.1).
             guard let app = appMenuTarget, app.bundleID != Self.finderBundleID else {
-                return key(DynamicText.quit, enabled: false, .none)
+                return key(DynamicText.quit, symbol: KeySymbols.quit, enabled: false, .none)
             }
-            return key(DynamicText.quit, enabled: true, .app(.quit(app), thenBack: true))
+            return key(DynamicText.quit, symbol: KeySymbols.quit, enabled: true,
+                       .app(.quit(app), thenBack: true))
         case .appMenuDisplay(let i):
             guard view.appMenuDisplays.indices.contains(i),
                   let display = desktop.displays.first(where: { $0.id == view.appMenuDisplays[i] }) else {
                 return hidden
             }
             let title = "→ " + display.title
-            guard accessibility else { return key(title, badge: Self.permissionBadge, enabled: false, .none) }
-            guard let app = appMenuTarget else { return key(title, enabled: false, .none) }
-            return key(title, enabled: true, .app(.moveWindows(app, to: display), thenBack: true))
+            let symbol = KeySymbols.display
+            guard accessibility else {
+                return key(title, badge: Self.permissionBadge, symbol: symbol, enabled: false, .none)
+            }
+            guard let app = appMenuTarget else { return key(title, symbol: symbol, enabled: false, .none) }
+            return key(title, symbol: symbol, enabled: true, .app(.moveWindows(app, to: display), thenBack: true))
 
         case .audioVolume(let c), .audioMute(let c), .audioMenu(let c):
             guard let appID = audioSlots.item(group: view.audioGroup, index: c,
@@ -164,7 +173,7 @@ extension HostCore {
             case .audioVolume:
                 var fader = mixrControl(.mixrAppVolume(appID: appID, step: nil), title: entry.name,
                                         binding: appID)
-                fader.state.iconHash = icons.iconHash(bundleID: audioKnown[appID]?.bundleID)
+                if let app = icons.iconHash(bundleID: audioKnown[appID]?.bundleID) { fader.state.iconHash = app }
                 return fader
             case .audioMute:
                 return mixrControl(.mixrAppMute(appID: appID), title: muteTitle(appID), binding: appID)
@@ -172,7 +181,7 @@ extension HostCore {
                 let uid = mixr.app(appID)?.outputUID
                 // An unknown device shows a generic title, never its UID (security.md 5.1).
                 let device = uid.map { u in mixr.devices.first { $0.uid == u }?.name ?? DynamicText.output }
-                return key(device ?? DynamicText.systemOutput, badge: nil, enabled: true,
+                return key(device ?? DynamicText.systemOutput, badge: nil, symbol: KeySymbols.output, enabled: true,
                            .openAudioMenu(appID: appID))
             }
         case .audioMaster:
@@ -193,13 +202,15 @@ extension HostCore {
             }
             let open = desktop.apps.contains { $0.bundleID == playback.bundleID }
             guard grantedPermissions.contains(.automation) else {
-                return key(DynamicText.playPause, badge: Self.permissionBadge, enabled: false, .none)
+                return key(DynamicText.playPause, badge: Self.permissionBadge, symbol: KeySymbols.playPause,
+                           enabled: false, .none)
             }
-            return key(DynamicText.playPause, badge: entry.playing ? DynamicText.playing : nil, enabled: open,
+            return key(DynamicText.playPause, badge: entry.playing ? DynamicText.playing : nil,
+                       symbol: KeySymbols.playPause, enabled: open,
                        .app(.playPause(playback), thenBack: false))
         case .audioMenuMute:
             guard let id = view.audioMenuTarget, audioEntry(id) != nil else {
-                return key(DynamicText.mute, enabled: false, .none)
+                return key(DynamicText.mute, symbol: KeySymbols.speaker, enabled: false, .none)
             }
             return mixrControl(.mixrAppMute(appID: id), title: muteTitle(id), binding: id)
         case .audioMenuDevice(let i):
@@ -233,8 +244,12 @@ extension HostCore {
         -> DynamicControl {
         let display = mixr.display(for: action)
         let supported = supportedActions.contains(action.kind)
+        var muted = false
+        if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         return DynamicControl(
-            state: ControlState(title: title, value: display?.value, badge: display?.badge,
+            state: ControlState(title: title,
+                                iconHash: icons.iconHash(symbol: KeySymbols.symbol(for: action, muted: muted)),
+                                value: display?.value, badge: display?.badge,
                                 enabled: supported && (display?.available ?? false)),
             behavior: .mixr(action, binding: binding, thenBack: thenBack))
     }
