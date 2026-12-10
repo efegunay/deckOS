@@ -278,6 +278,16 @@ final class NowPlayingTests: XCTestCase {
                        "part only on a Now Playing tile")
     }
 
+    func testUnknownPartIsABadMessage() {
+        let core = core()
+        let host = connected(core)
+        _ = core.dashboard.nowPlaying.update(sample(), now: 1)
+        let frame = #"{"type":"input","id":20,"body":{"layoutRevision":1,"controlID":"np","kind":"key","event":"down","t":1,"part":"open"}}"#
+        let outs = host.receive(Data(frame.utf8), now: 1)
+        XCTAssertFalse(outs.contains { if case .runDynamic = $0 { return true } else { return false } })
+        XCTAssertEqual(errorCodes(outs), [.badMessage])
+    }
+
     func testCardButtonsAreRateLimitedLikeKeys() {
         let core = core()
         let host = connected(core)
