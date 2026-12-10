@@ -6,7 +6,9 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 - Yer: `~/Library/Application Support/deckOS/config.json` (dosya `0600`, klasör `0700`,
   security.md 6).
 - İlk açılışta örnek bir yerleşim yazılır. Dosya yoksa yeniden yazılır; silmek örneği geri getirir.
-- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı düzenle…" (TextEdit'te açar). Kaydettikten
+- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı düzenle…" (JSON için varsayılan
+  düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
+  yoksa JSON bozulur). Kaydettikten
   sonra "Yapılandırmayı yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
 - Dosya okunamaz ya da geçersizse dosyaya dokunulmaz, menüde nedeni yazar ve çalışan yapılandırma
   korunur (açılışta ise örnek yerleşim kullanılır).
@@ -74,7 +76,8 @@ Terminal'de: `osascript -e 'id of app "Safari"'`.
   kabuk olmadan, argv ile çalıştırır (security.md 5). Ad `-` ile başlayamaz.
 - Ev (HomeKit) sahneleri ve aygıtları için Kestirmeler'de bir kestirme oluşturup burada adını
   yaz. Kestirme Mac'te çalışır; Ev aksesuarları Mac'teki Ev hesabından kontrol edilir.
-- Çıktı iPad'e gönderilmez; en fazla 30 s çalışır, sonra durdurulur. Çalışırken aynı tuşa yeniden
+- Çıktı iPad'e gönderilmez; `shortcuts` komutu 30 s sonra durdurulur (Kestirmeler'e devredilmiş
+  iş yine de bitebilir). Çalışırken aynı tuşa yeniden
   basmak yok sayılır; aynı anda en fazla 4 kestirme çalışır (K8). Başarısız olursa iPad'de
   "Eylem Mac'te çalışmadı" görünür.
 
@@ -95,7 +98,8 @@ Terminal'de: `osascript -e 'id of app "Safari"'`.
 
 Geri alınamayan eylemler (son dördü) varsayılan olarak Mac'te onay ister (security.md K8, karar
 2026-12-10): Mac'te "… çalıştırılsın mı?" penceresi açılır, varsayılan düğme "Vazgeç"tir ve 30 s
-içinde onaylanmazsa iptal edilir. Otomasyon iznini macOS ilk kullanımda sorar; reddedilirse
+içinde onaylanmazsa iptal edilir. Onay beklerken yapılandırma yeniden yüklenip tuşun eylemi
+değişirse eski eylem çalışmaz. Otomasyon iznini macOS ilk kullanımda sorar; reddedilirse
 Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon'dan açılır.
 
 ## Bu aşamada çalışmayanlar

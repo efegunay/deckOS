@@ -72,7 +72,8 @@ enum HostStore {
             key("music", 3, 0, "Müzik", .openApp(bundleID: "com.apple.Music")),
             key("calculator", 4, 0, "Hesap Makinesi", .openApp(bundleID: "com.apple.calculator")),
             // kVK_Space = 49, kVK_ANSI_4 = 21.
-            key("spotlight", 0, 1, "Spotlight", .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
+            key("spotlight", 0, 1, "Spotlight",
+                .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
             key("screenshot", 1, 1, "Ekran görüntüsü",
                 .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
             key("lock", 3, 2, "Ekranı kilitle", .system(.lockScreen)),

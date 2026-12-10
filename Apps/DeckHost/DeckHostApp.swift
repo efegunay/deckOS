@@ -89,11 +89,12 @@ final class HostController: ObservableObject {
     // MARK: Configuration (docs/config.md)
 
     func editConfig() {
-        // Make sure the file exists (first launch writes it), then open it in TextEdit.
+        // Make sure the file exists (first launch writes it), then open it in the default JSON
+        // editor; without one, show it in Finder (TextEdit's smart quotes would break JSON).
         if !FileManager.default.fileExists(atPath: HostStore.configURL.path) { _ = HostStore.loadConfig() }
         let url = HostStore.configURL
-        if let textEdit = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") {
-            NSWorkspace.shared.open([url], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
+        if NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+            NSWorkspace.shared.open(url)
         } else {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }

@@ -16,8 +16,11 @@ final class ActionRunner {
     private var running = RunningActions()
 
     /// Runs the control's action. `completion(false)` reports `action_failed` to the remote;
-    /// a press ignored because the same action still runs (K8) calls nothing.
-    func run(_ control: ControlConfig, completion: @escaping (Bool) -> Void) {
+    /// a press ignored because the same action still runs (K8), or cancelled on the Mac, calls
+    /// nothing. `current` returns the control as the running config has it now (nil if it is
+    /// gone or cannot run), so a reload while the prompt is open wins (protocol.md 6.4).
+    func run(_ control: ControlConfig, current: @escaping (String) -> ControlConfig?,
+             completion: @escaping (Bool) -> Void) {
         guard let action = control.action else { return completion(false) }
         guard control.confirmOnMac else { return perform(action, controlID: control.controlID, completion) }
         // "Confirm on Mac" (K8): the action runs only after "Run" on the Mac.
@@ -25,7 +28,8 @@ final class ActionRunner {
         ConfirmPrompt.ask(title: control.title ?? Self.describe(action)) { [weak self] ok in
             guard let self else { return }
             self.running.end(control.controlID)
-            guard ok else { return completion(false) }
+            // "Cancel" is the user's choice, not a failure; a changed control does not run.
+            guard ok, let now = current(control.controlID), now.action == action else { return }
             self.perform(action, controlID: control.controlID, completion)
         }
     }
@@ -141,7 +145,8 @@ final class ActionRunner {
     // MARK: Processes (K3, K8)
 
     /// Fixed executable and argv, no shell. Output is discarded, never sent to the remote; the
-    /// process is stopped after 30 s; a second press while it runs is ignored (K8).
+    /// process is stopped after 30 s (for `shortcuts`, work already handed to the system's
+    /// Shortcuts runner may still finish); a second press while it runs is ignored (K8).
     private func runProcess(_ path: String, _ arguments: [String], controlID: String,
                             _ completion: @escaping (Bool) -> Void) {
         guard running.begin(controlID) else { return }
@@ -165,7 +170,8 @@ final class ActionRunner {
         do {
             try process.run()
         } catch {
-            log.error("could not start \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            let reason = error.localizedDescription
+            log.error("could not start \(path, privacy: .public): \(reason, privacy: .public)")
             return finish(false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + RunningActions.timeoutSeconds) { [weak self] in
@@ -215,7 +221,7 @@ final class ConfirmPrompt: NSObject {
         cancel.action = #selector(reject)
         run.target = self
         run.action = #selector(accept)
-        // Return and Escape both cancel; running takes a click.
+        // Return cancels; running takes a click.
         cancel.keyEquivalent = "\r"
         run.keyEquivalent = ""
         alert.layout()

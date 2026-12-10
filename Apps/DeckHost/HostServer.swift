@@ -347,7 +347,11 @@ final class ConnectionDriver {
 
     private func run(controlID: String, inputID: Int?) {
         guard let control = core.config.control(id: controlID) else { return }
-        runner.run(control) { [weak self] ok in
+        let core = self.core
+        let current: (String) -> ControlConfig? = { id in
+            core.config.control(id: id).flatMap { core.isRunnable($0) ? $0 : nil }
+        }
+        runner.run(control, current: current) { [weak self] ok in
             guard let self, !ok else { return }
             self.log.error("action failed for control \(controlID, privacy: .public)")
             self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
