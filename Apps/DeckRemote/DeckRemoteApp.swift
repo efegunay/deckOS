@@ -44,6 +44,12 @@ final class RemoteController: ObservableObject {
     private let iconCache = IconCache()
     /// Hashes not in the disk cache, so view updates (fader drags) do not read the disk again.
     private var notOnDisk: Set<String> = []
+    /// Uptime of the last touch sent to the Mac, so a page change that follows it is not
+    /// taken for an automatic one (DeckSounds.pageChanged).
+    private var lastTouchAt: Double = -.infinity
+    /// The first view after a (re)connect starts on the Mac's page for a new connection; that
+    /// change is not an automatic page and plays no sound.
+    private var awaitingFirstView = true
 
     func resume() {
         guard connection == nil, let record else { return }
@@ -123,6 +129,8 @@ final class RemoteController: ObservableObject {
             // The card blocks the deck: no new presses under it.
             guard prompts.current == nil else { return }
             heldKeys.insert(controlID)
+            lastTouchAt = Self.uptime
+            DeckSounds.click()
         } else {
             heldKeys.remove(controlID)
         }
@@ -133,6 +141,8 @@ final class RemoteController: ObservableObject {
     /// the Mac never records it as held, so no `up` follows.
     func mediaPress(_ controlID: String, _ part: MediaPart) {
         guard prompts.current == nil else { return }
+        lastTouchAt = Self.uptime
+        DeckSounds.click()
         connection?.press(controlID: controlID, event: .down, part: part)
     }
 
@@ -147,6 +157,7 @@ final class RemoteController: ObservableObject {
     private var flushScheduled: Set<String> = []
 
     func fader(_ controlID: String, _ phase: FaderPhase, _ value: Double) {
+        lastTouchAt = Self.uptime
         if phase == .end {
             // A drag the card already ended was sent its `end`; the host ignores a second one.
             guard draggedFaders.removeValue(forKey: controlID) != nil else { return }
@@ -168,6 +179,7 @@ final class RemoteController: ObservableObject {
 
     func rotary(_ controlID: String, _ delta: Int) {
         guard delta != 0, prompts.current == nil else { return }
+        lastTouchAt = Self.uptime
         pendingDelta[controlID, default: 0] += delta
         throttle(controlID)
     }
@@ -246,6 +258,8 @@ final class RemoteController: ObservableObject {
     // MARK: Claude Code permission prompts (protocol.md 7.7)
 
     private static var uptime: Double { ProcessInfo.processInfo.systemUptime }
+    /// A page change this soon after a touch is the user's own (a page key or a menu).
+    private static let ownPageChangeWindow = 2.0
 
     /// "Allow" (only when the card offers it and its 0.5 s delay has passed) or "Deny". The
     /// card closes at once; nothing is sent while disconnected (K7).
@@ -260,8 +274,11 @@ final class RemoteController: ObservableObject {
 
     private func showPrompt(_ body: PromptShowBody) {
         let wasEmpty = prompts.current == nil
+        let shownBefore = prompts.current?.body.promptID
         guard prompts.show(body, now: Self.uptime) else { return }
         if wasEmpty { releaseHeldControls() }
+        // Only a card that just came on screen sounds, not one queued behind it or sent again.
+        if prompts.current?.body.promptID != shownBefore { DeckSounds.prompt() }
         updatePromptTimer()
     }
 
@@ -300,6 +317,7 @@ final class RemoteController: ObservableObject {
 
     private func start(_ c: RemoteConnection) {
         connection = c
+        awaitingFirstView = true
         c.onEvent = { [weak self] in self?.handle($0) }
         c.start()
     }
@@ -326,6 +344,12 @@ final class RemoteController: ObservableObject {
                 self.error = "Eşleştirme kaydedilemedi."
             }
         case .view(let v):
+            // A page change with no touch just before it came from the Mac's automatic pages.
+            if !awaitingFirstView, let old = view?.layout.currentPageID, old != v.layout.currentPageID,
+               Self.uptime - lastTouchAt > Self.ownPageChangeWindow {
+                DeckSounds.pageChanged()
+            }
+            awaitingFirstView = false
             view = v
             fetchIcons()
         case .icon(let hash, let png):
@@ -673,6 +697,7 @@ struct SettingsView: View {
     @ObservedObject var controller: RemoteController
     let onDone: () -> Void
     @State private var confirmForget = false
+    @AppStorage(DeckSounds.enabledKey) private var soundsEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -689,6 +714,13 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("Uzaktan erişim", value: controller.record?.address ?? "Kapalı")
                     }
+                }
+                Section {
+                    Toggle("Sesler", isOn: $soundsEnabled)
+                } footer: {
+                    Text("Tuşa basınca tık sesi, Claude izin kartı ve otomatik sayfa geçişinde kısa "
+                         + "bir ses. iPad'de titreşim motoru olmadığı için titreşimin yerine geçer; "
+                         + "iPad sessizdeyken çalmaz.")
                 }
                 Section {
                     Button("Bu Mac'i unut", role: .destructive) { confirmForget = true }
