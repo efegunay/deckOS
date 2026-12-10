@@ -1,0 +1,399 @@
+import Foundation
+
+/// Host state shared by all connections: identity, paired devices, pairing window, auth
+/// throttle and configuration. No I/O: DeckHost persists and drives it.
+/// Not thread-safe: use it and every `HostConnection` from one queue.
+public final class HostCore {
+    public let hostID: String
+    public let epoch: String
+    public let grid: Grid
+    public private(set) var registry: DeviceRegistry
+    public private(set) var pairing: PairingWindow?
+    public private(set) var config: HostConfig
+    /// Host-wide layout counter (protocol.md 7.1). Changes only when the layout changes.
+    public private(set) var layoutRevision = 1
+    public var authThrottle = AuthThrottle()
+    /// Connections that finished auth (limit `Limits.authenticatedConnections`).
+    public internal(set) var authenticatedConnections = 0
+    /// Action kinds this build can run. Controls bound to anything else show as disabled.
+    public var supportedActions: Set<Action.Kind>
+    public let app: AppInfo
+
+    public init(hostID: String, registry: DeviceRegistry, config: HostConfig, grid: Grid,
+                app: AppInfo, supportedActions: Set<Action.Kind> = [.openApp],
+                epoch: String = Base64URL.encode(DeckCrypto.randomBytes(12))) {
+        self.hostID = hostID
+        self.registry = registry
+        self.config = config
+        self.grid = grid
+        self.app = app
+        self.supportedActions = supportedActions
+        self.epoch = epoch
+    }
+
+    // MARK: Pairing (security.md 4.2)
+
+    /// "Pair new device" on the Mac: a fresh one-use secret for 120 s.
+    @discardableResult
+    public func openPairing(now: Double) -> PairingWindow {
+        let w = PairingWindow(now: now)
+        pairing = w
+        return w
+    }
+
+    public func closePairing() { pairing = nil }
+
+    func evaluatePairing(_ request: PairRequestBody, channelBinding: Data, address: String,
+                         now: Double) -> PairDecision {
+        guard var w = pairing else { return .closed }
+        let decision = w.evaluate(request, hostID: hostID, channelBinding: channelBinding,
+                                  address: address, now: now)
+        pairing = w
+        return decision
+    }
+
+    /// "Add" on the Mac. Stores the device and closes the window. Returns nil if the request
+    /// is gone or timed out.
+    public func confirmPairing(deviceID: String, now: Double, date: Date = Date()) -> PairedDevice? {
+        guard var w = pairing, let p = w.confirm(deviceID: deviceID, now: now) else { return nil }
+        pairing = nil
+        let device = PairedDevice(deviceID: p.deviceID, name: p.deviceName,
+                                  publicKey: Base64URL.encode(p.publicKey), pairedAt: date)
+        registry.add(device)
+        return device
+    }
+
+    public func rejectPairing(deviceID: String) {
+        pairing?.dropPending(deviceID: deviceID)
+    }
+
+    /// "Remove" on the Mac (security.md 4.4). The caller also closes that device's connections.
+    public func removeDevice(id: String) { registry.remove(id: id) }
+
+    public func touchDevice(id: String, date: Date = Date()) { registry.touch(id: id, at: date) }
+
+    /// The listener runs only while a device is paired or pairing is open (security.md 7).
+    public func shouldListen(now: Double) -> Bool {
+        !registry.devices.isEmpty || (pairing?.isOpen(now: now) ?? false)
+    }
+
+    /// Drops an expired pairing window. Returns true if it changed.
+    public func expirePairing(now: Double) -> Bool {
+        guard let w = pairing, !w.isOpen(now: now), w.pending == nil || w.isClosed else { return false }
+        pairing = nil
+        return true
+    }
+
+    // MARK: Configuration and snapshot (protocol.md 7.1)
+
+    public func replaceConfig(_ config: HostConfig) {
+        if config.layout(grid: grid) != self.config.layout(grid: grid) { layoutRevision += 1 }
+        self.config = config
+    }
+
+    public func isRunnable(_ control: ControlConfig) -> Bool {
+        guard control.enabled, let action = control.action else { return false }
+        return supportedActions.contains(action.kind) && !action.isScript
+    }
+
+    public func snapshot() -> SnapshotBody {
+        var states: [String: ControlState] = [:]
+        for control in config.pages.flatMap(\.controls) {
+            states[control.controlID] = ControlState(title: control.title, iconHash: nil,
+                                                     enabled: isRunnable(control))
+        }
+        return SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
+                            layout: config.layout(grid: grid), states: states)
+    }
+}
+
+/// What a `HostConnection` asks its driver to do.
+public enum HostOutput: Equatable, Sendable {
+    /// Send this frame as one WebSocket text message.
+    case send(Data)
+    /// Close the connection (after sending any frames before this output).
+    case close
+    /// Show the device name and code on the Mac and ask "Add" / "Reject".
+    case pairingPending(PendingPairing)
+    /// The pairing request went away (timeout, disconnect); hide the prompt.
+    case pairingAbandoned(deviceID: String)
+    case authenticated(deviceID: String)
+    /// Run the action of this control (a validated key `down`). Report failure with
+    /// `actionFailed(inputID:)`.
+    case runAction(controlID: String, inputID: Int?)
+}
+
+/// One remote connection on the host: handshake, pairing, auth and input checks
+/// (protocol.md 5-6, security.md 4, K1, K6, K7). Pure state machine; DeckHost feeds it frames
+/// and timer ticks and performs the outputs.
+public final class HostConnection {
+    public enum Phase: Equatable, Sendable {
+        case awaitingHello
+        case awaitingAuth
+        /// A valid `pair.request` waits for "Add" on the Mac.
+        case pairing(deviceID: String)
+        case authenticated(deviceID: String)
+        case closed
+    }
+
+    public private(set) var phase: Phase = .awaitingHello
+    public let address: String
+    private let core: HostCore
+    private let channelBinding: Data
+    private var nonce: Data?
+    private var preAuthDeadline: Double
+    private var lastReceived: Double
+    private var lastPing: Double
+    private var nextID = 1
+    private var pressed: Set<String> = []
+    private var keyDowns: [Double] = []
+    private var lastResync = -Double.infinity
+
+    /// - Parameters:
+    ///   - channelBinding: `cb`, the 32-byte TLS exporter value of this session (security.md 4.2).
+    ///   - address: source address, for throttling and logs.
+    public init(core: HostCore, channelBinding: Data, address: String, now: Double) {
+        self.core = core
+        self.channelBinding = channelBinding
+        self.address = address
+        self.preAuthDeadline = now + Limits.authTimeoutSeconds
+        self.lastReceived = now
+        self.lastPing = now
+    }
+
+    public var deviceID: String? {
+        if case .authenticated(let id) = phase { return id }
+        return nil
+    }
+
+    public var isAuthenticated: Bool { deviceID != nil }
+
+    // MARK: Frames
+
+    public func receive(_ frame: Data, now: Double) -> [HostOutput] {
+        guard phase != .closed else { return [] }
+        lastReceived = now
+        let limit = isAuthenticated ? Limits.frameBytesAfterAuth : Limits.frameBytesBeforeAuth
+        guard frame.count <= limit else { return close() }
+        guard let header = try? EnvelopeHeader.decode(frame) else {
+            return isAuthenticated ? [send(.error(ErrorBody(code: .badMessage)))] : close()
+        }
+        switch header.messageType.hostHandlingFromRemote(authenticated: isAuthenticated) {
+        case .close: return close()
+        case .reject(let code): return [send(.error(ErrorBody(code: code)), re: header.id)]
+        case .accept: break
+        }
+        guard let envelope = try? WireCoding.decode(frame) else {
+            return isAuthenticated ? [send(.error(ErrorBody(code: .badMessage)), re: header.id)] : close()
+        }
+        switch envelope.message {
+        case .ping: return [send(.pong, re: envelope.id)]
+        case .pong: return []
+        case .hello(let body): return hello(body, id: envelope.id)
+        case .pairRequest(let body): return pairRequest(body, now: now)
+        case .authResponse(let body): return authResponse(body, id: envelope.id, now: now)
+        case .input(let body): return input(body, id: envelope.id, size: frame.count, now: now)
+        case .iconRequest(let body): return iconRequest(body, id: envelope.id)
+        case .resync: return resync(now: now)
+        default: return close()     // unreachable: filtered by hostHandlingFromRemote
+        }
+    }
+
+    /// Timers: pre-auth and pairing deadlines (K6), confirm timeout (4.2 step 7), liveness
+    /// (protocol.md 5.3). Call about once a second.
+    public func tick(now: Double) -> [HostOutput] {
+        switch phase {
+        case .closed:
+            return []
+        case .awaitingHello, .awaitingAuth:
+            if now >= preAuthDeadline { return close() }
+        case .pairing(let id):
+            if now >= preAuthDeadline || core.pairing?.pending?.deviceID != id {
+                core.rejectPairing(deviceID: id)
+                return [send(.error(ErrorBody(code: .pairingRejected))), .pairingAbandoned(deviceID: id)]
+                    + close()
+            }
+            if let p = core.pairing?.pending, now - p.requestedAt >= PairingWindow.confirmTimeout {
+                core.rejectPairing(deviceID: id)
+                return [send(.error(ErrorBody(code: .pairingRejected))), .pairingAbandoned(deviceID: id)]
+                    + close()
+            }
+        case .authenticated:
+            if now - lastReceived >= Limits.deadAfterSilenceSeconds { return close() }
+            if now - max(lastReceived, lastPing) >= Limits.pingAfterSilenceSeconds {
+                lastPing = now
+                let id = nextID
+                nextID += 1
+                return [send(.ping, id: id)]
+            }
+        }
+        return []
+    }
+
+    /// The Mac answered the pairing prompt for `deviceID`. Other connections ignore it.
+    public func pairingResolved(deviceID: String, accepted: Bool) -> [HostOutput] {
+        guard phase == .pairing(deviceID: deviceID) else { return [] }
+        guard accepted else {
+            return [send(.error(ErrorBody(code: .pairingRejected)))] + close()
+        }
+        // Paired: auth starts at once on the same connection (step 8).
+        phase = .awaitingAuth
+        return [send(.pairAccept(PairAcceptBody(deviceID: deviceID))), challenge()]
+    }
+
+    /// The action for an `input` failed on the Mac (K8: no script output, only the code).
+    public func actionFailed(inputID: Int?) -> [HostOutput] {
+        guard isAuthenticated else { return [] }
+        return [send(.error(ErrorBody(code: .actionFailed)), re: inputID)]
+    }
+
+    /// The device was removed on the Mac (security.md 4.4).
+    public func deviceRemoved(_ id: String) -> [HostOutput] {
+        deviceID == id ? close() : []
+    }
+
+    /// The transport closed. Pressed keys are cancelled (K7); returns their control IDs.
+    @discardableResult
+    public func transportClosed() -> [String] {
+        let cancelled = Array(pressed)
+        _ = close()
+        return cancelled
+    }
+
+    // MARK: Handshake
+
+    private func hello(_ body: HelloBody, id: Int?) -> [HostOutput] {
+        guard phase == .awaitingHello, body.role == .remote, let range = body.protocol else {
+            return close()
+        }
+        guard let selected = DeckProtocol.negotiate(local: DeckProtocol.supported, remote: range) else {
+            return [send(.error(ErrorBody(code: .versionUnsupported, host: DeckProtocol.supported)), re: id)]
+                + close()
+        }
+        phase = .awaitingAuth
+        let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
+                              capabilities: [])
+        return [send(.hello(reply), re: id), challenge()]
+    }
+
+    private func challenge() -> HostOutput {
+        let n = DeckCrypto.randomBytes(DeckCrypto.nonceLength)
+        nonce = n
+        return send(.authChallenge(AuthChallengeBody(nonce: Base64URL.encode(n))))
+    }
+
+    private func pairRequest(_ body: PairRequestBody, now: Double) -> [HostOutput] {
+        guard phase == .awaitingAuth else { return close() }
+        switch core.evaluatePairing(body, channelBinding: channelBinding, address: address, now: now) {
+        case .awaitingConfirmation(let p):
+            phase = .pairing(deviceID: p.deviceID)
+            preAuthDeadline = now + Limits.pairingConnectionSeconds
+            return [.pairingPending(p)]
+        case .closed:
+            return [send(.error(ErrorBody(code: .pairingClosed)))] + close()
+        case .busy:
+            return [send(.error(ErrorBody(code: .busy)))] + close()
+        case .rejected:
+            return [send(.error(ErrorBody(code: .pairingRejected)))] + close()
+        }
+    }
+
+    private func authResponse(_ body: AuthResponseBody, id: Int?, now: Double) -> [HostOutput] {
+        guard phase == .awaitingAuth, let nonce else { return close() }
+        // One answer per challenge.
+        self.nonce = nil
+        // Unknown device and bad signature get the same answer (security.md 4.3 step 3).
+        let fail = [send(.error(ErrorBody(code: .authFailed)), re: id)] + close()
+        guard !core.authThrottle.isBlocked(address, now: now) else { return fail }
+        let transcript = Transcript.auth(hostID: core.hostID, nonce: nonce, channelBinding: channelBinding)
+        guard let device = core.registry.device(id: body.deviceID),
+              let publicKey = Base64URL.decode(device.publicKey),
+              let signature = Base64URL.decode(body.signature),
+              DeckCrypto.verify(signature: signature, of: transcript, publicKey: publicKey) else {
+            core.authThrottle.recordFailure(address, now: now)
+            return fail
+        }
+        guard core.authenticatedConnections < Limits.authenticatedConnections else {
+            return [send(.error(ErrorBody(code: .busy)), re: id)] + close()
+        }
+        core.authenticatedConnections += 1
+        phase = .authenticated(deviceID: device.deviceID)
+        lastPing = now
+        return [send(.authOK, re: id), .authenticated(deviceID: device.deviceID),
+                send(.snapshot(core.snapshot()))]
+    }
+
+    // MARK: After auth (K1)
+
+    private func input(_ body: InputBody, id: Int?, size: Int, now: Double) -> [HostOutput] {
+        guard size <= Limits.inputMessageBytes else {
+            return [send(.error(ErrorBody(code: .badMessage)), re: id)]
+        }
+        do {
+            try body.validate(currentLayoutRevision: core.layoutRevision,
+                              controlKinds: core.config.layout(grid: core.grid).controlKinds)
+        } catch let error as InputValidationError {
+            var out = [send(.error(ErrorBody(code: error.code)), re: id)]
+            if error == .staleLayout { out.append(send(.snapshot(core.snapshot()))) }
+            return out
+        } catch {
+            return [send(.error(ErrorBody(code: .badMessage)), re: id)]
+        }
+        switch body.event {
+        case .key(.down):
+            // 60 downs per second per connection; a dropped down is never pressed, so its
+            // up/cancel is ignored below (protocol.md 2).
+            keyDowns = keyDowns.filter { now - $0 < 1 }
+            guard keyDowns.count < Limits.keyDownsPerSecondPerConnection else {
+                return [send(.error(ErrorBody(code: .rateLimited)), re: id)]
+            }
+            keyDowns.append(now)
+            guard !pressed.contains(body.controlID) else { return [] }
+            guard let control = core.config.control(id: body.controlID), core.isRunnable(control) else {
+                return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+            }
+            pressed.insert(body.controlID)
+            return [.runAction(controlID: body.controlID, inputID: id)]
+        case .key(.up), .key(.cancel):
+            // Finishing events are never rate limited or revision checked (K7).
+            pressed.remove(body.controlID)
+            return []
+        case .fader, .rotary:
+            // No value-taking actions in this build; valid input is accepted and ignored.
+            return []
+        }
+    }
+
+    private func iconRequest(_ body: IconRequestBody, id: Int?) -> [HostOutput] {
+        guard body.isWithinLimit else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
+        // No icons yet: every hash is unknown (protocol.md 7.4).
+        return body.hashes.map { _ in send(.error(ErrorBody(code: .unknownIcon)), re: id) }
+    }
+
+    private func resync(now: Double) -> [HostOutput] {
+        guard now - lastResync >= 1.0 / Double(Limits.resyncPerSecondPerConnection) else { return [] }
+        lastResync = now
+        return [send(.snapshot(core.snapshot()))]
+    }
+
+    // MARK: Helpers
+
+    private func send(_ message: Message, id: Int? = nil, re: Int? = nil) -> HostOutput {
+        // Encoding our own value types cannot fail; fall back to closing if it ever does.
+        guard let data = try? WireCoding.encode(Envelope(id: id, re: re, message)) else { return .close }
+        return .send(data)
+    }
+
+    private func close() -> [HostOutput] {
+        if phase == .closed { return [] }
+        var out: [HostOutput] = []
+        if case .pairing(let id) = phase {
+            core.rejectPairing(deviceID: id)
+            out.append(.pairingAbandoned(deviceID: id))
+        }
+        if isAuthenticated { core.authenticatedConnections -= 1 }
+        phase = .closed
+        pressed.removeAll()
+        return out + [.close]
+    }
+}

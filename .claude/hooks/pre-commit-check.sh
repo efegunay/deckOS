@@ -29,7 +29,14 @@ pkg="Packages/DeckCore"
 if command -v swift >/dev/null 2>&1; then
   run=(bash -c "swift build --package-path $pkg && swift test --package-path $pkg")
 elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  run=(docker run --rm -v "$PWD/$pkg:/pkg" -w /pkg swift:6.1-noble
+  # DeckCore fetches swift-crypto: pass an HTTPS proxy and its CA through when one is set.
+  net=()
+  if [ -n "${HTTPS_PROXY:-}" ]; then
+    net=(--network host -e HTTPS_PROXY="$HTTPS_PROXY")
+    ca="${SSL_CERT_FILE:-$HOME/.ccr/ca-bundle.crt}"
+    [ -f "$ca" ] && net+=(-v "$ca:/ca.crt:ro" -e GIT_SSL_CAINFO=/ca.crt)
+  fi
+  run=(docker run --rm "${net[@]}" -v "$PWD/$pkg:/pkg" -w /pkg swift:6.1-noble
        bash -c "swift build --scratch-path /tmp/build && swift test --scratch-path /tmp/build")
 else
   echo "pre-commit-check: no swift or docker here; DeckCore not built locally, CI runs it." >&2

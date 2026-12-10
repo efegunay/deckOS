@@ -1,0 +1,225 @@
+import Foundation
+
+/// Why the remote ended a connection. The app turns these into text (protocol.md 3).
+public enum RemoteFailure: Equatable, Sendable {
+    /// The host's `hello` named another `hostID` (security.md T3).
+    case hostMismatch
+    case versionUnsupported(hostIsOlder: Bool)
+    case authFailed
+    case pairingRejected
+    case pairingClosed
+    case busy
+    case protocolError
+    case timeout
+}
+
+/// What a `RemoteSession` asks the iPad app to do.
+public enum RemoteOutput: Equatable, Sendable {
+    case send(Data)
+    case close(RemoteFailure)
+    /// Show this 6-digit code while the Mac asks for "Add" (security.md 4.2 step 7).
+    case showPairingCode(String)
+    /// The host accepted this device; store the pairing (fingerprint, hostID, deviceID).
+    case paired(deviceID: String)
+    case authenticated
+    /// New view state to draw.
+    case view(RemoteViewState)
+    /// An `error` the host sent that does not end the connection (e.g. `action_failed`).
+    case hostError(ErrorBody)
+}
+
+/// The iPad side of one connection (protocol.md 5-7, security.md 4.2-4.3). Pure state machine;
+/// DeckRemote feeds it frames and performs the outputs. The TLS layer must already have pinned
+/// the host fingerprint before any frame reaches it.
+public final class RemoteSession {
+    public enum Mode: Equatable, Sendable {
+        /// First connection after scanning the QR.
+        case pair(PairingInvite, deviceName: String)
+        /// A paired host.
+        case connect(hostID: String)
+    }
+
+    public let mode: Mode
+    public private(set) var isPaired: Bool
+    public private(set) var isAuthenticated = false
+    public private(set) var view: RemoteViewState?
+    public private(set) var isClosed = false
+    private let signer: DeviceSigner
+    private let channelBinding: Data
+    private let app: AppInfo
+    private let device: DeviceInfo
+    private var nextID = 1
+    private var helloID: Int?
+    private var helloDone = false
+    private var pairRequestSent = false
+    private var lastReceived: Double
+
+    public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
+                device: DeviceInfo, now: Double) {
+        self.mode = mode
+        self.signer = signer
+        self.channelBinding = channelBinding
+        self.app = app
+        self.device = device
+        self.lastReceived = now
+        if case .connect = mode { isPaired = true } else { isPaired = false }
+    }
+
+    public var expectedHostID: String {
+        switch mode {
+        case .pair(let invite, _): return invite.hostID
+        case .connect(let id): return id
+        }
+    }
+
+    public var deviceID: String { DeckCrypto.deviceID(publicKey: signer.publicKey) }
+
+    public func start() -> [RemoteOutput] {
+        let id = takeID()
+        helloID = id
+        let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
+                             capabilities: [])
+        return [send(.hello(body), id: id)]
+    }
+
+    /// A key on the grid went down or up. Nothing is queued while not connected (K7).
+    public func press(controlID: String, event: KeyEvent, t: Double) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, let view else { return [] }
+        let body = InputBody(layoutRevision: view.layoutRevision, controlID: controlID,
+                             event: .key(event), t: t)
+        return [send(.input(body), id: takeID())]
+    }
+
+    /// Liveness (protocol.md 5.3): the host pings after 15 s of silence, so 45 s without any
+    /// frame means the connection is dead.
+    public func tick(now: Double) -> [RemoteOutput] {
+        guard !isClosed, now - lastReceived >= Limits.deadAfterSilenceSeconds else { return [] }
+        return fail(.timeout)
+    }
+
+    public func receive(_ frame: Data, now: Double) -> [RemoteOutput] {
+        guard !isClosed else { return [] }
+        lastReceived = now
+        guard frame.count <= Limits.frameBytesAfterAuth else { return fail(.protocolError) }
+        guard let envelope = try? WireCoding.decode(frame) else {
+            // Unknown or malformed host messages are skipped after auth (forward compatibility).
+            return isAuthenticated ? [] : fail(.protocolError)
+        }
+        switch envelope.message {
+        case .hello(let body): return hello(body, re: envelope.re)
+        case .authChallenge(let body): return challenge(body)
+        case .pairAccept(let body): return pairAccept(body)
+        case .authOK:
+            guard helloDone, isPaired else { return fail(.protocolError) }
+            isAuthenticated = true
+            return [.authenticated]
+        case .snapshot(let body):
+            guard isAuthenticated else { return fail(.protocolError) }
+            if view == nil { view = RemoteViewState(snapshot: body) } else { view?.apply(snapshot: body) }
+            return [.view(view!)]
+        case .statePatch(let body):
+            guard isAuthenticated, var v = view else { return [] }
+            let outcome = v.apply(patch: body)
+            view = v
+            return after(outcome)
+        case .pageShow(let body):
+            guard isAuthenticated, var v = view else { return [] }
+            let outcome = v.apply(pageShow: body)
+            view = v
+            return after(outcome)
+        case .ping:
+            return [send(.pong, re: envelope.id)]
+        case .error(let body):
+            return hostError(body)
+        default:
+            // Remote-to-host types, icon.data (no icons yet) and unknown types are ignored.
+            return []
+        }
+    }
+
+    // MARK: Handshake
+
+    private func hello(_ body: HelloBody, re: Int?) -> [RemoteOutput] {
+        guard !helloDone, re == helloID, body.role == .host,
+              let selected = body.selected, DeckProtocol.supported.min...DeckProtocol.supported.max ~= selected
+        else { return fail(.protocolError) }
+        // A spoofed Bonjour record with the right fingerprint is impossible, but a host that
+        // is not the one we paired with must still be refused (security.md T3).
+        guard body.hostID == expectedHostID else { return fail(.hostMismatch) }
+        helloDone = true
+        return []
+    }
+
+    private func challenge(_ body: AuthChallengeBody) -> [RemoteOutput] {
+        guard helloDone, !isAuthenticated,
+              let nonce = Base64URL.decode(body.nonce), nonce.count == DeckCrypto.nonceLength else {
+            return fail(.protocolError)
+        }
+        if !isPaired {
+            guard !pairRequestSent, case .pair(let invite, let name) = mode else { return [] }
+            pairRequestSent = true
+            let publicKey = signer.publicKey
+            let transcript = Transcript.pair(hostID: invite.hostID, publicKey: publicKey,
+                                             channelBinding: channelBinding)
+            guard let signature = try? signer.sign(transcript) else { return fail(.protocolError) }
+            let proof = DeckCrypto.pairingProof(secret: invite.secret, transcript: transcript)
+            let body = PairRequestBody(hostID: invite.hostID, deviceName: name,
+                                       publicKey: Base64URL.encode(publicKey),
+                                       proof: Base64URL.encode(proof), signature: Base64URL.encode(signature))
+            return [send(.pairRequest(body), id: takeID()),
+                    .showPairingCode(DeckCrypto.sasCode(channelBinding: channelBinding))]
+        }
+        let transcript = Transcript.auth(hostID: expectedHostID, nonce: nonce, channelBinding: channelBinding)
+        guard let signature = try? signer.sign(transcript) else { return fail(.protocolError) }
+        return [send(.authResponse(AuthResponseBody(deviceID: deviceID,
+                                                    signature: Base64URL.encode(signature))),
+                     id: takeID())]
+    }
+
+    private func pairAccept(_ body: PairAcceptBody) -> [RemoteOutput] {
+        guard pairRequestSent, !isPaired, body.deviceID == deviceID else { return fail(.protocolError) }
+        isPaired = true
+        return [.paired(deviceID: deviceID)]
+    }
+
+    private func hostError(_ body: ErrorBody) -> [RemoteOutput] {
+        switch body.code {
+        case .authFailed: return fail(.authFailed)
+        case .pairingRejected: return fail(.pairingRejected)
+        case .pairingClosed: return fail(.pairingClosed)
+        case .busy: return fail(.busy)
+        case .versionUnsupported:
+            let hostIsOlder = (body.host?.max ?? 0) < DeckProtocol.supported.min
+            return fail(.versionUnsupported(hostIsOlder: hostIsOlder))
+        default:
+            return isAuthenticated ? [.hostError(body)] : fail(.protocolError)
+        }
+    }
+
+    private func after(_ outcome: RemoteViewState.Outcome) -> [RemoteOutput] {
+        switch outcome {
+        case .applied: return [.view(view!)]
+        case .needsResync(let last): return [send(.resync(ResyncBody(lastRevision: last)), id: takeID())]
+        }
+    }
+
+    // MARK: Helpers
+
+    private func takeID() -> Int {
+        defer { nextID += 1 }
+        return nextID
+    }
+
+    private func send(_ message: Message, id: Int? = nil, re: Int? = nil) -> RemoteOutput {
+        guard let data = try? WireCoding.encode(Envelope(id: id, re: re, message)) else {
+            return .close(.protocolError)
+        }
+        return .send(data)
+    }
+
+    private func fail(_ reason: RemoteFailure) -> [RemoteOutput] {
+        isClosed = true
+        isAuthenticated = false
+        return [.close(reason)]
+    }
+}
