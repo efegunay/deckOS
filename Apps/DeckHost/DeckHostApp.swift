@@ -57,6 +57,9 @@ final class HostController: ObservableObject {
     /// security.md 5.5) and why the hook's socket is not open, if it is not.
     @Published var claudeApprovals = false
     @Published var claudePermissionError: String?
+    /// "Open at login" (LoginItem.swift) and why the last change failed.
+    @Published var loginItem = LoginItem.State.off
+    @Published var loginItemError: String?
 
     /// A missing permission or a config error: the menu bar icon shows a warning.
     var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
@@ -81,6 +84,7 @@ final class HostController: ObservableObject {
             updateRemoteAccess()
             updateClaudeApprovals()
             updateWeather()
+            updateLoginItem()
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -258,6 +262,23 @@ final class HostController: ObservableObject {
         fixedPortUnavailable = server?.fixedPortUnavailable ?? false
     }
 
+    // MARK: Open at login
+
+    /// Read again whenever the panel opens: the user can change it in System Settings.
+    func updateLoginItem() {
+        loginItem = LoginItem.state
+    }
+
+    func setLoginItem(_ on: Bool) {
+        loginItemError = LoginItem.set(on)
+        updateLoginItem()
+        if loginItem == .needsApproval { LoginItem.openSystemSettings() }
+    }
+
+    func openLoginItemSettings() {
+        LoginItem.openSystemSettings()
+    }
+
     // MARK: Permissions (security.md 10)
 
     func requestAccessibility() {
@@ -338,11 +359,16 @@ struct HostPanel: View {
             displaysSection
             weatherSection
             claudeSection
+            generalSection
             Divider().padding(.horizontal, 4)
             footer
         }
         .padding(12)
         .frame(width: 340)
+        .onAppear {
+            controller.loginItemError = nil
+            controller.updateLoginItem()
+        }
         // A half-finished "remove?" does not wait for the next time the panel opens.
         .onDisappear { confirmRemove = nil }
     }
@@ -549,6 +575,33 @@ struct HostPanel: View {
             return "Hiçbir cihaz işaretli değil; Cihazlar listesinde işaretle. " + rule
         }
         return rule
+    }
+
+    /// "Open at login" (LoginItem.swift). Disabled for a copy outside an Applications folder.
+    private var generalSection: some View {
+        PanelRow(symbol: "power", tint: .green, title: "Girişte aç", subtitle: loginItemNote) {
+            if controller.loginItem == .needsApproval {
+                Button("Ayarlar…") { controller.openLoginItemSettings() }
+            } else {
+                Toggle("Girişte aç", isOn: Binding(
+                    get: { controller.loginItem == .on }, set: { controller.setLoginItem($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                    .disabled(controller.loginItem == .notInstalled)
+            }
+        }
+        .modifier(Grouped())
+    }
+
+    private var loginItemNote: String? {
+        if let error = controller.loginItemError { return error }
+        switch controller.loginItem {
+        case .on: return "Mac'e giriş yapınca deckOS kendiliğinden açılır."
+        case .off: return nil
+        case .needsApproval: return "Sistem Ayarları → Genel → Giriş Öğeleri'nde DeckHost'u aç."
+        case .notInstalled: return "Yalnızca kurulu kopyada: scripts/install-host.sh ile kur."
+        }
     }
 
     private var footer: some View {

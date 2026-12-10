@@ -19,6 +19,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - Apps (macOS only): `xcodegen generate`, then `xcodebuild build -project deckOS.xcodeproj -scheme DeckHost -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO`
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
+- Install DeckHost on the Mac (Release, signed with project.yml's team): `scripts/install-host.sh [--update]`.
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change.
 - `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore
