@@ -47,8 +47,9 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 | `allowScripts` | `false` | Kabuk ve AppleScript eylemlerine izin ver (K4). Betikler henüz çalışmıyor. |
 | `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
 | `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
+| `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
 
-İçe aktarılan bir yapılandırmada bu üç ayar her zaman kapalı gelir (K4).
+İçe aktarılan bir yapılandırmada bu dört ayar her zaman kapalı gelir (K4).
 
 ## Sayfalar (Aşama 5)
 

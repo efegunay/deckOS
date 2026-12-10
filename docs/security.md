@@ -30,7 +30,7 @@ uygulamanın kabul ölçütüdür.
 | T2 | Ağda ortadaki adam (ARP/DNS sahteciliği, sahte Wi-Fi) | Trafiği okumaya, değiştirmeye çalışır | TLS 1.3 ve QR'daki parmak izine sabitleme (bölüm 4.1) |
 | T3 | Sahte Bonjour ilanı | iPad'i kendi sunucusuna yönlendirir | Sabitleme; `hid` eşleşse bile parmak izi tutmazsa bağlantı kesilir |
 | T4 | QR'ın fotoğrafını çeken kişi | Kendi cihazını eşleştirmeye çalışır | Tek kullanımlık, 120 s geçerli sır; Mac'te ekranda onay ve iki ekranda aynı doğrulama kodu (bölüm 4.2) |
-| T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1) |
+| T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1); Mac'te işaretliyse Claude Code izin sorularını cevaplayabilir (bölüm 5.5) |
 | T6 | Kaydedilmiş trafiği yeniden oynatma | Eski bir "bas" mesajını tekrar gönderir | TLS; bağlantı başına rastgele meydan okuma ve TLS kanal bağlama (bölüm 4.3) |
 | T7 | Kötü niyetli ya da bozuk remote istemcisi | Beklenmeyen değer, bilinmeyen kontrol, sel gönderir | Sınırlar, değer kırpma, bilinmeyeni reddetme (K1, bölüm 7) |
 | T8 | Paylaşılan kötü niyetli yapılandırma dosyası | İçe aktarılınca tuşlara komut bağlar | İçe aktarılan betik eylemleri kapalı gelir (K4) |
@@ -44,8 +44,9 @@ uygulamanın kabul ölçütüdür.
   zaten kendisi yapabilir. Yine de yapılandırma ve cihaz listesi dosyaları `0600`'dür.
 - Mac'te root ya da kilidi açık Mac'e fiziksel erişim.
 - İşletim sistemi, Network.framework, CryptoKit ya da Secure Enclave hataları.
-- Kilidi açık iPad'i eline alan kişi: tanımlı tuşlara basabilir (T5 iptal ile sınırlanır; isteğe
-  bağlı Mac'te onay K8).
+- Kilidi açık iPad'i eline alan kişi: tanımlı tuşlara basabilir ve cihaz işaretliyse açık
+  Claude Code izin sorularını cevaplayabilir (T5 iptal ile sınırlanır; isteğe bağlı Mac'te onay K8;
+  bölüm 5.5).
 
 ## 3. Kurallar
 
@@ -57,9 +58,11 @@ Remote → host yönünde izinli mesajların tam listesi:
 
 - Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
 - Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
-  (ikon hash'leri), `resync` (son revizyon), `ping`, `pong`.
+  (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `ping`, `pong`.
 
-Eylemi tetikleyen tek mesaj `input`'tur. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
+Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
+anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
+komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
 eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yapan her değişiklik bu
 belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
@@ -341,12 +344,137 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
   görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
   ya da yeni isteme kadar "çalışıyor" kalır.
 
+### 5.5 Claude Code izin soruları (iPad'den onay)
+
+iPad'den "İzin ver", Mac'te Claude Code'un bir aracı (ör. bir kabuk komutu) çalıştırmasına izin
+vermek demektir. Bu yüzden deckOS'un en hassas yüzeyidir; tasarım Efe tarafından 2026-12-10'da
+onaylandı ve merge öncesi Codex incelemesi alır.
+
+**Akış.** Claude Code'un belgeli `PermissionRequest` hook'u `deckos-claude-permission`
+betiğini çalıştırır. Claude Code ayarı: `"type": "command"`, `"timeout": 70`,
+`"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch"`. `onFailure` yazılmaz
+(`block` olsaydı zaman aşımı bir ret olurdu, terminal sorusu kaybolurdu). Betik hook girdisini
+olduğu gibi Mac içi sokete gönderir ve en fazla 65 s bekler; girdi 1 MiB'tan büyükse hiçbir şey
+göndermez ve yazmaz (terminal sorar). Metni betik değil DeckHost işler:
+`ClaudePermissionRequest` (DeckCore, Linux'ta test edilir) araç adını, `tool_input`'tan yalnızca `command`, `file_path`,
+`notebook_path` ve `url` alanlarını ve `cwd`'yi okur, `summary`'yi üretir ve temizler
+(protocol.md 7.7). Bash'in `description` alanı ve `permission_suggestions` hiç okunmaz.
+
+**İzin listesi.** Yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch`
+iPad'e gider. Dosya araçları (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) iPad'den yalnızca
+**reddedilebilir**; onayları Mac'te kalır (Efe kararı, 2026-12-10): iPad dosya içeriğini
+göstermez, ve yol hileleri (sembolik bağ, `..`, nokta ile başlayan ayar dosyaları) bir dosya
+adını masum gösterebilir. MCP araçları, `AskUserQuestion`, `ExitPlanMode` ve diğer her araç
+terminalde kalır. Liste hem hook
+`matcher`'ında hem DeckCore'da (test edilir) uygulanır.
+
+**İzin modu.** Hook, Claude Code'un soramadığı ve kendiliğinden reddedeceği çağrılarda da çalışır.
+DeckHost yalnızca `permission_mode` `default` ya da `acceptEdits` iken soruyu iPad'e gönderir;
+`plan`, `dontAsk`, `bypassPermissions`, `auto`, eksik ya da bilinmeyen değerde hemen `none`
+döner (`plan` modunda hook onayının etkisi açık belgelenmediği için dışarıda tutulur). Böylece
+iPad, kullanıcının seçtiği "sorma, reddet" kuralını aşamaz.
+
+**Görmeden onay yok.** Host şu durumların her birinde `canAllow: false` gönderir; iPad yalnızca
+**Reddet** ve "Mac'te cevapla" gösterir:
+
+- Araç bir dosya aracı (`reason: file`).
+- WebFetch URL'si "URL kuralı"na uymuyor (`reason: url`).
+- Komut ya da URL 300 karakteri ya da 6 satırı aşıyor (`reason: long`).
+- `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve satır sonu dışında herhangi bir karakter
+  var (`reason: characters`): sekme ve diğer kontrol karakterleri, bidi işaretleri, sıfır
+  genişlikli ve görünmez boşluklar, sağdan sola harfler, benzer görünen harfler. Bunlar
+  silinmez, görünür işaretle gösterilir (protocol.md 7.7). Türkçe harf içeren bir komut da bu
+  yüzden Mac'te onaylanır; bilerek seçilen bir sıkılıktır.
+
+**URL kuralı (WebFetch).** iPad ham `url` dizesini gösterir, DeckHost'un yeniden kurduğu bir
+URL'yi değil: Claude Code adresi kendi ayrıştırıcısıyla (WHATWG) okur ve iki ayrıştırıcı farklı
+okursa iPad başka bir sunucu gösterebilir (`https://attacker.com\x@github.com/`). `canAllow`
+yalnızca şunların hepsi doğruysa `true` olur: şema küçük harfle `http` ya da `https`; dizede `\`,
+`@`, boşluk ya da kontrol karakteri yok; dize ayrıştırılabiliyor; ayrıştırılıp yeniden
+kurulan URL ham dizeyle bayt bayt aynı. Biri tutmazsa `reason: url`. Her durum için DeckCore testi
+vardır.
+
+**Bozuk girdi.** Gövde geçerli JSON değilse, `tool_name`, `permission_mode` ya da aracın beklenen
+alanı (`command`, `url`, `file_path`, `notebook_path`) yoksa ya da metin değilse DeckHost soruyu
+iPad'e göndermez ve hemen `none` döner (terminal sorar). Bozuk girdi hiçbir zaman onay olmaz.
+
+**Mac içi kanal: Unix soketi, TCP değil.** Soket
+`~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port
+kullanılmaz: DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) bir
+portu tutup "allow" döndürebilirdi.
+
+- DeckHost bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kendi kimliğiyle karşılaştırır.
+- Betik bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait olduğunu ve soketin
+  gerçekten soket olduğunu kontrol eder (`[ -S ]`, `stat`); değilse hiçbir şey yazmaz.
+- DeckHost açılışta yalnızca kendi kullanıcısına ait, bağlantı kabul etmeyen bir soketi siler;
+  soket olmayan bir dosyayı ya da canlı bir soketi silmez, özelliği kapalı tutar ve menüde
+  söyler (Mixr soketi kuralı, bölüm 8). Yol macOS'un 104 baytlık `sun_path` sınırını aşarsa
+  özellik açılmaz.
+- İstek: HTTP/1.1 `POST /v1/permission`, gövde hook girdisi. Yanıt gövdesi tek kelime:
+  `allow`, `deny` ya da `none`. Betik `allow` için sabit
+  `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`,
+  `deny` için sabit ret metnini (`"message":"iPad'den reddedildi"`) yazar; başka her şeyde hiçbir
+  şey yazmaz. Her durumda 0 ile çıkar. `updatedInput` ve `updatedPermissions` hiç yazılmaz:
+  iPad yalnızca bu seferlik izin verebilir.
+
+**Hiçbir hata izne dönüşmez.** Soket yoksa ya da başkasınınsa, DeckHost kapalıysa, yanıt
+bozuksa, süre dolarsa, ayar kapalıysa ya da uygun iPad yoksa betik hiçbir şey yazmaz: Claude Code
+normal sorusunu terminalde sorar. `allow` yazmanın tek yolu DeckHost'un `allow` yanıtıdır;
+DeckHost bunu yalnızca o soru için, o soruyu gösterdiği bağlantıdan gelen geçerli bir
+`prompt.answer {allow: true}` ile verir.
+
+**Hangi cihaz cevaplayabilir.**
+
+- Yalnızca kimliği doğrulanmış, VPN üzerinden **olmayan** ve Mac'te "Claude izinlerine cevap
+  verebilir" olarak işaretlenmiş cihazlar soruyu görür. İşaret cihaz başınadır, yeni eşleşen
+  cihazda kapalıdır, menüden açılır (`devices.json`). Böylece eşleşmiş ikinci bir iPad (ör. aile
+  üyesininki) komut onaylayamaz.
+- VPN üzerinden bağlı cihaza soru hiç gösterilmez ve oradan cevap kabul edilmez. Bu v1'de
+  ayarla da açılmaz.
+- Çalınan ya da kaybolan iPad (T5): kilidi açıksa ve işaretliyse soruları onaylayabilir; Mac'ten
+  cihaz iptali (4.4) ya da işaretin kaldırılması bunu hemen keser.
+
+**Sınırlar ve ayarlar.**
+
+- `promptID` 128 bit rastgele, tek kullanımlık, en fazla 60 s ömürlü; aynı anda en fazla 4
+  açık soru, fazlası hemen `none` alır.
+- Özellik `settings.claudeApprovals` ile açılır (menüde anahtar, varsayılan kapalı; içe
+  aktarmada kapalı gelir, K4). Kapatılınca açık sorular `none` alır ve iPad'e `prompt.clear`
+  (`cancelled`) gider.
+- Betik soketi kapatırsa (Claude Code hook'u öldürdü: terminalden cevap, kesilen tur) DeckHost
+  soruyu kapatır ve iPad'e `prompt.clear` (`cancelled`) gönderir.
+- Günlük (Mac): zaman, cihaz adı (`.private`), araç, sonuç (`allow`, `deny`, `expired`,
+  `cancelled`, `none`). Komut, yol ve klasör adı günlüğe yazılmaz.
+- iPad'e giden metin: klasör adı, araç adı, `summary`. Komut metni gizli bilgi taşıyabilir; Efe
+  bunu iPad'de görmeyi seçti (2026-12-10). iPad bu metni diske yazmaz, bildirim göstermez,
+  arka plana geçerken kartı gizler (protocol.md 7.7).
+
+**Bilinen sınırlar.**
+
+- `folder` yalnızca `cwd`'nin son bileşenidir; bir depo kendine güven veren bir ad verebilir.
+  Kararı verdiren `summary`'dir.
+- Bash komutu ekranda görünür ama ne yapacağını anlamak kullanıcıya kalır; zararsız görünen bir
+  betik çalıştırma (`./build.sh`) betiğin içeriğini göstermez. Bu, terminaldeki soruyla aynıdır.
+- Claude Code `Bash` eşleştiricisini `Monitor` komutlarına da uygular; bunlar iPad'e `Bash`
+  olarak gelir. İzin vermenin onlarda etkisi yoktur (Claude Code kendi davranışını sürdürür),
+  reddetmek çalışır. Girdi ikisini ayırmıyorsa bu kabul edilir.
+- Hook, terminali olmayan (`-p`, SDK) çalıştırmalarda da çalışır. `default` modda çalışan böyle
+  bir çalıştırmada iPad tek onaylayan olur: cevap verilmezse Claude Code'un kendi davranışı (ret)
+  geçerlidir, onaylanırsa komut çalışır. İzin modu kuralı (yukarıda) dışında bu çalıştırmalar
+  ayrılamaz.
+
+**Açık nokta (uygulama PR'ında "bitti" şartı).** Hook çalışırken terminaldeki sorunun görünüp
+görünmediği ve terminalden cevap verilince Claude Code'un hook'u öldürüp öldürmediği belgelerde
+yazmıyor. Uygulamadan önce Mac'te ölçülür. Terminal sorusu hook bitene kadar görünmüyorsa iPad
+bağlıyken terminal en fazla 60 s bekler; o zaman süre kısaltılır ya da soru yalnızca deck
+ekranı açıkken yönlendirilir.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
 |---|---|---|
 | Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; Developer ID imzada veri koruma Keychain'i ve `AfterFirstUnlockThisDeviceOnly`, ad-hoc imzada giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
-| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; yalnızca açık anahtarlar |
+| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude izinlerine cevap verebilir" işareti (bölüm 5.5) |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
@@ -404,6 +532,8 @@ Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
   çalışmaz (`action_failed`, Mac'te günlük kaydı). Tipli eylemler (Mixr, uygulama aç, kısayol,
   Shortcuts) çalışır. Kullanıcı bunu Mac'te ayrı bir "uzaktan bağlantılarda betik çalıştır"
   ayarıyla açabilir (karar 2026-12-10).
+- VPN üzerinden bağlı iPad'e Claude Code izin soruları gösterilmez ve oradan cevap kabul
+  edilmez; v1'de bunu açan bir ayar yoktur (bölüm 5.5).
 - Uygulama (Aşama 5): ayarlar `config.json` içinde `settings.allowVPN` ve
   `settings.allowScriptsOverVPN`; içe aktarmada ikisi de kapalı gelir (K4). "VPN üzerinden
   erişime izin ver" menüden açılır, "uzaktan bağlantılarda betik çalıştır" yalnızca dosyadan.
@@ -452,6 +582,9 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR,
   proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
   ek bir Codex incelemesi alır.
+- Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL kuralı,
+  karakter işaretleme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
+  testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
   `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
   Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host
@@ -500,7 +633,7 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 | Eşleştirmede QR içinde Mac'in sertifika parmak izi | Bölüm 4.2 adım 2 |
 | TLS ile sertifika sabitleme | Bölüm 4.1 |
 | Cihaz başına iptal edilebilir anahtar | Bölüm 4.2 adım 3 ve 8, bölüm 4.4 |
-| iPad yalnızca "tuş X basıldı" gönderir, asla komut metni göndermez; komutlar Mac'te yaşar | K1, K2; protocol.md bölüm 6 |
+| iPad yalnızca "tuş X basıldı" gönderir, asla komut metni göndermez; komutlar Mac'te yaşar | K1, K2; protocol.md bölüm 6. Tek istisna: Mac'in açtığı Claude Code izin sorusuna evet/hayır (bölüm 5.5) |
 | Kod "Risky areas" kapsamında, proje kuralı 4'e göre ek inceleme | Bölüm 12 |
 | AppleScript için hedef uygulama başına Automation izni ve `com.apple.security.automation.apple-events` | Bölüm 10, macOS |
 | iOS Yerel Ağ izni (`NSLocalNetworkUsageDescription`, `NSBonjourServices`) | Bölüm 10, iPadOS |
@@ -516,3 +649,9 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   yalnızca yerel geliştirme içindir. macOS izinleri güncellemeler arasında korunur.
 - "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
 - Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
+- iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,
+  VPN'de kapalı, soru ömrü 60 s, yalnızca bu seferlik izin, merge öncesi Codex incelemesi.
+  İnceleme sonrası eklenenler (daha sıkı): araç izin listesi; dosya araçları iPad'den yalnızca
+  reddedilir (Efe, 2026-12-10); kesilen ya da ASCII dışı karakter içeren istekte "İzin ver" yok;
+  yalnızca `default` ve `acceptEdits` modlarında yönlendirme; cevap verebilecek cihaz Mac'te
+  tek tek işaretlenir.
