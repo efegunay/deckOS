@@ -36,11 +36,14 @@ public struct PageLayout: Codable, Equatable, Sendable {
     public var pageID: String
     public var title: String
     public var controls: [ControlLayout]
+    /// A host menu page (protocol.md 7.5): no dot in the page indicator. Absent = false.
+    public var hidden: Bool?
 
-    public init(pageID: String, title: String, controls: [ControlLayout]) {
+    public init(pageID: String, title: String, controls: [ControlLayout], hidden: Bool? = nil) {
         self.pageID = pageID
         self.title = title
         self.controls = controls
+        self.hidden = hidden
     }
 }
 
@@ -74,14 +77,17 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var value: Double?
     public var badge: String?
     public var enabled: Bool?
+    /// An empty slot of a dynamic page (protocol.md 7.5): not drawn, not pressable.
+    public var hidden: Bool?
 
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
-                badge: String? = nil, enabled: Bool? = nil) {
+                badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
         self.badge = badge
         self.enabled = enabled
+        self.hidden = hidden
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -92,6 +98,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.value.apply(to: &s.value)
         patch.badge.apply(to: &s.badge)
         patch.enabled.apply(to: &s.enabled)
+        patch.hidden.apply(to: &s.hidden)
         return s
     }
 }
@@ -117,15 +124,17 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var value: PatchField<Double>
     public var badge: PatchField<String>
     public var enabled: PatchField<Bool>
+    public var hidden: PatchField<Bool>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
-                enabled: PatchField<Bool> = .unchanged) {
+                enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
         self.badge = badge
         self.enabled = enabled
+        self.hidden = hidden
     }
 }
 
@@ -138,12 +147,12 @@ extension ControlStatePatch {
         }
         self.init(title: field(old.title, new.title), iconHash: field(old.iconHash, new.iconHash),
                   value: field(old.value, new.value), badge: field(old.badge, new.badge),
-                  enabled: field(old.enabled, new.enabled))
+                  enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -157,6 +166,7 @@ extension ControlStatePatch: Codable {
         value = try field(.value)
         badge = try field(.badge)
         enabled = try field(.enabled)
+        hidden = try field(.hidden)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -173,6 +183,7 @@ extension ControlStatePatch: Codable {
         try put(value, .value)
         try put(badge, .badge)
         try put(enabled, .enabled)
+        try put(hidden, .hidden)
     }
 }
 

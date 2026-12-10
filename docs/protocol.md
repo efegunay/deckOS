@@ -301,6 +301,48 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   kapanmış sayılır ve remote yenisini gönderebilir.
 - Bilinmeyen hash için host `error` (`unknown_icon`) döner.
 
+### 7.5 Dinamik sayfalar (Aşama 6)
+
+Yapılandırmada `"dynamic": "apps"` ya da `"dynamic": "audio"` olan bir sayfanın kontrollerini
+host üretir (config.md). Liste her zaman Mac'tedir; remote yine yalnızca `input` gönderir (K1).
+
+- Yerleşim sabittir: her dinamik sayfa ızgarada sabit "yuvalar" taşır (5 × 3 için aşağıdaki
+  tablo). Açık uygulamalar ya da ses çalan uygulamalar değişince yerleşim değişmez,
+  `layoutRevision` artmaz; yuvaların başlığı, değeri ve görünürlüğü `state.patch` ile gelir.
+- Kontrol kimlikleri yuva numarasıdır (`deckos.apps.3`); süreç numarası (pid), bundle ID ya da
+  cihaz UID'si kimlikte yoktur. `deckos.` öneki host'a ayrılmıştır, yapılandırmadaki kimlikler
+  onu kullanamaz.
+- Yuvalar yapışkandır: bir uygulama listede kaldıkça yuvasını korur; yeni gelen ilk boş yuvaya
+  yerleşir. Yuvadan fazla öğe varsa "Daha ›" tuşu o bağlantıda sonraki yuva grubunu gösterir
+  (bağlantı başına, sayfa gibi).
+- Menüler gizli sayfalardır (`deckos.appMenu`, `deckos.audioMenu`; `PageLayout.hidden: true`).
+  Bir uygulama yuvasına basmak, o bağlantı için menünün hedefini o an yuvada olan uygulamaya
+  bağlar ve menüyü `page.show` ile açar. Menüdeki eylemler bu hedefe uygulanır; yuvalar sonra
+  değişse de hedef değişmez. Hedef kapanırsa menü tuşları devre dışı kalır. Eylemden sonra host
+  dinamik sayfaya geri döner (`page.show`).
+- Fader sürüklemesi `begin` anında yuvadaki uygulamaya bağlanır; yuva sürükleme sırasında başka
+  bir uygulamaya geçerse sonraki `change`/`end` yok sayılır (6.4).
+
+Yeni isteğe bağlı alanlar (eski remote yok sayar, ana sürüm değişmez):
+
+| Alan | Anlam |
+|---|---|
+| `ControlState.hidden` | `true`: yuva boş; remote kontrolü çizmez ve basılamaz. Host gizli kontrolü `enabled: false` da gönderir. |
+| `PageLayout.hidden` | `true`: menü sayfası; sayfa göstergesinde nokta almaz, `next`/`previous` ile gelinmez. |
+
+5 × 3 ızgarada yuvalar:
+
+| Sayfa | Hücreler |
+|---|---|
+| Uygulamalar (`apps`) | 0-12: açık uygulamalar (`deckos.apps.<n>`), 13: "Daha ›", 14: "‹ Geri" |
+| Uygulama menüsü | satır 0: uygulama adı, "Öne getir", "Kapat" (sütun 4); satır 1: ekranlar (`→ LG …`, bağlı olmayan gizli); satır 2 sütun 4: "‹ Geri" |
+| Ses (`audio`) | sütun 0-3 her biri bir uygulama: fader (satır 0), sessiz (1), çıkış menüsü (2); sütun 4: sistem çıkışı fader'ı, "Daha ›", "‹ Geri" |
+| Ses menüsü | satır 0: uygulama adı, "Oynat/Duraklat" (yalnızca destekleyen uygulamalar), sessiz; satır 1-2: "Sistem çıkışı" ve çıkış cihazları, "‹ Geri" |
+
+Hücre numarası `satır × sütun sayısı + sütun`'dur. Ses sayfasının listesi Mixr'ın `apps.list`'idir
+(bölüm 9); duran bir uygulama, Mac'te açık kaldıkça "Çalmıyor" olarak yuvasında kalır. Oynat/duraklat
+destekleyen uygulamalar (Müzik, Spotify) açıkken çalmasa da listededir.
+
 ## 8. Birden çok cihaz ve bağlantı kopması
 
 - v1 tek iPad içindir, ama host her kimliği doğrulanmış bağlantıya aynı yerleşimi ve aynı durumu
@@ -433,3 +475,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 (taslak) | İmza biçimi (ham `r ‖ s`) ve transkript girdileri netleşti (security.md 4.2). Host `hello`'dan hemen sonra, eşleşmemiş cihaza da `auth.challenge` gönderir; `pair.accept`'ten sonra yeni bir `auth.challenge` gelir. |
 | 2026-12-10 | 1 (taslak) | Bölüm 9 Mixr PR'ıyla kesinleşti: `output.get`, `unknown_type`, `not_supported`, `app.changed` yerine tam liste `apps.changed`, durum tablosu ve girdi eşlemesi (9.3, 9.4). Host fader/döner girdisini işler (6.2-6.4) ve Mixr durumunu `state.patch` ile gönderir. |
 | 2026-12-10 | 1 | Aşama 5: sayfa geçişi kuralları (7.3), sabit port 48590 (2), uzaktan erişim ve QR `a` (10). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |

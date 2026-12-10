@@ -24,7 +24,16 @@ public final class HostCore {
     public let app: AppInfo
     /// What DeckHost last heard from Mixr (protocol.md 9). Mixr controls follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged` so remotes get a `state.patch`.
-    public var mixr = MixrState()
+    public var mixr = MixrState() { didSet { refreshDynamicLists() } }
+    /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
+    /// change DeckHost calls `HostConnection.statesChanged`.
+    public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
+    /// Sticky slots of the apps page (by pid) and the audio page (by Mixr app ID), protocol.md 7.5.
+    public internal(set) var appSlots = StickySlots<Int32>()
+    public internal(set) var audioSlots = StickySlots<String>()
+    /// Apps seen on the audio page: name and bundle ID, kept while the app is open.
+    var audioKnown: [String: (name: String, bundleID: String?)] = [:]
+    var dynamicSlotsByID: [String: DynamicSlot] = [:]
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
@@ -47,6 +56,11 @@ public final class HostCore {
         self.app = app
         self.supportedActions = supportedActions
         self.epoch = epoch
+        indexDynamicSlots()
+    }
+
+    private func indexDynamicSlots() {
+        dynamicSlotsByID = Dictionary(uniqueKeysWithValues: dynamicSlotList.map { ($0.controlID, $0) })
     }
 
     // MARK: Pairing (security.md 4.2)
@@ -107,6 +121,7 @@ public final class HostCore {
     public func replaceConfig(_ config: HostConfig) {
         if config.layout(grid: grid) != self.config.layout(grid: grid) { layoutRevision += 1 }
         self.config = config
+        indexDynamicSlots()
     }
 
     /// - Parameter overVPN: the connection came in over the user's VPN (security.md 9).
@@ -131,8 +146,9 @@ public final class HostCore {
 
     /// Current state of every control (protocol.md 7.1). Mixr controls carry Mixr's value and
     /// badge, if their action is supported and enabled (protocol.md 9.3).
-    public func controlStates(overVPN: Bool = false) -> [String: ControlState] {
-        var states: [String: ControlState] = [:]
+    /// - Parameter view: this connection's dynamic page view (protocol.md 7.5).
+    public func controlStates(overVPN: Bool = false, view: DynamicView = DynamicView()) -> [String: ControlState] {
+        var states = dynamicStates(view: view)
         for control in config.pages.flatMap(\.controls) {
             var badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
             var value: Double?
@@ -150,10 +166,11 @@ public final class HostCore {
 
     /// - Parameter currentPageID: the page this connection shows (protocol.md 7.3); nil or a
     ///   page that no longer exists means the first page.
-    public func snapshot(currentPageID: String? = nil, overVPN: Bool = false) -> SnapshotBody {
+    public func snapshot(currentPageID: String? = nil, overVPN: Bool = false,
+                         view: DynamicView = DynamicView()) -> SnapshotBody {
         SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
                      layout: config.layout(grid: grid, currentPageID: currentPageID),
-                     states: controlStates(overVPN: overVPN))
+                     states: controlStates(overVPN: overVPN, view: view))
     }
 }
 
@@ -174,6 +191,9 @@ public enum HostOutput: Equatable, Sendable {
     /// Apply a validated fader or rotary input to the control's value-taking action
     /// (`Action.acceptsValue`). Report failure with `actionFailed(inputID:)`.
     case runInput(controlID: String, event: InputEvent, inputID: Int?)
+    /// Run a dynamic control's action (protocol.md 7.5, security.md 5.1). Every target in it
+    /// comes from the host's own lists. Report failure with `actionFailed(inputID:)`.
+    case runDynamic(DynamicRun, inputID: Int?)
 }
 
 /// One remote connection on the host: handshake, pairing, auth and input checks
@@ -215,6 +235,10 @@ public final class HostConnection {
     /// the pages before it, for `back`. nil = the first page.
     private var currentPageID: String?
     private var pageHistory: [String] = []
+    /// Menu targets and "Daha ›" groups of dynamic pages (protocol.md 7.5).
+    public private(set) var view = DynamicView()
+    /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
+    private var dragBinding: [String: String] = [:]
     static let pageHistoryLimit = 32
 
     /// - Parameters:
@@ -330,12 +354,13 @@ public final class HostConnection {
         }
         pressed = pressed.filter(unchanged)
         // A page that is gone falls back to the first page (protocol.md 7.3).
-        let pageIDs = Set(core.config.pages.map(\.pageID))
+        let pageIDs = Set(core.config.layout(grid: core.grid).pages.map(\.pageID))
         if let id = currentPageID, !pageIDs.contains(id) { currentPageID = nil }
         pageHistory = pageHistory.filter(pageIDs.contains)
         // A dragged fader whose action changed stops; its later `end` is ignored (6.4). Mixr
         // already has the last value, so nothing needs to be applied.
-        dragging = dragging.filter(unchanged)
+        dragging = dragging.filter { unchanged($0) || core.dynamicSlot($0) != nil }
+        dragBinding = dragBinding.filter { dragging.contains($0.key) }
         return [sendSnapshot()]
     }
 
@@ -343,7 +368,7 @@ public final class HostConnection {
     /// 9.3). Sends one `state.patch` with the fields that differ from what the remote has.
     public func statesChanged() -> [HostOutput] {
         guard isAuthenticated else { return [] }
-        let now = core.controlStates(overVPN: overVPN)
+        let now = core.controlStates(overVPN: overVPN, view: view)
         var changes: [String: ControlStatePatch] = [:]
         for (id, state) in now {
             let old = sentStates[id] ?? ControlState()
@@ -457,6 +482,7 @@ public final class HostConnection {
                 return [send(.error(ErrorBody(code: .rateLimited)), re: id)]
             }
             keyDowns.append(now)
+            if let slot = core.dynamicSlot(body.controlID) { return dynamicKeyDown(slot, id: id) }
             guard !pressed.contains(body.controlID) else { return [] }
             guard let control = core.config.control(id: body.controlID),
                   core.isRunnable(control, overVPN: overVPN) else {
@@ -474,8 +500,11 @@ public final class HostConnection {
             return []
         case .fader(.end, _):
             // Finishing: never rate limited; only for a fader whose `begin` was accepted.
-            guard dragging.remove(body.controlID) != nil,
-                  let control = core.config.control(id: body.controlID),
+            guard dragging.remove(body.controlID) != nil else { return [] }
+            if let slot = core.dynamicSlot(body.controlID) {
+                return dynamicValue(slot, body, id: id, finishing: true)
+            }
+            guard let control = core.config.control(id: body.controlID),
                   core.isRunnable(control, overVPN: overVPN) else {
                 return []
             }
@@ -485,7 +514,10 @@ public final class HostConnection {
             return continuousInput(body, id: id, now: now)
         case .fader(.begin, _):
             let out = continuousInput(body, id: id, now: now)
-            if case .runInput? = out.first { dragging.insert(body.controlID) }
+            switch out.first {
+            case .runInput?, .runDynamic?: dragging.insert(body.controlID)
+            default: break
+            }
             return out
         case .rotary:
             return continuousInput(body, id: id, now: now)
@@ -502,6 +534,9 @@ public final class HostConnection {
         }
         // Refused inputs count too, so a disabled control is not an unlimited error source.
         continuous[body.controlID] = recent + [now]
+        if let slot = core.dynamicSlot(body.controlID) {
+            return dynamicValue(slot, body, id: id, finishing: false)
+        }
         guard let control = core.config.control(id: body.controlID),
               core.isRunnable(control, overVPN: overVPN),
               control.action?.acceptsValue == true else {
@@ -514,7 +549,7 @@ public final class HostConnection {
 
     /// The page this connection shows now.
     public var shownPageID: String {
-        let pages = core.config.pages
+        let pages = core.config.layout(grid: core.grid).pages
         if let id = currentPageID, pages.contains(where: { $0.pageID == id }) { return id }
         return pages.first?.pageID ?? ""
     }
@@ -523,7 +558,10 @@ public final class HostConnection {
     /// shown sends nothing. `page.show` advances only this connection's `revision`; the
     /// `layoutRevision` stays the same.
     private func showPage(_ target: PageTarget) -> [HostOutput] {
+        // `next`/`previous` walk the configured pages; `go` and `back` may also reach a hidden
+        // menu page (protocol.md 7.5).
         let pages = core.config.pages.map(\.pageID)
+        let reachable = core.config.layout(grid: core.grid).pages.map(\.pageID)
         let current = shownPageID
         var destination: String?
         switch target {
@@ -531,15 +569,17 @@ public final class HostConnection {
             destination = id
         case .back:
             while let last = pageHistory.popLast() {
-                if last != current, pages.contains(last) { destination = last; break }
+                if last != current, reachable.contains(last) { destination = last; break }
             }
             destination = destination ?? pages.first
         case .next, .previous:
-            guard let i = pages.firstIndex(of: current), !pages.isEmpty else { break }
+            // From a menu page, next/previous count from the first page.
+            guard !pages.isEmpty else { break }
+            let i = pages.firstIndex(of: current) ?? 0
             let step = target == .next ? 1 : -1
             destination = pages[(i + step + pages.count) % pages.count]
         }
-        guard let destination, destination != current, pages.contains(destination) else { return [] }
+        guard let destination, destination != current, reachable.contains(destination) else { return [] }
         if target != .back {
             pageHistory.append(current)
             if pageHistory.count > Self.pageHistoryLimit { pageHistory.removeFirst() }
@@ -547,6 +587,66 @@ public final class HostConnection {
         currentPageID = destination
         revision += 1
         return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))]
+    }
+
+    // MARK: Dynamic pages (protocol.md 7.5, security.md 5.1)
+
+    /// A key `down` on a generated control. Dynamic keys are one-shot: they are not recorded as
+    /// pressed (menus change the page under the finger, like page keys).
+    private func dynamicKeyDown(_ slot: DynamicSlot, id: Int?) -> [HostOutput] {
+        let control = core.dynamicControl(slot, view: view)
+        guard control.isRunnable else { return [send(.error(ErrorBody(code: .actionFailed)), re: id)] }
+        switch control.behavior {
+        case .none:
+            return []
+        case .openAppMenu(let app):
+            // The menu acts on this app until it is opened again, whatever the slots do later.
+            view.appMenuTarget = app
+            view.appMenuDisplays = core.desktop.displays.map(\.id)
+            return statesChanged() + showPage(.go(pageID: DynamicLayout.appMenuPageID))
+        case .openAudioMenu(let appID):
+            view.audioMenuTarget = appID
+            view.audioMenuDevices = core.mixr.devices.map(\.uid)
+            return statesChanged() + showPage(.go(pageID: DynamicLayout.audioMenuPageID))
+        case .nextGroup(let kind):
+            if kind == .apps { view.appsGroup += 1 } else { view.audioGroup += 1 }
+            let per = kind == .apps ? DynamicLayout.appSlots(core.grid) : DynamicLayout.audioColumns(core.grid)
+            let count = (kind == .apps ? core.appSlots.groupCount(perGroup: per)
+                         : core.audioSlots.groupCount(perGroup: per))
+            if kind == .apps { view.appsGroup %= count } else { view.audioGroup %= count }
+            return statesChanged()
+        case .back:
+            return showPage(.back)
+        case .app(let action, let thenBack):
+            return [.runDynamic(.app(action), inputID: id)] + (thenBack ? showPage(.back) : [])
+        case .mixr(let action, _, let thenBack):
+            return [.runDynamic(.mixr(action, .key(.down)), inputID: id)] + (thenBack ? showPage(.back) : [])
+        }
+    }
+
+    /// Fader and rotary input on a generated control. A drag stays bound to what the slot held
+    /// at `begin`; if the slot now holds another app, the rest of the drag is ignored (7.5).
+    private func dynamicValue(_ slot: DynamicSlot, _ body: InputBody, id: Int?, finishing: Bool) -> [HostOutput] {
+        let control = core.dynamicControl(slot, view: view)
+        guard control.isRunnable, case .mixr(let action, let binding, _) = control.behavior,
+              action.acceptsValue else {
+            if case .fader = body.event { dragBinding[body.controlID] = nil }
+            return finishing ? [] : [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+        switch body.event {
+        case .fader(.begin, _):
+            dragBinding[body.controlID] = binding
+        case .fader(let phase, _):
+            guard dragBinding[body.controlID] == binding else {
+                dragBinding[body.controlID] = nil
+                dragging.remove(body.controlID)
+                return []
+            }
+            if phase == .end { dragBinding[body.controlID] = nil }
+        default:
+            break
+        }
+        return [.runDynamic(.mixr(action, body.event), inputID: id)]
     }
 
     private func iconRequest(_ body: IconRequestBody, id: Int?) -> [HostOutput] {
@@ -571,7 +671,7 @@ public final class HostConnection {
 
     /// A full `snapshot` restarts the stream counter at 1 (protocol.md 7.2).
     private func sendSnapshot() -> HostOutput {
-        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN)
+        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: view)
         sentStates = snapshot.states
         revision = snapshot.revision
         return send(.snapshot(snapshot))
@@ -588,6 +688,7 @@ public final class HostConnection {
         phase = .closed
         pressed.removeAll()
         dragging.removeAll()
+        dragBinding.removeAll()
         return out + [.close]
     }
 }

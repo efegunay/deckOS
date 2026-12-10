@@ -73,6 +73,43 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
   geçiş yoktur: her sayfaya bir dönüş tuşu (ör. `back`) koy, yoksa o sayfadan çıkılamaz.
 - Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
 
+## Dinamik sayfalar (Aşama 6)
+
+Kontrollerini Mac'in o anki durumundan deckOS'un ürettiği sayfalar. `controls` yazılmaz:
+
+```json
+{ "pageID": "apps", "title": "Uygulamalar", "dynamic": "apps" },
+{ "pageID": "audio", "title": "Ses", "dynamic": "audio" }
+```
+
+Bu sayfalara normal sayfa tuşlarıyla gidilir (ör. `{ "type": "page", "pageID": "apps" }`);
+her dinamik sayfada sağ altta "‹ Geri" tuşu kendiliğinden vardır.
+
+**Uygulamalar (`apps`)**: Dock'ta görünen her açık uygulama bir tuştur (en fazla 13; fazlası
+için "Daha ›"). Tuşa basınca menü açılır:
+
+| Tuş | Ne yapar |
+|---|---|
+| Öne getir | Uygulamayı öne getirir (gizliyse gösterir). |
+| → ekran adı | Uygulamanın pencerelerini o ekrana taşır ve öne getirir. Bağlı olmayan ekran görünmez; Mac'in kendi ekranı "Mac ekranı" yazar. Erişilebilirlik izni gerekir. |
+| Kapat | Normal çıkış: uygulama kaydedilmemiş iş varsa kendisi sorar. Finder'da devre dışı. |
+| ‹ Geri | Uygulama listesine döner. |
+
+Menü, basıldığı anda tuşta olan uygulamaya bağlıdır; liste o sırada değişse de başka bir
+uygulamayı kapatmaz (security.md 5.1).
+
+**Ses (`audio`)**: Mixr'ın bildirdiği, ses çalan her uygulama bir sütundur (en fazla 4; fazlası
+için "Daha ›"). Sütunda fader (uygulama sesi), sessiz tuşu ve çıkış tuşu vardır. Çıkış tuşu bir
+menü açar: "Sistem çıkışı" ya da bağlı ses cihazlarından biri seçilir (seçili olan "Seçili"
+rozeti taşır). Müzik ve Spotify için menüde "Oynat/Duraklat" da vardır (ilk kullanımda macOS
+Otomasyon izni sorar). Sağdaki sütun sistem çıkışının sesi ve "‹ Geri"dir.
+
+- Çalmayı durduran uygulama, Mac'te açık kaldıkça "Çalmıyor" olarak yerinde kalır. Müzik ve
+  Spotify açıkken hiç çalmasalar da görünür (oynat tuşu için).
+- Tarayıcı ve GeForce NOW için oynat/duraklat yoktur (güvenilir bir genel yol yok); sesi ve
+  sessizi kullan.
+- Mixr kapalıyken sütunlar "Mixr kapalı" yazar.
+
 ## Eylemler (Aşama 3)
 
 ### Uygulama aç / uygulamaya geç
@@ -83,6 +120,19 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 
 Uygulama kapalıysa açar, açıksa öne getirir (gizliyse gösterir). `bundleID`'yi bulmak için
 Terminal'de: `osascript -e 'id of app "Safari"'`.
+
+İsteğe bağlı `display` ile uygulamanın penceresi o ekrana taşınır (Aşama 6):
+
+```json
+{ "type": "app.open", "bundleID": "com.apple.Safari", "display": "LG" }
+```
+
+- `display`: ekran adının bir parçası (büyük/küçük harf fark etmez), ya da Mac'in kendi ekranı
+  için `builtin`. Bağlı ekranların adları deckOS menüsünde "Ekranlar" altında yazar.
+- Ekran bağlı değilse (ör. MacBook kapağı kapalı) uygulama yalnızca açılır, macOS onu ana ekrana
+  koyar.
+- Pencere taşımak Erişilebilirlik izni ister; izin yoksa tuş "İzin gerekli" yazar. Tam ekran
+  pencereler taşınmaz.
 
 ### Klavye kısayolu
 

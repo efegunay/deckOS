@@ -1,0 +1,242 @@
+import Foundation
+
+/// What one connection sees on dynamic pages (protocol.md 7.5): menu targets bound when the
+/// menu was opened, and the "Daha ›" group shown. Per connection, like the page.
+public struct DynamicView: Equatable, Sendable {
+    public var appMenuTarget: RunningApp?
+    /// Mixr app ID of the audio menu.
+    public var audioMenuTarget: String?
+    /// Display IDs and device UIDs as they were when the menu opened, so a key keeps pointing
+    /// at the display or device it showed even if the lists reorder (protocol.md 7.5).
+    public var appMenuDisplays: [UInt32] = []
+    public var audioMenuDevices: [String] = []
+    public var appsGroup = 0
+    public var audioGroup = 0
+
+    public init() {}
+}
+
+/// An app on the audio page: playing now (Mixr), or stopped but still open on the Mac.
+public struct AudioEntry: Equatable, Sendable {
+    public var appID: String
+    public var name: String
+    public var playing: Bool
+    public var playback: PlaybackApp?
+}
+
+/// What pressing or dragging a dynamic control does.
+public enum DynamicBehavior: Equatable, Sendable {
+    case none
+    case openAppMenu(RunningApp)
+    case openAudioMenu(appID: String)
+    case nextGroup(DynamicPageKind)
+    case back
+    /// Run on the Mac; then go back to the dynamic page if `thenBack`.
+    case app(HostAppAction, thenBack: Bool)
+    /// A Mixr action (key, fader or rotary). `binding` names what a drag is bound to.
+    case mixr(Action, binding: String, thenBack: Bool)
+}
+
+public struct DynamicControl: Equatable, Sendable {
+    public var state: ControlState
+    public var behavior: DynamicBehavior
+
+    /// Shown and pressable.
+    public var isRunnable: Bool { state.enabled == true && state.hidden != true }
+}
+
+/// Text on generated controls.
+public enum DynamicText {
+    public static let back = "‹ Geri"
+    public static let more = "Daha ›"
+    public static let front = "Öne getir"
+    public static let quit = "Kapat"
+    public static let gone = "Kapandı"
+    public static let systemOutput = "Sistem çıkışı"
+    public static let output = "Çıkış"
+    public static let mute = "Sessiz"
+    public static let unmute = "Sesi aç"
+    public static let playPause = "Oynat/Duraklat"
+    public static let playing = "Çalıyor"
+    public static let selected = "Seçili"
+}
+
+extension HostCore {
+    static let finderBundleID = "com.apple.finder"
+
+    /// Recomputes the app and audio slots after `desktop` or `mixr` changed.
+    func refreshDynamicLists() {
+        appSlots.update(desktop.apps.map(\.pid))
+        let runningBundles = Set(desktop.apps.compactMap(\.bundleID))
+        let runningPIDs = Set(desktop.apps.map(\.pid))
+        for app in mixr.apps { audioKnown[app.appID] = (app.name, app.bundleID) }
+        // Play/pause apps are listed while open, even before they play (config.md).
+        for p in PlaybackApp.allCases where runningBundles.contains(p.bundleID) && audioKnown[p.bundleID] == nil {
+            let name = desktop.apps.first { $0.bundleID == p.bundleID }?.name ?? p.bundleID
+            audioKnown[p.bundleID] = (name, p.bundleID)
+        }
+        // A stopped app stays while it is open on the Mac.
+        audioKnown = audioKnown.filter { id, known in
+            if mixr.app(id) != nil { return true }
+            if let bundle = known.bundleID { return runningBundles.contains(bundle) }
+            if id.hasPrefix("pid:"), let pid = Int32(id.dropFirst(4)) { return runningPIDs.contains(pid) }
+            return runningBundles.contains(id)
+        }
+        let playing = mixr.apps.map(\.appID)
+        let stopped = audioKnown.keys.filter { mixr.app($0) == nil }.sorted()
+        audioSlots.update(playing + stopped)
+    }
+
+    public func audioEntry(_ appID: String) -> AudioEntry? {
+        guard let known = audioKnown[appID] else { return nil }
+        let playback = PlaybackApp(rawValue: known.bundleID ?? appID)
+        return AudioEntry(appID: appID, name: mixr.app(appID)?.name ?? known.name,
+                          playing: mixr.app(appID) != nil, playback: playback)
+    }
+
+    /// Every generated control of the configured dynamic pages and their menus.
+    var dynamicSlotList: [DynamicSlot] {
+        DynamicPageKind.allCases.filter { kind in config.pages.contains { $0.dynamic == kind } }
+            .flatMap { kind in
+                DynamicLayout.slots(kind, menu: false, grid: grid).map(\.0)
+                    + DynamicLayout.slots(kind, menu: true, grid: grid).map(\.0)
+            }
+    }
+
+    public func dynamicSlot(_ controlID: String) -> DynamicSlot? { dynamicSlotsByID[controlID] }
+
+    /// State and behavior of one generated control for one connection's view.
+    public func dynamicControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
+        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        func key(_ title: String?, badge: String? = nil, enabled: Bool, _ behavior: DynamicBehavior)
+            -> DynamicControl {
+            DynamicControl(state: ControlState(title: title, badge: badge, enabled: enabled), behavior: behavior)
+        }
+        func group(_ kind: DynamicPageKind, count: Int) -> DynamicControl {
+            guard count > 1 else { return hidden }
+            let g = (kind == .apps ? view.appsGroup : view.audioGroup) % count
+            return key(DynamicText.more, badge: "\(g + 1)/\(count)", enabled: true, .nextGroup(kind))
+        }
+        let appMenuTarget = view.appMenuTarget.flatMap(desktop.current)
+        let accessibility = grantedPermissions.contains(.accessibility)
+
+        switch slot {
+        case .app(let i):
+            let per = DynamicLayout.appSlots(grid)
+            guard let pid = appSlots.item(group: view.appsGroup, index: i, perGroup: per),
+                  let app = desktop.apps.first(where: { $0.pid == pid }) else { return hidden }
+            return key(app.name, enabled: true, .openAppMenu(app))
+        case .appsMore:
+            return group(.apps, count: appSlots.groupCount(perGroup: DynamicLayout.appSlots(grid)))
+        case .appsBack, .appMenuBack, .audioBack, .audioMenuBack:
+            return key(DynamicText.back, enabled: true, .back)
+
+        case .appMenuTitle:
+            let gone = view.appMenuTarget != nil && appMenuTarget == nil
+            return key(view.appMenuTarget?.name ?? "—", badge: gone ? DynamicText.gone : nil,
+                       enabled: false, .none)
+        case .appMenuFront:
+            guard let app = appMenuTarget else { return key(DynamicText.front, enabled: false, .none) }
+            return key(DynamicText.front, enabled: true, .app(.activate(app), thenBack: true))
+        case .appMenuQuit:
+            // Finder cannot be quit the normal way (security.md 5.1).
+            guard let app = appMenuTarget, app.bundleID != Self.finderBundleID else {
+                return key(DynamicText.quit, enabled: false, .none)
+            }
+            return key(DynamicText.quit, enabled: true, .app(.quit(app), thenBack: true))
+        case .appMenuDisplay(let i):
+            guard view.appMenuDisplays.indices.contains(i),
+                  let display = desktop.displays.first(where: { $0.id == view.appMenuDisplays[i] }) else {
+                return hidden
+            }
+            let title = "→ " + display.title
+            guard accessibility else { return key(title, badge: Self.permissionBadge, enabled: false, .none) }
+            guard let app = appMenuTarget else { return key(title, enabled: false, .none) }
+            return key(title, enabled: true, .app(.moveWindows(app, to: display), thenBack: true))
+
+        case .audioVolume(let c), .audioMute(let c), .audioMenu(let c):
+            guard let appID = audioSlots.item(group: view.audioGroup, index: c,
+                                              perGroup: DynamicLayout.audioColumns(grid)),
+                  let entry = audioEntry(appID) else { return hidden }
+            switch slot {
+            case .audioVolume:
+                return mixrControl(.mixrAppVolume(appID: appID, step: nil), title: entry.name, binding: appID)
+            case .audioMute:
+                return mixrControl(.mixrAppMute(appID: appID), title: muteTitle(appID), binding: appID)
+            default:
+                let uid = mixr.app(appID)?.outputUID
+                // An unknown device shows a generic title, never its UID (security.md 5.1).
+                let device = uid.map { u in mixr.devices.first { $0.uid == u }?.name ?? DynamicText.output }
+                return key(device ?? DynamicText.systemOutput, badge: nil, enabled: true,
+                           .openAudioMenu(appID: appID))
+            }
+        case .audioMaster:
+            return mixrControl(.mixrOutputVolume(step: nil), title: mixr.output?.name ?? DynamicText.output,
+                               binding: "output")
+        case .audioMore:
+            return group(.audio, count: audioSlots.groupCount(perGroup: DynamicLayout.audioColumns(grid)))
+
+        case .audioMenuTitle:
+            guard let id = view.audioMenuTarget, let entry = audioEntry(id) else {
+                return key("—", badge: view.audioMenuTarget == nil ? nil : DynamicText.gone, enabled: false, .none)
+            }
+            return key(entry.name, badge: entry.playing ? nil : MixrAPI.notPlayingBadge, enabled: false, .none)
+        case .audioMenuPlayPause:
+            guard let id = view.audioMenuTarget, let entry = audioEntry(id), let playback = entry.playback else {
+                return hidden
+            }
+            let open = desktop.apps.contains { $0.bundleID == playback.bundleID }
+            guard grantedPermissions.contains(.automation) else {
+                return key(DynamicText.playPause, badge: Self.permissionBadge, enabled: false, .none)
+            }
+            return key(DynamicText.playPause, badge: entry.playing ? DynamicText.playing : nil, enabled: open,
+                       .app(.playPause(playback), thenBack: false))
+        case .audioMenuMute:
+            guard let id = view.audioMenuTarget, audioEntry(id) != nil else {
+                return key(DynamicText.mute, enabled: false, .none)
+            }
+            return mixrControl(.mixrAppMute(appID: id), title: muteTitle(id), binding: id)
+        case .audioMenuDevice(let i):
+            guard let id = view.audioMenuTarget, audioEntry(id) != nil else { return hidden }
+            let uid: String?
+            let title: String
+            if i == 0 {
+                uid = nil
+                title = DynamicText.systemOutput
+            } else {
+                guard view.audioMenuDevices.indices.contains(i - 1),
+                      let device = mixr.devices.first(where: { $0.uid == view.audioMenuDevices[i - 1] }) else {
+                    return hidden
+                }
+                uid = device.uid
+                title = device.name
+            }
+            var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id,
+                                      thenBack: true)
+            if let app = mixr.app(id), app.outputUID == uid { control.state.badge = DynamicText.selected }
+            return control
+        }
+    }
+
+    private func muteTitle(_ appID: String) -> String {
+        mixr.app(appID)?.muted == true ? DynamicText.unmute : DynamicText.mute
+    }
+
+    /// A control backed by a Mixr action: Mixr's value, badge and availability (protocol.md 9.3).
+    private func mixrControl(_ action: Action, title: String, binding: String, thenBack: Bool = false)
+        -> DynamicControl {
+        let display = mixr.display(for: action)
+        let supported = supportedActions.contains(action.kind)
+        return DynamicControl(
+            state: ControlState(title: title, value: display?.value, badge: display?.badge,
+                                enabled: supported && (display?.available ?? false)),
+            behavior: .mixr(action, binding: binding, thenBack: thenBack))
+    }
+
+    /// States of every generated control for one connection.
+    func dynamicStates(view: DynamicView) -> [String: ControlState] {
+        var states: [String: ControlState] = [:]
+        for slot in dynamicSlotList { states[slot.controlID] = dynamicControl(slot, view: view).state }
+        return states
+    }
+}

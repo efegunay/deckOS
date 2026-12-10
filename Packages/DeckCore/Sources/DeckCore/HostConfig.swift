@@ -54,11 +54,36 @@ public struct PageConfig: Codable, Equatable, Sendable {
     public var pageID: String
     public var title: String
     public var controls: [ControlConfig]
+    /// A page whose controls the host generates from the Mac's state (protocol.md 7.5). Such a
+    /// page has no `controls` of its own.
+    public var dynamic: DynamicPageKind?
 
-    public init(pageID: String, title: String, controls: [ControlConfig]) {
+    public init(pageID: String, title: String, controls: [ControlConfig], dynamic: DynamicPageKind? = nil) {
         self.pageID = pageID
         self.title = title
         self.controls = controls
+        self.dynamic = dynamic
+    }
+
+    private enum CodingKeys: String, CodingKey { case pageID, title, controls, dynamic }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let dynamic = try c.decodeIfPresent(DynamicPageKind.self, forKey: .dynamic)
+        // A dynamic page may leave `controls` out; a normal page must have it.
+        let controls = dynamic == nil
+            ? try c.decode([ControlConfig].self, forKey: .controls)
+            : try c.decodeIfPresent([ControlConfig].self, forKey: .controls) ?? []
+        self.init(pageID: try c.decode(String.self, forKey: .pageID),
+                  title: try c.decode(String.self, forKey: .title), controls: controls, dynamic: dynamic)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(pageID, forKey: .pageID)
+        try c.encode(title, forKey: .title)
+        try c.encode(controls, forKey: .controls)
+        try c.encodeIfPresent(dynamic, forKey: .dynamic)
     }
 }
 
@@ -130,6 +155,14 @@ public enum ConfigError: Error, Equatable, Sendable {
     case unknownPage(controlID: String, pageID: String)
     /// A field the action passes to macOS is malformed (`Action.hasValidFields`).
     case invalidAction(controlID: String)
+    /// A dynamic page lists controls of its own (protocol.md 7.5).
+    case dynamicPageHasControls(pageID: String)
+    /// Two pages of the same dynamic kind.
+    case duplicateDynamicPage(DynamicPageKind)
+    /// IDs starting with `deckos.` belong to the host's generated controls and pages.
+    case reservedID(String)
+    /// Dynamic pages need at least a 3 × 3 grid.
+    case gridTooSmallForDynamicPage
 }
 
 extension HostConfig {
@@ -154,12 +187,24 @@ extension HostConfig {
     public func validate(grid: Grid) throws {
         guard !pages.isEmpty else { throw ConfigError.emptyPages }
         var pageIDs = Set<String>()
-        for page in pages where !pageIDs.insert(page.pageID).inserted {
-            throw ConfigError.duplicatePageID(page.pageID)
+        var dynamicKinds = Set<DynamicPageKind>()
+        for page in pages {
+            guard !page.pageID.hasPrefix(DynamicLayout.reservedPrefix) else {
+                throw ConfigError.reservedID(page.pageID)
+            }
+            guard pageIDs.insert(page.pageID).inserted else { throw ConfigError.duplicatePageID(page.pageID) }
+            if let kind = page.dynamic {
+                guard page.controls.isEmpty else { throw ConfigError.dynamicPageHasControls(pageID: page.pageID) }
+                guard dynamicKinds.insert(kind).inserted else { throw ConfigError.duplicateDynamicPage(kind) }
+                guard DynamicLayout.supports(grid) else { throw ConfigError.gridTooSmallForDynamicPage }
+            }
         }
         var controlIDs = Set<String>()
         for page in pages {
             for control in page.controls {
+                guard !control.controlID.hasPrefix(DynamicLayout.reservedPrefix) else {
+                    throw ConfigError.reservedID(control.controlID)
+                }
                 guard controlIDs.insert(control.controlID).inserted else {
                     throw ConfigError.duplicateControlID(control.controlID)
                 }
@@ -206,12 +251,19 @@ extension HostConfig {
         pages.flatMap(\.controls).filter { $0.action?.isScript == true && !$0.enabled }
     }
 
-    /// The layout sent to remotes: positions only, no actions (K1, K2).
+    /// The layout sent to remotes: positions only, no actions (K1, K2). Dynamic pages get their
+    /// fixed slots, and their menus come last as hidden pages (protocol.md 7.5): the layout
+    /// depends only on the file, so app and audio lists never change `layoutRevision`.
     public func layout(grid: Grid, currentPageID: String? = nil) -> Layout {
-        let pageLayouts = pages.map { page in
-            PageLayout(pageID: page.pageID, title: page.title, controls: page.controls.map(\.layout))
+        var pageLayouts = pages.map { page in
+            PageLayout(pageID: page.pageID, title: page.title,
+                       controls: page.dynamic.map { DynamicLayout.controls($0, grid: grid) }
+                           ?? page.controls.map(\.layout))
         }
-        let current = currentPageID.flatMap { id in pages.contains { $0.pageID == id } ? id : nil }
+        for kind in DynamicPageKind.allCases where pages.contains(where: { $0.dynamic == kind }) {
+            pageLayouts.append(DynamicLayout.menuPage(kind, grid: grid))
+        }
+        let current = currentPageID.flatMap { id in pageLayouts.contains { $0.pageID == id } ? id : nil }
             ?? pages.first?.pageID ?? ""
         return Layout(grid: grid, pages: pageLayouts, currentPageID: current)
     }
@@ -219,8 +271,10 @@ extension HostConfig {
     /// Permissions needed by the controls that can run (enabled, with an action). DeckHost asks
     /// for these at launch and explains them in its menu (security.md 10).
     public var requiredPermissions: Set<HostPermission> {
+        // The apps page moves windows to other displays (security.md 5.1).
         Set(pages.flatMap(\.controls).filter(\.enabled).compactMap(\.action)
             .flatMap(\.requiredPermissions))
+            .union(pages.contains { $0.dynamic == .apps } ? [.accessibility] : [])
     }
 
     public func control(id: String) -> ControlConfig? {
