@@ -21,6 +21,14 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case mediaNowPlaying = "media.nowPlaying"
     /// Weather for the city set on the Mac, from Open-Meteo (security.md 5.7).
     case weather = "weather"
+    /// This Mac's CPU, GPU, memory and network over the last two minutes (security.md 5.8).
+    case macCPU = "mac.cpu"
+    case macGPU = "mac.gpu"
+    case macMemory = "mac.memory"
+    case macNetwork = "mac.network"
+
+    /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
+    public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -33,6 +41,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .claudeSessionList: return "Claude oturumları"
         case .mediaNowPlaying: return "Şimdi Çalıyor"
         case .weather: return "Hava"
+        case .macCPU: return "CPU"
+        case .macGPU: return "GPU"
+        case .macMemory: return "Bellek"
+        case .macNetwork: return "Ağ"
         }
     }
 }
@@ -204,6 +216,8 @@ public struct DashboardState: Equatable, Sendable {
     public var nowPlaying = NowPlayingTracker()
     /// Nil until the first forecast arrived (security.md 5.7).
     public var weather: WeatherCard?
+    /// Mac stats, the last two minutes (security.md 5.8).
+    public var system = SystemStats()
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -280,6 +294,8 @@ public struct DashboardState: Equatable, Sendable {
         case .weather:
             guard let weather else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
             return ControlState(title: title, subtitle: weather.subtitle, weather: weather)
+        case .macCPU, .macGPU, .macMemory, .macNetwork:
+            return system.state(for: source, title: title)
         }
     }
 

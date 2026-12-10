@@ -18,6 +18,8 @@ struct TileView: View {
     let note: String?
     /// A short list, e.g. Claude Code sessions (protocol.md 7.6).
     let rows: [TileRow]?
+    /// Chart colour (protocol.md 7.6); orange when absent.
+    var tint: TileTint? = nil
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -27,6 +29,16 @@ struct TileView: View {
     let onUp: () -> Void
     let onCancel: () -> Void
     @State private var isDown = false
+
+    private var chartColor: Color {
+        switch tint {
+        case .green: return .green
+        case .blue: return .blue
+        case .pink: return .pink
+        case .purple: return .purple
+        case .orange, nil: return DeckStyle.warn
+        }
+    }
 
     private var lines: (main: String, detail: String?) {
         let parts = subtitle.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
@@ -191,7 +203,7 @@ struct TileView: View {
                 }
             }
             Spacer(minLength: 0)
-            Sparkline(values: series, color: DeckStyle.warn)
+            Sparkline(values: series, color: chartColor)
                 .frame(maxHeight: 110)
             if let note {
                 Text(note)

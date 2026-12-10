@@ -61,6 +61,8 @@ final class HostServer {
     private let nowPlaying = NowPlayingMonitor()
     /// Open-Meteo weather for the weather tile (security.md 5.7).
     private let weather = WeatherMonitor()
+    /// CPU, GPU, memory and network for `mac.*` tiles (security.md 5.8).
+    private let system = SystemMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -141,7 +143,18 @@ final class HostServer {
         weather.onFailureChange = { [weak self] in self?.onEvent(.weatherChanged) }
         weather.start()
         configureWeather(core.config)
+        system.onSample = { [weak self] stats in
+            guard let self else { return }
+            self.core.dashboard.system = stats
+            self.broadcastStates()
+        }
+        system.enabled = Self.hasSystemTile(core.config)
+        system.start()
         loadIcons()
+    }
+
+    static func hasSystemTile(_ config: HostConfig) -> Bool {
+        config.pages.contains { $0.controls.contains { $0.show?.isSystemStat == true } }
     }
 
     private func configureWeather(_ config: HostConfig) {
@@ -211,6 +224,8 @@ final class HostServer {
         core.replaceConfig(config)
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
         configureWeather(config)
+        let systemTile = Self.hasSystemTile(config)
+        if system.enabled != systemTile { system.enabled = systemTile }
         loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
