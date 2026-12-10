@@ -310,26 +310,36 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
   varsayılan olarak dışa aktarılmaz; deckOS bunları açan bir ayar önermez ve log ucunu
   (`/v1/logs`) kabul etmez.
 
-### 5.4 Claude Code oturum listesi (HTTP hook'ları)
+### 5.4 Claude Code oturum listesi (hook'lar)
 
-`claude.sessionList` kutucuğu Claude Code'un belgeli HTTP hook'larını kullanır: Claude Code her
-olayda hook girdisini 5.3'teki aynı dinleyicinin `POST /v1/claude/hooks` yoluna gönderir. Aynı
-sınırlar geçerlidir (yalnızca 127.0.0.1, `Host` kontrolü, 8 KiB başlık, 1 MiB gövde, 4 bağlantı).
+`claude.sessionList` kutucuğu Claude Code'un belgeli hook'larını kullanır. DeckHost'un menüsündeki
+"Claude Code köprüsünü kur…" `deckos-claude-hook` betiğini de (0700, köprünün yanında) yazar ve
+`hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost değiştirmez.
 
-- Kullanılan olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
-  `Notification`, `Stop`, `SessionEnd`. Gövdeden yalnızca `session_id` (yalnızca harf, rakam,
-  `-`, en fazla 64), `hook_event_name`, `notification_type` ve `cwd`'nin **son bileşeni**
-  (klasör adı, kontrol karakterleri atılır, en fazla 32 karakter) alınır. İstem metni, araç
-  girdisi ve çıktısı, komutlar, `transcript_path` ve `last_assistant_message` okunmaz.
+- Olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
+  `Stop`, `SessionEnd`. Her biri betiği **komut hook'u** olarak çalıştırır (3 sn zaman aşımı).
+- **HTTP hook değil, komut hook'u:** Claude Code bir HTTP hook'un 2xx JSON yanıtını hook kararı
+  olarak okur (ör. `PreToolUse`'ta `permissionDecision: "allow"` izin sorusunu atlar). 4318'i
+  DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) tutabilir. Bu
+  yüzden hook girdisi doğrudan gönderilmez: betik Mac'te `plutil` ile yalnızca dört alanı alır ve
+  yalnızca onları `curl` ile `127.0.0.1:4318/v1/claude/hooks`'a yollar; yanıtı atar, hiçbir şey
+  yazdırmaz, her zaman 0 ile çıkar. Böylece portu kim tutarsa tutsun istem, komut, araç verisi
+  görmez ve Claude Code'a karar döndüremez.
+- Gönderilen alanlar: `session_id` (yalnızca harf, rakam, `-`; değilse hiçbir şey gönderilmez),
+  `hook_event_name` (yalnızca harf), `notification_type` (yalnızca `a-z` ve `_`), `cwd`'nin **son
+  bileşeni** (kontrol karakterleri, `"` ve `\` atılır). Portu tutan sahte bir dinleyici en çok
+  oturum kimliklerini ve klasör adlarını görür.
+- DeckHost tarafında aynı dinleyici ve sınırlar (5.3; aynı anda en fazla 16 bağlantı). Gövde
+  güvenilmez girdidir: `ClaudeHookEvent` aynı kuralları yeniden uygular, klasör adını en fazla 32
+  karaktere kırpar. Sahte bir istek yalnızca listeyi bozar; hiçbir eylem tetiklemez.
 - iPad'e oturum başına yalnızca klasör adı, durum (`running`, `waiting`, `idle`) ve o durumdaki
-  süre gider (Efe kararı, 2026-12-10). Oturum kimliği ve tam yol iPad'e gitmez.
-- DeckHost her isteğe `200 {}` yanıt verir ve hiçbir karar döndürmez: bu hook'lar Claude
-  Code'un ne yaptığını değiştiremez. DeckHost kapalıysa bağlantı reddedilir, Claude Code bunu
-  engellemeyen hata sayar ve devam eder. 1 MiB'tan büyük bir araç girdisi/çıktısı 413 alır; bu da
-  engellemez.
+  süre gider (Efe kararı, 2026-12-10). Oturum kimliği ve tam yol iPad'e gitmez. Kutucuk verisi
+  VPN üzerinden de gider; klasör adları da buna dahildir.
 - En fazla 32 oturum tutulur; 2 saattir hook gelmeyen oturum düşer (kapanan terminal
-  `SessionEnd` göndermeyebilir). Sahte bir istek yalnızca listeyi bozar; hiçbir eylem tetiklemez.
-- Kutucuk verisi VPN üzerinden de gider; klasör adları da buna dahildir.
+  `SessionEnd` göndermeyebilir).
+- Bilinen sınırlar: izin verildikten sonra araç bitene (`PostToolUse`) kadar oturum "bekliyor"
+  görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
+  ya da yeni isteme kadar "çalışıyor" kalır.
 
 ## 6. Anahtar ve veri saklama
 

@@ -100,7 +100,16 @@ final class ClaudeSessionsTests: XCTestCase {
         XCTAssertEqual(s.subtitle, "1 bekliyor\n1 çalışıyor · 1 boşta")
         XCTAssertEqual(s.rows, [TileRow(label: "deckOS", status: "waiting", detail: "3 dk"),
                                 TileRow(label: "mixr", status: "running", detail: "<1 dk"),
-                                TileRow(label: "Oturum 3", status: "idle", detail: "1 sa 5 dk")])
+                                TileRow(label: "Adsız oturum", status: "idle", detail: "1 sa 5 dk")])
+    }
+
+    func testSessionListSingleStatusHasOneLine() {
+        var t = ClaudeSessionTracker()
+        t.apply(event("UserPromptSubmit", session: "a"), at: now)
+        t.apply(event("UserPromptSubmit", session: "b"), at: now)
+        let s = DashboardState(now: now, sessions: t.list(now: now))
+            .state(for: .claudeSessionList, title: nil, overVPN: false, pairedDevices: 1)
+        XCTAssertEqual(s.subtitle, "2 çalışıyor")
     }
 
     func testSessionListEmptyStates() {

@@ -11,7 +11,7 @@ import os
 final class OTLPReceiver {
     static let port: UInt16 = 4318
     /// Open connections at once; more are closed at once.
-    static let maxConnections = 4
+    static let maxConnections = 16
     /// A connection that has not sent a whole request by then is closed.
     static let timeout: TimeInterval = 10
 
@@ -47,7 +47,7 @@ final class OTLPReceiver {
                 guard let self else { return }
                 if case .failed(let error) = state {
                     self.log.error("OTLP listener failed: \(String(describing: error), privacy: .public)")
-                    self.failure = "127.0.0.1:\(Self.port) açılamadı (kullanımda olabilir); token/dk kutucuğu DeckHost yeniden açılana dek veri alamaz."
+                    self.failure = "127.0.0.1:\(Self.port) açılamadı (kullanımda olabilir); token/dk ve oturum listesi kutucukları DeckHost yeniden açılana dek veri alamaz."
                     self.onFailureChange()
                     self.listener?.cancel()
                     self.listener = nil

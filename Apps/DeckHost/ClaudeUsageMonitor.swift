@@ -101,16 +101,40 @@ enum ClaudeBridge {
         ("OTEL_METRIC_EXPORT_INTERVAL", "10000"),
     ]
 
-    /// Claude Code events that feed the session list (security.md 5.4), as HTTP hooks.
+    /// Claude Code events that feed the session list (security.md 5.4).
     static let hookEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                              "Notification", "Stop", "SessionEnd"]
 
-    /// The `hooks` block for settings.json: each event POSTs to the local listener, 2 s timeout.
-    /// If DeckHost is not running the call fails at once and Claude Code goes on (non-blocking).
+    static var hookScriptURL: URL {
+        scriptURL.deletingLastPathComponent().appendingPathComponent("deckos-claude-hook")
+    }
+
+    /// The hook command (security.md 5.4). A command hook, not an HTTP hook: whatever listens on
+    /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
+    /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
+    /// them, prints nothing and always exits 0. Raw string: no Swift escapes inside.
+    static let hookScript = #"""
+    #!/bin/sh
+    # deckOS: Claude Code hook -> DeckHost session list (security.md 5.4). Prints nothing.
+    body=$(head -c 1048576)
+    get() { printf '%s' "$body" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null; }
+    sid=$(get session_id); ev=$(get hook_event_name); nt=$(get notification_type); cwd=$(get cwd)
+    case "$sid" in ''|*[!A-Za-z0-9-]*) exit 0 ;; esac
+    case "$ev" in ''|*[!A-Za-z]*) exit 0 ;; esac
+    case "$nt" in *[!a-z_]*) nt="" ;; esac
+    # Folder name only; control characters, quotes and backslashes dropped (no JSON escaping needed).
+    folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')  # DeckHost cuts it to 32
+    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s"}'       "$sid" "$ev" "$nt" "$folder")
+    /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' --data-binary "$json"       http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
+    exit 0
+
+    """#
+
+    /// The `hooks` block for settings.json: every event runs the hook script (3 s timeout).
     static var hooksJSON: String {
-        let url = "http://127.0.0.1:\(OTLPReceiver.port)\(LocalHTTP.hooksPath)"
+        let command = "'\(hookScriptURL.path)'"
         let entries = hookEvents.map {
-            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"http\", \"url\": \"\(url)\", \"timeout\": 2 }] }]"
+            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", \"command\": \"\(command)\", \"timeout\": 3 }] }]"
         }
         return "\"hooks\": {\n" + entries.joined(separator: ",\n") + "\n}"
     }
@@ -124,6 +148,8 @@ enum ClaudeBridge {
                                attributes: [.posixPermissions: 0o700])
         try Data(script.utf8).write(to: scriptURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        try Data(hookScript.utf8).write(to: hookScriptURL, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hookScriptURL.path)
         let env = telemetryEnv.map { "    \"\($0.0)\": \"\($0.1)\"" }.joined(separator: ",\n")
         return """
         "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },

@@ -252,11 +252,12 @@ public struct DashboardState: Equatable, Sendable {
             let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
             let parts = [(ClaudeSessionStatus.waiting, "bekliyor"), (.running, "çalışıyor"), (.idle, "boşta")]
                 .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
-            let rows = sessions.prefix(ControlState.maxRows).enumerated().map { i, s in
-                TileRow(label: s.folder ?? "Oturum \(i + 1)", status: s.status.rawValue,
+            let rows = sessions.prefix(ControlState.maxRows).map { s in
+                TileRow(label: s.folder ?? "Adsız oturum", status: s.status.rawValue,
                         detail: Self.duration(now - s.since))
             }
-            return ControlState(title: title, subtitle: parts[0] + "\n" + parts.dropFirst().joined(separator: " · "),
+            let rest = parts.dropFirst().joined(separator: " · ")
+            return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
                                 rows: Array(rows))
         }
     }

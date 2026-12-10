@@ -50,9 +50,10 @@ struct TileView: View {
                         .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if let rows, !rows.isEmpty {
+                    if let rows, !rows.isEmpty, geo.size.height >= 132 {
                         // Title, big line and detail take about 110 pt; each row about 22 pt.
-                        let fit = max(1, Int((geo.size.height - 110) / 22))
+                        // A one-cell tile shows only the counts.
+                        let fit = Int((geo.size.height - 110) / 22)
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { _, row in
                                 TileRowView(row: row)

@@ -149,7 +149,7 @@ bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
     "OTEL_METRIC_EXPORT_INTERVAL": "10000"
 },
 "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "http", "url": "http://127.0.0.1:4318/v1/claude/hooks", "timeout": 2 }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "timeout": 3 }] }],
     "UserPromptSubmit": [ …aynısı… ],
     "PreToolUse": [ …aynısı… ],
     "PostToolUse": [ …aynısı… ],
