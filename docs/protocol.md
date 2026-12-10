@@ -426,7 +426,7 @@ kapanabilir, yeniden bağlanmak gerekmez.
 | Alan | Anlam |
 |---|---|
 | `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
-| `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
+| `folder` | Oturumun klasör adı (yol değil), işaretler dahil en fazla 32 karakter (işaret bölünmez); olmayabilir. |
 | `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
 | `summary` | Bash: komut. WebFetch: ham `url` dizesi olduğu gibi (işaretlenmiş); onaylanabilmesi için security.md 5.5 "URL kuralı"na uymalıdır. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, ev klasöründeyse `~/…`, değilse mutlak). En fazla 300 karakter ve 6 satır; sınır işaretlemeden önceki ham metne uygulanır. |
 | `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
