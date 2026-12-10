@@ -22,6 +22,8 @@ final class HostServer {
         case desktopChanged
         /// The local OTLP receiver could not start (menu text).
         case tokenReceiverChanged
+        /// A device finished auth or a connection closed (menu: who is connected).
+        case connectionsChanged
     }
 
     let core: HostCore
@@ -116,6 +118,11 @@ final class HostServer {
 
     /// Why the Claude Code token receiver is not running, for the menu.
     var tokenReceiverFailure: String? { tokens.failure }
+
+    /// Devices with an authenticated connection now, for the menu.
+    var connectedDeviceIDs: Set<String> {
+        Set(connections.values.compactMap { $0.session?.deviceID })
+    }
 
     /// Connected displays, for the menu (names to use in `app.open` `display`).
     var displays: [DisplayInfo] { core.desktop.displays }
@@ -324,7 +331,10 @@ final class HostServer {
         let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log, overVPN: verdict == .vpn)
         let key = ObjectIdentifier(driver)
         driver.onEvent = { [weak self] output in self?.handle(output) }
-        driver.onClose = { [weak self] in self?.connections[key] = nil }
+        driver.onClose = { [weak self] in
+            self?.connections[key] = nil
+            self?.onEvent(.connectionsChanged)
+        }
         connections[key] = driver
         driver.start()
     }
@@ -336,6 +346,7 @@ final class HostServer {
         case .authenticated(let id):
             core.touchDevice(id: id)
             persistDevices()
+            onEvent(.connectionsChanged)
         case .send, .close, .runAction, .runInput, .runDynamic:
             break   // handled by the driver
         }
