@@ -211,6 +211,7 @@ final class ConnectionDriver {
     private let log: Logger
     private(set) var session: HostConnection?
     let acceptedAt = HostServer.now
+    private var wasAuthenticated = false
     var onEvent: (HostOutput) -> Void = { _ in }
     var onClose: () -> Void = {}
     private var closed = false
@@ -281,12 +282,13 @@ final class ConnectionDriver {
                 logIfRefusal(data)
                 send(data)
             case .close:
-                logClose(session?.isAuthenticated == true ? "closed" : "closed before auth")
+                logClose(wasAuthenticated ? "closed" : "closed before auth")
                 closeAfterPendingSends(nw)
                 finish()
             case .runAction(let controlID, let inputID):
                 run(controlID: controlID, inputID: inputID)
             case .pairingPending, .pairingAbandoned, .authenticated:
+                if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
             }
         }
