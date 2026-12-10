@@ -64,6 +64,10 @@ eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yap
 belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
 
+Dinamik sayfalarda da (bölüm 5.1) remote yalnızca host'un ürettiği bir yuva kimliği
+(`deckos.apps.3`) gönderir. Hangi uygulamanın, ekranın ya da ses cihazının kastedildiğini host
+kendi listesinden çözer; pid, bundle ID, uygulama adı ya da cihaz UID'si remote'tan hiç gelmez.
+
 ### K2. Eylemler yalnızca Mac'te tanımlanır
 
 Eylem tanımları yalnızca Mac'teki yapılandırmada yaşar ve yalnızca Mac'teki arayüzle ya da
@@ -226,6 +230,34 @@ halkasını sınırlar. Eylem tiplerine göre:
 | Mixr (uygulama sesi, sessiz, çıkış) | Basma ya da 0...1 sayı | Bölüm 8; değer Mixr'da da kırpılır |
 | Kabuk, AppleScript | Yalnızca "basıldı" | K3, K4, K8; varsayılan kapalı |
 | Sayfa/klasör | Yalnızca "basıldı" | Yalnızca görünümü değiştirir |
+| Uygulama aç, ekran seçerek (`display`) | Yalnızca "basıldı" | Ekran adı Mac'teki yapılandırmada; pencere taşımak Erişilebilirlik izni ister; ekran bağlı değilse yalnızca açılır |
+| Dinamik: uygulamayı öne getir, ekrana taşı, kapat | Yalnızca "basıldı" (yuva kimliği) | Bölüm 5.1 |
+| Dinamik: oynat/duraklat (Müzik, Spotify) | Yalnızca "basıldı" | Sabit AppleScript metni, izin listesindeki uygulamalar; Otomasyon izni (K3) |
+| Dinamik: uygulama sesi, sessiz, çıkış cihazı | Basma ya da 0...1 sayı | Mixr üzerinden (bölüm 8); `appID` ve `outputUID` Mixr'ın kendi listesinden |
+
+### 5.1 Dinamik sayfalar (Aşama 6)
+
+- Listeler yalnızca Mac'te oluşur: açık uygulamalar `NSWorkspace` (yalnızca Dock'ta görünen,
+  `regular` uygulamalar), ekranlar `NSScreen`, ses çalan uygulamalar ve cihazlar Mixr'ın API'si.
+- Menü hedefi basıldığı anda bağlanır (protocol.md 7.5): "Kapat" ve "taşı" yalnızca menüyü
+  açarken yuvada olan uygulamaya gider. Host eylemden önce o pid'in hâlâ çalıştığını ve aynı
+  bundle ID'yi taşıdığını denetler (pid yeniden kullanılmış olabilir); tutmazsa `action_failed`.
+- "Kapat" normal çıkıştır (`NSRunningApplication.terminate`): uygulama kaydedilmemiş iş için
+  kendi sorusunu sorar. Zorla kapatma (`forceTerminate`, `kill`) yoktur. Finder listede
+  görünür ama "Kapat" onda devre dışıdır. İki dokunuş gerekir (yuva, sonra "Kapat"); "Mac'te
+  onay iste" varsayılan olarak kapalıdır, çünkü eylem geri alınabilir (uygulama yeniden açılır)
+  ve kayıp riskini uygulamanın kendi sorusu karşılar (K8).
+- Pencere taşıma Erişilebilirlik API'siyle (`AXUIElement` konum ve boyut) yalnızca hedef
+  uygulamanın standart, küçültülmemiş pencerelerine uygulanır; tam ekran pencereler taşınmaz.
+  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır.
+- Oynat/duraklat yalnızca izin listesindeki uygulamalar (Müzik `com.apple.Music`, Spotify
+  `com.spotify.client`) için, sabit `tell application id "<bundle ID>" to playpause` metniyle
+  çalışır. Metin DeckCore'daki sabittir; ağdan gelen hiçbir değer içine girmez (K3). Tarayıcı ve
+  GeForce NOW gibi uygulamalar için güvenilir bir genel API olmadığından yalnızca ses ve sessiz
+  sunulur.
+- iPad'e giden yeni veri yalnızca görünüm verisidir: uygulama adları, ekran adları, ses cihazı
+  adları. VPN üzerinden de gönderilir; gizli sayılmaz ama bu belge onu açıkça kaydeder.
+- Bu eylemlerin hepsi tipli yerleşik eylemlerdir; VPN üzerinden de çalışırlar (bölüm 9).
 
 ## 6. Anahtar ve veri saklama
 
@@ -310,8 +342,8 @@ Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
 | İzin / ayar | Neden | Nasıl |
 |---|---|---|
 | Yerel Ağ (macOS 15+) | Dinleme ve Bonjour | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
-| Erişilebilirlik | Kısayol ve medya tuşu olayı göndermek | TCC; ayar yoksa tuş "izin gerekli" rozeti gösterir |
-| Otomasyon (Apple Events) | AppleScript, hedef uygulama başına | `NSAppleEventsUsageDescription` ve hardened runtime yetkisi `com.apple.security.automation.apple-events` |
+| Erişilebilirlik | Kısayol ve medya tuşu olayı göndermek, pencereyi başka ekrana taşımak (bölüm 5.1) | TCC; ayar yoksa tuş "izin gerekli" rozeti gösterir |
+| Otomasyon (Apple Events) | AppleScript; Müzik ve Spotify'da oynat/duraklat (bölüm 5.1), hedef uygulama başına | `NSAppleEventsUsageDescription` ve hardened runtime yetkisi `com.apple.security.automation.apple-events` |
 | Keychain | Host anahtarı | Kendi öğeleri; ek yetki yok |
 | Hardened runtime | Notarize ve kod enjeksiyonuna karşı | Açık |
 | App Sandbox | Kapalı | Erişilebilirlik ile olay gönderme, keyfi Apple Events ve kabuk eylemleri sandbox ile çalışmaz. Bu, K1-K8'i daha önemli kılar. |
@@ -364,6 +396,11 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   (`media.key`: oynat/duraklat, sonraki/önceki, ses aç/kıs/kapat) Mac klavyesinin sistem olayını
   gönderir ve Erişilebilirlik izni ister; ağdan yalnızca "basıldı" gelir (K3). Kaynak adres
   süzgeci (bölüm 7) ve VPN erişimi (bölüm 9) uygulandı.
+- Aşama 6 (dinamik sayfalar) durumu: uygulama ve ses sayfaları, menüler, ekrana taşıma, normal
+  çıkış ve Müzik/Spotify oynat/duraklat bölüm 5.1'e göre uygulandı
+  (`DeckCore/DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`).
+  `app.open`'ın isteğe bağlı `display` alanı ekran adıyla eşleşir; eşleşen ekran yoksa uygulama
+  yalnızca açılır.
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
   (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`
