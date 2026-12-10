@@ -302,7 +302,9 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   kuralın sayfasına götürür; kural bitince bağlantı hâlâ o sayfadaysa önceki sayfasına döner.
   Son 15 sn'de `input` ya da `prompt.answer` gönderen bağlantı taşınmaz, sessizleşince taşınır.
   Hiçbir kural geçerli değilken `idleHomeMinutes` boyunca girdi gelmeyen bağlantı ilk sayfaya
-  döner. Ping/pong girdi sayılmaz.
+  döner. Ping/pong girdi sayılmaz; basılı tuş ya da tutulan fader varken de taşınmaz. Kural
+  bittiğinde boşta kalma süresi zaten dolmuşsa doğrudan ilk sayfaya gidilir. Otomatik geçişler de
+  sayfa geçmişine eklenir (`back` onları da geri alır).
 
 ### 7.4 İkonlar
 

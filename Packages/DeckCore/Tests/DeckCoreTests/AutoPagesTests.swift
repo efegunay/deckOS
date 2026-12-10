@@ -13,6 +13,7 @@ final class AutoPagesTests: XCTestCase {
             ]),
             PageConfig(pageID: "media", title: "Medya", controls: [
                 ControlConfig(controlID: "toHome2", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "home"))),
+                ControlConfig(controlID: "play", kind: .key, col: 1, row: 0, action: .mediaKey(.playPause)),
             ]),
             PageConfig(pageID: "home", title: "Ev", controls: [
                 ControlConfig(controlID: "toMain", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "main"))),
@@ -100,6 +101,66 @@ final class AutoPagesTests: XCTestCase {
         c.frontmostBundleID = nil
         link.advance(to: 80)
         XCTAssertEqual(link.shown, ["home", "media", "home"])
+    }
+
+    func testReturnWaitsForQuietInsteadOfBeingDropped() {
+        let c = core(rules: [AutoPageRule(when: .appFront, app: "us.zoom.xos", page: "media")])
+        let link = Link(c, app: app)
+        c.frontmostBundleID = "us.zoom.xos"
+        link.advance(to: 20)
+        XCTAssertEqual(link.shown, ["media"])
+        link.tap("play")  // any input counts as a touch, even one that fails on the Mac
+        c.frontmostBundleID = nil
+        link.advance(to: 30)
+        XCTAssertEqual(link.shown, ["media"], "touched: wait")
+        link.advance(to: 40)
+        XCTAssertEqual(link.shown, ["media", "main"], "then back to the page before")
+    }
+
+    func testSecondRuleRemembersWhereTheUserWent() {
+        let c = core(rules: [AutoPageRule(when: .appFront, app: "a", page: "media"),
+                             AutoPageRule(when: .mediaPlaying, page: "main")])
+        let link = Link(c, app: app)
+        link.advance(to: 1)
+        link.tap("toHome")                     // the user is on "home"
+        link.advance(to: 20)
+        c.frontmostBundleID = "a"
+        link.advance(to: 21)
+        XCTAssertEqual(link.shown, ["home", "media"])
+        link.tap("toHome2")                    // leaves the rule's page
+        c.frontmostBundleID = "b"
+        link.advance(to: 60)
+        XCTAssertEqual(link.shown, ["home", "media", "home"], "rule ended off its page: stays")
+        c.frontmostBundleID = "a"
+        link.advance(to: 61)
+        XCTAssertEqual(link.shown.last, "media")
+        c.frontmostBundleID = nil
+        link.advance(to: 62)
+        XCTAssertEqual(link.shown.last, "home", "back to where the user was when this rule began")
+    }
+
+    func testLongRuleEndsStraightOnTheFirstPage() {
+        let c = core(rules: [AutoPageRule(when: .appFront, app: "a", page: "home")])
+        let link = Link(c, app: app)
+        link.tap("toMedia")
+        link.advance(to: 20)
+        c.frontmostBundleID = "a"
+        link.advance(to: 21)
+        link.advance(to: 400)
+        c.frontmostBundleID = nil
+        link.advance(to: 405)
+        XCTAssertEqual(link.shown, ["media", "home", "main"], "one move, not media then main")
+    }
+
+    func testClaudeWaitingAndRuleCap() {
+        let c = core(rules: [AutoPageRule(when: .claudeWaiting, page: "home")])
+        XCTAssertNil(c.autoPageTarget)
+        c.dashboard.sessions = [ClaudeSessionInfo(sessionID: "s", folder: "x", status: .waiting, since: 0, lastSeen: 0)]
+        XCTAssertEqual(c.autoPageTarget, "home")
+        let many = (0..<20).map { #"{"when": "media.playing", "page": "p\#($0)"}"# }.joined(separator: ",")
+        let json = #"{"schemaVersion": 1, "pages": [], "autoPages": [\#(many)]}"#
+        let config = try? JSONDecoder().decode(HostConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config?.autoPages.count, AutoPages.maxRules)
     }
 
     func testFirstMatchingRuleWinsAndMissingPagesAreSkipped() {

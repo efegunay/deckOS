@@ -446,25 +446,31 @@ public final class HostConnection {
     /// Page rules and idle return (config.md `autoPages`, `idleHomeMinutes`; protocol.md 7.3).
     /// A connection touched in the last `touchGrace` seconds is left alone until it is quiet.
     private func autoPage(now: Double) -> [HostOutput] {
-        let quiet = now - lastTouch >= AutoPages.touchGrace
+        // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
+        let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
         let target = core.autoPageTarget
+        let first = core.config.layout(grid: core.grid).pages.first?.pageID
+        let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
         if target != autoShown {
+            // A start or an end waits until the connection is quiet; nothing is dropped.
+            guard quiet else { return [] }
+            let shown = shownPageID
             if let target {
-                guard quiet else { return [] }
-                if autoShown == nil { pageBeforeAuto = shownPageID }
+                // A new rule, or the user left the previous rule's page: remember where they are.
+                if autoShown == nil || shown != autoShown { pageBeforeAuto = shown }
                 autoShown = target
                 return showPage(.go(pageID: target))
             }
-            // The rule stopped: go back only if the page is still the one it showed.
-            let shown = autoShown
+            // The rule stopped: go back only if the page is still the one it showed; straight to
+            // the first page if the idle time already passed (one move, not two).
+            let ruled = autoShown
             let before = pageBeforeAuto
             autoShown = nil
             pageBeforeAuto = nil
-            if quiet, shownPageID == shown, let before { return showPage(.go(pageID: before)) }
-            return []
+            guard shown == ruled, let before else { return [] }
+            return showPage(.go(pageID: idleExpired ? (first ?? before) : before))
         }
-        if target == nil, let idle = core.idleHomeSeconds, now - lastTouch >= idle,
-           let first = core.config.layout(grid: core.grid).pages.first?.pageID, shownPageID != first {
+        if target == nil, idleExpired, quiet, let first, shownPageID != first {
             return showPage(.go(pageID: first))
         }
         return []

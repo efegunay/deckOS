@@ -44,6 +44,7 @@ final class HostServer {
     private var ticks = 0
     private var connections: [ObjectIdentifier: ConnectionDriver] = [:]
     private var timer: Timer?
+    private var frontmostObserver: NSObjectProtocol?
     private let runner = ActionRunner()
     private let mixr = MixrClient()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
@@ -88,7 +89,7 @@ final class HostServer {
         updateListening()
         // The frontmost app, for `app.front` page rules; the tick applies them (AutoPages.swift).
         core.frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        NSWorkspace.shared.notificationCenter.addObserver(
+        frontmostObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
