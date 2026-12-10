@@ -129,6 +129,13 @@ final class RemoteController: ObservableObject {
         connection?.press(controlID: controlID, event: event)
     }
 
+    /// A button inside a Now Playing card (protocol.md 6.1): one `down` with a fixed `part`;
+    /// the Mac never records it as held, so no `up` follows.
+    func mediaPress(_ controlID: String, _ part: MediaPart) {
+        guard prompts.current == nil else { return }
+        connection?.press(controlID: controlID, event: .down, part: part)
+    }
+
     // MARK: Fader and rotary (protocol.md 6.2, 6.3)
 
     /// At most 30 `change`/`delta` messages per second per control; in between, the latest
@@ -208,17 +215,28 @@ final class RemoteController: ObservableObject {
         let current = view.layout.pages.first { $0.pageID == view.layout.currentPageID }
         let currentIDs = Set(current?.controls.map(\.controlID) ?? [])
         var first: [String] = [], rest: [String] = []
+        // Keep in memory only icons some control names now, so covers do not pile up.
+        let named = Set(view.states.values.flatMap {
+            [$0.iconHash, $0.media?.artworkHash, $0.media?.appIconHash].compactMap { $0 }
+        })
+        if icons.keys.contains(where: { !named.contains($0) }) {
+            icons = icons.filter { named.contains($0.key) }
+            iconCache.keepInMemory(named)
+        }
         for (id, state) in view.states {
-            guard let hash = state.iconHash, icons[hash] == nil else { continue }
-            if !notOnDisk.contains(hash), let image = iconCache.image(hash) {
-                icons[hash] = image
-                continue
-            }
-            notOnDisk.insert(hash)
-            if currentIDs.contains(id) {
-                first.append(hash)
-            } else {
-                rest.append(hash)
+            // Keys name one icon; a Now Playing card its cover and app icon (7.4, 7.6).
+            let hashes = [state.iconHash, state.media?.artworkHash, state.media?.appIconHash].compactMap { $0 }
+            for hash in hashes where icons[hash] == nil {
+                if !notOnDisk.contains(hash), let image = iconCache.image(hash) {
+                    icons[hash] = image
+                    continue
+                }
+                notOnDisk.insert(hash)
+                if currentIDs.contains(id) {
+                    first.append(hash)
+                } else {
+                    rest.append(hash)
+                }
             }
         }
         let wanted = first.sorted() + rest.sorted()
@@ -552,7 +570,15 @@ struct DeckGrid: View {
                     Group {
                         switch control.kind {
                         case .key:
-                            if let subtitle = state?.subtitle {
+                            if let media = state?.media {
+                                // Now Playing card (protocol.md 7.6).
+                                NowPlayingCard(media: media,
+                                               artwork: media.artworkHash.flatMap { controller.icons[$0] },
+                                               appIcon: media.appIconHash.flatMap { controller.icons[$0] },
+                                               enabled: controller.connected && media.controls != false,
+                                               connected: controller.connected,
+                                               onPart: { controller.mediaPress(control.controlID, $0) })
+                            } else if let subtitle = state?.subtitle {
                                 // A dashboard tile (protocol.md 7.6).
                                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
                                          series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,

@@ -17,6 +17,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case claudeTokenRate = "claude.tokenRate"
     /// Claude Code sessions from hooks: which wait for you, run or are idle (security.md 5.4).
     case claudeSessionList = "claude.sessionList"
+    /// What Music or Spotify plays, with previous, play/pause and next (security.md 5.6).
+    case mediaNowPlaying = "media.nowPlaying"
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -27,6 +29,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .deckosConnection: return "deckOS"
         case .claudeTokenRate: return "Claude token/dk"
         case .claudeSessionList: return "Claude oturumları"
+        case .mediaNowPlaying: return "Şimdi Çalıyor"
         }
     }
 }
@@ -194,6 +197,8 @@ public struct DashboardState: Equatable, Sendable {
     public var tokens: ClaudeTokenRate?
     /// Nil until the first Claude Code hook arrived; then the current list (may be empty).
     public var sessions: [ClaudeSessionInfo]?
+    /// Music or Spotify on this Mac (security.md 5.6).
+    public var nowPlaying = NowPlayingTracker()
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -259,6 +264,14 @@ public struct DashboardState: Equatable, Sendable {
             let rest = parts.dropFirst().joined(separator: " · ")
             return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
                                 rows: Array(rows))
+        case .mediaNowPlaying:
+            // `subtitle` and `value` are what an older remote draws (protocol.md 7.6).
+            let media = nowPlaying.shown ?? .idle
+            var progress: Double?
+            if let d = media.duration, d > 0, let p = media.position { progress = min(max(p / d, 0), 1) }
+            return ControlState(title: title, value: progress,
+                                subtitle: [media.title, media.artist].compactMap { $0 }.joined(separator: "\n"),
+                                media: media)
         }
     }
 

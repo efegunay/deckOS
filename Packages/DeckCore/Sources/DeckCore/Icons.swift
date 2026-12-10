@@ -15,8 +15,12 @@ public struct IconStore: Equatable, Sendable {
     private var appIcons: [String: String] = [:]
     /// Key symbol (protocol.md 7.4) to the hash of its rendered icon.
     private var symbolIcons: [KeySymbol: String] = [:]
+    /// Now Playing cover art hashes, oldest first (security.md 5.6).
+    private var artworks: [String] = []
     /// Bound on stored app icons, so a Mac with many apps cannot grow this without limit.
     public static let maxAppIcons = 256
+    /// Covers kept, so a remote still fetching the previous one gets it (security.md 5.6).
+    public static let maxArtworks = 4
 
     public init() {}
 
@@ -35,7 +39,7 @@ public struct IconStore: Equatable, Sendable {
         // Drop the old bytes unless another app or a symbol has the same icon.
         if let old = appIcons[bundleID], old != h,
            !appIcons.contains(where: { $0.key != bundleID && $0.value == old }),
-           !symbolIcons.values.contains(old) {
+           !symbolIcons.values.contains(old), !artworks.contains(old) {
             bytes[old] = nil
         }
         appIcons[bundleID] = h
@@ -53,6 +57,23 @@ public struct IconStore: Equatable, Sendable {
         symbolIcons[symbol] = h
         bytes[h] = png
         return true
+    }
+
+    /// Stores a Now Playing cover (PNG, at most `Limits.iconMaxBytes`) and returns its hash, or
+    /// nil if empty or too big. Keeps the newest `maxArtworks`; older bytes are dropped unless an
+    /// app or symbol icon has the same hash.
+    @discardableResult
+    public mutating func setArtwork(png: Data) -> String? {
+        guard !png.isEmpty, png.count <= Limits.iconMaxBytes else { return nil }
+        let h = Self.hash(png)
+        artworks.removeAll { $0 == h }
+        artworks.append(h)
+        bytes[h] = png
+        while artworks.count > Self.maxArtworks {
+            let old = artworks.removeFirst()
+            if !appIcons.values.contains(old), !symbolIcons.values.contains(old) { bytes[old] = nil }
+        }
+        return h
     }
 
     public func iconHash(symbol: KeySymbol?) -> String? {

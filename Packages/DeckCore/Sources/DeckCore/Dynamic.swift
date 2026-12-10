@@ -98,6 +98,8 @@ public enum HostAppAction: Equatable, Sendable {
     /// A normal quit: the app may ask to save (security.md 5.1).
     case quit(RunningApp)
     case playPause(PlaybackApp)
+    /// A Now Playing card button (security.md 5.6): fixed text, app chosen by the host.
+    case media(PlaybackApp, MediaPart)
 }
 
 /// What DeckHost runs for a dynamic control (`HostOutput.runDynamic`).

@@ -86,8 +86,8 @@ final class RemoteConnection {
         session = nil
     }
 
-    func press(controlID: String, event: KeyEvent) {
-        perform(session?.press(controlID: controlID, event: event, t: Self.now) ?? [])
+    func press(controlID: String, event: KeyEvent, part: MediaPart? = nil) {
+        perform(session?.press(controlID: controlID, event: event, t: Self.now, part: part) ?? [])
     }
 
     func fader(controlID: String, phase: FaderPhase, value: Double) {

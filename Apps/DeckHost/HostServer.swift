@@ -55,6 +55,8 @@ final class HostServer {
     private let permissions = ClaudePermissionServer()
     /// Hook connections waiting for an answer, by promptID, with the tool for the log.
     private var claudeWaiting: [String: (client: Int, tool: String)] = [:]
+    /// Music or Spotify for the Now Playing card (protocol.md 7.6, security.md 5.6).
+    private let nowPlaying = NowPlayingMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -64,6 +66,7 @@ final class HostServer {
         core.supportedActions = ActionRunner.supported
         core.grantedPermissions = Permissions.granted()
         runner.mixr = mixr
+        runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -122,7 +125,33 @@ final class HostServer {
         permissions.onClosed = { [weak self] client in self?.claudeClientClosed(client) }
         permissions.onFailureChange = { [weak self] in self?.onEvent(.claudePermissionsChanged) }
         permissions.start()
+        // What Music or Spotify plays drives the Now Playing card (security.md 5.6).
+        nowPlaying.onSample = { [weak self] app, sample in self?.nowPlayingRead(app, sample) }
+        nowPlaying.enabled = Self.hasNowPlayingTile(core.config)
+        nowPlaying.start()
         loadIcons()
+    }
+
+    static func hasNowPlayingTile(_ config: HostConfig) -> Bool {
+        config.pages.contains { $0.controls.contains { $0.show == .mediaNowPlaying } }
+    }
+
+    /// One reading of Music or Spotify: update the card, fetch its cover once per track.
+    private func nowPlayingRead(_ app: PlaybackApp, _ sample: NowPlayingSample?) {
+        // Wall clock: the iPad moves the progress on from `positionAt` (protocol.md 7.6).
+        let now = Date().timeIntervalSince1970
+        let changed = sample.map { core.dashboard.nowPlaying.update($0, now: now) }
+            ?? core.dashboard.nowPlaying.unreadable(app, now: now)
+        nowPlaying.playing = core.dashboard.nowPlaying.shown?.playing == true
+        if let need = core.dashboard.nowPlaying.needsArtwork {
+            core.dashboard.nowPlaying.artworkRequested(key: need.key)
+            nowPlaying.fetchArtwork(need.app, key: need.key) { [weak self] png in
+                guard let self, let png, let hash = self.core.icons.setArtwork(png: png),
+                      self.core.dashboard.nowPlaying.setArtwork(hash: hash, key: need.key) else { return }
+                self.broadcastStates()
+            }
+        }
+        if changed { broadcastStates() }
     }
 
     /// Renders icons for apps that controls may show and that have none yet (protocol.md 7.4).
@@ -160,6 +189,7 @@ final class HostServer {
     func replaceConfig(_ config: HostConfig) {
         let previous = core.config
         core.replaceConfig(config)
+        nowPlaying.enabled = Self.hasNowPlayingTile(config)
         loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }

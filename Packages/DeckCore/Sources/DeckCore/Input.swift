@@ -43,12 +43,16 @@ public struct InputBody: Equatable, Sendable {
     public var event: InputEvent
     /// Remote monotonic clock, seconds. Only for timing between events of one control.
     public var t: Double
+    /// A button inside a Now Playing card (protocol.md 6.1); keys only.
+    public var part: MediaPart?
 
-    public init(layoutRevision: Int, controlID: String, event: InputEvent, t: Double) {
+    public init(layoutRevision: Int, controlID: String, event: InputEvent, t: Double,
+                part: MediaPart? = nil) {
         self.layoutRevision = layoutRevision
         self.controlID = controlID
         self.event = event
         self.t = t
+        self.part = part
     }
 
     public var kind: ControlKind { event.kind }
@@ -56,7 +60,7 @@ public struct InputBody: Equatable, Sendable {
 
 extension InputBody: Codable {
     private enum CodingKeys: String, CodingKey {
-        case layoutRevision, controlID, kind, event, phase, value, delta, t
+        case layoutRevision, controlID, kind, event, phase, value, delta, t, part
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,6 +68,8 @@ extension InputBody: Codable {
         layoutRevision = try c.decode(Int.self, forKey: .layoutRevision)
         controlID = try c.decode(String.self, forKey: .controlID)
         t = try c.decode(Double.self, forKey: .t)
+        // An unknown `part` fails decoding: `bad_message` (protocol.md 6.1).
+        part = try c.decodeIfPresent(MediaPart.self, forKey: .part)
         switch try c.decode(ControlKind.self, forKey: .kind) {
         case .key:
             event = .key(try c.decode(KeyEvent.self, forKey: .event))
@@ -73,6 +79,9 @@ extension InputBody: Codable {
         case .rotary:
             event = .rotary(delta: try c.decode(Int.self, forKey: .delta))
         }
+        if part != nil, kind != .key {
+            throw DecodingError.dataCorruptedError(forKey: .part, in: c, debugDescription: "part is for keys only")
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -81,6 +90,7 @@ extension InputBody: Codable {
         try c.encode(controlID, forKey: .controlID)
         try c.encode(kind, forKey: .kind)
         try c.encode(t, forKey: .t)
+        try c.encodeIfPresent(part, forKey: .part)
         switch event {
         case .key(let e):
             try c.encode(e, forKey: .event)

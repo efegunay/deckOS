@@ -92,6 +92,8 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var note: String?
     /// Dashboard tile: a short list under the subtitle, at most `maxRows` (protocol.md 7.6).
     public var rows: [TileRow]?
+    /// Now Playing card (protocol.md 7.6, `media.nowPlaying` tiles only).
+    public var media: NowPlaying?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -99,7 +101,7 @@ public struct ControlState: Codable, Equatable, Sendable {
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
                 badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil,
                 subtitle: String? = nil, series: [Double]? = nil, mark: Double? = nil,
-                note: String? = nil, rows: [TileRow]? = nil) {
+                note: String? = nil, rows: [TileRow]? = nil, media: NowPlaying? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -111,6 +113,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.mark = mark
         self.note = note
         self.rows = rows
+        self.media = media
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -127,6 +130,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.mark.apply(to: &s.mark)
         patch.note.apply(to: &s.note)
         patch.rows.apply(to: &s.rows)
+        patch.media.apply(to: &s.media)
         return s
     }
 }
@@ -173,13 +177,14 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var mark: PatchField<Double>
     public var note: PatchField<String>
     public var rows: PatchField<[TileRow]>
+    public var media: PatchField<NowPlaying>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
                 enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged,
                 subtitle: PatchField<String> = .unchanged, series: PatchField<[Double]> = .unchanged,
                 mark: PatchField<Double> = .unchanged, note: PatchField<String> = .unchanged,
-                rows: PatchField<[TileRow]> = .unchanged) {
+                rows: PatchField<[TileRow]> = .unchanged, media: PatchField<NowPlaying> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -191,6 +196,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.mark = mark
         self.note = note
         self.rows = rows
+        self.media = media
     }
 }
 
@@ -206,12 +212,12 @@ extension ControlStatePatch {
                   enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden),
                   subtitle: field(old.subtitle, new.subtitle), series: field(old.series, new.series),
                   mark: field(old.mark, new.mark), note: field(old.note, new.note),
-                  rows: field(old.rows, new.rows))
+                  rows: field(old.rows, new.rows), media: field(old.media, new.media))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -231,6 +237,7 @@ extension ControlStatePatch: Codable {
         mark = try field(.mark)
         note = try field(.note)
         rows = try field(.rows)
+        media = try field(.media)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -253,6 +260,7 @@ extension ControlStatePatch: Codable {
         try put(mark, .mark)
         try put(note, .note)
         try put(rows, .rows)
+        try put(media, .media)
     }
 }
 

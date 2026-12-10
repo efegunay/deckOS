@@ -29,7 +29,7 @@ targets:
         LSUIElement: true
         NSLocalNetworkUsageDescription: deckOS listens on the local network so your paired iPad can control this Mac.
         NSBonjourServices: [_deckos._tcp]
-        NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down.
+        NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down, and to show and control what Music or Spotify plays on your Now Playing card.
     # Hardened runtime needs this to send Apple Events (security.md 10). Generated, not committed.
     entitlements:
       path: Apps/DeckHost/DeckHost.entitlements
