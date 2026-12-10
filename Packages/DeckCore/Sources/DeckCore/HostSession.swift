@@ -172,6 +172,7 @@ public final class HostCore {
                 state.title = tile.title
                 state.subtitle = tile.subtitle
                 state.value = tile.value
+                state.series = tile.series
             }
             states[control.controlID] = state
         }

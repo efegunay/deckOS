@@ -359,6 +359,8 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 - Yeni isteğe bağlı alan `ControlState.subtitle`: en fazla 2 satır kısa metin (`\n` ile). Remote,
   `subtitle` taşıyan bir `key`'i kutucuk olarak çizer: başlık, ilk satır büyük, ikinci satır
   küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
+- Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
+  Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
 - Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
   Eylemi olan kutucuk normal tuş gibi çalışır.
 - Kutucuk metni yol, klasör, proje adı ya da oturum kimliği taşımaz (security.md 5.2).
@@ -369,9 +371,11 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
+| `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
-oturum kutucuğu "Aktif oturum yok" yazar. Claude Code verisinin kaynağı security.md 5.2'dedir.
+oturum kutucuğu "Aktif oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
+Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
 
 ## 8. Birden çok cihaz ve bağlantı kopması
 
@@ -507,3 +511,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Aşama 5: sayfa geçişi kuralları (7.3), sabit port 48590 (2), uzaktan erişim ve QR `a` (10). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |

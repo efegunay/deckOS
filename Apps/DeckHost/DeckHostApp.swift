@@ -40,6 +40,8 @@ final class HostController: ObservableObject {
     @Published var displayNames: [String] = []
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
     @Published var claudeBridgeNote: String?
+    /// Why the Claude Code token receiver is not running (security.md 5.3).
+    @Published var tokenReceiverError: String?
 
     private var server: HostServer?
 
@@ -207,6 +209,8 @@ final class HostController: ObservableObject {
             updatePermissions()
         case .desktopChanged:
             displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+        case .tokenReceiverChanged:
+            tokenReceiverError = server?.tokenReceiverFailure
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -259,6 +263,7 @@ struct HostMenu: View {
         }
         Button("Claude Code köprüsünü kur…") { controller.installClaudeBridge() }
         if let note = controller.claudeBridgeNote { Text(note) }
+        if let error = controller.tokenReceiverError { Text(error) }
         if controller.missingPermissions.contains(.accessibility) {
             Divider()
             Text("Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için Erişilebilirlik izni gerekli.")

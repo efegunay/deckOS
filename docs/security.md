@@ -285,6 +285,29 @@ verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `inpu
   sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
   kuralı ayrıca belirlenir.
 
+### 5.3 Claude Code token ölçümleri (yerel OTLP alıcısı)
+
+Token/dk kutucuğu Claude Code'un belgeli OpenTelemetry çıkışını kullanır. DeckHost bunun için
+ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgisi yoktur.
+
+- Dinleyici yalnızca `127.0.0.1:4318`'e bağlanır (TCP, TLS yok). Başka bir makine, iPad ya da
+  VPN ona ulaşamaz. Port doluysa açılmaz, menü bunu söyler; deckOS'un geri kalanı etkilenmez.
+- Yalnızca `POST /v1/metrics`, `Content-Type: application/json`, `Content-Length` ile kabul
+  edilir. Başlık 8 KiB, gövde 1 MiB ile sınırlıdır; chunked ya da sıkıştırılmış gövde,
+  başka yol ya da yöntem reddedilir. Aynı anda en fazla 4 bağlantı, her biri 10 sn sonra
+  kapanır; her yanıttan sonra bağlantı kapanır.
+- Gövdeden yalnızca `claude_code.token.usage` veri noktaları alınır (dışa aktarım başına en
+  fazla 512): tür (`input`, `output`, `cacheRead`, `cacheCreation`) ve 0-10⁹ aralığındaki sayı.
+  Oturum kimliği ve model yalnızca birikimli serileri ayırmak için Mac'te, bellekte tutulur
+  (en fazla 256 seri); iPad'e yalnızca toplamlar ve 0-1 grafik değerleri gider.
+- Zaman damgaları kullanılmaz: tokenler geliş anına yazılır, gönderen geçmişe ya da geleceğe
+  veri koyamaz. Son 10 dakikadan eskisi ve 4096'dan fazla kayıt atılır.
+- Mac'teki herhangi bir süreç bu porta sahte sayı gönderebilir; bu yalnızca ekrandaki sayıyı
+  bozar, hiçbir eylem tetiklemez. Kimlik doğrulama bu yüzden eklenmedi.
+- Claude Code ayarı (`env`) yalnızca ölçümleri açar. İstem, yanıt ve araç ayrıntıları
+  varsayılan olarak dışa aktarılmaz; deckOS bunları açan bir ayar önermez ve log ucunu
+  (`/v1/logs`) kabul etmez.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
