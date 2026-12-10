@@ -19,6 +19,9 @@ jobs:
     container: swift:6.1-noble
     steps:
       - uses: actions/checkout@v4
+      # curl: the Claude hook script tests run the real script end to end (security.md 5.5).
+      - name: Install curl
+        run: apt-get update -qq && apt-get install -y -qq curl
       - name: Build
         run: swift build --package-path Packages/DeckCore
       - name: Test

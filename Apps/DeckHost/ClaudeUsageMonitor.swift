@@ -139,17 +139,30 @@ enum ClaudeBridge {
 
     """#
 
-    /// The `hooks` block for settings.json: every event runs the hook script (3 s timeout).
+    /// The Claude Code permission hook (security.md 5.5): sends the hook input to DeckHost's
+    /// Unix socket and prints the fixed allow/deny JSON only for DeckHost's answer. The script
+    /// text lives in DeckCore (`ClaudePermission.hookScript`) so Linux CI tests it.
+    static var permissionScriptURL: URL {
+        scriptURL.deletingLastPathComponent().appendingPathComponent("deckos-claude-permission")
+    }
+
+    /// The `hooks` block for settings.json: every session-list event runs the hook script (3 s
+    /// timeout); `PermissionRequest` for the allow-listed tools runs the permission script with
+    /// a 70 s timeout and no `onFailure`, so a timeout or error leaves the terminal prompt
+    /// (security.md 5.5).
     static var hooksJSON: String {
         let command = "'\(hookScriptURL.path)'"
-        let entries = hookEvents.map {
+        var entries = hookEvents.map {
             "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", "
                 + "\"command\": \"\(command)\", \"timeout\": 3 }] }]"
         }
+        entries.append("    \"PermissionRequest\": [{ \"matcher\": \"\(ClaudePermission.matcher)\", "
+            + "\"hooks\": [{ \"type\": \"command\", \"command\": \"'\(permissionScriptURL.path)'\", "
+            + "\"timeout\": \(ClaudePermission.hookTimeoutSeconds) }] }]")
         return "\"hooks\": {\n" + entries.joined(separator: ",\n") + "\n}"
     }
 
-    /// Writes the script (0700) and returns the `statusLine`, `env` and `hooks` settings to paste.
+    /// Writes the scripts (0700) and returns the `statusLine`, `env` and `hooks` settings to paste.
     static func install() throws -> String {
         let fm = FileManager.default
         let dir = scriptURL.deletingLastPathComponent()
@@ -160,6 +173,8 @@ enum ClaudeBridge {
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
         try Data(hookScript.utf8).write(to: hookScriptURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hookScriptURL.path)
+        try Data(ClaudePermission.hookScript.utf8).write(to: permissionScriptURL, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: permissionScriptURL.path)
         let env = telemetryEnv.map { "    \"\($0.0)\": \"\($0.1)\"" }.joined(separator: ",\n")
         return """
         "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },

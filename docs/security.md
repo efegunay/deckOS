@@ -390,13 +390,14 @@ iPad, kullanıcının seçtiği "sorma, reddet" kuralını aşamaz.
 URL'yi değil: Claude Code adresi kendi ayrıştırıcısıyla (WHATWG) okur ve iki ayrıştırıcı farklı
 okursa iPad başka bir sunucu gösterebilir (`https://attacker.com\x@github.com/`). `canAllow`
 yalnızca şunların hepsi doğruysa `true` olur: şema küçük harfle `http` ya da `https`; dizede `\`,
-`@`, boşluk ya da kontrol karakteri yok; dize ayrıştırılabiliyor; ayrıştırılıp yeniden
-kurulan URL ham dizeyle bayt bayt aynı. Biri tutmazsa `reason: url`. Her durum için DeckCore testi
+`@`, boşluk ya da kontrol karakteri yok; dize ayrıştırılabiliyor ve host'u boş değil, host'ta `%`
+yok (WHATWG host'taki `%`'yi çözer); ayrıştırılıp yeniden kurulan URL ham dizeyle bayt bayt aynı. Biri tutmazsa `reason: url`. Her durum için DeckCore testi
 vardır.
 
-**Bozuk girdi.** Gövde geçerli JSON değilse, `tool_name`, `permission_mode` ya da aracın beklenen
-alanı (`command`, `url`, `file_path`, `notebook_path`) yoksa ya da metin değilse DeckHost soruyu
-iPad'e göndermez ve hemen `none` döner (terminal sorar). Bozuk girdi hiçbir zaman onay olmaz.
+**Bozuk girdi.** Gövde geçerli JSON değilse, `hook_event_name` `PermissionRequest` değilse,
+`tool_name`, `permission_mode` ya da aracın beklenen alanı (`command`, `url`, `file_path`,
+`notebook_path`) yoksa, metin değilse ya da boşsa DeckHost soruyu iPad'e göndermez ve hemen
+`none` döner (terminal sorar). Bozuk girdi hiçbir zaman onay olmaz.
 
 **Mac içi kanal: Unix soketi, TCP değil.** Soket
 `~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port
@@ -404,8 +405,10 @@ kullanılmaz: DeckHost kapalıyken başka bir süreç (başka bir macOS kullanı
 portu tutup "allow" döndürebilirdi.
 
 - DeckHost bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kendi kimliğiyle karşılaştırır.
-- Betik bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait olduğunu ve soketin
-  gerçekten soket olduğunu kontrol eder (`[ -S ]`, `stat`); değilse hiçbir şey yazmaz.
+- Betik bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait olduğunu, sembolik bağ
+  olmadığını ve soketin gerçekten soket olduğunu kontrol eder (`[ -S ]`, `[ -O ]`, `[ ! -L ]`);
+  değilse hiçbir şey yazmaz. Claude Code hook'u durdurursa betik curl'ü de durdurur, böylece
+  DeckHost soketin kapandığını görür.
 - DeckHost açılışta yalnızca kendi kullanıcısına ait, bağlantı kabul etmeyen bir soketi siler;
   soket olmayan bir dosyayı ya da canlı bir soketi silmez, özelliği kapalı tutar ve menüde
   söyler (Mixr soketi kuralı, bölüm 8). Yol macOS'un 104 baytlık `sun_path` sınırını aşarsa

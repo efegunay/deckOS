@@ -109,13 +109,33 @@ public struct PairedDevice: Codable, Equatable, Sendable {
     public var publicKey: String
     public var pairedAt: Date
     public var lastSeen: Date?
+    /// "May answer Claude permission prompts" (security.md 5.5, 6): per device, off for a newly
+    /// paired device (re-pairing too), turned on from the Mac menu.
+    public var claudeApprovals: Bool
 
-    public init(deviceID: String, name: String, publicKey: String, pairedAt: Date, lastSeen: Date? = nil) {
+    public init(deviceID: String, name: String, publicKey: String, pairedAt: Date, lastSeen: Date? = nil,
+                claudeApprovals: Bool = false) {
         self.deviceID = deviceID
         self.name = name
         self.publicKey = publicKey
         self.pairedAt = pairedAt
         self.lastSeen = lastSeen
+        self.claudeApprovals = claudeApprovals
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceID, name, publicKey, pairedAt, lastSeen, claudeApprovals
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        deviceID = try c.decode(String.self, forKey: .deviceID)
+        name = try c.decode(String.self, forKey: .name)
+        publicKey = try c.decode(String.self, forKey: .publicKey)
+        pairedAt = try c.decode(Date.self, forKey: .pairedAt)
+        lastSeen = try c.decodeIfPresent(Date.self, forKey: .lastSeen)
+        // Files written before this field: off.
+        claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
     }
 }
 
@@ -145,6 +165,11 @@ public struct DeviceRegistry: Codable, Equatable, Sendable {
 
     public mutating func touch(id: String, at date: Date) {
         if let i = devices.firstIndex(where: { $0.deviceID == id }) { devices[i].lastSeen = date }
+    }
+
+    /// The per-device "may answer Claude permission prompts" switch (security.md 5.5).
+    public mutating func setClaudeApprovals(id: String, _ on: Bool) {
+        if let i = devices.firstIndex(where: { $0.deviceID == id }) { devices[i].claudeApprovals = on }
     }
 
     public static func decode(_ data: Data) throws -> DeviceRegistry {

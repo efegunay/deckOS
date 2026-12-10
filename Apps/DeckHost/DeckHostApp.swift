@@ -50,6 +50,10 @@ final class HostController: ObservableObject {
     @Published var tokenReceiverError: String?
     /// Paired devices with a live, authenticated connection.
     @Published var connectedIDs: Set<String> = []
+    /// "Send Claude Code permission prompts to the iPad" (`settings.claudeApprovals`,
+    /// security.md 5.5) and why the hook's socket is not open, if it is not.
+    @Published var claudeApprovals = false
+    @Published var claudePermissionError: String?
 
     /// A missing permission or a config error: the menu bar icon shows a warning.
     var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
@@ -72,6 +76,7 @@ final class HostController: ObservableObject {
             server.start()
             updatePermissions()
             updateRemoteAccess()
+            updateClaudeApprovals()
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -137,6 +142,7 @@ final class HostController: ObservableObject {
         server?.replaceConfig(config)
         updatePermissions()
         updateRemoteAccess()
+        updateClaudeApprovals()
     }
 
     // MARK: Remote access (security.md 9)
@@ -165,6 +171,45 @@ final class HostController: ObservableObject {
         server.replaceConfig(config)
         updatePermissions()
         updateRemoteAccess()
+    }
+
+    // MARK: Claude Code permission prompts (security.md 5.5)
+
+    /// The menu switch. Saved in `config.json` (`settings.claudeApprovals`, docs/config.md) the
+    /// same way as the VPN switch: the file is read again and only this setting changes.
+    /// Turning it off answers open prompts `none` and closes the iPad's cards.
+    func setClaudeApprovals(_ on: Bool) {
+        guard let server else { return }
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
+            return updateClaudeApprovals()
+        }
+        configError = nil
+        var config = loaded
+        config.settings.claudeApprovals = on
+        do {
+            try HostStore.saveConfig(config)
+        } catch {
+            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            return updateClaudeApprovals()
+        }
+        server.replaceConfig(config)
+        updatePermissions()
+        updateRemoteAccess()
+        updateClaudeApprovals()
+    }
+
+    /// "May answer Claude permission prompts" for one device (devices.json, security.md 5.5).
+    func setClaudeApprovals(_ device: PairedDevice, _ on: Bool) {
+        server?.setClaudeApprovals(deviceID: device.deviceID, on)
+    }
+
+    private func updateClaudeApprovals() {
+        claudeApprovals = server?.core.config.settings.claudeApprovals ?? false
+        claudePermissionError = server?.claudePermissionFailure
     }
 
     private func updateRemoteAccess() {
@@ -223,6 +268,8 @@ final class HostController: ObservableObject {
             displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
         case .tokenReceiverChanged:
             tokenReceiverError = server?.tokenReceiverFailure
+        case .claudePermissionsChanged:
+            claudePermissionError = server?.claudePermissionFailure
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -345,17 +392,28 @@ struct HostPanel: View {
             }
             .padding(.vertical, 6)
         } else {
-            PanelRow(symbol: "ipad", tint: connected ? .blue : .gray, title: device.name,
-                     subtitle: connected ? "Bağlı" : lastSeen(device)) {
-                Button {
-                    confirmRemove = device.deviceID
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
+            VStack(alignment: .leading, spacing: 2) {
+                PanelRow(symbol: "ipad", tint: connected ? .blue : .gray, title: device.name,
+                         subtitle: connected ? "Bağlı" : lastSeen(device)) {
+                    Button {
+                        confirmRemove = device.deviceID
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Bu cihazı kaldır")
+                    .accessibilityLabel("\(device.name) kaldır")
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Bu cihazı kaldır")
-                .accessibilityLabel("\(device.name) kaldır")
+                // Per device, off for a new device (security.md 5.5): a second paired iPad (e.g. a
+                // family member's) cannot approve commands unless it is marked here.
+                Toggle("Claude izinlerine cevap verebilir", isOn: Binding(
+                    get: { device.claudeApprovals }, set: { controller.setClaudeApprovals(device, $0) }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 36)
             }
         }
     }
@@ -408,11 +466,34 @@ struct HostPanel: View {
 
     /// Pano tiles read Claude Code's status line through this bridge (protocol.md 7.6).
     private var claudeSection: some View {
-        PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code köprüsü",
-                 subtitle: controller.claudeBridgeNote) {
-            Button("Kur…") { controller.installClaudeBridge() }
+        VStack(alignment: .leading, spacing: 6) {
+            PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code köprüsü",
+                     subtitle: controller.claudeBridgeNote) {
+                Button("Kur…") { controller.installClaudeBridge() }
+            }
+            // security.md 5.5: off by default; only devices marked in the list above get prompts,
+            // never over VPN. Any error leaves the question in the terminal.
+            PanelRow(symbol: "checkmark.shield.fill", tint: .orange,
+                     title: "Claude izin sorularını iPad'e gönder", subtitle: claudeApprovalsNote) {
+                Toggle("Claude izin sorularını iPad'e gönder", isOn: Binding(
+                    get: { controller.claudeApprovals }, set: { controller.setClaudeApprovals($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+            }
         }
         .modifier(Grouped())
+    }
+
+    /// What the approvals row says under its title (security.md 5.5).
+    private var claudeApprovalsNote: String {
+        guard controller.claudeApprovals else { return "Kapalı" }
+        if let error = controller.claudePermissionError { return error }
+        let rule = "Bash ve WebFetch onaylanabilir; dosya araçları yalnızca reddedilir. VPN'de kapalı."
+        if !controller.devices.contains(where: \.claudeApprovals) {
+            return "Hiçbir cihaz işaretli değil; Cihazlar listesinde işaretle. " + rule
+        }
+        return rule
     }
 
     private var footer: some View {

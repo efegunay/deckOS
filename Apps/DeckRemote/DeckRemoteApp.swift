@@ -29,8 +29,18 @@ final class RemoteController: ObservableObject {
     @Published var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
     @Published var icons: [String: UIImage] = [:]
+    /// Claude Code permission prompts from the Mac (protocol.md 7.7). Memory only: never
+    /// written to disk, cache or log, no notification; emptied when the app leaves the
+    /// foreground or the connection drops (the Mac shows open ones again on reconnect).
+    @Published private(set) var prompts = PromptQueue()
 
     private var connection: RemoteConnection?
+    /// Closes cards whose time ran out while any is shown.
+    private var promptTimer: Timer?
+    /// Keys held down and faders being dragged (with their last value), so they can be
+    /// released when a prompt card covers the deck (protocol.md 7.7, K7, 6.4).
+    private var heldKeys: Set<String> = []
+    private var draggedFaders: [String: Double] = [:]
     private let iconCache = IconCache()
     /// Hashes not in the disk cache, so view updates (fader drags) do not read the disk again.
     private var notOnDisk: Set<String> = []
@@ -51,6 +61,8 @@ final class RemoteController: ObservableObject {
         connection?.stop()
         connection = nil
         connected = false
+        // Hidden before the app switcher takes its snapshot (protocol.md 7.7).
+        clearPrompts()
     }
 
     /// From the QR scanner or the paste field.
@@ -107,6 +119,13 @@ final class RemoteController: ObservableObject {
     }
 
     func press(_ controlID: String, _ event: KeyEvent) {
+        if event == .down {
+            // The card blocks the deck: no new presses under it.
+            guard prompts.current == nil else { return }
+            heldKeys.insert(controlID)
+        } else {
+            heldKeys.remove(controlID)
+        }
         connection?.press(controlID: controlID, event: event)
     }
 
@@ -121,6 +140,13 @@ final class RemoteController: ObservableObject {
     private var flushScheduled: Set<String> = []
 
     func fader(_ controlID: String, _ phase: FaderPhase, _ value: Double) {
+        if phase == .end {
+            // A drag the card already ended was sent its `end`; the host ignores a second one.
+            guard draggedFaders.removeValue(forKey: controlID) != nil else { return }
+        } else {
+            guard prompts.current == nil else { return }
+            draggedFaders[controlID] = value
+        }
         switch phase {
         case .begin, .end:
             // Always sent; `end` carries the final value (6.2).
@@ -134,7 +160,7 @@ final class RemoteController: ObservableObject {
     }
 
     func rotary(_ controlID: String, _ delta: Int) {
-        guard delta != 0 else { return }
+        guard delta != 0, prompts.current == nil else { return }
         pendingDelta[controlID, default: 0] += delta
         throttle(controlID)
     }
@@ -199,6 +225,61 @@ final class RemoteController: ObservableObject {
         if !wanted.isEmpty { connection?.requestIcons(wanted) }
     }
 
+    // MARK: Claude Code permission prompts (protocol.md 7.7)
+
+    private static var uptime: Double { ProcessInfo.processInfo.systemUptime }
+
+    /// "Allow" (only when the card offers it and its 0.5 s delay has passed) or "Deny". The
+    /// card closes at once; nothing is sent while disconnected (K7).
+    func answerPrompt(allow: Bool) {
+        let now = Self.uptime
+        guard let item = prompts.current else { return }
+        if allow { guard prompts.allowEnabled(now: now) else { return } }
+        connection?.answerPrompt(promptID: item.body.promptID, allow: allow)
+        prompts.remove(item.body.promptID, now: now)
+        updatePromptTimer()
+    }
+
+    private func showPrompt(_ body: PromptShowBody) {
+        let wasEmpty = prompts.current == nil
+        guard prompts.show(body, now: Self.uptime) else { return }
+        if wasEmpty { releaseHeldControls() }
+        updatePromptTimer()
+    }
+
+    /// The card opens over the deck: held keys get `cancel` and dragged faders `end`
+    /// (protocol.md 7.7, 6.4, K7).
+    private func releaseHeldControls() {
+        for id in heldKeys.sorted() { connection?.press(controlID: id, event: .cancel) }
+        heldKeys.removeAll()
+        for (id, value) in draggedFaders.sorted(by: { $0.key < $1.key }) {
+            pendingFader[id] = nil
+            connection?.fader(controlID: id, phase: .end, value: value)
+        }
+        draggedFaders.removeAll()
+        pendingDelta.removeAll()
+    }
+
+    private func clearPrompts() {
+        prompts.removeAll()
+        updatePromptTimer()
+    }
+
+    private func updatePromptTimer() {
+        if prompts.current == nil {
+            promptTimer?.invalidate()
+            promptTimer = nil
+        } else if promptTimer == nil {
+            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                self.prompts.tick(now: Self.uptime)
+                if self.prompts.current == nil { self.updatePromptTimer() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            promptTimer = t
+        }
+    }
+
     private func start(_ c: RemoteConnection) {
         connection = c
         c.onEvent = { [weak self] in self?.handle($0) }
@@ -233,11 +314,18 @@ final class RemoteController: ObservableObject {
             if let image = iconCache.store(hash, png: png) { icons[hash] = image }
         case .iconsIdle:
             fetchIcons()
+        case .promptShow(let body):
+            showPrompt(body)
+        case .promptClear(let body):
+            prompts.remove(body.promptID, now: Self.uptime)
+            updatePromptTimer()
         case .disconnected:
             connected = false
             status = "Mac'e bağlanılamıyor"
+            clearPrompts()
         case .failed(let message):
             connected = false
+            clearPrompts()
             pairingCode = nil
             connection = nil
             error = message
@@ -269,6 +357,8 @@ struct ContentView: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 6)
                 .padding(.bottom, 8)
+                // Over every page, blocking the keys below (protocol.md 7.7).
+                PromptOverlay(controller: controller)
             } else {
                 pairingPrompt.padding(32)
             }

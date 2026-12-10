@@ -30,6 +30,10 @@ public enum RemoteOutput: Equatable, Sendable {
     case icon(hash: String, png: Data)
     /// The open `icon.request` got all its answers; the app may ask for more.
     case iconsIdle
+    /// A Claude Code permission prompt to show on the card (protocol.md 7.7).
+    case promptShow(PromptShowBody)
+    /// Close the card of this prompt; unknown IDs are ignored.
+    case promptClear(PromptClearBody)
 }
 
 /// The iPad side of one connection (protocol.md 5-7, security.md 4.2-4.3). Pure state machine;
@@ -58,6 +62,8 @@ public final class RemoteSession {
     private var pairRequestSent = false
     private var lastReceived: Double
     private var icons = IconFetcher()
+    /// The host declared `claudePrompt.v1` (protocol.md 7.7).
+    public private(set) var hostSupportsPrompts = false
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -83,7 +89,7 @@ public final class RemoteSession {
         let id = takeID()
         helloID = id
         let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
-                             capabilities: ["icons.v1"])
+                             capabilities: ["icons.v1", ClaudePermission.capability])
         return [send(.hello(body), id: id)]
     }
 
@@ -128,6 +134,14 @@ public final class RemoteSession {
         return [send(.input(body), id: takeID())]
     }
 
+    /// "Allow" or "Deny" on the card (protocol.md 7.7): only while connected and only if the
+    /// host declared `claudePrompt.v1`. Nothing is queued for a later connection (K7).
+    public func answerPrompt(promptID: String, allow: Bool) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, hostSupportsPrompts,
+              ClaudePromptRegistry.isValidPromptID(promptID) else { return [] }
+        return [send(.promptAnswer(PromptAnswerBody(promptID: promptID, allow: allow)), id: takeID())]
+    }
+
     /// Liveness (protocol.md 5.3): the host pings after 15 s of silence, so 45 s without any
     /// frame means the connection is dead.
     public func tick(now: Double) -> [RemoteOutput] {
@@ -167,6 +181,12 @@ public final class RemoteSession {
             return after(outcome)
         case .ping:
             return [send(.pong, re: envelope.id)]
+        case .promptShow(let body):
+            guard isAuthenticated, hostSupportsPrompts else { return [] }
+            return [.promptShow(body)]
+        case .promptClear(let body):
+            guard isAuthenticated, hostSupportsPrompts else { return [] }
+            return [.promptClear(body)]
         case .iconData(let body):
             guard isAuthenticated else { return [] }
             var out: [RemoteOutput] = []
@@ -199,6 +219,7 @@ public final class RemoteSession {
         // is not the one we paired with must still be refused (security.md T3).
         guard body.hostID == expectedHostID else { return fail(.hostMismatch) }
         helloDone = true
+        hostSupportsPrompts = body.capabilities.contains(ClaudePermission.capability)
         return []
     }
 

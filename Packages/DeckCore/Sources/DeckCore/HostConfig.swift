@@ -33,20 +33,26 @@ public struct HostSettings: Codable, Equatable, Sendable {
     public var allowVPN: Bool
     /// "Run scripts on remote connections" (security.md 9). Off by default.
     public var allowScriptsOverVPN: Bool
+    /// Send Claude Code permission prompts to the iPad (security.md 5.5, config.md). Off by
+    /// default; the menu switch writes it; an import turns it off (K4).
+    public var claudeApprovals: Bool
 
-    public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false) {
+    public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false,
+                claudeApprovals: Bool = false) {
         self.allowScripts = allowScripts
         self.allowVPN = allowVPN
         self.allowScriptsOverVPN = allowScriptsOverVPN
+        self.claudeApprovals = claudeApprovals
     }
 
-    private enum CodingKeys: String, CodingKey { case allowScripts, allowVPN, allowScriptsOverVPN }
+    private enum CodingKeys: String, CodingKey { case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         allowScripts = try c.decodeIfPresent(Bool.self, forKey: .allowScripts) ?? false
         allowVPN = try c.decodeIfPresent(Bool.self, forKey: .allowVPN) ?? false
         allowScriptsOverVPN = try c.decodeIfPresent(Bool.self, forKey: .allowScriptsOverVPN) ?? false
+        claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
     }
 }
 
@@ -251,7 +257,7 @@ extension HostConfig {
                 if action.confirmsOnMacByDefault { copy.pages[p].controls[i].confirmOnMac = true }
             }
         }
-        // Global script switches never come from a file.
+        // Global script, VPN and Claude approval switches never come from a file (K4).
         copy.settings = HostSettings()
         return copy
     }
