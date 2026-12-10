@@ -71,6 +71,9 @@ final class HostServer {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.pairingResolved(deviceID: deviceID, accepted: ok) ?? [])
         }
+        // The secret is one-use (security.md 4.2): a rejected or failed request ends pairing too,
+        // so whoever holds the QR cannot simply try again.
+        if !ok { core.closePairing() }
         updateListening()
         return ok
     }
@@ -149,6 +152,8 @@ final class HostServer {
     private func accept(_ nw: NWConnection) {
         let unauthenticated = connections.values.filter { !($0.session?.isAuthenticated ?? false) }.count
         guard unauthenticated < Limits.unauthenticatedConnections else {
+            let endpoint = String(describing: nw.endpoint)
+            log.notice("refused \(endpoint, privacy: .public): too many unauthenticated")
             nw.cancel()
             return
         }
@@ -179,6 +184,7 @@ final class HostServer {
                 driver.perform(session.tick(now: now))
             } else if now - driver.acceptedAt >= Limits.authTimeoutSeconds {
                 // TCP or TLS never finished: the 10 s pre-auth limit counts from connect (K6).
+                driver.logClose("handshake timeout")
                 driver.cancel()
             }
         }
@@ -242,7 +248,8 @@ final class ConnectionDriver {
             log.error("no TLS exporter for \(self.address, privacy: .public)")
             return cancel()
         }
-        session = HostConnection(core: core, channelBinding: cb, address: address, now: HostServer.now)
+        // The pre-auth deadline counts from accept, not from the end of the TLS handshake (K6).
+        session = HostConnection(core: core, channelBinding: cb, address: address, now: acceptedAt)
         receive()
     }
 
@@ -274,6 +281,7 @@ final class ConnectionDriver {
                 logIfRefusal(data)
                 send(data)
             case .close:
+                logClose(session?.isAuthenticated == true ? "closed" : "closed before auth")
                 closeAfterPendingSends(nw)
                 finish()
             case .runAction(let controlID, let inputID):
@@ -282,6 +290,11 @@ final class ConnectionDriver {
                 onEvent(output)
             }
         }
+    }
+
+    /// Every host-side close is logged with the source address (security.md 11: limits, refusals).
+    func logClose(_ reason: String) {
+        log.notice("\(reason, privacy: .public): \(self.address, privacy: .public)")
     }
 
     /// Refusals are logged with the source address, never with secrets (security.md 11).
@@ -344,4 +357,6 @@ func closeAfterPendingSends(_ nw: NWConnection) {
     let context = NWConnection.ContentContext(identifier: "close", metadata: [meta])
     nw.send(content: nil, contentContext: context, isComplete: true,
             completion: .contentProcessed { _ in nw.cancel() })
+    // A peer that stops reading must not keep the socket open (the driver is already gone).
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { nw.cancel() }
 }

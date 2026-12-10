@@ -87,7 +87,7 @@ final class HostController: ObservableObject {
             status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
         case .pairingClosed:
             // The 120 s window ended: hide the QR so an expired code is not shown.
-            if pending == nil { invite = nil }
+            invite = nil
         }
     }
 }
