@@ -69,6 +69,10 @@ public enum MessageType: Hashable, Sendable {
     case iconRequest
     case iconData
     case resync
+    /// Claude Code permission prompts (protocol.md 7.7), only with `claudePrompt.v1`.
+    case promptShow
+    case promptClear
+    case promptAnswer
     case ping
     case pong
     case error
@@ -89,6 +93,9 @@ public enum MessageType: Hashable, Sendable {
         case "icon.request": self = .iconRequest
         case "icon.data": self = .iconData
         case "resync": self = .resync
+        case "prompt.show": self = .promptShow
+        case "prompt.clear": self = .promptClear
+        case "prompt.answer": self = .promptAnswer
         case "ping": self = .ping
         case "pong": self = .pong
         case "error": self = .error
@@ -111,6 +118,9 @@ public enum MessageType: Hashable, Sendable {
         case .iconRequest: return "icon.request"
         case .iconData: return "icon.data"
         case .resync: return "resync"
+        case .promptShow: return "prompt.show"
+        case .promptClear: return "prompt.clear"
+        case .promptAnswer: return "prompt.answer"
         case .ping: return "ping"
         case .pong: return "pong"
         case .error: return "error"
@@ -120,10 +130,12 @@ public enum MessageType: Hashable, Sendable {
 
     /// What the host does with a message type arriving from a remote (security.md K1, K6;
     /// protocol.md 3). Before auth anything outside the handshake list closes the connection.
+    /// `prompt.answer` is the one exception to "input only" (K1, security.md 5.5); a remote that
+    /// did not declare `claudePrompt.v1` gets `unknown_type` for it (`HostConnection`).
     public func hostHandlingFromRemote(authenticated: Bool) -> RemoteMessageVerdict {
         if authenticated {
             switch self {
-            case .input, .iconRequest, .resync, .ping, .pong:
+            case .input, .iconRequest, .resync, .promptAnswer, .ping, .pong:
                 return .accept
             case .unknown:
                 return .reject(.unknownType)

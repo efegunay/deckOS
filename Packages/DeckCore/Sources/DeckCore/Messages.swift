@@ -31,6 +31,9 @@ public enum Message: Equatable, Sendable {
     case iconRequest(IconRequestBody)
     case iconData(IconDataBody)
     case resync(ResyncBody)
+    case promptShow(PromptShowBody)
+    case promptClear(PromptClearBody)
+    case promptAnswer(PromptAnswerBody)
     case ping
     case pong
     case error(ErrorBody)
@@ -51,6 +54,9 @@ public enum Message: Equatable, Sendable {
         case .iconRequest: return .iconRequest
         case .iconData: return .iconData
         case .resync: return .resync
+        case .promptShow: return .promptShow
+        case .promptClear: return .promptClear
+        case .promptAnswer: return .promptAnswer
         case .ping: return .ping
         case .pong: return .pong
         case .error: return .error
@@ -87,6 +93,9 @@ extension Envelope: Codable {
         case .iconRequest: message = .iconRequest(try body(IconRequestBody.self))
         case .iconData: message = .iconData(try body(IconDataBody.self))
         case .resync: message = .resync(try body(ResyncBody.self))
+        case .promptShow: message = .promptShow(try body(PromptShowBody.self))
+        case .promptClear: message = .promptClear(try body(PromptClearBody.self))
+        case .promptAnswer: message = .promptAnswer(try body(PromptAnswerBody.self))
         case .ping: _ = try body(EmptyBody.self); message = .ping
         case .pong: _ = try body(EmptyBody.self); message = .pong
         case .error: message = .error(try body(ErrorBody.self))
@@ -112,6 +121,9 @@ extension Envelope: Codable {
         case .iconRequest(let b): try c.encode(b, forKey: .body)
         case .iconData(let b): try c.encode(b, forKey: .body)
         case .resync(let b): try c.encode(b, forKey: .body)
+        case .promptShow(let b): try c.encode(b, forKey: .body)
+        case .promptClear(let b): try c.encode(b, forKey: .body)
+        case .promptAnswer(let b): try c.encode(b, forKey: .body)
         case .error(let b): try c.encode(b, forKey: .body)
         case .authOK, .ping, .pong, .unknown: try c.encode(EmptyBody(), forKey: .body)
         }

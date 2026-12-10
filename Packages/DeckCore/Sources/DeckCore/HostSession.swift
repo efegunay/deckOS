@@ -40,6 +40,9 @@ public final class HostCore {
     /// Apps seen on the audio page: name and bundle ID, kept while the app is open.
     var audioKnown: [String: (name: String, bundleID: String?)] = [:]
     var dynamicSlotsByID: [String: DynamicSlot] = [:]
+    /// Open Claude Code permission prompts (protocol.md 7.7, security.md 5.5). DeckHost opens,
+    /// expires and cancels them; connections answer them (`HostConnection`).
+    public internal(set) var claudePrompts = ClaudePromptRegistry()
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
@@ -109,6 +112,37 @@ public final class HostCore {
     public func removeDevice(id: String) { registry.remove(id: id) }
 
     public func touchDevice(id: String, date: Date = Date()) { registry.touch(id: id, at: date) }
+
+    // MARK: Claude Code permission prompts (protocol.md 7.7, security.md 5.5)
+
+    /// "May answer Claude permission prompts" for one device, from the Mac menu. DeckHost then
+    /// calls `HostConnection.syncPrompts` on every connection and saves `devices.json`.
+    public func setClaudeApprovals(deviceID: String, _ on: Bool) {
+        registry.setClaudeApprovals(id: deviceID, on)
+    }
+
+    /// Opens a prompt for a parsed hook request. Nil (answer `none` at once) while
+    /// `settings.claudeApprovals` is off or 4 prompts are open. DeckHost checks first that some
+    /// connection `canShowPrompts`, then calls `showPrompt` on each connection.
+    public func openClaudePrompt(_ request: ClaudePermissionRequest, now: Double) -> ClaudeOpenPrompt? {
+        guard config.settings.claudeApprovals else { return nil }
+        return claudePrompts.open(request, now: now)
+    }
+
+    /// Prompts whose 60 s passed: DeckHost answers `none` and sends `prompt.clear` (`expired`).
+    public func expireClaudePrompts(now: Double) -> [ClaudeOpenPrompt] {
+        claudePrompts.expire(now: now)
+    }
+
+    /// The hook closed its socket: the prompt goes, with `prompt.clear` (`cancelled`).
+    public func cancelClaudePrompt(_ promptID: String) -> ClaudeOpenPrompt? {
+        claudePrompts.cancel(promptID)
+    }
+
+    /// `claudeApprovals` was turned off: every open prompt gets `none` and `cancelled`.
+    public func cancelAllClaudePrompts() -> [ClaudeOpenPrompt] {
+        claudePrompts.cancelAll()
+    }
 
     /// The listener runs only while a device is paired or pairing is open (security.md 7).
     public func shouldListen(now: Double) -> Bool {
@@ -230,6 +264,9 @@ public enum HostOutput: Equatable, Sendable {
     /// Run a dynamic control's action (protocol.md 7.5, security.md 5.1). Every target in it
     /// comes from the host's own lists. Report failure with `actionFailed(inputID:)`.
     case runDynamic(DynamicRun, inputID: Int?)
+    /// A valid `prompt.answer` closed this prompt (security.md 5.5): reply `answer` (`allow` or
+    /// `deny`) to the waiting hook and send `prompt.clear` (`answered`) to the other connections.
+    case promptAnswered(promptID: String, answer: ClaudeHookAnswer, deviceID: String)
 }
 
 /// One remote connection on the host: handshake, pairing, auth and input checks
@@ -277,6 +314,13 @@ public final class HostConnection {
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
     private var dragBinding: [String: String] = [:]
+    /// Capabilities the remote declared in `hello` (protocol.md 5.1, 7.7).
+    public private(set) var remoteCapabilities: Set<String> = []
+    /// Prompts this connection was sent `prompt.show` for and that are not cleared: the only
+    /// ones it may answer (protocol.md 7.7).
+    public private(set) var shownPrompts: Set<String> = []
+    /// Arrival times of `prompt.answer`, for the 10/s limit (protocol.md 2).
+    private var promptAnswers: [Double] = []
     static let pageHistoryLimit = 32
 
     /// - Parameters:
@@ -315,6 +359,18 @@ public final class HostConnection {
         case .reject(let code): return [send(.error(ErrorBody(code: code)), re: header.id)]
         case .accept: break
         }
+        if header.messageType == .promptAnswer {
+            // Without `claudePrompt.v1` the type does not exist on this connection (7.7).
+            guard remoteCapabilities.contains(ClaudePermission.capability) else {
+                return [send(.error(ErrorBody(code: .unknownType)), re: header.id)]
+            }
+            // 4 KiB and 10/s per connection; extra ones are dropped (protocol.md 2). Every
+            // arrival counts, valid or not.
+            guard frame.count <= ClaudePermission.answerMaxBytes else { return [] }
+            promptAnswers = promptAnswers.filter { now - $0 < 1 }
+            guard promptAnswers.count < ClaudePermission.answersPerSecond else { return [] }
+            promptAnswers.append(now)
+        }
         guard let envelope = try? WireCoding.decode(frame) else {
             return isAuthenticated ? [send(.error(ErrorBody(code: .badMessage)), re: header.id)] : close()
         }
@@ -327,6 +383,7 @@ public final class HostConnection {
         case .input(let body): return input(body, id: envelope.id, size: frame.count, now: now)
         case .iconRequest(let body): return iconRequest(body, id: envelope.id, now: now)
         case .resync: return resync(now: now)
+        case .promptAnswer(let body): return promptAnswer(body, now: now)
         default: return close()     // unreachable: filtered by hostHandlingFromRemote
         }
     }
@@ -443,8 +500,9 @@ public final class HostConnection {
                 + close()
         }
         phase = .awaitingAuth
+        remoteCapabilities = Set(body.capabilities)
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
-                              capabilities: ["icons.v1"])
+                              capabilities: ["icons.v1", ClaudePermission.capability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -491,8 +549,9 @@ public final class HostConnection {
         core.authenticatedConnections += 1
         phase = .authenticated(deviceID: device.deviceID)
         lastPing = now
+        // Open prompts go again with their remaining time, same promptID (protocol.md 7.7).
         return [send(.authOK, re: id), .authenticated(deviceID: device.deviceID),
-                sendSnapshot()]
+                sendSnapshot()] + syncPrompts(now: now)
     }
 
     // MARK: After auth (K1)
@@ -713,6 +772,56 @@ public final class HostConnection {
         return [sendSnapshot()]
     }
 
+    // MARK: Claude Code permission prompts (protocol.md 7.7, security.md 5.5)
+
+    /// This connection may see and answer prompts: authenticated, not over VPN (never in v1),
+    /// the remote declared `claudePrompt.v1`, `settings.claudeApprovals` is on, and the device is
+    /// marked "may answer Claude permission prompts" on the Mac.
+    public var canShowPrompts: Bool {
+        guard let id = deviceID, !overVPN, remoteCapabilities.contains(ClaudePermission.capability),
+              core.config.settings.claudeApprovals else { return false }
+        return core.registry.device(id: id)?.claudeApprovals == true
+    }
+
+    /// Sends `prompt.show` if this connection may see prompts and the prompt has time left.
+    public func showPrompt(_ prompt: ClaudeOpenPrompt, now: Double) -> [HostOutput] {
+        guard canShowPrompts, let body = prompt.showBody(now: now) else { return [] }
+        shownPrompts.insert(prompt.promptID)
+        return [send(.promptShow(body))]
+    }
+
+    /// Sends `prompt.clear` if this connection was shown the prompt. Others get nothing, so a
+    /// remote never learns about prompts it was not shown.
+    public func clearPrompt(_ promptID: String, reason: PromptClearReason) -> [HostOutput] {
+        guard shownPrompts.remove(promptID) != nil, isAuthenticated else { return [] }
+        return [send(.promptClear(PromptClearBody(promptID: promptID, reason: reason)))]
+    }
+
+    /// After auth and whenever eligibility may have changed (setting, device switch): an
+    /// eligible connection gets every open prompt it has not seen; one that is no longer
+    /// eligible gets `prompt.clear` (`cancelled`) for what it was shown and can answer nothing.
+    public func syncPrompts(now: Double) -> [HostOutput] {
+        guard isAuthenticated else { return [] }
+        var out: [HostOutput] = []
+        let active = canShowPrompts ? core.claudePrompts.active(now: now) : []
+        let keep = Set(active.map(\.promptID))
+        for id in shownPrompts.subtracting(keep).sorted() { out += clearPrompt(id, reason: .cancelled) }
+        for p in active where !shownPrompts.contains(p.promptID) { out += showPrompt(p, now: now) }
+        return out
+    }
+
+    /// `prompt.answer` (size, rate and capability were checked in `receive`). Anything but a
+    /// valid answer from a connection that was shown this open prompt is ignored silently, so
+    /// nothing tells which IDs are open. The answering remote closes its own card.
+    private func promptAnswer(_ body: PromptAnswerBody, now: Double) -> [HostOutput] {
+        guard let device = deviceID, canShowPrompts,
+              ClaudePromptRegistry.isValidPromptID(body.promptID),
+              shownPrompts.contains(body.promptID),
+              let answer = core.claudePrompts.answer(body.promptID, allow: body.allow, now: now) else { return [] }
+        shownPrompts.remove(body.promptID)
+        return [.promptAnswered(promptID: body.promptID, answer: answer, deviceID: device)]
+    }
+
     // MARK: Helpers
 
     private func send(_ message: Message, id: Int? = nil, re: Int? = nil) -> HostOutput {
@@ -738,6 +847,7 @@ public final class HostConnection {
         }
         if isAuthenticated { core.authenticatedConnections -= 1 }
         phase = .closed
+        shownPrompts.removeAll()
         pressed.removeAll()
         dragging.removeAll()
         dragBinding.removeAll()
