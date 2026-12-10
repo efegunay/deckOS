@@ -81,13 +81,19 @@ public struct IconFetcher: Equatable, Sendable {
     /// An `icon.data` answering the open request. Returns the PNG bytes if they are what was
     /// asked for: right hash, PNG, within `Limits.iconMaxBytes`.
     public mutating func received(_ body: IconDataBody, re: Int?) -> Data? {
-        guard let id = openID, re == id, asked.contains(body.hash) else { return nil }
-        asked.remove(body.hash)
+        guard let id = openID, re == id else { return nil }
+        // A hash not asked for (or already answered) still counts as an answer, so a wrong host
+        // cannot keep the request open.
+        guard asked.remove(body.hash) != nil else {
+            answer()
+            return nil
+        }
         answer()
         guard body.mime == "image/png",
               body.data.count <= (Limits.iconMaxBytes + 2) / 3 * 4,
               let data = Data(base64Encoded: body.data),
               data.count <= Limits.iconMaxBytes,
+              data.starts(with: Self.pngSignature),
               IconStore.hash(data) == body.hash else {
             unavailable.insert(body.hash)
             return nil
@@ -115,6 +121,8 @@ public struct IconFetcher: Equatable, Sendable {
             openID = nil
         }
     }
+
+    static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 
     /// 64 lowercase hex digits (SHA-256), as the host makes them.
     public static func isValidHash(_ h: String) -> Bool {

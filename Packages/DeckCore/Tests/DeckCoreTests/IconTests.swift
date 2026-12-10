@@ -6,7 +6,7 @@ final class IconTests: XCTestCase {
     let grid = Grid(columns: 5, rows: 3)
     let safari = RunningApp(pid: 101, bundleID: "com.apple.Safari", name: "Safari")
     let music = RunningApp(pid: 102, bundleID: "com.apple.Music", name: "Müzik")
-    let png = Data("safari-png-bytes".utf8)
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data("safari-png-bytes".utf8)
 
     func config() -> HostConfig {
         HostConfig(pages: [
@@ -146,6 +146,8 @@ final class IconTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
         XCTAssertTrue(r.remote.contains(.icon(hash: known, png: png)))
         XCTAssertEqual(r.remote.last, .iconsIdle)
+        // The unknown_icon answer is not reported as a host error (not an action failure).
+        XCTAssertFalse(r.remote.contains { if case .hostError = $0 { return true } else { return false } })
         // Unknown hashes are not asked for again on this connection; known ones still can be.
         XCTAssertEqual(remote.requestIcons([unknown]), [])
         XCTAssertFalse(remote.requestIcons([known]).isEmpty)
@@ -188,6 +190,31 @@ final class IconTests: XCTestCase {
         XCTAssertEqual(fetcher.received(IconDataBody(hash: h, mime: "image/png", data: png.base64EncodedString()),
                                         re: 10), png)
         XCTAssertFalse(fetcher.unavailable.contains(h))
+    }
+
+    func testNonPNGBytesAndStrayAnswersCloseTheRequest() {
+        var fetcher = IconFetcher()
+        let text = Data("not a png".utf8)
+        let h = IconStore.hash(text)
+        fetcher.opened(id: 3, hashes: [h])
+        XCTAssertNil(fetcher.received(IconDataBody(hash: h, mime: "image/png", data: text.base64EncodedString()),
+                                      re: 3))
+        XCTAssertTrue(fetcher.unavailable.contains(h))
+        // An answer for a hash not asked for still closes the request.
+        fetcher = IconFetcher()
+        fetcher.opened(id: 4, hashes: [IconStore.hash(png)])
+        XCTAssertNil(fetcher.received(IconDataBody(hash: h, mime: "image/png", data: ""), re: 4))
+        XCTAssertTrue(fetcher.isIdle)
+    }
+
+    func testAppMenuTitleCarriesIcon() {
+        let core = makeCore()
+        core.icons.setAppIcon(bundleID: "com.apple.Safari", png: png)
+        var v = DynamicView()
+        v.appMenuTarget = safari
+        XCTAssertEqual(core.dynamicControl(.appMenuTitle, view: v).state.iconHash, IconStore.hash(png))
+        v.appMenuTarget = music
+        XCTAssertNil(core.dynamicControl(.appMenuTitle, view: v).state.iconHash)
     }
 
     func testHostRateLimitsIconBytesPerMinute() throws {
