@@ -472,6 +472,40 @@ yazmıyor. Uygulamadan önce Mac'te ölçülür. Terminal sorusu hook bitene kad
 bağlıyken terminal en fazla 60 s bekler; o zaman süre kısaltılır ya da soru yalnızca deck
 ekranı açıkken yönlendirilir.
 
+### 5.6 Şimdi Çalıyor kartı
+
+`media.nowPlaying` kutucuğu (protocol.md 7.6) Mac'te çalan şarkıyı gösterir ve iPad'den geri,
+oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
+
+- Kaynak yalnızca 5.1'deki izin listesidir: Müzik (`com.apple.Music`) ve Spotify
+  (`com.spotify.client`). Sistem geneli "Şimdi Çalıyor" (MediaRemote) özel API'dir ve macOS
+  15.4'ten beri üçüncü taraf uygulamalara kapalıdır; kullanılmaz. Tarayıcıdaki ses gösterilmez.
+- Okuma DeckCore'daki sabit AppleScript metinleriyle (`NowPlayingScript`) yapılır; ağdan ya da
+  dosyadan hiçbir değer metne girmez (K3). DeckHost betiği yalnızca uygulama zaten çalışıyorsa
+  gönderir (`tell application` kapalı uygulamayı açardı); betiğin kendisi de `running`'i denetler.
+  Çalarken 3 sn'de, duraklatılmışken 15 sn'de bir okunur; uygulamaların dağıtık bildirimleri
+  (`com.apple.Music.playerInfo`, `com.spotify.client.PlaybackStateChanged`) yalnızca "şimdi oku"
+  tetikleyicisidir, içerikleri okunmaz (herhangi bir süreç gönderebilir). Tetik en fazla saniyede
+  bir okuma başlatır.
+- macOS ilk okumada "DeckHost, Müzik'i denetlemek istiyor" iznini sorar (Otomasyon; aynı izin
+  oynat/duraklat için de gerekir). İzin yoksa kart "Çalan yok" yazar, düğmeler soluk olur.
+- AppleScript sonucu güvenilmez girdidir (başka bir uygulama aynı bundle ID'yi taşıyamaz ama
+  şarkı adını herkes yazabilir): `NowPlayingSample.parse` yalnızca beklenen tipleri alır, metni
+  kontrol karakterlerinden arındırıp 80 karaktere kırpar, süre ve konumu 0-24 saat aralığına
+  sıkıştırır.
+- Kapak: Müzik'te `raw data of artwork 1 of current track`; Spotify'da `artwork url`. URL yalnızca
+  `https://i.scdn.co/` ile başlıyorsa, çerezsiz geçici bir oturumla, 5 sn ve 2 MB sınırıyla
+  indirilir; yönlendirme izlenmez. Bu, DeckHost'un internete çıkan tek isteğidir ve yalnızca
+  Spotify çalarken, parça değişince olur. Kapak 256×256 PNG'ye çevrilir (256 KiB sınırı, 7.4) ve
+  `IconStore`'da en fazla 4 kapak tutulur; eskisi silinir. Çözülemeyen veri atılır.
+- Düğmeler: remote `input`'a yalnızca `part` (`previous`, `playPause`, `next`) ekler. Host hedef
+  uygulamayı kendi o anki durumundan seçer (en son okunan, çalışan uygulama) ve sabit metni
+  gönderir (`back track`/`previous track`, `playpause`, `next track`). Hiçbir uygulama çalışmıyorsa
+  `action_failed`; DeckHost kapalı bir uygulamayı açmaz. Tuş hız sınırı (bölüm 7) geçerlidir.
+  Tipli yerleşik eylemlerdir; 5.1'deki oynat/duraklat gibi VPN üzerinden de çalışır.
+- iPad'e giden: şarkı, sanatçı, albüm adı, süre, konum, kapak görüntüsü, uygulama ikonu. VPN
+  üzerinden de gider; dinlenen müzik gizli sayılmaz ama bu belge onu açıkça kaydeder.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

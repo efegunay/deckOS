@@ -195,6 +195,12 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 - Kısa basma, uzun basma, basılı tutma gibi anlamları host `down`/`up` arasından çıkarır.
 - Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` varsayar (basılı tutmalı eylemler,
   ör. bas-konuş, takılı kalmaz).
+- İsteğe bağlı `part`: yalnızca `media` taşıyan bir kutucuğun (7.6) içindeki düğme için,
+  `previous` | `playPause` | `next`. Başka değer ya da `key` dışı bir girdide `part` `bad_message`
+  olur. Yalnızca `down` bir şey çalıştırır; `part`'lı `up`/`cancel` yok sayılır (düğme basılı
+  kontroller kaydına girmez, bölüm 6.4). `media` kutucuğu olmayan bir kontrolde `part`'lı `down`
+  `action_failed` alır. Remote yine yalnızca kontrol kimliği ve bu sabit adı gönderir; hangi
+  uygulamaya gideceğini host seçer (K1). Eski host alanı yok sayar ve normal tuş basışı sayar.
 
 ### 6.2 Fader
 
@@ -380,6 +386,17 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 - Yeni isteğe bağlı alan `ControlState.rows`: en fazla 6 satırlık kısa liste, her satır
   `{label, status, detail?}`. `status` `running`, `waiting` ya da `idle`; remote bilinmeyen değeri
   `idle` gibi çizer, `waiting` kırmızıdır. Remote sığdığı kadar satır çizer.
+- Yeni isteğe bağlı alan `ControlState.media` (yalnızca `media.nowPlaying`): Apple Music kilit
+  ekranı kartı gibi çizilir. Alanlar: `title` (zorunlu), `artist`, `album` (her biri en fazla 80
+  karakter), `duration` ve `position` (saniye), `positionAt` (`position`'ın okunduğu an, Mac saatine göre Unix
+  saniyesi),
+  `playing` (bool), `artworkHash` (kapak, 7.4 ikon akışıyla), `appIconHash` (Müzik ya da Spotify
+  ikonu), `controls` (bool; `false` ise düğmeler soluk). Remote, `playing` iken konumu kendi
+  saatiyle `positionAt`'tan itibaren ilerletir (iki saat de ağ saatine bağlıdır; iPad saati gerideyse
+  konum geri gitmez) ve `duration`'da durdurur. Host konumu
+  yalnızca parça ya da çalma durumu değişince veya gerçek konum tahminden 2 sn'den fazla saptığında
+  yeniden gönderir. Düğmeler `input`'a `part` ekler (6.1). Eski remote alanı yok sayar ve
+  `subtitle`'ı (`Şarkı\nSanatçı`) normal kutucuk olarak çizer; `value` ilerlemedir.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
@@ -390,6 +407,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
 | `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
+| `media.nowPlaying` | Şimdi Çalıyor | `Şarkı` / `Sanatçı`; çalan yoksa `Çalan yok` / `Müzik ya da Spotify` | ilerleme; `media` yukarıda |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 **Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
@@ -622,3 +640,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Claude Code izin soruları (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; yetenek `claudePrompt.v1`. İsteğe bağlı mesajlar, ana sürüm değişmez. |
+| 2026-12-10 | 1 | Pano: `media.nowPlaying` kutucuğu, isteğe bağlı `ControlState.media` (7.6) ve `input.part` (6.1). Yeni mesaj yok. |
