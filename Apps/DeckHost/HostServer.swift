@@ -16,6 +16,8 @@ final class HostServer {
         case pairingClosed
         /// macOS permissions changed (security.md 10).
         case permissionsChanged
+        /// The listener's port or VPN reachability changed (menu text).
+        case remoteAccessChanged
     }
 
     let core: HostCore
@@ -24,6 +26,11 @@ final class HostServer {
 
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "server")
     private var listener: NWListener?
+    /// The fixed port (protocol.md 2) was taken: listen on a random one, local network only.
+    private(set) var fixedPortUnavailable = false
+    /// Last VPN address shown in the menu; checked every few seconds (Tailscale may start later).
+    private var lastVPNAddress: String?
+    private var ticks = 0
     private var connections: [ObjectIdentifier: ConnectionDriver] = [:]
     private var timer: Timer?
     private let runner = ActionRunner()
@@ -62,6 +69,38 @@ final class HostServer {
         let previous = core.config
         core.replaceConfig(config)
         broadcastChange(previous: previous)
+        if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
+    }
+
+    // MARK: Remote access (security.md 9)
+
+    /// The Mac's Tailscale address for the pairing QR (`a`) and the menu, while "Allow access
+    /// over VPN" is on.
+    var vpnAddress: String? {
+        // Without the fixed port the iPad could not reach the Mac at this address anyway.
+        guard core.config.settings.allowVPN, !fixedPortUnavailable else { return nil }
+        return NetworkInterfaces.current().tailscaleAddresses.first?.description
+    }
+
+    /// "Allow access over VPN" changed: the listener is rebuilt with the matching interface
+    /// types, and when it is turned off, connections that came in over VPN are dropped.
+    private func remoteAccessSettingChanged() {
+        if !core.config.settings.allowVPN {
+            for driver in Array(connections.values) where driver.overVPN {
+                driver.logClose("VPN access turned off")
+                driver.cancel()
+            }
+        }
+        restartListener()
+        onEvent(.remoteAccessChanged)
+    }
+
+    private func restartListener() {
+        listener?.stateUpdateHandler = nil
+        listener?.cancel()
+        listener = nil
+        fixedPortUnavailable = false
+        updateListening()
     }
 
     private func broadcastChange(previous: HostConfig) {
@@ -154,12 +193,17 @@ final class HostServer {
         ws.autoReplyPing = true
         ws.maximumMessageSize = Limits.frameBytesAfterAuth
         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
-        // Defence in depth: no VPN (utun is "other") or cellular interfaces; VPN access is
-        // a later, opt-in feature (security.md 7, 9). Not a replacement for auth.
-        params.prohibitedInterfaceTypes = [.other, .cellular]
+        // Defence in depth: no VPN (utun is "other") interfaces unless "Allow access over VPN"
+        // is on, never cellular (security.md 7, 9). `accept` also filters by source address.
+        // Not a replacement for auth.
+        params.prohibitedInterfaceTypes = core.config.settings.allowVPN ? [.cellular] : [.other, .cellular]
         params.includePeerToPeer = false
 
-        let l = try NWListener(using: params)
+        // A fixed port so the iPad can reach the Mac over VPN, where Bonjour does not work
+        // (protocol.md 2, 10). If it is taken, a random port keeps the local network working.
+        let usesFixedPort = !fixedPortUnavailable
+        let l = usesFixedPort ? try NWListener(using: params, on: NWEndpoint.Port(rawValue: DeckProtocol.port)!)
+                              : try NWListener(using: params)
         l.service = NWListener.Service(name: nil, type: DeckProtocol.bonjourServiceType, domain: nil,
                                        txtRecord: NWTXTRecord(["hid": core.hostID,
                                                                "pv": String(DeckProtocol.version)]))
@@ -173,7 +217,15 @@ final class HostServer {
                 self.log.error("listener: \(error.localizedDescription, privacy: .public)")
                 self.listener?.cancel()
                 self.listener = nil
-                self.onEvent(.listening(false))
+                if usesFixedPort, case .posix(.EADDRINUSE) = error {
+                    // Not reported as "not listening": a random port follows at once.
+                    self.log.notice("port \(DeckProtocol.port) in use; local network only")
+                    self.fixedPortUnavailable = true
+                    self.onEvent(.remoteAccessChanged)
+                    self.updateListening()
+                } else {
+                    self.onEvent(.listening(false))
+                }
             default:
                 break
             }
@@ -183,6 +235,18 @@ final class HostServer {
     }
 
     private func accept(_ nw: NWConnection) {
+        // Source address filter (security.md 7, 9): loopback, link-local and the prefixes of
+        // the Mac's physical interfaces; VPN ranges only with "Allow access over VPN". A refused
+        // connection is closed before TLS (the connection is not started).
+        let endpoint = String(describing: nw.endpoint)
+        let verdict = NetworkInterfaces.peerAddress(nw.endpoint).map {
+            NetworkInterfaces.filter(allowVPN: core.config.settings.allowVPN).verdict(for: $0)
+        } ?? .refused
+        guard verdict != .refused else {
+            log.notice("refused \(endpoint, privacy: .public): source address not allowed")
+            nw.cancel()
+            return
+        }
         let unauthenticated = connections.values.filter { !($0.session?.isAuthenticated ?? false) }.count
         guard unauthenticated < Limits.unauthenticatedConnections else {
             let endpoint = String(describing: nw.endpoint)
@@ -190,7 +254,7 @@ final class HostServer {
             nw.cancel()
             return
         }
-        let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log)
+        let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log, overVPN: verdict == .vpn)
         let key = ObjectIdentifier(driver)
         driver.onEvent = { [weak self] output in self?.handle(output) }
         driver.onClose = { [weak self] in self?.connections[key] = nil }
@@ -225,6 +289,21 @@ final class HostServer {
             onEvent(.pairingClosed)
             updateListening()
         }
+        ticks += 1
+        // The fixed port may free up later (another app quit, or sockets of the previous
+        // listener closed after a VPN toggle or relaunch): try it again every 60 s. No address
+        // reuse option: it could let the bind share a port another process listens on.
+        if ticks % 60 == 0, fixedPortUnavailable, listener != nil {
+            restartListener()
+            onEvent(.remoteAccessChanged)
+        }
+        if ticks % 5 == 0, core.config.settings.allowVPN {
+            let address = vpnAddress
+            if address != lastVPNAddress {
+                lastVPNAddress = address
+                onEvent(.remoteAccessChanged)
+            }
+        }
         // The user may grant or revoke Accessibility at any time; badges follow (security.md 10).
         let granted = Permissions.granted()
         if granted != core.grantedPermissions {
@@ -252,13 +331,16 @@ final class ConnectionDriver {
     private let log: Logger
     private(set) var session: HostConnection?
     let acceptedAt = HostServer.now
+    /// Accepted as a VPN address (security.md 9): scripts stay off on this connection.
+    let overVPN: Bool
     private var wasAuthenticated = false
     var onEvent: (HostOutput) -> Void = { _ in }
     var onClose: () -> Void = {}
     private var closed = false
 
-    init(nw: NWConnection, core: HostCore, runner: ActionRunner, log: Logger) {
+    init(nw: NWConnection, core: HostCore, runner: ActionRunner, log: Logger, overVPN: Bool) {
         self.nw = nw
+        self.overVPN = overVPN
         self.core = core
         self.runner = runner
         self.log = log
@@ -292,7 +374,8 @@ final class ConnectionDriver {
             return cancel()
         }
         // The pre-auth deadline counts from accept, not from the end of the TLS handshake (K6).
-        session = HostConnection(core: core, channelBinding: cb, address: address, now: acceptedAt)
+        session = HostConnection(core: core, channelBinding: cb, address: address, now: acceptedAt,
+                                 overVPN: overVPN)
         receive()
     }
 
@@ -361,8 +444,9 @@ final class ConnectionDriver {
     private func run(controlID: String, inputID: Int?) {
         guard let control = core.config.control(id: controlID) else { return }
         let core = self.core
+        let overVPN = self.overVPN
         let current: (String) -> ControlConfig? = { id in
-            core.config.control(id: id).flatMap { core.isRunnable($0) ? $0 : nil }
+            core.config.control(id: id).flatMap { core.isRunnable($0, overVPN: overVPN) ? $0 : nil }
         }
         runner.run(control, current: current) { [weak self] ok in
             guard let self, !ok else { return }

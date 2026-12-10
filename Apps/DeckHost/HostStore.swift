@@ -59,13 +59,28 @@ enum HostStore {
         }
     }
 
+    /// Reads and validates the file itself, with no fallback: a missing, unreadable or invalid
+    /// file throws, so a menu switch never writes over a file it could not load.
+    static func readConfigFile() throws -> HostConfig {
+        let config = try HostConfig.decode(Data(contentsOf: configURL))
+        try config.validate(grid: grid)
+        return config
+    }
+
+    /// Writes `config.json` (a setting changed from the menu). The file is rewritten in the
+    /// canonical format (sorted keys); unknown fields are not kept.
+    static func saveConfig(_ config: HostConfig) throws {
+        try write(config.encoded(), to: configURL)
+    }
+
     /// The first-launch layout: a few apps, two shortcuts and two system actions. Apple
     /// Shortcuts are left out because their names are the user's own (see docs/config.md).
     static func exampleConfig() -> HostConfig {
         func key(_ id: String, _ col: Int, _ row: Int, _ title: String, _ action: Action) -> ControlConfig {
             ControlConfig(controlID: id, kind: .key, col: col, row: row, title: title, action: action)
         }
-        return HostConfig(pages: [PageConfig(pageID: "main", title: "Ana", controls: [
+        return HostConfig(pages: [
+            PageConfig(pageID: "main", title: "Ana", controls: [
             key("safari", 0, 0, "Safari", .openApp(bundleID: "com.apple.Safari")),
             key("finder", 1, 0, "Finder", .openApp(bundleID: "com.apple.finder")),
             key("notes", 2, 0, "Notlar", .openApp(bundleID: "com.apple.Notes")),
@@ -76,9 +91,22 @@ enum HostStore {
                 .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
             key("screenshot", 1, 1, "Ekran görüntüsü",
                 .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
+            key("media", 0, 2, "Medya ›", .page(.go(pageID: "media"))),
             key("lock", 3, 2, "Ekranı kilitle", .system(.lockScreen)),
             key("sleep", 4, 2, "Uyku", .system(.sleep)),
-        ])])
+            ]),
+            // Page keys switch only the iPad's view (protocol.md 7.3); media keys need
+            // Accessibility (security.md 10).
+            PageConfig(pageID: "media", title: "Medya", controls: [
+                key("media-back", 0, 0, "‹ Geri", .page(.back)),
+                key("media-prev", 1, 1, "Önceki", .mediaKey(.previous)),
+                key("media-play", 2, 1, "Oynat/Duraklat", .mediaKey(.playPause)),
+                key("media-next", 3, 1, "Sonraki", .mediaKey(.next)),
+                key("media-down", 1, 2, "Ses −", .mediaKey(.volumeDown)),
+                key("media-mute", 2, 2, "Sessiz", .mediaKey(.mute)),
+                key("media-up", 3, 2, "Ses +", .mediaKey(.volumeUp)),
+            ]),
+        ])
     }
 
     /// A short, user-facing reason for a bad `config.json`.

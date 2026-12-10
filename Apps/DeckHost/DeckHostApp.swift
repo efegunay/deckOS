@@ -24,6 +24,12 @@ final class HostController: ObservableObject {
     @Published var status = "Başlatılıyor…"
     @Published var devices: [PairedDevice] = []
     @Published var invite: PairingInvite?
+    /// The VPN address put in the QR (`a`, protocol.md 10), if VPN access is on.
+    @Published var inviteAddress: String?
+    /// "Allow access over VPN" (security.md 9) and what the menu says about it.
+    @Published var allowVPN = false
+    @Published var vpnAddress: String?
+    @Published var fixedPortUnavailable = false
     @Published var pending: PendingPairing?
     @Published var pairedName: String?
     /// Why `config.json` was not loaded, for the menu.
@@ -48,6 +54,7 @@ final class HostController: ObservableObject {
             status = devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı"
             server.start()
             updatePermissions()
+            updateRemoteAccess()
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -65,6 +72,7 @@ final class HostController: ObservableObject {
         pending = nil
         pairedName = nil
         invite = server?.openPairing()
+        inviteAddress = server?.vpnAddress
     }
 
     func stopPairing() {
@@ -111,6 +119,41 @@ final class HostController: ObservableObject {
         guard error == nil else { return }
         server?.replaceConfig(config)
         updatePermissions()
+        updateRemoteAccess()
+    }
+
+    // MARK: Remote access (security.md 9)
+
+    /// The menu switch. Saved in `config.json` (`settings.allowVPN`, docs/config.md): the file
+    /// is read again and only this setting changes, so a file that does not load is never
+    /// overwritten. Edits saved but not yet reloaded are loaded with it.
+    func setAllowVPN(_ on: Bool) {
+        guard let server else { return }
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
+            return updateRemoteAccess()
+        }
+        configError = nil
+        var config = loaded
+        config.settings.allowVPN = on
+        do {
+            try HostStore.saveConfig(config)
+        } catch {
+            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            return updateRemoteAccess()
+        }
+        server.replaceConfig(config)
+        updatePermissions()
+        updateRemoteAccess()
+    }
+
+    private func updateRemoteAccess() {
+        allowVPN = server?.core.config.settings.allowVPN ?? false
+        vpnAddress = server?.vpnAddress
+        fixedPortUnavailable = server?.fixedPortUnavailable ?? false
     }
 
     // MARK: Permissions (security.md 10)
@@ -145,6 +188,10 @@ final class HostController: ObservableObject {
             invite = nil
         case .permissionsChanged:
             updatePermissions()
+        case .remoteAccessChanged:
+            updateRemoteAccess()
+            // The port check finishes after the QR is drawn: drop `a` if the port is taken.
+            if invite != nil { inviteAddress = server?.vpnAddress }
         }
     }
 }
@@ -168,6 +215,19 @@ struct HostMenu: View {
             }
         }
         Divider()
+        Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
+            get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
+        if controller.allowVPN {
+            if controller.fixedPortUnavailable {
+                Text("Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz.")
+            } else if let address = controller.vpnAddress {
+                Text("Uzak adres: \(address)")
+            } else {
+                Text("Tailscale adresi bulunamadı. Tailscale açık mı?")
+            }
+            Text("Uzaktan bağlantılarda betikler kapalı.")
+        }
+        Divider()
         Button("Yapılandırmayı düzenle…") { controller.editConfig() }
         Button("Yapılandırmayı yeniden yükle") { controller.reloadConfig() }
             .keyboardShortcut("r")
@@ -176,7 +236,7 @@ struct HostMenu: View {
         }
         if controller.missingPermissions.contains(.accessibility) {
             Divider()
-            Text("Kısayol tuşları ve ekran kilidi için Erişilebilirlik izni gerekli.")
+            Text("Kısayol, medya tuşları ve ekran kilidi için Erişilebilirlik izni gerekli.")
             Button("Erişilebilirlik izni ver…") { controller.requestAccessibility() }
         }
         if controller.missingPermissions.contains(.automation) {
@@ -206,7 +266,7 @@ struct PairingView: View {
                 }
             } else if let invite = controller.invite {
                 Text("iPad'de deckOS ile bu kodu okut").font(.title2)
-                if let image = qrImage(invite.uri) {
+                if let image = qrImage(invite.uri(address: controller.inviteAddress)) {
                     Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
                 }
                 Text("Kod 2 dakika geçerli ve tek kullanımlık.").foregroundStyle(.secondary)

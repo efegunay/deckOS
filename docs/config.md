@@ -23,7 +23,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
     { "controlID": "safari", "kind": "key", "col": 0, "row": 0, "title": "Safari",
       "action": { "type": "app.open", "bundleID": "com.apple.Safari" } }
   ] } ],
-  "settings": { "allowScripts": false }
+  "settings": { "allowScripts": false, "allowVPN": false }
 }
 ```
 
@@ -37,7 +37,41 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 | `enabled` | İsteğe bağlı, varsayılan `true`. |
 | `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. |
 
-v1'de tek sayfa kullanılır; sayfa/klasör tuşları sonraki aşamadadır.
+`pages` birden çok sayfa tutabilir; iPad önce ilk sayfayı gösterir. Sayfalar arasında sayfa
+tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
+
+### Ayarlar (`settings`)
+
+| Alan | Varsayılan | Anlam |
+|---|---|---|
+| `allowScripts` | `false` | Kabuk ve AppleScript eylemlerine izin ver (K4). Betikler henüz çalışmıyor. |
+| `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
+| `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
+
+İçe aktarılan bir yapılandırmada bu üç ayar her zaman kapalı gelir (K4).
+
+## Sayfalar (Aşama 5)
+
+```json
+{ "controlID": "medya", "kind": "key", "col": 0, "row": 2, "title": "Medya ›",
+  "action": { "type": "page", "pageID": "media" } },
+{ "controlID": "geri", "kind": "key", "col": 0, "row": 0, "title": "‹ Geri",
+  "action": { "type": "page", "back": true } },
+{ "controlID": "sonraki-sayfa", "kind": "key", "col": 4, "row": 0, "title": "›",
+  "action": { "type": "page", "direction": "next" } }
+```
+
+| `action` | Ne yapar |
+|---|---|
+| `{ "type": "page", "pageID": "…" }` | O sayfaya gider. `pageID` dosyada olmalı. |
+| `{ "type": "page", "back": true }` | Bir önceki sayfaya döner; geçmiş yoksa ilk sayfaya. |
+| `{ "type": "page", "direction": "next" }` / `"previous"` | Dosyadaki sıraya göre sonraki / önceki sayfa; uçlarda başa ya da sona sarar. |
+
+- Sayfa tuşu yalnızca o iPad'in görünümünü değiştirir; Mac'te bir şey çalışmaz (protocol.md 7.3,
+  security.md 5). İki iPad farklı sayfalarda olabilir.
+- iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. Sayfalar arasında kaydırarak
+  geçiş yoktur: her sayfaya bir dönüş tuşu (ör. `back`) koy, yoksa o sayfadan çıkılamaz.
+- Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
 
 ## Eylemler (Aşama 3)
 
@@ -131,8 +165,45 @@ DeckHost Mixr'ı 5 s arayla yeniden arar.
 - Fader ve döner iPad'de Mixr'daki güncel değeri gösterir; ses Mixr menüsünden değişse de
   güncellenir.
 
+## Medya tuşları (Aşama 5)
+
+```json
+{ "controlID": "oynat", "kind": "key", "col": 2, "row": 1, "title": "Oynat/Duraklat",
+  "action": { "type": "media.key", "key": "playPause" } }
+```
+
+| `key` | Ne yapar |
+|---|---|
+| `playPause` | Oynat / duraklat |
+| `next`, `previous` | Sonraki / önceki parça |
+| `volumeUp`, `volumeDown` | Sistem sesini bir adım açar / kısar (ekranda ses göstergesi çıkar) |
+| `mute` | Sistem sesini kapatır / açar |
+
+- Mac klavyesindeki medya tuşlarıyla aynı olayı gönderir: o an "Şimdi Çalıyor"u tutan uygulama
+  (Müzik, Spotify, tarayıcıdaki video…) yanıt verir.
+- Erişilebilirlik izni gerekir (security.md 10); izin yoksa tuş "İzin gerekli" yazar.
+- Ses için fader ya da döner istiyorsan `mixr.output.volume` kullan (Mixr açık olmalı).
+
+## Uzaktan erişim (Aşama 5)
+
+Evin dışındayken iPad, Mac'e yalnızca kendi VPN'in üzerinden bağlanabilir (ör. Tailscale; iki
+cihaz da aynı tailnet'te olmalı). Port yönlendirme ya da internete açık port yoktur
+(security.md 9).
+
+1. Mac'te deckOS menüsünden "VPN üzerinden erişime izin ver"i aç. Menü Mac'in Tailscale adresini
+   gösterir (ör. `100.101.102.103`). Ayar `config.json`'a `settings.allowVPN` olarak yazılır
+   (menü dosyayı düzenli biçimde yeniden yazar; bilinmeyen alanlar korunmaz).
+2. iPad'de "Uzaktan erişim"e bu adresi ya da MagicDNS adını (ör. `mac.tailnet.ts.net`) yaz. Ayar
+   açıkken oluşturulan eşleştirme QR'ı adresi zaten taşır.
+3. iPad önce yerel ağda (Bonjour) arar; 2 saniyede bulamazsa bu adrese bağlanır (TCP 48590).
+
+- Eşleştirme, sertifika sabitleme ve cihaz anahtarı uzaktan da aynıdır.
+- VPN üzerinden gelen bağlantılarda kabuk ve AppleScript betikleri çalışmaz; açmak için
+  `settings.allowScriptsOverVPN` (betikler henüz zaten yok). Diğer eylemler çalışır.
+- Ayar kapatılınca VPN bağlantıları hemen kapanır. 48590 portu başka bir uygulamadaysa menü bunu
+  yazar; yerel ağ yine çalışır, uzaktan erişim çalışmaz.
+
 ## Bu aşamada çalışmayanlar
 
 Yapılandırma modeli şunları zaten tanır ama host henüz çalıştırmaz; kontrol devre dışı görünür:
-`url.open`, `media.key`, `system.volume`, `system.mute`, `page`, kabuk ve AppleScript betikleri
-(`script.*`, K4).
+`url.open`, `system.volume`, `system.mute`, kabuk ve AppleScript betikleri (`script.*`, K4).

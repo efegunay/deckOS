@@ -185,13 +185,21 @@ public struct KeyboardShortcut: Codable, Equatable, Sendable {
     }
 }
 
+/// Media keys (security.md 5): posted as the Mac's own media key events, so they reach the app
+/// that owns "Now Playing" and the system volume shows its usual overlay. Accessibility needed.
 public enum MediaKey: String, Codable, Sendable, CaseIterable {
-    case playPause, next, previous
+    case playPause, next, previous, volumeUp, volumeDown, mute
 }
 
+/// Where a page key goes (protocol.md 7.3). Only changes the view of the connection that
+/// pressed it (security.md 5).
 public enum PageTarget: Equatable, Sendable {
     case go(pageID: String)
+    /// The page shown before the last page change on this connection; the first page if none.
     case back
+    /// The next or previous page in config order, wrapping around.
+    case next
+    case previous
 }
 
 public enum SystemAction: String, Codable, Sendable, CaseIterable {
@@ -219,7 +227,7 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
 extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, url, shortcut, name, key, step, appID, outputUID, pageID, back,
-             action, command, source
+             direction, action, command, source
     }
 
     public init(from decoder: Decoder) throws {
@@ -246,6 +254,14 @@ extension Action: Codable {
         case .page:
             if try c.decodeIfPresent(Bool.self, forKey: .back) == true {
                 self = .page(.back)
+            } else if let direction = try c.decodeIfPresent(String.self, forKey: .direction) {
+                switch direction {
+                case "next": self = .page(.next)
+                case "previous": self = .page(.previous)
+                default:
+                    throw DecodingError.dataCorruptedError(forKey: .direction, in: c,
+                                                           debugDescription: "next or previous")
+                }
             } else {
                 self = .page(.go(pageID: try c.decode(String.self, forKey: .pageID)))
             }
@@ -275,6 +291,8 @@ extension Action: Codable {
             try c.encodeIfPresent(outputUID, forKey: .outputUID)
         case .page(.go(let pageID)): try c.encode(pageID, forKey: .pageID)
         case .page(.back): try c.encode(true, forKey: .back)
+        case .page(.next): try c.encode("next", forKey: .direction)
+        case .page(.previous): try c.encode("previous", forKey: .direction)
         case .system(let a): try c.encode(a, forKey: .action)
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)

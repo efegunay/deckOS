@@ -3,12 +3,16 @@ import DeckCore
 import Foundation
 import Security
 
-/// What the iPad remembers about its Mac (security.md 6): pinned fingerprint, hostID, name.
+/// What the iPad remembers about its Mac (security.md 6): pinned fingerprint, hostID, name and
+/// the optional remote-access address (protocol.md 10). Records saved before Phase 5 have none.
 struct PairingRecord: Codable, Equatable {
     var hostID: String
     var fingerprint: String
     var hostName: String
     var deviceID: String
+    /// Host name or IP to try over the user's VPN when Bonjour finds nothing. Only says where
+    /// to look: the pinned fingerprint and the device key still decide (security.md 9).
+    var address: String?
 }
 
 /// Keychain storage on the iPad, all `AfterFirstUnlockThisDeviceOnly`, never synced.

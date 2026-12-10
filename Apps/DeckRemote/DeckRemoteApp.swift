@@ -35,7 +35,7 @@ final class RemoteController: ObservableObject {
             guard let signer = try RemoteKeychain.deviceSigner(createIfMissing: false) else {
                 return forget()
             }
-            start(RemoteConnection(target: .paired(record), signer: signer))
+            start(RemoteConnection(target: .paired(record), signer: signer, address: record.address))
         } catch {
             self.error = "Cihaz anahtarı okunamadı."
         }
@@ -65,10 +65,31 @@ final class RemoteController: ObservableObject {
         do {
             guard let signer = try RemoteKeychain.deviceSigner(createIfMissing: true) else { return }
             pause()
-            start(RemoteConnection(target: .pair(invite), signer: signer))
+            // `a` in the QR: the Mac's VPN address, if VPN access is on there (protocol.md 10).
+            let address = PairingInvite.address(in: uri.trimmingCharacters(in: .whitespacesAndNewlines))
+            start(RemoteConnection(target: .pair(invite), signer: signer, address: address))
         } catch {
             self.error = "Cihaz anahtarı oluşturulamadı."
         }
+    }
+
+    /// "Remote access" sheet: the Mac's Tailscale IP or MagicDNS name, or empty to clear.
+    /// Returns false if the text is not a host name or IP.
+    func setRemoteAddress(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.isEmpty || RemoteHostAddress.isValid(trimmed), var r = record else { return false }
+        r.address = trimmed.isEmpty ? nil : trimmed
+        do {
+            try RemoteKeychain.savePairing(r)
+        } catch {
+            self.error = "Adres kaydedilemedi."
+            return true
+        }
+        record = r
+        // Reconnect with the new address.
+        pause()
+        resume()
+        return true
     }
 
     func forget() {
@@ -193,6 +214,7 @@ struct ContentView: View {
     @ObservedObject var controller: RemoteController
     @State private var scanning = false
     @State private var pasted = ""
+    @State private var editingAddress = false
 
     var body: some View {
         NavigationStack {
@@ -217,6 +239,9 @@ struct ContentView: View {
                         Text(controller.status).foregroundStyle(.secondary)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
+                        Button("Uzaktan erişim") { editingAddress = true }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button("Bu Mac'i unut", role: .destructive) { controller.forget() }
                     }
                 }
@@ -224,6 +249,15 @@ struct ContentView: View {
             .alert(controller.error ?? "", isPresented: Binding(
                 get: { controller.error != nil }, set: { if !$0 { controller.error = nil } })) {
                 Button("Tamam") { controller.error = nil }
+            }
+            .sheet(isPresented: $editingAddress) {
+                RemoteAddressView(address: controller.record?.address ?? "") { text in
+                    let ok = controller.setRemoteAddress(text)
+                    if ok { editingAddress = false }
+                    return ok
+                } onCancel: {
+                    editingAddress = false
+                }
             }
             .sheet(isPresented: $scanning) {
                 QRScannerView { text in
@@ -263,44 +297,115 @@ struct DeckGrid: View {
     var body: some View {
         if let view = controller.view,
            let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
-            GeometryReader { geo in
-                let grid = view.layout.grid
-                let spacing: CGFloat = 12
-                let cols = CGFloat(max(grid.columns, 1)), rows = CGFloat(max(grid.rows, 1))
-                let cell = min((geo.size.width - spacing * (cols - 1)) / cols,
-                               (geo.size.height - spacing * (rows - 1)) / rows)
-                ZStack(alignment: .topLeading) {
-                    ForEach(page.controls, id: \.controlID) { control in
-                        let state = view.states[control.controlID]
-                        let enabled = controller.connected && (state?.enabled ?? false)
-                        Group {
-                            switch control.kind {
-                            case .key:
-                                KeyView(title: state?.title ?? "", badge: state?.badge, enabled: enabled,
-                                        onDown: { controller.press(control.controlID, .down) },
-                                        onUp: { controller.press(control.controlID, .up) })
-                            case .fader:
-                                FaderView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
-                                          enabled: enabled,
-                                          onChange: { controller.fader(control.controlID, $0, $1) })
-                            case .rotary:
-                                RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
-                                           enabled: enabled,
-                                           onTurn: { controller.rotary(control.controlID, $0) })
-                            }
-                        }
-                            .frame(width: span(control.colSpan, cell, spacing),
-                                   height: span(control.rowSpan, cell, spacing))
-                            .offset(x: CGFloat(control.col) * (cell + spacing),
-                                    y: CGFloat(control.row) * (cell + spacing))
-                    }
-                }
+            VStack(spacing: 12) {
+                if view.layout.pages.count > 1 { PageIndicator(layout: view.layout) }
+                grid(view, page)
             }
             .opacity(controller.connected ? 1 : 0.4)
         } else {
             VStack(spacing: 12) {
                 ProgressView()
                 Text(controller.status)
+            }
+        }
+    }
+
+    private func grid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+        GeometryReader { geo in
+            let grid = view.layout.grid
+            let spacing: CGFloat = 12
+            let cols = CGFloat(max(grid.columns, 1)), rows = CGFloat(max(grid.rows, 1))
+            let cell = min((geo.size.width - spacing * (cols - 1)) / cols,
+                           (geo.size.height - spacing * (rows - 1)) / rows)
+            ZStack(alignment: .topLeading) {
+                ForEach(page.controls, id: \.controlID) { control in
+                    let state = view.states[control.controlID]
+                    let enabled = controller.connected && (state?.enabled ?? false)
+                    Group {
+                        switch control.kind {
+                        case .key:
+                            KeyView(title: state?.title ?? "", badge: state?.badge, enabled: enabled,
+                                    onDown: { controller.press(control.controlID, .down) },
+                                    onUp: { controller.press(control.controlID, .up) },
+                                    onCancel: { controller.press(control.controlID, .cancel) })
+                        case .fader:
+                            FaderView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
+                                      enabled: enabled,
+                                      onChange: { controller.fader(control.controlID, $0, $1) })
+                        case .rotary:
+                            RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
+                                       enabled: enabled,
+                                       onTurn: { controller.rotary(control.controlID, $0) })
+                        }
+                    }
+                        .frame(width: span(control.colSpan, cell, spacing),
+                               height: span(control.rowSpan, cell, spacing))
+                        .offset(x: CGFloat(control.col) * (cell + spacing),
+                                y: CGFloat(control.row) * (cell + spacing))
+                }
+            }
+            // A new page fades in; ids keep keys of different pages apart.
+            .id(page.pageID)
+            .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+}
+
+/// The current page's title and one dot per page. Pages change only through page keys the Mac
+/// defines (protocol.md 7.3); this view only shows where the iPad is.
+struct PageIndicator: View {
+    let layout: DeckCore.Layout
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(layout.pages.first { $0.pageID == layout.currentPageID }?.title ?? "")
+                .font(.headline)
+            HStack(spacing: 6) {
+                ForEach(layout.pages, id: \.pageID) { p in
+                    Circle()
+                        .fill(p.pageID == layout.currentPageID ? Color.primary : Color.secondary.opacity(0.35))
+                        .frame(width: 7, height: 7)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Address for remote access over the user's own VPN, e.g. Tailscale (security.md 9). The
+/// iPad tries it when Bonjour finds nothing; the Mac must have "Allow access over VPN" on.
+struct RemoteAddressView: View {
+    @State var address: String
+    let onSave: (String) -> Bool
+    let onCancel: () -> Void
+    @State private var invalid = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("100.x.y.z ya da mac.tailnet.ts.net", text: $address)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                } footer: {
+                    Text("Evin dışındayken Mac'e kendi VPN'in (ör. Tailscale) üzerinden bağlanmak için. "
+                         + "Mac'te deckOS menüsünden “VPN üzerinden erişime izin ver”i aç; adresi menüde "
+                         + "görürsün. Boş bırakırsan yalnızca yerel ağ kullanılır. Uzaktan bağlantılarda "
+                         + "Mac'teki betikler çalışmaz.")
+                }
+                if invalid {
+                    Text("Yalnızca IP ya da alan adı yaz (http:// ya da port olmadan).").foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Uzaktan erişim")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Vazgeç", action: onCancel) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Kaydet") { invalid = !onSave(address) }
+                }
             }
         }
     }
@@ -318,6 +423,8 @@ struct KeyView: View {
     let enabled: Bool
     let onDown: () -> Void
     let onUp: () -> Void
+    /// The key left the screen while held (page change): `cancel`, so nothing stays pressed (K7).
+    let onCancel: () -> Void
     @State private var isDown = false
 
     var body: some View {
@@ -347,6 +454,11 @@ struct KeyView: View {
                     }
             )
             .allowsHitTesting(enabled || isDown)
+            .onDisappear {
+                guard isDown else { return }
+                isDown = false
+                onCancel()
+            }
     }
 }
 
@@ -403,6 +515,12 @@ struct FaderView: View {
                     }
             )
             .allowsHitTesting(enabled || dragValue != nil)
+            .onDisappear {
+                // Left the screen mid-drag (page change): finish with the last value (6.2, 6.4).
+                guard let v = dragValue else { return }
+                dragValue = nil
+                onChange(.end, v)
+            }
         }
     }
 }

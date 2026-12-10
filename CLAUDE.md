@@ -37,6 +37,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Actions.swift` (script and value-taking actions): security rules K1, K3, K4, K8.
 - `DeckCrypto.swift`, `Pairing.swift`, `HostSession.swift`, `RemoteSession.swift`,
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
+- `DeckCore/SourceAddress.swift`, `Apps/DeckHost/NetworkInterfaces.swift`: source address filter and VPN
+  access (security.md 7, 9).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
   `ActionRunner.swift`, `MixrClient.swift` (listener, Keychain, devices.json/config.json, action
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`

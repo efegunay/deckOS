@@ -243,6 +243,12 @@ halkasını sınırlar. Eylem tiplerine göre:
   Böylece evdeki global IPv6 adresleri de çalışır, ama yönlendirilen uzak adresler girmez. VPN
   arayüzleri (`utun*`) ve onlara ait aralıklar (ör. `100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
   varsayılan olarak reddedilir. Reddedilen bağlantı TLS'den önce kapatılır. VPN için bölüm 9.
+  Uygulama (Aşama 5): `SourceAddressFilter` (DeckCore, Linux'ta testli) her bağlantıda Mac'in
+  güncel arayüz öneklerine (`getifaddrs`) göre karar verir. Fiziksel arayüz `en*` ve `bridge*`;
+  VPN arayüzü `utun*`, `ipsec*`, `ppp*`, `tun*`, `tap*`, `wg*`. IPv4-mapped IPv6 adresi IPv4
+  sayılır. VPN aralığı, onunla çakışan fiziksel bir önekten önce gelir: VPN adresi hiçbir zaman
+  yerel sayılmaz. Adı çözülmemiş ya da ayrıştırılamayan kaynak reddedilir. Dinleyici ayrıca
+  hücresel arayüzleri, ayar kapalıyken VPN (`other`) arayüzlerini de dinlemez.
 - Bağlantı, çerçeve boyutu, mesaj hızı ve süre sınırları protocol.md bölüm 2'deki tablodadır.
   Kimliği doğrulanmamış yarım bağlantılar en fazla 8 tanedir; fazlası hemen kapatılır.
 - Bonjour TXT kaydı yalnızca `hid` ve `pv` taşır.
@@ -267,7 +273,7 @@ halkasını sınırlar. Eylem tiplerine göre:
 
 ## 9. Uzaktan erişim (VPN)
 
-v1'de yoktur. Tasarım bunu sonradan güvenle eklemeye izin verir:
+Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
 
 - Yalnızca kullanıcının kendi VPN'i (ör. Tailscale) üzerinden. Port yönlendirme, UPnP, NAT
   delme ya da üçüncü taraf aktarma sunucusu kullanılmaz ve önerilmez.
@@ -280,6 +286,18 @@ v1'de yoktur. Tasarım bunu sonradan güvenle eklemeye izin verir:
   çalışmaz (`action_failed`, Mac'te günlük kaydı). Tipli eylemler (Mixr, uygulama aç, kısayol,
   Shortcuts) çalışır. Kullanıcı bunu Mac'te ayrı bir "uzaktan bağlantılarda betik çalıştır"
   ayarıyla açabilir (karar 2026-12-10).
+- Uygulama (Aşama 5): ayarlar `config.json` içinde `settings.allowVPN` ve
+  `settings.allowScriptsOverVPN`; içe aktarmada ikisi de kapalı gelir (K4). "VPN üzerinden
+  erişime izin ver" menüden açılır, "uzaktan bağlantılarda betik çalıştır" yalnızca dosyadan.
+  Kaynak süzgeci bağlantıyı VPN olarak işaretler (`HostConnection.overVPN`); bu bağlantıda
+  betik kontrolleri devre dışı görünür ve basılırsa `action_failed` döner. Ayar kapatılınca açık
+  VPN bağlantıları hemen kapatılır.
+- Host sabit TCP 48590'da dinler (protocol.md 2). Port yalnızca Mac'in kendi arayüzlerinde
+  açılır; internete açılması için kullanıcının yönlendirici ayarı gerekir, deckOS bunu yapmaz ve
+  süzgeç internet adreslerini zaten reddeder.
+- Remote'un sakladığı uzak adres (QR `a` ya da elle) yalnızca nereye bağlanılacağını söyler.
+  Sahte bir adres ya da DNS yanıtı saldırgana bağlantı açtırsa da sabitleme (4.1) TLS'yi keser.
+  Eşleştirme VPN üzerinden de aynıdır: QR'ı görmek ve Mac'te onay gerekir.
 
 ## 10. İzinler
 
@@ -323,8 +341,8 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
 - Aşama 2 (ince dilim) durumu: eşleştirme, kimlik doğrulama, kimlik doğrulama öncesi sınırlar,
   `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
   VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi
-  ve `icon.request` bayt bütçesi sonraki aşamalardadır. Fader/döner hız sınırı (kontrol başına
-  30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
+  Aşama 5'te eklendi, `icon.request` bayt bütçesi sonraki aşamalardadır. Fader/döner hız sınırı
+  (kontrol başına 30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
   (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
   öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
   anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle
@@ -337,6 +355,11 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   Otomasyon izni soru sormadan okunamadığı için verilmiş sayılır; macOS ilk kullanımda sorar.
   Yapılandırma menüden yeniden yüklenir; eylemi değişen basılı tuşlar iptal edilir (protocol.md
   6.4). Biçim: [config.md](config.md).
+- Aşama 5 (sayfalar, medya tuşları, uzaktan erişim) durumu: sayfa tuşları bağlantı başına
+  görünümü değiştirir, Mac'te bir şey çalıştırmaz (bölüm 5, protocol.md 7.3). Medya tuşları
+  (`media.key`: oynat/duraklat, sonraki/önceki, ses aç/kıs/kapat) Mac klavyesinin sistem olayını
+  gönderir ve Erişilebilirlik izni ister; ağdan yalnızca "basıldı" gelir (K3). Kaynak adres
+  süzgeci (bölüm 7) ve VPN erişimi (bölüm 9) uygulandı.
 - DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
   kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
   (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`
