@@ -13,6 +13,8 @@ public struct IconStore: Equatable, Sendable {
     private var bytes: [String: Data] = [:]
     /// App bundle ID to the hash of its icon.
     private var appIcons: [String: String] = [:]
+    /// Key symbol (protocol.md 7.4) to the hash of its rendered icon.
+    private var symbolIcons: [KeySymbol: String] = [:]
     /// Bound on stored app icons, so a Mac with many apps cannot grow this without limit.
     public static let maxAppIcons = 256
 
@@ -30,15 +32,34 @@ public struct IconStore: Equatable, Sendable {
         guard !png.isEmpty, png.count <= Limits.iconMaxBytes else { return false }
         guard appIcons[bundleID] != nil || appIcons.count < Self.maxAppIcons else { return false }
         let h = Self.hash(png)
-        // Drop the old bytes unless another app has the same icon.
+        // Drop the old bytes unless another app or a symbol has the same icon.
         if let old = appIcons[bundleID], old != h,
-           !appIcons.contains(where: { $0.key != bundleID && $0.value == old }) {
+           !appIcons.contains(where: { $0.key != bundleID && $0.value == old }),
+           !symbolIcons.values.contains(old) {
             bytes[old] = nil
         }
         appIcons[bundleID] = h
         bytes[h] = png
         return true
     }
+
+    /// Stores the rendered icon of a key symbol (`KeySymbols.all`, a fixed set, so no bound
+    /// beyond the size check). Returns false if the PNG is empty or too big.
+    @discardableResult
+    public mutating func setSymbolIcon(_ symbol: KeySymbol, png: Data) -> Bool {
+        guard !png.isEmpty, png.count <= Limits.iconMaxBytes,
+              KeySymbols.all.contains(symbol) else { return false }
+        let h = Self.hash(png)
+        symbolIcons[symbol] = h
+        bytes[h] = png
+        return true
+    }
+
+    public func iconHash(symbol: KeySymbol?) -> String? {
+        symbol.flatMap { symbolIcons[$0] }
+    }
+
+    public func hasSymbolIcon(_ symbol: KeySymbol) -> Bool { symbolIcons[symbol] != nil }
 
     public func iconHash(bundleID: String?) -> String? {
         bundleID.flatMap { appIcons[$0] }

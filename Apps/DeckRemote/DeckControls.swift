@@ -2,26 +2,48 @@ import DeckCore
 import SwiftUI
 import UIKit
 
-/// The "Stüdyo" look: dark deck, raised keys, one amber accent. Display only: the remote still
-/// never knows what a control does (security.md K1).
+/// The iPadOS look (Apple HIG), dark like StandBy and the Lock Screen: a soft wallpaper,
+/// widget surfaces without borders or glows, system colours, SF Pro text styles that follow
+/// Dynamic Type. Display only: the remote still never knows what a control does (security.md K1).
 enum DeckStyle {
-    static let background = Color(red: 0.051, green: 0.055, blue: 0.063)      // #0D0E10
-    static let surface = Color(red: 0.090, green: 0.098, blue: 0.110)         // #17191C
-    static let keyTop = Color(red: 0.125, green: 0.133, blue: 0.149)          // #202226
-    static let keyEdge = Color(red: 0.173, green: 0.184, blue: 0.204)         // #2C2F34
-    static let well = Color(red: 0.043, green: 0.047, blue: 0.055)            // #0B0C0E
-    static let text = Color(red: 0.949, green: 0.949, blue: 0.953)            // #F2F2F3
-    static let secondaryText = Color(red: 0.541, green: 0.553, blue: 0.576)   // #8A8D93
-    static let accent = Color(red: 0.961, green: 0.647, blue: 0.141)          // #F5A524
-    static let ok = Color(red: 0.239, green: 0.839, blue: 0.549)              // #3DD68C
-    static let warn = Color(red: 0.961, green: 0.769, blue: 0.420)            // #F5C46B
-    static let badgeFill = Color(red: 0.231, green: 0.165, blue: 0.043)       // #3B2A0B
-    static let danger = Color(red: 0.898, green: 0.369, blue: 0.369)
-    static let keyRadius: CGFloat = 22
+    /// Widget surface (secondary system background in dark mode).
+    static let surface = Color(uiColor: .secondarySystemBackground)
+    /// Laid over a surface while it is pressed.
+    static let pressedOverlay = Color(uiColor: .systemFill)
+    /// Empty part of a meter, ring or track.
+    static let well = Color(uiColor: .tertiarySystemFill)
+    static let separator = Color(uiColor: .separator)
+    static let text = Color.primary
+    static let secondaryText = Color.secondary
+    static let accent = Color.accentColor
+    static let ok = Color.green
+    static let warn = Color.orange
+    static let danger = Color.red
+    static let keyRadius: CGFloat = 24
 }
 
-/// The body of a key, fader or rotary: a raised rounded slab. Pressed keys sink a little and
-/// get an amber ring.
+/// The deck's background: a dark, soft wallpaper of three colour glows, like an iPadOS wallpaper.
+struct Wallpaper: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.024, green: 0.027, blue: 0.05)
+            glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
+            glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
+            glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private func glow(_ color: Color, at point: UnitPoint) -> some View {
+        GeometryReader { geo in
+            RadialGradient(colors: [color, color.opacity(0)], center: point, startRadius: 0,
+                           endRadius: max(geo.size.width, geo.size.height) * 0.6)
+        }
+    }
+}
+
+/// The body of a tile or rotary: a widget surface, darker while pressed. No border, no glow.
 struct KeySlab: View {
     var pressed = false
     var enabled = true
@@ -29,26 +51,22 @@ struct KeySlab: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
         shape
-            .fill(LinearGradient(colors: [DeckStyle.keyTop, DeckStyle.surface], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(DeckStyle.keyEdge.opacity(enabled ? 1 : 0.4), lineWidth: 1))
-            .overlay(shape.strokeBorder(DeckStyle.accent, lineWidth: pressed ? 2 : 0))
-            .shadow(color: pressed ? DeckStyle.accent.opacity(0.35) : .black.opacity(enabled ? 0.5 : 0.2),
-                    radius: pressed ? 12 : 7, y: pressed ? 0 : 5)
-            .opacity(enabled || pressed ? 1 : 0.55)
+            .fill(DeckStyle.surface)
+            .overlay(shape.fill(DeckStyle.pressedOverlay).opacity(pressed ? 1 : 0))
     }
 }
 
-/// A host badge such as "İzin gerekli", as a small pill.
+/// A host badge such as "İzin gerekli", as a small tinted tag.
 struct BadgePill: View {
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(DeckStyle.warn)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(DeckStyle.badgeFill))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(DeckStyle.warn.opacity(0.15)))
             .lineLimit(1)
     }
 }
@@ -75,12 +93,30 @@ struct KeyTitle: Equatable {
     }
 }
 
-/// One key. Sends `down` on touch and `up` on release. A disabled key (no connection,
-/// unsupported action, missing Mac permission) is dimmed; the host's badge is a pill in the corner.
+/// Shrinks a pressed control a little, unless Reduce Motion is on (HIG: Motion).
+private struct PressEffect: ViewModifier {
+    let pressed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: pressed)
+    }
+}
+
+extension View {
+    func pressEffect(_ pressed: Bool) -> some View { modifier(PressEffect(pressed: pressed)) }
+}
+
+/// One key, drawn like an icon on the iPadOS Home Screen: no card, the host's icon large in the
+/// middle (an app's own icon, or a round Control Center button for other actions), the title
+/// under it and the host's badge under that. Sends `down` on touch and `up` on release. A
+/// disabled key (no connection, unsupported action, missing Mac permission) is dimmed.
 struct KeyView: View {
     let title: String
     let badge: String?
-    /// The app icon the host sent for this key (protocol.md 7.4), drawn in full colour.
+    /// The icon the host sent for this key (protocol.md 7.4).
     let icon: UIImage?
     let enabled: Bool
     let onDown: () -> Void
@@ -92,43 +128,62 @@ struct KeyView: View {
     var body: some View {
         let t = KeyTitle(title)
         GeometryReader { geo in
-            let big = min(geo.size.width, geo.size.height) > 150
-            ZStack {
-                KeySlab(pressed: isDown, enabled: enabled)
-                VStack(spacing: big ? 12 : 8) {
+            // Room for the title (up to two lines) and the badge under the icon.
+            let side = max(36, min(geo.size.width * 0.5, geo.size.height - 90, 112))
+            VStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Group {
                     if let icon {
                         Image(uiImage: icon)
                             .resizable()
                             .interpolation(.high)
                             .scaledToFit()
-                            .frame(width: big ? 76 : 52, height: big ? 76 : 52)
-                            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
-                    } else if let arrow = t.arrow {
-                        Image(systemName: arrow == .forward ? "chevron.right" : "chevron.left")
-                            .font(.system(size: big ? 34 : 24, weight: .semibold))
-                            .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.secondaryText)
+                    } else {
+                        // No icon from the host: a round button with the page arrow or an initial.
+                        Circle()
+                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .overlay {
+                                if let arrow = t.arrow {
+                                    Image(systemName: arrow == .back ? "chevron.backward" : "chevron.forward")
+                                        .font(.system(size: side * 0.36, weight: .semibold))
+                                } else {
+                                    Text(t.text.prefix(1).uppercased())
+                                        .font(.system(size: side * 0.4, weight: .semibold, design: .rounded))
+                                }
+                            }
+                            .foregroundStyle(DeckStyle.text)
                     }
+                }
+                .frame(width: side, height: side)
+                .brightness(isDown ? -0.2 : 0)
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                VStack(spacing: 1) {
                     if !t.text.isEmpty {
-                        Text(t.text)
-                            .font(.system(size: icon == nil ? (big ? 19 : 15) : (big ? 15 : 13),
-                                          weight: .semibold))
-                            .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
+                        // Page keys keep a small chevron after the title so they read as navigation.
+                        let chevron = Text(Image(systemName: "chevron.forward"))
+                            .font(.footnote.weight(.semibold))
+                            .foregroundColor(.secondary)
+                        (t.arrow == .forward ? Text(t.text) + Text(" ") + chevron : Text(t.text))
+                            .font(.headline)
+                            .foregroundStyle(DeckStyle.text)
                             .multilineTextAlignment(.center)
-                            .lineLimit(icon == nil ? 3 : 2)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.7)
                     }
+                    if let badge {
+                        Text(badge)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(DeckStyle.warn)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
-                .padding(12)
-                .opacity(enabled ? 1 : 0.5)
-                if let badge {
-                    BadgePill(text: badge)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                }
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(enabled ? 1 : 0.4)
         }
-        .scaleEffect(isDown ? 0.97 : 1)
-        .animation(.easeOut(duration: 0.08), value: isDown)
+        .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         .gesture(
@@ -153,6 +208,12 @@ struct KeyView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityTitle(t) + (badge.map { ", \($0)" } ?? ""))
         .accessibilityAddTraits(.isButton)
+        // VoiceOver double-tap: a full press, since the drag gesture above is not reachable.
+        .accessibilityAction {
+            guard enabled else { return }
+            onDown()
+            onUp()
+        }
     }
 }
 
@@ -164,97 +225,65 @@ private func accessibilityTitle(_ t: KeyTitle) -> String {
     }
 }
 
-/// A vertical fader (protocol.md 6.2). Dragging anywhere on it sends `begin`, `change` (throttled
+/// A vertical fader (protocol.md 6.2) drawn like a Control Center slider: a material plate that
+/// fills white from the bottom. Dragging anywhere on it sends `begin`, `change` (throttled
 /// by the controller) and `end` with absolute values 0...1. While the finger is down it shows its
 /// own value, so the host's echo does not make it jump; afterwards it follows the host's value.
 struct FaderView: View {
     let title: String
     let badge: String?
-    /// The app's icon on the audio page (protocol.md 7.4), next to the name.
+    /// The app's icon on the audio page, or the Mac's speaker symbol (protocol.md 7.4).
     let icon: UIImage?
     let value: Double?
     let enabled: Bool
     let onChange: (FaderPhase, Double) -> Void
     @State private var dragValue: Double?
-    /// The track's frame in the fader's own space: the drag maps its height to 0...1.
-    @State private var track: CGRect = .zero
+
+    private static let radius: CGFloat = 28
+    /// VoiceOver swipe up/down step.
+    private static let accessibilityStep = 0.05
 
     var body: some View {
         let shown = dragValue ?? value ?? 0
         let hasValue = value != nil || dragValue != nil
-        ZStack {
-            KeySlab(pressed: dragValue != nil, enabled: enabled)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 8) {
-                    if let icon {
-                        Image(uiImage: icon)
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                            .frame(width: 26, height: 26)
-                    }
-                    Text(title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(DeckStyle.text)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    if hasValue {
-                        Text("\(Int((shown * 100).rounded()))%")
-                            .font(.system(size: 20, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(enabled ? DeckStyle.accent : DeckStyle.secondaryText)
-                    }
-                }
-                if let badge { BadgePill(text: badge) }
-                GeometryReader { geo in
-                    let h = geo.size.height
-                    let frame = geo.frame(in: .named(Self.space))
-                    ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well)
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(DeckStyle.accent.opacity(enabled ? 0.9 : 0.3))
-                            .frame(height: h * shown)
-                        // The cap: where the fader sits.
-                        Capsule()
-                            .fill(DeckStyle.text)
-                            .frame(height: 6)
-                            .padding(.horizontal, -4)
-                            .offset(y: -(h * shown - 3))
-                            .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
-                            .opacity(hasValue ? 1 : 0)
-                    }
-                    .onAppear { track = frame }
-                    .onChange(of: frame) { _, f in track = f }
-                }
+        GeometryReader { geo in
+            let h = geo.size.height
+            let fill = hasValue ? h * shown : 0
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(.regularMaterial)
+                Rectangle()
+                    .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
+                    .frame(height: fill)
+                labels(shown: shown, hasValue: hasValue, onFill: false)
+                // The part of the labels over the fill turns black, as in Control Center.
+                labels(shown: shown, hasValue: hasValue, onFill: true)
+                    .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
             }
-            .padding(14)
-            .opacity(enabled ? 1 : 0.5)
-        }
-        // The track measures itself in the card's space; the drag below uses the same (local) space.
-        .coordinateSpace(.named(Self.space))
-        .contentShape(Rectangle())
-        // The whole card takes the drag; the finger's height on the track is the value.
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { g in
-                    guard enabled || dragValue != nil else { return }
-                    let v = level(g.location.y)
-                    if dragValue == nil {
-                        dragValue = v
-                        onChange(.begin, v)
-                    } else {
-                        dragValue = v
-                        onChange(.change, v)
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .contentShape(Rectangle())
+            // The whole card is the track: the finger's height is the value.
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { g in
+                        guard enabled || dragValue != nil else { return }
+                        let v = level(g.location.y, height: h)
+                        if dragValue == nil {
+                            dragValue = v
+                            onChange(.begin, v)
+                        } else {
+                            dragValue = v
+                            onChange(.change, v)
+                        }
                     }
-                }
-                .onEnded { g in
-                    guard dragValue != nil else { return }
-                    let v = level(g.location.y)
-                    dragValue = nil
-                    onChange(.end, v)
-                }
-        )
+                    .onEnded { g in
+                        guard dragValue != nil else { return }
+                        let v = level(g.location.y, height: h)
+                        dragValue = nil
+                        onChange(.end, v)
+                    }
+            )
+        }
+        .opacity(enabled || dragValue != nil ? 1 : 0.5)
         .sensoryFeedback(.selection, trigger: dragValue == nil)
         .allowsHitTesting(enabled || dragValue != nil)
         .onDisappear {
@@ -264,15 +293,54 @@ struct FaderView: View {
             onChange(.end, v)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
         .accessibilityValue(hasValue ? "\(Int((shown * 100).rounded()))%" : "")
+        .accessibilityAdjustableAction { direction in
+            guard enabled, let value else { return }
+            let step = direction == .increment ? Self.accessibilityStep : -Self.accessibilityStep
+            let v = min(1, max(0, value + step))
+            onChange(.begin, v)
+            onChange(.end, v)
+        }
     }
 
-    private static let space = "fader"
+    private func labels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top) {
+                if let icon {
+                    Image(uiImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 36, height: 36)
+                }
+                Spacer(minLength: 4)
+                if hasValue {
+                    Text("\(Int((shown * 100).rounded()))%")
+                        .font(.headline)
+                        .monospacedDigit()
+                }
+            }
+            Spacer(minLength: 4)
+            Text(title)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let badge {
+                Text(badge)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(onFill && enabled ? Color.black.opacity(0.7) : DeckStyle.warn)
+                    .lineLimit(1)
+            }
+        }
+        .foregroundStyle(onFill && enabled ? Color.black : DeckStyle.text)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
 
-    private func level(_ y: CGFloat) -> Double {
-        guard track.height > 0 else { return 0 }
-        return min(1, max(0, Double(1 - (y - track.minY) / track.height)))
+    private func level(_ y: CGFloat, height: CGFloat) -> Double {
+        guard height > 0 else { return 0 }
+        return min(1, max(0, Double(1 - y / height)))
     }
 }
 
@@ -309,18 +377,18 @@ struct RotaryView: View {
                         .rotationEffect(.degrees(135))
                         if let value {
                             Text("\(Int((value * 100).rounded()))")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.title3.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(DeckStyle.text)
                         } else {
                             Image(systemName: "arrow.up.and.down")
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(.title3.weight(.semibold))
                                 .foregroundStyle(DeckStyle.secondaryText)
                         }
                     }
                     .frame(width: dial, height: dial)
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DeckStyle.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -328,7 +396,7 @@ struct RotaryView: View {
                     if let badge { BadgePill(text: badge) }
                 }
                 .padding(12)
-                .opacity(enabled ? 1 : 0.5)
+                .opacity(enabled ? 1 : 0.4)
             }
         }
         .contentShape(Rectangle())
@@ -355,5 +423,9 @@ struct RotaryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(value.map { "\(Int(($0 * 100).rounded()))%" } ?? "")
+        .accessibilityAdjustableAction { direction in
+            guard enabled else { return }
+            onTurn(direction == .increment ? 1 : -1)
+        }
     }
 }

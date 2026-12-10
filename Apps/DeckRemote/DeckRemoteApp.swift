@@ -253,23 +253,28 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            DeckStyle.background.ignoresSafeArea()
+            Wallpaper()
             if let code = controller.pairingCode {
                 pairingCodeView(code)
             } else if controller.record != nil {
-                VStack(spacing: 18) {
+                VStack(spacing: 14) {
                     DeckTopBar(controller: controller) { showingSettings = true }
                     DeckGrid(controller: controller)
+                        // Cells have a fixed size; text grows with Dynamic Type up to a point.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    if let layout = controller.view?.layout {
+                        PageDots(layout: layout)
+                    }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
+                .padding(.horizontal, 28)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
             } else {
                 pairingPrompt.padding(32)
             }
         }
+        // Dark like StandBy: widgets and icons sit on a dark wallpaper (HIG: Dark Mode).
         .preferredColorScheme(.dark)
-        .tint(DeckStyle.accent)
         .alert(controller.error ?? "", isPresented: Binding(
             get: { controller.error != nil }, set: { if !$0 { controller.error = nil } })) {
             Button("Tamam") { controller.error = nil }
@@ -291,9 +296,11 @@ struct ContentView: View {
             Text("Mac'te bu kodu doğrula ve Ekle'ye bas")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(DeckStyle.text)
+                .multilineTextAlignment(.center)
             Text("\(String(code.prefix(3))) \(String(code.suffix(3)))")
                 .font(.system(size: 64, weight: .bold, design: .monospaced))
-                .foregroundStyle(DeckStyle.accent)
+                .foregroundStyle(DeckStyle.text)
+                .accessibilityLabel(code.map(String.init).joined(separator: " "))
                 .padding(.horizontal, 32)
                 .padding(.vertical, 16)
                 .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
@@ -306,6 +313,7 @@ struct ContentView: View {
             Image(systemName: "qrcode.viewfinder")
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
+                .accessibilityHidden(true)
             Text("Mac'te deckOS menüsünden “Yeni cihaz eşleştir”i seç ve kodu okut.")
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
@@ -319,7 +327,7 @@ struct ContentView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-            .foregroundStyle(.black)
+            .controlSize(.large)
             // For the simulator and testing: the same link the QR holds.
             HStack {
                 TextField("ya da deckos:// bağlantısını yapıştır", text: $pasted)
@@ -334,34 +342,42 @@ struct ContentView: View {
     }
 }
 
-/// Connection, current page and the settings button, above the deck.
+/// A slim bar under the system status bar: the page name and the Mac with its connection state on
+/// the left, the settings button on the right. No large title, so the deck reads like the Home
+/// Screen; the page name stays the screen's header for VoiceOver.
 struct DeckTopBar: View {
     @ObservedObject var controller: RemoteController
     let onSettings: () -> Void
 
     var body: some View {
-        HStack(spacing: 16) {
-            StatusPill(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
+        let layout = controller.view?.layout
+        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title }
+        HStack(spacing: 12) {
+            if let title, !title.isEmpty {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text("·").foregroundStyle(DeckStyle.secondaryText).accessibilityHidden(true)
+            }
+            StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                        connected: controller.connected)
             Spacer(minLength: 8)
-            if let layout = controller.view?.layout {
-                PageIndicator(layout: layout)
-            }
             Button(action: onSettings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 19, weight: .medium))
+                Image(systemName: "gearshape.fill")
+                    .font(.body.weight(.medium))
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(DeckStyle.surface))
             }
             .accessibilityLabel("Ayarlar")
         }
-        .frame(height: 44)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
 /// The Mac's name and the connection state, with a coloured dot.
-struct StatusPill: View {
+struct StatusLine: View {
     let hostName: String
     let status: String
     let connected: Bool
@@ -371,17 +387,16 @@ struct StatusPill: View {
     private var dot: Color {
         if failed { return DeckStyle.danger }
         if connected { return DeckStyle.ok }
-        return status.isEmpty || status.hasSuffix("…") ? DeckStyle.accent : DeckStyle.danger
+        return status.isEmpty || status.hasSuffix("…") ? DeckStyle.warn : DeckStyle.danger
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             Circle()
                 .fill(dot)
                 .frame(width: 8, height: 8)
-                .shadow(color: dot, radius: connected && !failed ? 4 : 0)
+                .accessibilityHidden(true)
             Text(hostName)
-                .foregroundStyle(DeckStyle.text)
                 .lineLimit(1)
             if !status.isEmpty {
                 Text("· \(status)")
@@ -389,10 +404,8 @@ struct StatusPill: View {
                     .lineLimit(1)
             }
         }
-        .font(.system(size: 14, weight: .medium))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Capsule().fill(DeckStyle.surface))
+        .font(.subheadline)
+        .foregroundStyle(DeckStyle.secondaryText)
         .animation(.easeInOut(duration: 0.2), value: status)
         .accessibilityElement(children: .combine)
     }
@@ -411,18 +424,18 @@ struct DeckGrid: View {
                 .overlay(alignment: .top) {
                     if !controller.connected {
                         Label(controller.status, systemImage: "wifi.exclamationmark")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DeckStyle.text)
                             .padding(.horizontal, 18)
                             .padding(.vertical, 10)
-                            .background(Capsule().fill(DeckStyle.surface))
-                            .overlay(Capsule().strokeBorder(DeckStyle.keyEdge))
+                            .background(.regularMaterial, in: Capsule())
+                            .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
                             .padding(.top, 8)
                     }
                 }
         } else {
             VStack(spacing: 12) {
-                ProgressView().tint(DeckStyle.accent)
+                ProgressView()
                 Text(controller.status).foregroundStyle(DeckStyle.secondaryText)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -432,7 +445,7 @@ struct DeckGrid: View {
     private func grid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
         GeometryReader { geo in
             let grid = view.layout.grid
-            let spacing: CGFloat = 18
+            let spacing: CGFloat = 16
             let cols = CGFloat(max(grid.columns, 1)), rows = CGFloat(max(grid.rows, 1))
             // Fill the screen, but keep keys from getting much wider or taller than square.
             let fitW = (geo.size.width - spacing * (cols - 1)) / cols
@@ -492,32 +505,27 @@ struct DeckGrid: View {
     }
 }
 
-/// The current page's title and one mark per page. Pages change only through page keys the Mac
-/// defines (protocol.md 7.3); this view only shows where the iPad is.
-struct PageIndicator: View {
+/// One dot per page, like UIPageControl, under the deck. Pages change only through page keys
+/// the Mac defines (protocol.md 7.3); the dots only show where the iPad is.
+struct PageDots: View {
     let layout: DeckCore.Layout
 
     var body: some View {
-        // Menu pages are hidden: no mark (protocol.md 7.5).
+        // Menu pages are hidden: no dot (protocol.md 7.5).
         let visible = layout.pages.filter { $0.hidden != true }
-        HStack(spacing: 14) {
-            Text(layout.pages.first { $0.pageID == layout.currentPageID }?.title ?? "")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(DeckStyle.text)
-                .lineLimit(1)
-            if visible.count > 1 {
-                HStack(spacing: 6) {
-                    ForEach(visible, id: \.pageID) { p in
-                        let current = p.pageID == layout.currentPageID
-                        Capsule()
-                            .fill(current ? DeckStyle.accent : DeckStyle.keyEdge)
-                            .frame(width: current ? 22 : 6, height: 6)
-                    }
-                }
-                .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
-                .accessibilityHidden(true)
+        let index = visible.firstIndex { $0.pageID == layout.currentPageID }
+        HStack(spacing: 9) {
+            ForEach(visible, id: \.pageID) { p in
+                Circle()
+                    .fill(p.pageID == layout.currentPageID ? DeckStyle.text : DeckStyle.text.opacity(0.25))
+                    .frame(width: 8, height: 8)
             }
         }
+        .frame(height: 16)
+        .opacity(visible.count > 1 ? 1 : 0)
+        .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(index.map { "Sayfa \($0 + 1) / \(visible.count)" } ?? "")
     }
 }
 
@@ -566,7 +574,6 @@ struct SettingsView: View {
                 Text("Yeniden bağlanmak için Mac'te yeni bir kod okutman gerekir.")
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 

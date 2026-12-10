@@ -310,6 +310,11 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   tuşları ve uygulama menüsü başlığı, Ses sayfasındaki uygulama fader'ları ve ses menüsü başlığı.
   İkon, uygulamanın Mac'teki ikonudur (en fazla 256×256 PNG); host uygulamanın yolunu ya da
   bundle ID'sini ikon için göndermez, yalnızca baytlarını.
+- Uygulama açmayan tuşlar (config tuşları, dinamik sayfaların Geri/Daha/Öne getir/Çık/ekran/ses
+  tuşları, Mixr fader'ları) eylem türüne göre sabit bir tablodan (`KeySymbols`) seçilen bir SF
+  Symbol ikonu taşır: koyu gri yuvarlak (Denetim Merkezi düğmesi) içinde beyaz sembol, 128×128
+  PNG. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
+  başlığın zaten söylediğinden fazlasını söylemez (ör. kilit tuşunda kilit simgesi; K1).
 
 ### 7.5 Dinamik sayfalar (Aşama 6)
 
@@ -362,7 +367,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 
 - Yeni isteğe bağlı alan `ControlState.subtitle`: en fazla 2 satır kısa metin (`\n` ile). Remote,
   `subtitle` taşıyan bir `key`'i kutucuk olarak çizer: başlık, ilk satır büyük, ikinci satır
-  küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
+  küçük, `value` (0-1) gösterge (çubuk ya da halka). Eski remote alanı yok sayar ve normal tuş çizer.
 - Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
   Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
 - Yeni isteğe bağlı alan `ControlState.mark` (0-1): göstergenin üstünde bir çentik. Limit
