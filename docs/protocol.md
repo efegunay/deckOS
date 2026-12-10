@@ -405,6 +405,11 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   (adı olduğu gibi kullanmaz). Kutucuğun eylemi yoktur. Eski remote `subtitle`'ı çizer.
 - Yeni isteğe bağlı alan `ControlState.tint`: `series` grafiğinin rengi, `green`, `blue`, `orange`,
   `pink` ya da `purple`; yoksa ya da bilinmiyorsa turuncu.
+- Yeni isteğe bağlı alan `ControlState.calendar` (yalnızca `calendar.next`): iPadOS Takvim widget'ı
+  gibi çizilir. Alanlar: `weekday` (`PERŞEMBE`), `day` (ayın günü), `items` (en fazla 3:
+  `{title, day, time, tint}`, `day` `Bugün`/`Yarın`/kısa gün, `time` `09:30 – 10:00` ya da `Tüm gün`),
+  `countdown` (ilk etkinlik için `25 dk sonra` ya da `Şimdi`). VPN bağlantısında `title` her zaman
+  `Etkinlik`'tir (security.md 5.9). Host bu kutucuğu dakikada bir yeniler.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
@@ -421,6 +426,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `mac.gpu` | GPU | `%6` / `Kullanım`; ilk okumaya kadar `Veri bekleniyor`, sürücü bildirmiyorsa `Veri yok` / `Bu Mac GPU kullanımı bildirmiyor` | yok; `series`, `tint` `green` |
 | `mac.memory` | Bellek | `21,2 GB` / `64,0 GB içinden` (ikili GB, Etkinlik Monitörü gibi) | yok; `series` kullanılan / toplam, `tint` `blue` |
 | `mac.network` | Ağ | `↓ 7,9 MB/s` / `↑ 245 KB/s` | yok; `series` indirme, pencerenin en yükseğine göre 0-1, `tint` `orange` |
+| `calendar.next` | Takvim | `Sprint` / `Yarın 09:30 – 10:00`; yoksa `Yaklaşan etkinlik yok`; izin yoksa `Takvim izni gerekli` | yok; `calendar` yukarıda |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 **Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
@@ -656,3 +662,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `media.nowPlaying` kutucuğu, isteğe bağlı `ControlState.media` (7.6) ve `input.part` (6.1). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `weather` kutucuğu, isteğe bağlı `ControlState.weather` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` kutucukları ve isteğe bağlı `ControlState.tint` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: `calendar.next` kutucuğu ve isteğe bağlı `ControlState.calendar` (7.6). Yeni mesaj yok. |
