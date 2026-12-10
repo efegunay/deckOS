@@ -75,7 +75,9 @@ public enum KeySymbols {
             case .mute: return mediaMute
             }
         case .systemVolume, .mixrAppVolume, .mixrOutputVolume: return speaker
-        case .systemMute, .mixrAppMute, .mixrOutputMute: return muted ? speakerMuted : speaker
+        // The host does not follow the Mac's own mute state: a fixed "mute" symbol.
+        case .systemMute: return speakerMuted
+        case .mixrAppMute, .mixrOutputMute: return muted ? speakerMuted : speaker
         case .mixrAppOutput: return output
         case .page(let target):
             switch target {

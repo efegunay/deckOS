@@ -388,7 +388,7 @@ struct HostPanel: View {
         guard controller.allowVPN else { return "Kapalı" }
         let scripts = "Uzaktan bağlantılarda betikler kapalı."
         if controller.fixedPortUnavailable {
-            return "Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz."
+            return "Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz. \(scripts)"
         }
         if let address = controller.vpnAddress { return "Uzak adres: \(address). \(scripts)" }
         return "Tailscale adresi bulunamadı. Tailscale açık mı? \(scripts)"

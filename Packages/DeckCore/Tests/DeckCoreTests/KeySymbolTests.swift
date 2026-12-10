@@ -17,8 +17,8 @@ final class KeySymbolTests: XCTestCase {
             XCTAssertTrue(KeySymbols.all.contains(symbol!), "\(action)")
         }
         XCTAssertNil(KeySymbols.symbol(for: .openApp(bundleID: "com.apple.Safari")))
-        XCTAssertNotEqual(KeySymbols.symbol(for: .systemMute, muted: true),
-                          KeySymbols.symbol(for: .systemMute, muted: false))
+        XCTAssertNotEqual(KeySymbols.symbol(for: .mixrOutputMute, muted: true),
+                          KeySymbols.symbol(for: .mixrOutputMute, muted: false))
     }
 
     func testStoreKeepsOnlyKnownSymbolsWithinTheSizeLimit() {
@@ -65,5 +65,26 @@ final class KeySymbolTests: XCTestCase {
         XCTAssertNil(states["safari"]?.iconHash)
         XCTAssertEqual(states[DynamicSlot.appsBack.controlID]?.iconHash,
                        core.icons.iconHash(symbol: KeySymbols.back))
+    }
+
+    func testMixrMuteKeyShowsMutedSymbolWhileMuted() {
+        let config = HostConfig(pages: [
+            PageConfig(pageID: "main", title: "Ana", controls: [
+                ControlConfig(controlID: "mute", kind: .key, col: 0, row: 0, title: "Müzik sessiz",
+                              action: .mixrAppMute(appID: "m")),
+            ]),
+        ])
+        let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config,
+                            grid: Grid(columns: 5, rows: 3),
+                            app: AppInfo(name: "DeckHost", version: "0", build: "0"),
+                            supportedActions: [.mixrAppMute])
+        for symbol in KeySymbols.all {
+            core.icons.setSymbolIcon(symbol, png: png + Data(symbol.name.utf8))
+        }
+        core.mixr = MixrState(connected: true, apps: [MixrApp(appID: "m", name: "M", volume: 1, muted: false)])
+        XCTAssertEqual(core.controlStates()["mute"]?.iconHash, core.icons.iconHash(symbol: KeySymbols.speaker))
+        core.mixr = MixrState(connected: true, apps: [MixrApp(appID: "m", name: "M", volume: 1, muted: true)])
+        XCTAssertEqual(core.controlStates()["mute"]?.iconHash,
+                       core.icons.iconHash(symbol: KeySymbols.speakerMuted))
     }
 }

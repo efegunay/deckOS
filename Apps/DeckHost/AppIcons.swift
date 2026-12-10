@@ -1,8 +1,8 @@
 import AppKit
 import DeckCore
 
-/// Renders app icons and key symbols to PNG for the remote (protocol.md 7.4). Only the image bytes leave the
-/// Mac, never the app's path; the remote asks for them by hash.
+/// Renders app icons and key symbols to PNG for the remote (protocol.md 7.4). Only the image
+/// bytes leave the Mac, never the app's path; the remote asks for them by hash.
 enum AppIcons {
     /// Square PNG sizes to try, largest first, until one fits `Limits.iconMaxBytes`.
     static let sides = [256, 128]
