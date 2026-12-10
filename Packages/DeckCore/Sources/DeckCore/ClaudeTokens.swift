@@ -71,7 +71,7 @@ public enum LocalHTTP {
     }
 
     public static let metricsPath = "/v1/metrics"
-    /// Claude Code HTTP hooks for the session list (security.md 5.4).
+    /// Session list events from the `deckos-claude-hook` script (security.md 5.4).
     public static let hooksPath = "/v1/claude/hooks"
 
     /// `checkMetricsRequest` for any of `paths` (same Host, method and content type rules).

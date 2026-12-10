@@ -1,7 +1,7 @@
 import Foundation
 
-// Claude Code session list (protocol.md 7.6, security.md 5.4): Claude Code's HTTP hooks POST
-// their JSON to DeckHost's local listener; the host keeps per-session state and shows it on a
+// Claude Code session list (protocol.md 7.6, security.md 5.4): Claude Code's command hooks run
+// `deckos-claude-hook`, which posts four fields to DeckHost's local listener; the host keeps per-session state and shows it on a
 // `claude.sessionList` tile. Only the session id, event name, notification type and the last
 // path component of `cwd` are read; prompts, commands, tool input and transcripts are ignored.
 

@@ -5,7 +5,7 @@ import os
 
 /// A tiny OTLP/HTTP JSON receiver for Claude Code's metrics (protocol.md 7.6, security.md 5.3).
 /// Listens on 127.0.0.1:4318 only, accepts `POST /v1/metrics`, keeps only
-/// `claude_code.token.usage`, and `POST /v1/claude/hooks` for Claude Code's HTTP hooks (session
+/// `claude_code.token.usage`, and `POST /v1/claude/hooks` from the Claude Code hook script (session
 /// list, security.md 5.4). Answers every request with an empty JSON object. Separate from the
 /// deckOS listener; nothing here reaches the network. Main queue only.
 final class OTLPReceiver {

@@ -117,15 +117,24 @@ enum ClaudeBridge {
     #!/bin/sh
     # deckOS: Claude Code hook -> DeckHost session list (security.md 5.4). Prints nothing.
     body=$(head -c 1048576)
+    cat >/dev/null  # drain anything past 1 MiB so Claude Code never sees a broken pipe
     get() { printf '%s' "$body" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null; }
     sid=$(get session_id); ev=$(get hook_event_name); nt=$(get notification_type); cwd=$(get cwd)
+    # If plutil cannot read the body (cut at 1 MiB, or a value it rejects), fall back to sed
+    # for the two fields the session list cannot do without.
+    pick() { printf '%s' "$body" | sed -n "s/.*\"$1\" *: *\"\([A-Za-z0-9-]\{1,64\}\)\".*/\1/p" | head -n 1; }
+    [ -n "$sid" ] || sid=$(pick session_id)
+    [ -n "$ev" ] || ev=$(pick hook_event_name)
     case "$sid" in ''|*[!A-Za-z0-9-]*) exit 0 ;; esac
     case "$ev" in ''|*[!A-Za-z]*) exit 0 ;; esac
     case "$nt" in *[!a-z_]*) nt="" ;; esac
-    # Folder name only; control characters, quotes and backslashes dropped (no JSON escaping needed).
-    folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')  # DeckHost cuts it to 32
-    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s"}'       "$sid" "$ev" "$nt" "$folder")
-    /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' --data-binary "$json"       http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
+    # Folder name only; control characters, quotes and backslashes dropped (no JSON escaping
+    # needed). DeckHost cuts it to 32 characters.
+    folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')
+    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s"}' \
+      "$sid" "$ev" "$nt" "$folder")
+    /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' \
+      --data-binary "$json" http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
     exit 0
 
     """#
@@ -134,7 +143,8 @@ enum ClaudeBridge {
     static var hooksJSON: String {
         let command = "'\(hookScriptURL.path)'"
         let entries = hookEvents.map {
-            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", \"command\": \"\(command)\", \"timeout\": 3 }] }]"
+            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", "
+                + "\"command\": \"\(command)\", \"timeout\": 3 }] }]"
         }
         return "\"hooks\": {\n" + entries.joined(separator: ",\n") + "\n}"
     }

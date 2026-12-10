@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// Claude Code session list from HTTP hooks (protocol.md 7.6, security.md 5.4).
+/// Claude Code session list from Claude Code hooks (protocol.md 7.6, security.md 5.4).
 final class ClaudeSessionsTests: XCTestCase {
     let now: Double = 1_796_918_400
 
