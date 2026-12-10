@@ -134,6 +134,10 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
   imzalanırsa dosya tabanlı giriş Keychain'i kullanılır: orada `kSecAttrAccessible` etkisizdir,
   koruma yalnızca öğenin erişim listesidir (yalnızca DeckHost). Seçim imza kararına bağlıdır
   (bölüm 14).
+- Host her açılışta özel anahtarla bir deneme mesajı imzalar ve sertifikadaki anahtarla doğrular.
+  Özel anahtar bulunamazsa ya da sertifikayla eşleşmezse kimlik silinip yeniden üretilir (böyle
+  bir kimlikle TLS hiç çalışmamıştır, bozulan sabitleme yoktur). Kilitli ya da erişilemeyen
+  Keychain ve reddedilen erişim yalnızca menüde gösterilir, anahtar silinmez.
 - `fingerprint` = sertifikanın SubjectPublicKeyInfo'sunun SHA-256'sı.
 - Remote, `sec_protocol_options_set_verify_block` ile yalnızca bu parmak izini doğrular: zincir
   ve ana bilgisayar adı kullanılmaz, parmak izi tutmazsa bağlantı hemen kesilir. Sabitlenen

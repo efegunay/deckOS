@@ -108,9 +108,12 @@ final class HostIdentity {
         var privateKey: SecKey?
         let status = SecIdentityCopyPrivateKey(identity, &privateKey)
         if status == errSecAuthFailed || status == errSecUserCanceled { throw IdentityError.accessDenied }
-        guard status == errSecSuccess, let privateKey else {
-            throw IdentityError.unusable("özel anahtar okunamadı, Keychain hatası \(status)")
+        if status == errSecItemNotFound || (status == errSecSuccess && privateKey == nil) {
+            throw IdentityError.unusable("özel anahtar bulunamadı")
         }
+        // Anything else (locked or unavailable Keychain) may pass: report it, never replace a
+        // key that paired iPads have pinned.
+        guard status == errSecSuccess, let privateKey else { throw IdentityError.keychain(status) }
         let message = Data("deckOS host identity check".utf8) as CFData
         var error: Unmanaged<CFError>?
         guard let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256,
@@ -121,7 +124,7 @@ final class HostIdentity {
             }
             // Any other refusal (for example an access list that does not match this build) is
             // reported, not repaired: deleting a key the user may still need is not ours to do.
-            throw IdentityError.keychain(OSStatus(code))
+            throw IdentityError.keychain(OSStatus(truncatingIfNeeded: code))
         }
         guard SecKeyVerifySignature(publicKey, .ecdsaSignatureMessageX962SHA256, message,
                                     signature, nil) else {
@@ -148,11 +151,12 @@ final class HostIdentity {
         var error: Unmanaged<CFError>?
         guard let privateKey = SecKeyCreateRandomKey(attrs as CFDictionary, &error) else {
             let err = error?.takeRetainedValue()
-            throw IdentityError.keychain(OSStatus(err.map(CFErrorGetCode) ?? Int(errSecParam)))
+            let code = err.map(CFErrorGetCode) ?? Int(errSecParam)
+            throw IdentityError.keychain(OSStatus(truncatingIfNeeded: code))
         }
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let x963 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
-            throw IdentityError.key("cannot export public key")
+            throw IdentityError.key("açık anahtar dışa aktarılamadı")
         }
         let der = try HostCertificate.make(
             hostID: hostID, publicKey: x963, serial: Data([0x01]) + DeckCrypto.randomBytes(15),
@@ -161,12 +165,12 @@ final class HostIdentity {
             var signError: Unmanaged<CFError>?
             guard let sig = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256,
                                                   tbs as CFData, &signError) as Data? else {
-                throw IdentityError.key("cannot sign certificate")
+                throw IdentityError.key("sertifika imzalanamadı")
             }
             return sig
         }
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else {
-            throw IdentityError.key("certificate rejected by Security.framework")
+            throw IdentityError.key("Security.framework sertifikayı kabul etmedi")
         }
         var add = base(kSecClassCertificate, dataProtection: dataProtection)
         add[kSecValueRef] = certificate
