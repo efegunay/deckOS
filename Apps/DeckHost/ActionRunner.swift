@@ -43,8 +43,8 @@ final class ActionRunner {
 
     private func perform(_ action: Action, controlID: String, _ completion: @escaping (Bool) -> Void) {
         switch action {
-        case .openApp(let bundleID):
-            openApp(bundleID, completion)
+        case .openApp(let bundleID, let display):
+            openApp(bundleID, display: display, completion)
         case .keyboardShortcut(let shortcut):
             completion(Self.post(shortcut))
         case .mediaKey(let key):
@@ -85,20 +85,82 @@ final class ActionRunner {
 
     // MARK: Apps
 
-    /// Opens the app, or brings it to the front if it already runs.
-    private func openApp(_ bundleID: String, _ completion: @escaping (Bool) -> Void) {
+    /// Opens the app, or brings it to the front if it already runs. With `display` (config.md),
+    /// its windows then move to that display; a display that is not connected (e.g. closed lid)
+    /// is skipped and the app only opens.
+    private func openApp(_ bundleID: String, display: String?, _ completion: @escaping (Bool) -> Void) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return completion(false)
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 // Unhide a hidden app so "switch to" always shows it.
                 _ = app?.unhide()
                 completion(error == nil)
+                guard let self, let app, let display else { return }
+                let displays = DesktopMonitor.displays()
+                guard let target = DisplayMatch.find(display, in: displays) else {
+                    self.log.notice("display \(display, privacy: .public) not connected; opened in place")
+                    return
+                }
+                self.moveWhenReady(pid: app.processIdentifier, to: target, displays: displays, attempts: 20)
             }
         }
+    }
+
+    /// A just-launched app needs a moment for its first window: try every 0.25 s, up to 5 s.
+    private func moveWhenReady(pid: pid_t, to target: DisplayInfo, displays: [DisplayInfo], attempts: Int) {
+        if WindowMover.hasMovableWindow(pid: pid) {
+            if !WindowMover.move(pid: pid, to: target, displays: displays) {
+                log.notice("could not move windows to \(target.name, privacy: .public)")
+            }
+            return
+        }
+        guard attempts > 0 else { return log.notice("no window to move after 5 s") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            self?.moveWhenReady(pid: pid, to: target, displays: displays, attempts: attempts - 1)
+        }
+    }
+
+    // MARK: Dynamic pages (protocol.md 7.5, security.md 5.1)
+
+    /// Runs a dynamic control's action. Every target comes from the host's own lists; the
+    /// network only chose a slot (K1).
+    func runDynamic(_ run: DynamicRun, completion: @escaping (Bool) -> Void) {
+        switch run {
+        case .mixr(let action, let event):
+            runMixr(action, event: event, completion)
+        case .app(.activate(let app)):
+            guard let running = Self.running(app) else { return completion(false) }
+            _ = running.unhide()
+            completion(running.activate())
+        case .app(.moveWindows(let app, let display)):
+            guard let running = Self.running(app) else { return completion(false) }
+            // The display must still be connected.
+            let displays = DesktopMonitor.displays()
+            guard let target = displays.first(where: { $0.id == display.id }) else { return completion(false) }
+            _ = running.unhide()
+            let moved = WindowMover.move(pid: app.pid, to: target, displays: displays)
+            _ = running.activate()
+            completion(moved)
+        case .app(.quit(let app)):
+            // A normal quit: the app asks to save unsaved work. Never force (security.md 5.1).
+            guard let running = Self.running(app), app.bundleID != "com.apple.finder" else { return completion(false) }
+            completion(running.terminate())
+        case .app(.playPause(let playback)):
+            // Fixed AppleScript text from DeckCore, argv, no shell (K3, K8).
+            runProcess("/usr/bin/osascript", ["-e", playback.appleScriptSource],
+                       controlID: "playPause.\(playback.bundleID)", completion)
+        }
+    }
+
+    /// The app if it still runs with the same pid and bundle ID (a pid may have been reused).
+    private static func running(_ app: RunningApp) -> NSRunningApplication? {
+        guard let running = NSRunningApplication(processIdentifier: app.pid), !running.isTerminated,
+              running.bundleIdentifier == app.bundleID else { return nil }
+        return running
     }
 
     // MARK: Keyboard (Accessibility, security.md 10)
@@ -253,7 +315,7 @@ final class ActionRunner {
         case .system(.quitAllApps): return "Tüm uygulamalardan çık"
         case .system(.sleep): return "Uyku"
         case .system(.lockScreen): return "Ekranı kilitle"
-        case .openApp(let id): return id
+        case .openApp(let id, _): return id
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
         default: return action.kind.rawValue

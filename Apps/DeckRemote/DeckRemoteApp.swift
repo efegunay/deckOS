@@ -298,7 +298,9 @@ struct DeckGrid: View {
         if let view = controller.view,
            let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
             VStack(spacing: 12) {
-                if view.layout.pages.count > 1 { PageIndicator(layout: view.layout) }
+                if view.layout.pages.filter({ $0.hidden != true }).count > 1 || page.hidden == true {
+                    PageIndicator(layout: view.layout)
+                }
                 grid(view, page)
             }
             .opacity(controller.connected ? 1 : 0.4)
@@ -318,7 +320,9 @@ struct DeckGrid: View {
             let cell = min((geo.size.width - spacing * (cols - 1)) / cols,
                            (geo.size.height - spacing * (rows - 1)) / rows)
             ZStack(alignment: .topLeading) {
-                ForEach(page.controls, id: \.controlID) { control in
+                // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
+                ForEach(page.controls.filter { view.states[$0.controlID]?.hidden != true },
+                        id: \.controlID) { control in
                     let state = view.states[control.controlID]
                     let enabled = controller.connected && (state?.enabled ?? false)
                     Group {
@@ -362,7 +366,8 @@ struct PageIndicator: View {
             Text(layout.pages.first { $0.pageID == layout.currentPageID }?.title ?? "")
                 .font(.headline)
             HStack(spacing: 6) {
-                ForEach(layout.pages, id: \.pageID) { p in
+                // Menu pages are hidden: no dot (protocol.md 7.5).
+                ForEach(layout.pages.filter { $0.hidden != true }, id: \.pageID) { p in
                     Circle()
                         .fill(p.pageID == layout.currentPageID ? Color.primary : Color.secondary.opacity(0.35))
                         .frame(width: 7, height: 7)

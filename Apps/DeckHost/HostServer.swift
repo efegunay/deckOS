@@ -18,6 +18,8 @@ final class HostServer {
         case permissionsChanged
         /// The listener's port or VPN reachability changed (menu text).
         case remoteAccessChanged
+        /// Open apps or connected displays changed (menu "Displays").
+        case desktopChanged
     }
 
     let core: HostCore
@@ -35,6 +37,8 @@ final class HostServer {
     private var timer: Timer?
     private let runner = ActionRunner()
     private let mixr = MixrClient()
+    /// Open apps and displays for dynamic pages (protocol.md 7.5).
+    private let desktop = DesktopMonitor()
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
@@ -61,7 +65,20 @@ final class HostServer {
             }
         }
         mixr.start()
+        // Apps and displays drive the dynamic pages; remotes get a `state.patch` (7.5).
+        desktop.onChange = { [weak self] state in
+            guard let self else { return }
+            self.core.desktop = state
+            self.onEvent(.desktopChanged)
+            for driver in Array(self.connections.values) {
+                driver.perform(driver.session?.statesChanged() ?? [])
+            }
+        }
+        desktop.start()
     }
+
+    /// Connected displays, for the menu (names to use in `app.open` `display`).
+    var displays: [DisplayInfo] { core.desktop.displays }
 
     /// "Reload configuration" on the Mac. The caller has validated `config`. Connected remotes
     /// get a new snapshot; pressed keys whose action changed are cancelled (protocol.md 6.4).
@@ -269,7 +286,7 @@ final class HostServer {
         case .authenticated(let id):
             core.touchDevice(id: id)
             persistDevices()
-        case .send, .close, .runAction, .runInput:
+        case .send, .close, .runAction, .runInput, .runDynamic:
             break   // handled by the driver
         }
     }
@@ -414,6 +431,12 @@ final class ConnectionDriver {
                 run(controlID: controlID, inputID: inputID)
             case .runInput(let controlID, let event, let inputID):
                 runInput(controlID: controlID, event: event, inputID: inputID)
+            case .runDynamic(let run, let inputID):
+                runner.runDynamic(run) { [weak self] ok in
+                    guard let self, !ok else { return }
+                    self.log.error("dynamic action failed")
+                    self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
+                }
             case .pairingPending, .pairingAbandoned, .authenticated:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)

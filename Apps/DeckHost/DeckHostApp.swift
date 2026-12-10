@@ -36,6 +36,8 @@ final class HostController: ObservableObject {
     @Published var configError: String?
     /// Permissions the configured actions need and the host does not have (security.md 10).
     @Published var missingPermissions: Set<HostPermission> = []
+    /// Connected display names, for `app.open` `display` (config.md).
+    @Published var displayNames: [String] = []
 
     private var server: HostServer?
 
@@ -188,6 +190,8 @@ final class HostController: ObservableObject {
             invite = nil
         case .permissionsChanged:
             updatePermissions()
+        case .desktopChanged:
+            displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -227,6 +231,10 @@ struct HostMenu: View {
             }
             Text("Uzaktan bağlantılarda betikler kapalı.")
         }
+        Menu("Ekranlar") {
+            if controller.displayNames.isEmpty { Text("Ekran yok") }
+            ForEach(controller.displayNames, id: \.self) { Text($0) }
+        }
         Divider()
         Button("Yapılandırmayı düzenle…") { controller.editConfig() }
         Button("Yapılandırmayı yeniden yükle") { controller.reloadConfig() }
@@ -236,7 +244,7 @@ struct HostMenu: View {
         }
         if controller.missingPermissions.contains(.accessibility) {
             Divider()
-            Text("Kısayol, medya tuşları ve ekran kilidi için Erişilebilirlik izni gerekli.")
+            Text("Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için Erişilebilirlik izni gerekli.")
             Button("Erişilebilirlik izni ver…") { controller.requestAccessibility() }
         }
         if controller.missingPermissions.contains(.automation) {

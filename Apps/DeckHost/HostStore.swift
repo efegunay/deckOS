@@ -92,6 +92,8 @@ enum HostStore {
             key("screenshot", 1, 1, "Ekran görüntüsü",
                 .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
             key("media", 0, 2, "Medya ›", .page(.go(pageID: "media"))),
+            key("apps", 1, 2, "Uygulamalar ›", .page(.go(pageID: "apps"))),
+            key("audio", 2, 2, "Ses ›", .page(.go(pageID: "audio"))),
             key("lock", 3, 2, "Ekranı kilitle", .system(.lockScreen)),
             key("sleep", 4, 2, "Uyku", .system(.sleep)),
             ]),
@@ -106,6 +108,9 @@ enum HostStore {
                 key("media-mute", 2, 2, "Sessiz", .mediaKey(.mute)),
                 key("media-up", 3, 2, "Ses +", .mediaKey(.volumeUp)),
             ]),
+            // Generated from open apps and Mixr's audio list (protocol.md 7.5).
+            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
+            PageConfig(pageID: "audio", title: "Ses", controls: [], dynamic: .audio),
         ])
     }
 
@@ -120,6 +125,10 @@ enum HostStore {
         case ConfigError.controlOutsideGrid(let id): return "Kontrol ızgaranın dışında (5×3): \(id)"
         case ConfigError.unknownPage(let id, let page): return "\(id) bilinmeyen sayfaya gidiyor: \(page)"
         case ConfigError.invalidAction(let id): return "Eylem alanı hatalı: \(id)"
+        case ConfigError.dynamicPageHasControls(let id): return "Dinamik sayfada controls olamaz: \(id)"
+        case ConfigError.duplicateDynamicPage(let kind): return "Aynı dinamik sayfa iki kez var: \(kind.rawValue)"
+        case ConfigError.reservedID(let id): return "deckos. ile başlayan kimlikler ayrılmış: \(id)"
+        case ConfigError.gridTooSmallForDynamicPage: return "Dinamik sayfa için ızgara çok küçük"
         case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
         default: return error.localizedDescription
         }
