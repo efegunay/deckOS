@@ -32,6 +32,8 @@ final class RemoteController: ObservableObject {
 
     private var connection: RemoteConnection?
     private let iconCache = IconCache()
+    /// Hashes not in the disk cache, so view updates (fader drags) do not read the disk again.
+    private var notOnDisk: Set<String> = []
 
     func resume() {
         guard connection == nil, let record else { return }
@@ -182,9 +184,12 @@ final class RemoteController: ObservableObject {
         var first: [String] = [], rest: [String] = []
         for (id, state) in view.states {
             guard let hash = state.iconHash, icons[hash] == nil else { continue }
-            if let image = iconCache.image(hash) {
+            if !notOnDisk.contains(hash), let image = iconCache.image(hash) {
                 icons[hash] = image
-            } else if currentIDs.contains(id) {
+                continue
+            }
+            notOnDisk.insert(hash)
+            if currentIDs.contains(id) {
                 first.append(hash)
             } else {
                 rest.append(hash)
