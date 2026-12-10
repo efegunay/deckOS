@@ -365,7 +365,10 @@ struct HostPanel: View {
         }
         .padding(12)
         .frame(width: 340)
-        .onAppear { controller.updateLoginItem() }
+        .onAppear {
+            controller.loginItemError = nil
+            controller.updateLoginItem()
+        }
         // A half-finished "remove?" does not wait for the next time the panel opens.
         .onDisappear { confirmRemove = nil }
     }

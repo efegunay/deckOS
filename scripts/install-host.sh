@@ -23,12 +23,16 @@ update=0
 for arg in "$@"; do
     case "$arg" in
         --update) update=1 ;;
-        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $arg (see --help)" ;;
     esac
 done
 
 INSTALL_DIR="${DECKOS_INSTALL_DIR:-/Applications}"
+case "$INSTALL_DIR" in
+    /*) ;;
+    *) die "DECKOS_INSTALL_DIR must be an absolute path (got: $INSTALL_DIR)." ;;
+esac
 APP_NAME="DeckHost"
 
 [ "$(uname)" = "Darwin" ] || die "DeckHost is a macOS app; run this on a Mac."
@@ -68,6 +72,9 @@ team_args=()
 if [ -n "${DECKOS_TEAM:-}" ]; then
     [[ "$DECKOS_TEAM" =~ ^[A-Z0-9]{10}$ ]] || die "DECKOS_TEAM must be a 10-character team ID."
     team_args=("DEVELOPMENT_TEAM=$DECKOS_TEAM")
+    expected_team="$DECKOS_TEAM"
+else
+    expected_team="$(awk '/^ *DEVELOPMENT_TEAM:/{print $2; exit}' project.yml)"
 fi
 
 work="$(mktemp -d)"
@@ -98,7 +105,27 @@ authority="$(printf '%s\n' "$sig" | awk -F= '/^Authority=/{print $2; exit}')"
 if [ -z "$team" ] || [ "$team" = "not set" ]; then
     die "The build is not signed with a team; set DEVELOPMENT_TEAM in project.yml or DECKOS_TEAM."
 fi
+[ "$team" = "$expected_team" ] || die "The build is signed by team $team, expected $expected_team."
+case "$authority" in
+    "Apple Development:"*) ;;
+    *) die "The build is signed by '$authority', expected an Apple Development identity (as Xcode Run)." ;;
+esac
 say "Signed: $authority (team $team)"
+
+target="$INSTALL_DIR/$APP_NAME.app"
+# A different code identity than the installed copy (another certificate or team) would lose
+# its Keychain key and permissions; stop instead of breaking the pairing.
+if [ -d "$target" ] && [ -z "${DECKOS_ALLOW_NEW_IDENTITY:-}" ]; then
+    new_req="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^#* *designated => //p')"
+    old_req="$(codesign -d -r- "$target" 2>&1 | sed -n 's/^#* *designated => //p')"
+    if [ -n "$old_req" ] && [ "$new_req" != "$old_req" ]; then
+        die "The new build's code identity differs from the installed copy:
+  installed: $old_req
+  new:       $new_req
+macOS would treat it as another app (Keychain key, permissions). If that is intended, run
+again with DECKOS_ALLOW_NEW_IDENTITY=1."
+    fi
+fi
 
 if pgrep -x "$APP_NAME" > /dev/null; then
     # A signal, not an Apple Event: "quit app" would make macOS ask for Automation permission.
@@ -110,7 +137,6 @@ fi
 
 mkdir -p "$INSTALL_DIR" 2> /dev/null || true
 [ -w "$INSTALL_DIR" ] || die "Cannot write to $INSTALL_DIR. Set DECKOS_INSTALL_DIR=~/Applications and run again."
-target="$INSTALL_DIR/$APP_NAME.app"
 say "Installing to $target"
 # Copy first, then swap, so a failed copy leaves the old app in place.
 rm -rf "$target.new"
