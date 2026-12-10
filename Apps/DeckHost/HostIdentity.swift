@@ -79,7 +79,7 @@ final class HostIdentity {
     }
 
     private static func load(dataProtection: Bool) throws -> HostIdentity? {
-        let keyHashes = try hostKeyHashes(dataProtection: dataProtection)
+        let keyHashes = try hostKeys(dataProtection: dataProtection).map(\.hash)
         if keyHashes.isEmpty { return nil }
         // The identity is found by matching certificates to our key, never by label: the
         // file-based login Keychain ignores kSecAttrLabel for kSecClassIdentity and returned the
@@ -93,6 +93,7 @@ final class HostIdentity {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw IdentityError.keychain(status)
         }
+        if status == errSecSuccess && !(items is [SecIdentity]) { throw IdentityError.keychain(errSecDecode) }
         let identities = (items as? [SecIdentity]) ?? []
         var match: (identity: SecIdentity, publicKey: SecKey, fingerprint: String)?
         for identity in identities {
@@ -194,23 +195,35 @@ final class HostIdentity {
         }
     }
 
-    /// kSecAttrApplicationLabel of our private keys: the SHA-1 of the public key (X9.63), the
-    /// same value the Keychain uses to pair a key with its certificate.
-    private static func hostKeyHashes(dataProtection: Bool) throws -> [Data] {
+    /// Our private keys with their kSecAttrApplicationLabel: the SHA-1 of the public key
+    /// (X9.63), the value the Keychain uses to pair a key with its certificate.
+    private static func hostKeys(dataProtection: Bool) throws -> [(key: SecKey, hash: Data)] {
         // Only the private key is stored (the public key is not permanent), so the tag is enough.
         var q: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: tag,
-                                  kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitAll]
+                                  kSecReturnAttributes: true, kSecReturnRef: true,
+                                  kSecMatchLimit: kSecMatchLimitAll]
         if dataProtection { q[kSecUseDataProtectionKeychain] = true }
         var items: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &items)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess else { throw IdentityError.keychain(status) }
-        let attrs = (items as? [[String: Any]]) ?? []
-        return attrs.compactMap { $0[kSecAttrApplicationLabel as String] as? Data }
+        // The login Keychain ignored a filter before (the label on identity queries), so the tag
+        // is checked again here. Found but unreadable is an error, never "no key": that would
+        // replace a key paired iPads have pinned.
+        guard let attrs = items as? [[String: Any]] else { throw IdentityError.keychain(errSecDecode) }
+        let keys: [(key: SecKey, hash: Data)] = attrs.compactMap { item in
+            guard item[kSecAttrApplicationTag as String] as? Data == tag,
+                  let hash = item[kSecAttrApplicationLabel as String] as? Data,
+                  let ref = item[kSecValueRef as String], CFGetTypeID(ref as CFTypeRef) == SecKeyGetTypeID()
+            else { return nil }
+            return (ref as! SecKey, hash)
+        }
+        if keys.isEmpty && !attrs.isEmpty { throw IdentityError.keychain(errSecDecode) }
+        return keys
     }
 
-    /// Deletes only our own items: keys by application tag and certificates whose subject is
-    /// exactly `deckOS <hostID>`, each by reference. No delete is keyed on a label, which the
+    /// Deletes only our own items, each by reference: keys with our application tag and
+    /// certificates whose subject is exactly `deckOS <hostID>`. No delete is keyed on a label, which the
     /// login Keychain may ignore (and then delete every certificate in it).
     private static func delete(hostID: String, dataProtection: Bool) {
         var certs: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecReturnRef: true,
@@ -225,8 +238,10 @@ final class HostIdentity {
                 SecItemDelete(one as CFDictionary)
             }
         }
-        var key: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: tag]
-        if dataProtection { key[kSecUseDataProtectionKeychain] = true }
-        SecItemDelete(key as CFDictionary)
+        for (ref, _) in (try? hostKeys(dataProtection: dataProtection)) ?? [] {
+            var one: [CFString: Any] = [kSecClass: kSecClassKey, kSecValueRef: ref]
+            if dataProtection { one[kSecUseDataProtectionKeychain] = true }
+            SecItemDelete(one as CFDictionary)
+        }
     }
 }
