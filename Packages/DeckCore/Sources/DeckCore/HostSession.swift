@@ -342,6 +342,8 @@ public final class HostConnection {
     public private(set) var shownPrompts: Set<String> = []
     /// Arrival times of `prompt.answer`, for the 10/s limit (protocol.md 2).
     private var promptAnswers: [Double] = []
+    /// Arrival times of `page.request`, for the 10/s limit (protocol.md 2).
+    private var pageRequests: [Double] = []
     static let pageHistoryLimit = 32
 
     /// - Parameters:
@@ -393,6 +395,13 @@ public final class HostConnection {
             guard promptAnswers.count < ClaudePermission.answersPerSecond else { return [] }
             promptAnswers.append(now)
         }
+        if header.messageType == .pageRequest {
+            // 4 KiB and 10/s per connection; extra ones are dropped (protocol.md 2, 7.3).
+            guard frame.count <= PageRequest.maxBytes else { return [] }
+            pageRequests = pageRequests.filter { now - $0 < 1 }
+            guard pageRequests.count < PageRequest.perSecond else { return [] }
+            pageRequests.append(now)
+        }
         guard let envelope = try? WireCoding.decode(frame) else {
             return isAuthenticated ? [send(.error(ErrorBody(code: .badMessage)), re: header.id)] : close()
         }
@@ -406,6 +415,7 @@ public final class HostConnection {
         case .iconRequest(let body): return iconRequest(body, id: envelope.id, now: now)
         case .resync: return resync(now: now)
         case .promptAnswer(let body): return promptAnswer(body, now: now)
+        case .pageRequest(let body): return pageRequest(body, id: envelope.id, now: now)
         default: return close()     // unreachable: filtered by hostHandlingFromRemote
         }
     }
@@ -559,7 +569,7 @@ public final class HostConnection {
         phase = .awaitingAuth
         remoteCapabilities = Set(body.capabilities)
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
-                              capabilities: ["icons.v1", ClaudePermission.capability])
+                              capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -720,6 +730,26 @@ public final class HostConnection {
         let pages = core.config.layout(grid: core.grid).pages
         if let id = currentPageID, pages.contains(where: { $0.pageID == id }) { return id }
         return pages.first?.pageID ?? ""
+    }
+
+    /// Swipe or page dot on the iPad (protocol.md 7.3, security.md K1): a request the host may
+    /// ignore. Only pages with a dot (not hidden menus), no wrap at the ends, nothing from a menu
+    /// page or while a key is held or a fader dragged (K7). Runs nothing on the Mac.
+    private func pageRequest(_ body: PageRequestBody, id: Int?, now: Double) -> [HostOutput] {
+        guard body.isWellFormed else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
+        lastTouch = now
+        guard pressed.isEmpty, dragging.isEmpty else { return [] }
+        let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
+        let destination: String?
+        if let direction = body.direction {
+            guard let i = visible.firstIndex(of: shownPageID) else { return [] }
+            let j = direction == .next ? i + 1 : i - 1
+            destination = visible.indices.contains(j) ? visible[j] : nil
+        } else {
+            destination = body.pageID.flatMap { visible.contains($0) ? $0 : nil }
+        }
+        guard let destination else { return [] }
+        return showPage(.go(pageID: destination))
     }
 
     /// Moves this connection to another page and sends `page.show`. Going to the page already

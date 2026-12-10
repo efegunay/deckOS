@@ -64,6 +64,8 @@ public final class RemoteSession {
     private var icons = IconFetcher()
     /// The host declared `claudePrompt.v1` (protocol.md 7.7).
     public private(set) var hostSupportsPrompts = false
+    /// The host declared `pageRequest.v1`: swipe and page dots work (protocol.md 7.3).
+    public private(set) var hostSupportsPageRequest = false
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -141,6 +143,13 @@ public final class RemoteSession {
         guard isAuthenticated, !isClosed, hostSupportsPrompts,
               ClaudePromptRegistry.isValidPromptID(promptID) else { return [] }
         return [send(.promptAnswer(PromptAnswerBody(promptID: promptID, allow: allow)), id: takeID())]
+    }
+
+    /// Swipe (`direction`) or page dot (`pageID`) (protocol.md 7.3). Only while connected and
+    /// only to a host that declared `pageRequest.v1`; the host decides. Never queued (6.5).
+    public func requestPage(_ body: PageRequestBody) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, hostSupportsPageRequest, body.isWellFormed else { return [] }
+        return [send(.pageRequest(body), id: takeID())]
     }
 
     /// Liveness (protocol.md 5.3): the host pings after 15 s of silence, so 45 s without any
@@ -221,6 +230,7 @@ public final class RemoteSession {
         guard body.hostID == expectedHostID else { return fail(.hostMismatch) }
         helloDone = true
         hostSupportsPrompts = body.capabilities.contains(ClaudePermission.capability)
+        hostSupportsPageRequest = body.capabilities.contains(PageRequest.capability)
         return []
     }
 

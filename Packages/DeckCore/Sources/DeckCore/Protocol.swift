@@ -73,6 +73,8 @@ public enum MessageType: Hashable, Sendable {
     case promptShow
     case promptClear
     case promptAnswer
+    /// Swipe / page dots (protocol.md 7.3), only to a host that declared `pageRequest.v1`.
+    case pageRequest
     case ping
     case pong
     case error
@@ -96,6 +98,7 @@ public enum MessageType: Hashable, Sendable {
         case "prompt.show": self = .promptShow
         case "prompt.clear": self = .promptClear
         case "prompt.answer": self = .promptAnswer
+        case "page.request": self = .pageRequest
         case "ping": self = .ping
         case "pong": self = .pong
         case "error": self = .error
@@ -121,6 +124,7 @@ public enum MessageType: Hashable, Sendable {
         case .promptShow: return "prompt.show"
         case .promptClear: return "prompt.clear"
         case .promptAnswer: return "prompt.answer"
+        case .pageRequest: return "page.request"
         case .ping: return "ping"
         case .pong: return "pong"
         case .error: return "error"
@@ -135,7 +139,7 @@ public enum MessageType: Hashable, Sendable {
     public func hostHandlingFromRemote(authenticated: Bool) -> RemoteMessageVerdict {
         if authenticated {
             switch self {
-            case .input, .iconRequest, .resync, .promptAnswer, .ping, .pong:
+            case .input, .iconRequest, .resync, .promptAnswer, .pageRequest, .ping, .pong:
                 return .accept
             case .unknown:
                 return .reject(.unknownType)

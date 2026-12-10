@@ -58,9 +58,12 @@ Remote → host yönünde izinli mesajların tam listesi:
 
 - Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
 - Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
-  (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `ping`, `pong`.
+  (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `page.request`
+  (`next`/`previous` ya da host'un verdiği gizli olmayan bir `pageID`), `ping`, `pong`.
 
-Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
+Eylemi tetikleyen tek mesaj `input`'tur. `page.request` eylem değildir: yalnızca o bağlantının
+gösterdiği sayfayı değiştirmeyi ister, Mac'te bir şey çalıştırmaz; hangi sayfanın gösterileceğine
+host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3). Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
 anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
 komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
 eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. Bu listeye ekleme yapan her değişiklik bu
