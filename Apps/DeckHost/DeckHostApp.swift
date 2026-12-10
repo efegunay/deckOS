@@ -58,7 +58,7 @@ final class HostController: ObservableObject {
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
-            status = "Anahtar oluşturulamadı: \(error)"
+            status = "Host anahtarı hazırlanamadı: \(error)"
         }
     }
 
