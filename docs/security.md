@@ -378,12 +378,25 @@ iPad, kullanıcının seçtiği "sorma, reddet" kuralını aşamaz.
 **Reddet** ve "Mac'te cevapla" gösterir:
 
 - Araç bir dosya aracı (`reason: file`).
+- WebFetch URL'si "URL kuralı"na uymuyor (`reason: url`).
 - Komut ya da URL 300 karakteri ya da 6 satırı aşıyor (`reason: long`).
 - `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve satır sonu dışında herhangi bir karakter
   var (`reason: characters`): sekme ve diğer kontrol karakterleri, bidi işaretleri, sıfır
   genişlikli ve görünmez boşluklar, sağdan sola harfler, benzer görünen harfler. Bunlar
   silinmez, görünür işaretle gösterilir (protocol.md 7.7). Türkçe harf içeren bir komut da bu
   yüzden Mac'te onaylanır; bilerek seçilen bir sıkılıktır.
+
+**URL kuralı (WebFetch).** iPad ham `url` dizesini gösterir, DeckHost'un yeniden kurduğu bir
+URL'yi değil: Claude Code adresi kendi ayrıştırıcısıyla (WHATWG) okur ve iki ayrıştırıcı farklı
+okursa iPad başka bir sunucu gösterebilir (`https://attacker.com\x@github.com/`). `canAllow`
+yalnızca şunların hepsi doğruysa `true` olur: şema küçük harfle `http` ya da `https`; dizede `\`,
+`@`, boşluk ya da kontrol karakteri yok; dize ayrıştırılabiliyor; ayrıştırılıp yeniden
+kurulan URL ham dizeyle bayt bayt aynı. Biri tutmazsa `reason: url`. Her durum için DeckCore testi
+vardır.
+
+**Bozuk girdi.** Gövde geçerli JSON değilse, `tool_name`, `permission_mode` ya da aracın beklenen
+alanı (`command`, `url`, `file_path`, `notebook_path`) yoksa ya da metin değilse DeckHost soruyu
+iPad'e göndermez ve hemen `none` döner (terminal sorar). Bozuk girdi hiçbir zaman onay olmaz.
 
 **Mac içi kanal: Unix soketi, TCP değil.** Soket
 `~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port

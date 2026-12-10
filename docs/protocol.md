@@ -428,10 +428,10 @@ kapanabilir, yeniden bağlanmak gerekmez.
 | `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
 | `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
 | `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
-| `summary` | Bash: komut. WebFetch: tam URL, ayrıştırıcıdan yeniden kurulmuş (şema, kullanıcı bilgisi atılmış alan adı punycode ile, port, yol, sorgu, parça); `https://github.com@evil.com/x` `https://evil.com/x` olur. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, değilse `~/…`). En fazla 300 karakter ve 6 satır. |
+| `summary` | Bash: komut. WebFetch: ham `url` dizesi olduğu gibi (işaretlenmiş); onaylanabilmesi için security.md 5.5 "URL kuralı"na uymalıdır. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, ev klasöründeyse `~/…`, değilse mutlak). En fazla 300 karakter ve 6 satır; sınır işaretlemeden önceki ham metne uygulanır. |
 | `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
 | `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Dosya araçlarında her zaman `false`; diğer durumlar security.md 5.5 "Görmeden onay yok"tadır. |
-| `reason` | `canAllow: false` iken nedeni: `file`, `long`, `characters`. |
+| `reason` | `canAllow: false` iken nedeni: `file`, `url`, `long`, `characters`. Birden çoğu geçerliyse bu sıradaki ilki gönderilir. |
 | `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
 
 Metinler host'ta işaretlenir, silinmez: Unicode Cc, Cf, Zl ve Zp sınıfındaki her karakter
@@ -457,6 +457,7 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
   kimliklerin açık olduğu bu yolla öğrenilemez. `allow` boolean değilse `bad_message`.
 - `canAllow: false` olan bir soruya `allow: true` gelirse yok sayılır.
 - İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
+  Cevaplayan cihaz kendi kartını cevap verir vermez kapatır.
 - Remote yeniden bağlandığında eski cevapları göndermez (K7). Host açık soruları kalan
   `expiresIn` ile yeniden `prompt.show` olarak gönderir (yeni bir `promptID` üretmez).
 
@@ -466,7 +467,7 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
   Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
 - Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
   ise metnin sonunda "… (kesildi)". `canAllow: false` iken nedeni tek satırla yazılır
-  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `long` "Uzun metin: Mac'te onayla",
+  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `url` "Adres doğrulanamadı: Mac'te onayla", `long` "Uzun metin: Mac'te onayla",
   `characters` "Özel karakter: Mac'te onayla").
 - **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
   her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
