@@ -117,9 +117,30 @@ public enum Action: Equatable, Sendable {
         case .keyboardShortcut(let s):
             // macOS virtual key codes (kVK_*) are 0...127.
             return (0...127).contains(s.keyCode)
+        case .mixrAppVolume(let appID, let step):
+            return Self.isMixrID(appID) && Self.isValidStep(step)
+        case .mixrAppMute(let appID):
+            return Self.isMixrID(appID)
+        case .mixrAppOutput(let appID, let outputUID):
+            return Self.isMixrID(appID) && (outputUID.map(Self.isMixrID) ?? true)
+        case .mixrOutputVolume(let step), .systemVolume(let step):
+            return Self.isValidStep(step)
         default:
             return true
         }
+    }
+
+    /// Mixr app IDs and device UIDs go to Mixr's API as JSON strings (protocol.md 9), never
+    /// into a command; Mixr accepts at most 512 bytes.
+    private static func isMixrID(_ id: String) -> Bool {
+        (1...512).contains(id.utf8.count)
+            && !id.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
+    /// A volume step: a finite, non-zero change of at most the whole range.
+    private static func isValidStep(_ step: Double?) -> Bool {
+        guard let step else { return true }
+        return step.isFinite && step != 0 && abs(step) <= 1
     }
 
     private static let bundleIDCharacters = CharacterSet(

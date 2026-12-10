@@ -30,7 +30,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 | Alan | Anlam |
 |---|---|
 | `controlID` | Benzersiz kimlik (her sayfada değil, dosyanın tamamında). |
-| `kind` | Bu aşamada `key`. |
+| `kind` | `key`; Mixr ses eylemleri için `fader` ve `rotary` de (aşağıda). |
 | `col`, `row` | Izgara 5 sütun × 3 satır; `col` 0...4, `row` 0...2. `colSpan`/`rowSpan` isteğe bağlı. |
 | `title` | Tuşta görünen yazı. |
 | `action` | Aşağıdaki eylemlerden biri. Yoksa tuş boş ve devre dışıdır. |
@@ -102,8 +102,37 @@ içinde onaylanmazsa iptal edilir. Onay beklerken yapılandırma yeniden yüklen
 değişirse eski eylem çalışmaz. Otomasyon iznini macOS ilk kullanımda sorar; reddedilirse
 Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon'dan açılır.
 
+## Mixr eylemleri (Aşama 4)
+
+Uygulama başına ses, sessize alma ve çıkış cihazı [Mixr](https://github.com/efegunay/mixr)
+üzerinden çalışır; Mixr açık olmalıdır (yerel API'si, protocol.md 9). Mixr kapalıyken bu
+kontroller iPad'de "Mixr kapalı", uygulama o an ses çalmıyorsa "Çalmıyor" yazar ve basılamaz.
+DeckHost Mixr'ı 5 s arayla yeniden arar.
+
+```json
+{ "controlID": "muzik-sessiz", "kind": "key", "col": 0, "row": 1, "title": "Müzik",
+  "action": { "type": "mixr.app.mute", "appID": "com.apple.Music" } },
+{ "controlID": "muzik-ses", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Müzik",
+  "action": { "type": "mixr.app.volume", "appID": "com.apple.Music" } },
+{ "controlID": "ses", "kind": "rotary", "col": 3, "row": 0, "title": "Ses",
+  "action": { "type": "mixr.output.volume", "step": 0.02 } }
+```
+
+| `type` | Alanlar | Kontrol | Ne yapar |
+|---|---|---|---|
+| `mixr.app.volume` | `appID`, `step`? | `key`, `fader`, `rotary` | Fader sesi ayarlar; döner her adımda `step` (yoksa 0,02) kadar değiştirir; tuş `step` kadar (ör. `0.1` ya da `-0.1`) değiştirir, `step` yoksa bir şey yapmaz. |
+| `mixr.app.mute` | `appID` | `key` | Uygulamayı sessize alır / açar. |
+| `mixr.app.output` | `appID`, `outputUID`? | `key` | Uygulamanın sesini bu cihaza yollar; `outputUID` yoksa sistem çıkışını izler. |
+| `mixr.output.volume` | `step`? | `key`, `fader`, `rotary` | Sistem çıkış sesi, aynı kurallarla. |
+| `mixr.output.mute` | yok | `key` | Sistem çıkışını sessize alır / açar. |
+
+- `appID`: Mixr'ın uygulama kimliği, yani bundle ID (`osascript -e 'id of app "Music"'`).
+- `outputUID`: çıkış cihazının Core Audio UID'si. `step`: -1...1, sıfır olamaz.
+- Fader ve döner iPad'de Mixr'daki güncel değeri gösterir; ses Mixr menüsünden değişse de
+  güncellenir.
+
 ## Bu aşamada çalışmayanlar
 
-Yapılandırma modeli şunları zaten tanır ama Aşama 3 host'u çalıştırmaz; tuş devre dışı görünür:
-`url.open`, `media.key`, `system.volume`, `system.mute`, `mixr.*` (Aşama 4), `page`, kabuk ve
-AppleScript betikleri (`script.*`, K4).
+Yapılandırma modeli şunları zaten tanır ama host henüz çalıştırmaz; kontrol devre dışı görünür:
+`url.open`, `media.key`, `system.volume`, `system.mute`, `page`, kabuk ve AppleScript betikleri
+(`script.*`, K4).

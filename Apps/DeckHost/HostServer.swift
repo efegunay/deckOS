@@ -27,12 +27,14 @@ final class HostServer {
     private var connections: [ObjectIdentifier: ConnectionDriver] = [:]
     private var timer: Timer?
     private let runner = ActionRunner()
+    private let mixr = MixrClient()
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
         self.identity = identity
         core.supportedActions = ActionRunner.supported
         core.grantedPermissions = Permissions.granted()
+        runner.mixr = mixr
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -43,6 +45,15 @@ final class HostServer {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         updateListening()
+        // Mixr state drives Mixr controls; remotes get a `state.patch` (protocol.md 9.3).
+        mixr.onChange = { [weak self] in
+            guard let self else { return }
+            self.core.mixr = self.mixr.state
+            for driver in Array(self.connections.values) {
+                driver.perform(driver.session?.statesChanged() ?? [])
+            }
+        }
+        mixr.start()
     }
 
     /// "Reload configuration" on the Mac. The caller has validated `config`. Connected remotes
@@ -194,7 +205,7 @@ final class HostServer {
         case .authenticated(let id):
             core.touchDevice(id: id)
             persistDevices()
-        case .send, .close, .runAction:
+        case .send, .close, .runAction, .runInput:
             break   // handled by the driver
         }
     }
@@ -318,6 +329,8 @@ final class ConnectionDriver {
                 finish()
             case .runAction(let controlID, let inputID):
                 run(controlID: controlID, inputID: inputID)
+            case .runInput(let controlID, let event, let inputID):
+                runInput(controlID: controlID, event: event, inputID: inputID)
             case .pairingPending, .pairingAbandoned, .authenticated:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
@@ -358,13 +371,22 @@ final class ConnectionDriver {
         }
     }
 
+    private func runInput(controlID: String, event: InputEvent, inputID: Int?) {
+        guard let control = core.config.control(id: controlID) else { return }
+        runner.runInput(control, event: event) { [weak self] ok in
+            guard let self, !ok else { return }
+            self.log.error("input failed for control \(controlID, privacy: .public)")
+            self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
+        }
+    }
+
     private func finish() {
         guard !closed else { return }
         closed = true
         if let session {
             if case .pairing(let id) = session.phase { onEvent(.pairingAbandoned(deviceID: id)) }
-            // Pressed keys get `cancel` (K7). Phase 3 actions all fire on `down` (a shortcut
-            // is a full press), so there is nothing to undo yet.
+            // Pressed keys get `cancel` (K7). Every action fires on `down` and a fader's value
+            // is applied as it moves, so there is nothing to undo.
             _ = session.transportClosed()
         }
         onClose()

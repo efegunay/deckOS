@@ -75,6 +75,14 @@ final class RemoteConnection {
         perform(session?.press(controlID: controlID, event: event, t: Self.now) ?? [])
     }
 
+    func fader(controlID: String, phase: FaderPhase, value: Double) {
+        perform(session?.fader(controlID: controlID, phase: phase, value: value, t: Self.now) ?? [])
+    }
+
+    func rotary(controlID: String, delta: Int) {
+        perform(session?.rotary(controlID: controlID, delta: delta, t: Self.now) ?? [])
+    }
+
     // MARK: Discovery
 
     private func browse() {

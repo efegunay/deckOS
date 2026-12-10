@@ -129,6 +129,19 @@ public struct ControlStatePatch: Equatable, Sendable {
     }
 }
 
+extension ControlStatePatch {
+    /// The patch that turns `old` into `new`: changed fields only, removed ones as `null`.
+    public init(diff old: ControlState, _ new: ControlState) {
+        func field<T: Codable & Equatable & Sendable>(_ a: T?, _ b: T?) -> PatchField<T> {
+            if a == b { return .unchanged }
+            return b.map { .set($0) } ?? .delete
+        }
+        self.init(title: field(old.title, new.title), iconHash: field(old.iconHash, new.iconHash),
+                  value: field(old.value, new.value), badge: field(old.badge, new.badge),
+                  enabled: field(old.enabled, new.enabled))
+    }
+}
+
 extension ControlStatePatch: Codable {
     private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled }
 

@@ -251,13 +251,19 @@ halkasını sınırlar. Eylem tiplerine göre:
 
 - Unix domain socket `~/Library/Application Support/Mixr/control.sock`; klasör `0700`,
   soket `0600`. Ağ portu yok.
-- Mixr her bağlantıda `getsockopt(LOCAL_PEERCRED)` ile karşı uid'i okur; kendi uid'inden farklıysa
+- Mixr her bağlantıda `getpeereid` (`LOCAL_PEERCRED`) ile karşı uid'i okur; kendi uid'inden farklıysa
   kapatır. Aynı kullanıcının diğer süreçleri kapsam dışıdır (bölüm 2): Mixr zaten yalnızca ses
   düzeyi ve çıkış cihazı değiştirir.
 - Mixr ad-hoc imzalıdır; bu yüzden karşı sürecin imzasına göre kimlik doğrulama güvenilir değildir
   ve kullanılmaz.
 - API yalnızca tipli komutlar içerir (protocol.md bölüm 9); dosya yolu, komut ya da betik almaz.
   Değerler Mixr'ın mevcut `AppVolume.clampedVolume` kuralıyla kırpılır.
+- DeckHost yalnızca kendi kullanıcısına ait bir sokete bağlanır (`lstat`: soket ve sahibi aynı
+  uid). Gönderdiği `appID`/`outputUID` Mac'teki yapılandırmadan gelir (1...512 bayt, kontrol
+  karakteri yok); ağdan gelen tek şey 0...1'e kırpılmış sayıdır (K3).
+- Mixr tarafı sınırları: satır 64 KiB, en fazla 4 istemci, okumayan istemci 1 MiB'ta kapatılır,
+  `hello` önce gelmezse bağlantı kapanır. Canlı başka bir soket ya da soket olmayan bir dosya
+  silinmez.
 
 ## 9. Uzaktan erişim (VPN)
 
@@ -316,8 +322,9 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   anahtarı atar; özel anahtar DeckCore'dan geçmez.
 - Aşama 2 (ince dilim) durumu: eşleştirme, kimlik doğrulama, kimlik doğrulama öncesi sınırlar,
   `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
-  VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi,
-  fader/döner hız sınırları ve `icon.request` bayt bütçesi sonraki aşamalardadır. WebSocket yolu
+  VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi
+  ve `icon.request` bayt bütçesi sonraki aşamalardadır. Fader/döner hız sınırı (kontrol başına
+  30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
   (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
   öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
   anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle

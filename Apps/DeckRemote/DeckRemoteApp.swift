@@ -83,6 +83,71 @@ final class RemoteController: ObservableObject {
         connection?.press(controlID: controlID, event: event)
     }
 
+    // MARK: Fader and rotary (protocol.md 6.2, 6.3)
+
+    /// At most 30 `change`/`delta` messages per second per control; in between, the latest
+    /// fader value or the summed rotary steps wait for the next slot.
+    private static let minInterval = 1.0 / Double(Limits.continuousEventsPerSecondPerControl)
+    private var lastSent: [String: Double] = [:]
+    private var pendingFader: [String: Double] = [:]
+    private var pendingDelta: [String: Int] = [:]
+    private var flushScheduled: Set<String> = []
+
+    func fader(_ controlID: String, _ phase: FaderPhase, _ value: Double) {
+        switch phase {
+        case .begin, .end:
+            // Always sent; `end` carries the final value (6.2).
+            pendingFader[controlID] = nil
+            lastSent[controlID] = ProcessInfo.processInfo.systemUptime
+            connection?.fader(controlID: controlID, phase: phase, value: value)
+        case .change:
+            pendingFader[controlID] = value
+            throttle(controlID)
+        }
+    }
+
+    func rotary(_ controlID: String, _ delta: Int) {
+        guard delta != 0 else { return }
+        pendingDelta[controlID, default: 0] += delta
+        throttle(controlID)
+    }
+
+    private func throttle(_ controlID: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let wait = (lastSent[controlID] ?? -1) + Self.minInterval - now
+        if wait <= 0 { return flushContinuous(controlID) }
+        guard flushScheduled.insert(controlID).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            self?.flushScheduled.remove(controlID)
+            self?.flushContinuous(controlID)
+        }
+    }
+
+    private func flushContinuous(_ controlID: String) {
+        var sent = false
+        if let value = pendingFader.removeValue(forKey: controlID) {
+            connection?.fader(controlID: controlID, phase: .change, value: value)
+            sent = true
+        }
+        if let delta = pendingDelta.removeValue(forKey: controlID), delta != 0 {
+            let range = Limits.rotaryDeltaRange
+            let clamped = min(range.upperBound, max(range.lowerBound, delta))
+            connection?.rotary(controlID: controlID, delta: clamped)
+            // Steps over the per-message limit go in the next slot.
+            if clamped != delta { pendingDelta[controlID] = delta - clamped; throttleLater(controlID) }
+            sent = true
+        }
+        if sent { lastSent[controlID] = ProcessInfo.processInfo.systemUptime }
+    }
+
+    private func throttleLater(_ controlID: String) {
+        guard flushScheduled.insert(controlID).inserted else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.minInterval) { [weak self] in
+            self?.flushScheduled.remove(controlID)
+            self?.flushContinuous(controlID)
+        }
+    }
+
     private func start(_ c: RemoteConnection) {
         connection = c
         c.onEvent = { [weak self] in self?.handle($0) }
@@ -207,10 +272,23 @@ struct DeckGrid: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(page.controls, id: \.controlID) { control in
                         let state = view.states[control.controlID]
-                        KeyView(title: state?.title ?? "", badge: state?.badge,
-                                enabled: controller.connected && (state?.enabled ?? false),
-                                onDown: { controller.press(control.controlID, .down) },
-                                onUp: { controller.press(control.controlID, .up) })
+                        let enabled = controller.connected && (state?.enabled ?? false)
+                        Group {
+                            switch control.kind {
+                            case .key:
+                                KeyView(title: state?.title ?? "", badge: state?.badge, enabled: enabled,
+                                        onDown: { controller.press(control.controlID, .down) },
+                                        onUp: { controller.press(control.controlID, .up) })
+                            case .fader:
+                                FaderView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
+                                          enabled: enabled,
+                                          onChange: { controller.fader(control.controlID, $0, $1) })
+                            case .rotary:
+                                RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
+                                           enabled: enabled,
+                                           onTurn: { controller.rotary(control.controlID, $0) })
+                            }
+                        }
                             .frame(width: span(control.colSpan, cell, spacing),
                                    height: span(control.rowSpan, cell, spacing))
                             .offset(x: CGFloat(control.col) * (cell + spacing),
@@ -269,5 +347,112 @@ struct KeyView: View {
                     }
             )
             .allowsHitTesting(enabled || isDown)
+    }
+}
+
+/// A vertical fader (protocol.md 6.2). Dragging sends `begin`, `change` (throttled by the
+/// controller) and `end` with absolute values 0...1. While the finger is down it shows its own
+/// value, so the host's echo does not make it jump; afterwards it follows the host's value.
+struct FaderView: View {
+    let title: String
+    let badge: String?
+    let value: Double?
+    let enabled: Bool
+    let onChange: (FaderPhase, Double) -> Void
+    @State private var dragValue: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let shown = dragValue ?? value ?? 0
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 16).fill(Color.secondary.opacity(enabled ? 0.25 : 0.12))
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.accentColor.opacity(enabled ? 0.8 : 0.3))
+                    .frame(height: geo.size.height * shown)
+                VStack(spacing: 4) {
+                    Text(title).font(.headline)
+                    if let badge { Text(badge).font(.caption2).foregroundStyle(.orange) }
+                    if value != nil || dragValue != nil {
+                        Text("\(Int((shown * 100).rounded()))%").font(.caption).monospacedDigit()
+                    }
+                    Spacer()
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .opacity(enabled ? 1 : 0.5)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        guard enabled || dragValue != nil else { return }
+                        let v = min(1, max(0, 1 - g.location.y / max(geo.size.height, 1)))
+                        if dragValue == nil {
+                            dragValue = v
+                            onChange(.begin, v)
+                        } else {
+                            dragValue = v
+                            onChange(.change, v)
+                        }
+                    }
+                    .onEnded { g in
+                        guard dragValue != nil else { return }
+                        let v = min(1, max(0, 1 - g.location.y / max(geo.size.height, 1)))
+                        dragValue = nil
+                        onChange(.end, v)
+                    }
+            )
+            .allowsHitTesting(enabled || dragValue != nil)
+        }
+    }
+}
+
+/// A rotary knob (protocol.md 6.3): a vertical or horizontal drag turns it, one step every
+/// 8 points; the host decides what a step changes.
+struct RotaryView: View {
+    let title: String
+    let badge: String?
+    let value: Double?
+    let enabled: Bool
+    let onTurn: (Int) -> Void
+    @State private var sentSteps = 0
+
+    private static let pointsPerStep: CGFloat = 8
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(Color.secondary.opacity(enabled ? 0.25 : 0.12))
+            .overlay(
+                VStack(spacing: 6) {
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.4), lineWidth: 6)
+                        Circle()
+                            .trim(from: 0, to: value ?? 0)
+                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 44, height: 44)
+                    Text(title).font(.headline)
+                    if let badge { Text(badge).font(.caption2).foregroundStyle(.orange) }
+                }
+                .padding(6)
+                .opacity(enabled ? 1 : 0.5)
+            )
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { g in
+                        guard enabled else { return }
+                        // Up and right turn up.
+                        let distance = g.translation.width - g.translation.height
+                        let steps = Int((distance / Self.pointsPerStep).rounded(.towardZero))
+                        let delta = steps - sentSteps
+                        if delta != 0 {
+                            sentSteps = steps
+                            onTurn(delta)
+                        }
+                    }
+                    .onEnded { _ in sentSteps = 0 }
+            )
+            .allowsHitTesting(enabled)
     }
 }

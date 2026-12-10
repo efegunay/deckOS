@@ -4,12 +4,17 @@ import DeckCore
 import Foundation
 import os
 
-/// Runs the actions this build supports (Phase 3): open or switch to an app, send a keyboard
-/// shortcut, run an Apple Shortcut, and system actions. Every target (bundle ID, key code,
+/// Runs the actions this build supports: open or switch to an app, send a keyboard shortcut,
+/// run an Apple Shortcut, system actions (Phase 3) and Mixr keys, faders and rotaries through
+/// Mixr's local API (Phase 4, protocol.md 9). Every target (bundle ID, key code,
 /// shortcut name) comes from the Mac's config; the network only says "key down" (security.md
 /// K1, K2, K3, section 5). Main queue only.
 final class ActionRunner {
-    static let supported: Set<Action.Kind> = [.openApp, .keyboardShortcut, .appleShortcut, .system]
+    static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
+                                                               .system]).union(HostCore.mixrActions)
+
+    /// Mixr's API client; Mixr actions fail while it is nil or not connected.
+    var mixr: MixrClient?
 
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "actions")
     /// Shortcuts, `pmset` and confirm prompts in flight (K8: one per control, at most 4).
@@ -45,9 +50,28 @@ final class ActionRunner {
             runProcess("/usr/bin/shortcuts", ["run", name], controlID: controlID, completion)
         case .system(let system):
             perform(system, controlID: controlID, completion)
+        case .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume, .mixrOutputMute:
+            runMixr(action, event: .key(.down), completion)
         default:
             completion(false)
         }
+    }
+
+    /// A validated fader or rotary input on a control with a value-taking action
+    /// (`Action.acceptsValue`). The value is a number checked by DeckCore and goes to Mixr's API
+    /// as a number, never into a command (K3).
+    func runInput(_ control: ControlConfig, event: InputEvent, completion: @escaping (Bool) -> Void) {
+        guard let action = control.action, action.acceptsValue else { return completion(false) }
+        runMixr(action, event: event, completion)
+    }
+
+    // MARK: Mixr (protocol.md 9)
+
+    private func runMixr(_ action: Action, event: InputEvent, _ completion: @escaping (Bool) -> Void) {
+        guard let mixr, let request = mixr.state.request(for: action, event: event) else {
+            return completion(false)
+        }
+        mixr.send(request, completion: completion)
     }
 
     // MARK: Apps
