@@ -1,0 +1,346 @@
+# deckOS protokolü (v1 taslağı)
+
+Durum: Aşama 0 tasarım belgesi. Kod henüz yok; Aşama 1'de DeckCore bu belgeye göre yazılır.
+Güvenlik kuralları ve gerekçeleri [security.md](security.md) içindedir; bu belge mesajların
+biçimini ve akışını tanımlar. İkisi çelişirse security.md kazanır ve bu belge düzeltilir.
+
+## 1. Kapsam ve roller
+
+| Rol | Uygulama | Görev |
+|---|---|---|
+| Host | DeckHost (macOS 14.2+, menü çubuğu) | Yapılandırmanın, sayfaların, eylemlerin ve durumun tek sahibi. Eylemleri çalıştırır. |
+| Remote | DeckRemote (iPadOS 17+) | "Aptal ekran": host'tan gelen ızgarayı çizer, dokunuşları girdi olayı olarak gönderir. |
+| Mixr | Mixr (ayrı repo, efegunay/mixr) | Sesin tek sahibi. DeckHost ona yerel API ile komut gönderir (bölüm 9). |
+
+Temel kurallar:
+
+- Remote hiçbir zaman komut, betik, dosya yolu, URL ya da eylem tanımı göndermez. Yalnızca
+  "şu kontrol şu girdiyi aldı" der. Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
+  ([security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir)).
+- Durumun doğrusu host'tadır. Remote her bağlantıda tam anlık görüntü alır, sonra yalnızca
+  değişiklikler gelir.
+- v1 yalnızca iPad'i hedefler; protokol birden çok remote'un aynı anda bağlanmasına engel olmaz
+  (bölüm 8).
+
+## 2. Taşıma
+
+- Keşif: Bonjour, servis tipi `_deckos._tcp`. TXT kayıtları: `hid` (host kimliği, bölüm 4),
+  `pv` (desteklenen protokol ana sürümleri, ör. `1`). Kullanıcı adı ya da başka kişisel veri
+  TXT'ye konmaz.
+- Bağlantı: TCP üzerinde TLS 1.3, onun üzerinde WebSocket (`wss`, yol `/v1`). İki taraf da
+  Apple Network.framework kullanır (`NWProtocolTLS` + `NWProtocolWebSocket`).
+- Sunucu kimliği: host'un kendinden imzalı sertifikası; doğrulama zincir ya da ana bilgisayar
+  adıyla değil, eşleştirmede alınan SPKI parmak iziyle yapılır (sertifika sabitleme).
+  Ayrıntı: [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama).
+- Adres: yerel ağda Bonjour ile çözülür. Bonjour'un çalışmadığı yollar (ileride VPN) için
+  remote, eşleştirmede öğrendiği ya da kullanıcının girdiği adresi saklar (bölüm 10).
+- Çerçeveler: WebSocket metin çerçevesi, UTF-8 JSON, çerçeve başına tek mesaj.
+
+### Boyut ve hız sınırları
+
+| Sınır | Değer | Aşılırsa |
+|---|---|---|
+| Kimlik doğrulamadan önce çerçeve boyutu | 8 KiB | bağlantı kapanır |
+| Kimlik doğrulamadan sonra çerçeve boyutu | 1 MiB | bağlantı kapanır |
+| `input` mesajı boyutu | 4 KiB | mesaj atılır, `error` döner |
+| `input` hızı (bağlantı başına) | 60/s, fader için 30/s | fazlası atılır |
+| Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
+| Aynı anda kimliği doğrulanmış bağlantı | 4 | yenisi `busy` ile reddedilir |
+
+Performans hedefi (yerel ağ): tuşa basma ile eylemin başlaması arasında 100 ms'nin altı.
+Fader sürüklenirken remote saniyede en fazla 30 `input` gönderir (bölüm 6.2).
+
+## 3. Mesaj zarfı
+
+Her mesaj tek bir JSON nesnesidir:
+
+```json
+{ "type": "input", "id": 42, "body": { } }
+```
+
+| Alan | Zorunlu | Anlam |
+|---|---|---|
+| `type` | evet | Mesaj tipi, `alan.eylem` biçiminde (ör. `state.patch`). |
+| `id` | hayır | Gönderenin bağlantı içinde artan tamsayısı. Yanıt bekleyen mesajlarda zorunlu. |
+| `re` | hayır | Yanıtlanan mesajın `id`'si. |
+| `body` | evet | Tipe özgü içerik; boş olabilir (`{}`). |
+
+Kurallar:
+
+- Bilinmeyen alanlar yok sayılır (ileri uyumluluk).
+- Kimlik doğrulamadan sonra bilinmeyen bir `type` gelirse alıcı `error` (`unknown_type`) döner
+  ve bağlantıyı sürdürür. Kimlik doğrulamadan önce gelirse bağlantıyı kapatır.
+- Sayılar JSON sayısıdır; `NaN`/sonsuz gönderilemez. Alıcı aralık dışı değerleri reddeder
+  (bölüm 6).
+
+### Hata mesajı
+
+```json
+{ "type": "error", "re": 42, "body": { "code": "unknown_control", "message": "..." } }
+```
+
+`message` yalnızca hata ayıklama içindir; kullanıcıya gösterilecek metin remote'ta `code`'dan
+üretilir. Kodlar: `version_unsupported`, `auth_failed`, `pairing_closed`, `pairing_rejected`,
+`busy`, `unknown_type`, `bad_message`, `unknown_control`, `unknown_icon`, `stale_layout`, `rate_limited`,
+`action_failed`, `internal`.
+
+## 4. Kimlikler
+
+| Ad | Biçim | Nereden |
+|---|---|---|
+| `hostID` | 128 bit rastgele, base32 küçük harf | Host ilk açılışta üretir, kimlik sıfırlanana kadar sabit. |
+| `fingerprint` | Host sertifikasının SPKI'sinin SHA-256'sı, base64url | Host sertifikası. |
+| `deviceID` | Remote cihaz açık anahtarının SHA-256'sı, base64url | Eşleştirmede host hesaplar. |
+| `controlID` | UUID metni | Host yapılandırmasında her kontrol için. |
+| `pageID` | UUID metni | Host yapılandırmasında her sayfa için. |
+| `iconHash` | İkon baytlarının SHA-256'sı, hex | Host ikon üretince. |
+
+## 5. Bağlantı akışı ve sürümleme
+
+```
+remote                                     host
+  | --- TLS (sabitlenmiş parmak izi) -------> |
+  | --- hello ------------------------------> |
+  | <-- hello ------------------------------- |   ortak ana sürüm seçildi
+  | <-- auth.challenge ---------------------- |   (eşleşmemiş cihaz: pair.* akışı, security.md)
+  | --- auth.response ----------------------> |
+  | <-- auth.ok ----------------------------- |
+  | <-- snapshot ---------------------------- |
+  | <-> input / state.patch / icon.* / ping   |
+```
+
+### 5.1 `hello`
+
+Remote önce gönderir, host yanıtlar.
+
+```json
+{ "type": "hello", "id": 1, "body": {
+  "protocol": { "min": 1, "max": 1 },
+  "app": { "name": "DeckRemote", "version": "0.1.0", "build": "12" },
+  "role": "remote",
+  "device": { "kind": "ipad", "name": "Efe'nin iPad'i",
+              "screen": { "width": 1180, "height": 820, "scale": 2 } },
+  "capabilities": ["fader", "rotary", "icons.v1"]
+} }
+```
+
+Host yanıtı aynı biçimdedir ve `body.selected` alanında seçilen ana sürümü verir:
+
+```json
+{ "type": "hello", "re": 1, "body": { "selected": 1, "hostID": "…", "app": { … },
+  "role": "host", "capabilities": ["icons.v1"] } }
+```
+
+Sürüm kuralları:
+
+- Protokol sürümü tek tamsayıdır (ana sürüm). Host iki aralığın kesişimindeki en büyük değeri
+  seçer. Kesişim yoksa `error` (`version_unsupported`, `body.host: {min,max}`) gönderip
+  kapatır; remote "Mac uygulamasını / iPad uygulamasını güncelle" mesajını hangisinin eski
+  olduğuna göre gösterir.
+- Aynı ana sürüm içinde yalnızca ekleme yapılır: yeni isteğe bağlı alan, yeni isteğe bağlı
+  mesaj tipi. Yeni mesaj tipi ancak karşı taraf ilgili yeteneği (`capabilities`) bildirmişse
+  gönderilir.
+- Alan silmek, anlamını değiştirmek ya da zorunlu yeni alan eklemek ana sürümü artırır. Host en
+  az bir önceki ana sürümü bir yayın döngüsü boyunca desteklemeye devam eder.
+- Her sürüm değişikliği bu belgede bir "Değişiklik kaydı" satırı alır (bölüm 12).
+
+### 5.2 Kimlik doğrulama
+
+`auth.challenge`, `auth.response`, `auth.ok` ile eşleştirme mesajlarının (`pair.*`) alanları ve
+imza kuralları [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama) içinde
+tanımlıdır. `auth.ok` gelmeden önce host yalnızca `hello`, `auth.*`, `pair.*` ve `ping`
+mesajlarını kabul eder.
+
+### 5.3 Canlılık
+
+Her iki taraf 15 s sessizlikten sonra `ping` gönderir, karşı taraf `pong` (`re` ile) döner.
+45 s içinde hiçbir çerçeve gelmezse bağlantı ölü sayılır ve kapatılır.
+
+## 6. Girdi (remote → host)
+
+Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ham girdiyi bildirir.
+
+```json
+{ "type": "input", "id": 57, "body": {
+  "layoutRevision": 7, "controlID": "6F1C…", "kind": "key", "event": "down", "t": 12345.678
+} }
+```
+
+| Alan | Anlam |
+|---|---|
+| `layoutRevision` | Remote'un çizdiği yerleşimin `snapshot`/`layout` revizyonu. Host'unkinden farklıysa girdi çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. |
+| `controlID` | Host'un verdiği kontrol kimliği. Bilinmiyorsa `unknown_control`. |
+| `kind` | `key`, `fader`, `rotary`. Kontrolün yerleşimdeki tipiyle aynı olmalıdır, değilse `bad_message`. |
+| `t` | Remote'un monoton saatinden saniye (yalnızca uzun basma ve sıralama için; host kendi saatine güvenir, bu değeri yalnızca aynı kontrolün olayları arasındaki farkı ölçmek için kullanır). |
+
+### 6.1 Tuş (`key`)
+
+- `event`: `down` | `up` | `cancel`.
+- Kısa basma, uzun basma, basılı tutma gibi anlamları host `down`/`up` arasından çıkarır.
+- Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` varsayar (basılı tutmalı eylemler,
+  ör. bas-konuş, takılı kalmaz).
+
+### 6.2 Fader
+
+- `value`: 0.0 ile 1.0 arası mutlak değer. Aralık dışı ya da sayı değilse `bad_message`.
+- `phase`: `begin` | `change` | `end`. Remote `change` mesajlarını en fazla 30/s gönderir ve
+  aradakileri birleştirir; parmak kalkınca son değeri `end` ile her zaman gönderir.
+- Host gelen değeri eyleme uygulamadan önce yeniden sınırlar (Mixr'ın `clampedVolume`
+  kuralıyla aynı: sayı değilse yok say, 0...1'e kırp).
+
+### 6.3 Döner (`rotary`)
+
+- `delta`: işaretli tamsayı adım, mesaj başına -100...100. Remote 30/s'ye kadar birleştirir.
+- Döner kontrolün basılması ayrı bir `key` kontrolü olarak yerleşimde tanımlanır.
+
+### 6.4 Teslim kuralı
+
+Remote bağlantı yokken girdileri kuyruğa almaz. Yeniden bağlanınca eski basmalar asla tekrar
+gönderilmez (geç çalışan bir "kilitle" ya da "betik çalıştır" tehlikelidir). Bağlantı yoksa
+kontroller devre dışı görünür.
+
+## 7. Durum ve yerleşim (host → remote)
+
+### 7.1 `snapshot`
+
+Her `auth.ok`'tan hemen sonra ve gerektiğinde (`stale_layout`, `resync`, yapılandırma
+değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
+
+```json
+{ "type": "snapshot", "body": {
+  "epoch": "k3j9…",
+  "revision": 7,
+  "layout": {
+    "grid": { "columns": 5, "rows": 3 },
+    "pages": [ { "pageID": "…", "title": "Ana",
+      "controls": [ { "controlID": "…", "kind": "key", "col": 0, "row": 0,
+                      "colSpan": 1, "rowSpan": 1 } ] } ],
+    "currentPageID": "…"
+  },
+  "states": { "6F1C…": { "title": "Spotify", "iconHash": "ab12…", "value": 0.4,
+                          "badge": null, "enabled": true } }
+} }
+```
+
+- `epoch`: host her açılışta yeni rastgele değer üretir. `revision`: epoch içinde her
+  `snapshot` ve `state.patch` ile 1 artar.
+- `grid`: host, `hello`'daki ekran boyutuna göre seçer. Remote kendi yerleşim hesabı yapmaz,
+  yalnızca verilen ızgarayı ekrana sığdırır.
+- `states`: kontrolün görünen durumu (başlık, ikon, değer, rozet, etkin mi). Eylem tanımı,
+  komut, betik ya da yol asla bu mesajlarda bulunmaz.
+
+### 7.2 `state.patch`
+
+```json
+{ "type": "state.patch", "body": { "epoch": "k3j9…", "revision": 8,
+  "changes": { "6F1C…": { "value": 0.55 } } } }
+```
+
+- `changes` içindeki her kontrolün durumu alan alan birleştirilir; `null` alanı siler.
+- Remote `epoch` farklıysa ya da `revision` bir öncekinin tam bir fazlası değilse patch'i
+  uygulamaz ve `resync` gönderir; host yeni `snapshot` ile yanıtlar.
+- Host aynı kontrol için değişiklikleri 30/s'ye kadar birleştirir.
+
+### 7.3 Sayfa değiştirme
+
+Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönderir, host
+`page.show { "pageID": "…", "revision": n }` ile yanıtlar. `page.show` de revizyonu artırır.
+
+### 7.4 İkonlar
+
+- Yerleşim ve durumlar ikonu yalnızca `iconHash` ile anar.
+- Remote ikonları hash ile diskte önbelleğe alır (LRU, en fazla 50 MB). Önbellekte olmayanları
+  toplu ister: `icon.request { "hashes": ["…"] }` (mesaj başına en fazla 64).
+- Host her biri için `icon.data { "hash": "…", "mime": "image/png", "data": "<base64>" }`
+  gönderir. İkon başına en fazla 256 KiB. Remote gelen baytların SHA-256'sını `hash` ile
+  karşılaştırır, uymuyorsa atar.
+- Bilinmeyen hash için host `error` (`unknown_icon`) döner.
+
+## 8. Birden çok cihaz ve bağlantı kopması
+
+- v1 tek iPad içindir, ama host her kimliği doğrulanmış bağlantıya aynı yerleşimi ve aynı durumu
+  yayınlar; sayfa seçimi bağlantı başınadır. Cihaza özel profiller (`deviceID`'ye göre) sonraki
+  sürümde eklenebilir; bu, yeni bir isteğe bağlı alan olduğu için ana sürüm gerektirmez.
+- iPadOS uygulama arka plana geçince ya da ekran kilitlenince bağlantı kapanır; bu normaldir.
+  Ön plana dönünce remote hemen yeniden bağlanır ve yeni `snapshot` alır.
+- Mac kapalı ya da ulaşılamıyorsa remote son çizdiği yerleşimi gri ve devre dışı gösterir,
+  üstte "Mac'e bağlanılamıyor" yazar. Yeniden deneme: 0,5 s'den başlayıp iki katına çıkan,
+  en fazla 10 s bekleme; Bonjour'da host yeniden görünürse hemen dener.
+- Remote son yerleşimi ve ikonları önbellekte tutabilir (yalnızca görünüm verisi; eylem
+  tanımı remote'a hiç gelmez).
+
+## 9. Mixr yerel kontrol API'si (DeckHost → Mixr)
+
+Karar: sesi Mixr yönetir; DeckHost ses için process tap kurmaz. Bu bölüm Mixr'a eklenecek API'nin
+sözleşme önerisidir. Uygulaması Mixr reposunda ayrı bir PR'dır (Aşama 4); son biçimi o PR'da
+Mixr tarafı belirler ve bu bölüm ona göre güncellenir.
+
+### 9.1 Taşıma
+
+- Unix domain socket: `~/Library/Application Support/Mixr/control.sock`. Klasör izni `0700`,
+  soket `0600`. TCP ya da loopback portu açılmaz.
+- Mixr bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kontrol eder; kendi uid'i değilse
+  bağlantıyı kapatır. Ayrıntı: [security.md, bölüm 8](security.md#8-mixr-yerel-api).
+- Çerçeveleme: satır başına bir JSON nesnesi (JSON Lines), en fazla 64 KiB.
+- Mixr çalışmıyorsa soket yoktur; DeckHost Mixr tuşlarını `enabled: false` ve "Mixr kapalı"
+  rozetiyle gösterir, 5 s arayla yeniden dener. Mixr'ı başlatmak ayrı ve açık bir eylemdir.
+
+### 9.2 Mesajlar
+
+Zarf deckOS protokolüyle aynıdır (`type`, `id`, `re`, `body`). İlk mesaj `hello`:
+
+```json
+{"type":"hello","id":1,"body":{"api":{"min":1,"max":1},"client":"DeckHost/0.1.0"}}
+```
+
+| İstek | `body` | Yanıt / not |
+|---|---|---|
+| `apps.list` | `{}` | `{ "apps": [ { "appID", "name", "bundleID", "volume", "muted", "outputUID" } ] }` Yalnızca şu an ses çalan uygulamalar (Mixr'ın `AudioAppMonitor` listesi). |
+| `app.setVolume` | `{ "appID", "volume" }` | `volume` 0...1; Mixr `AppVolume.clampedVolume` ile kırpar. |
+| `app.setMuted` | `{ "appID", "muted": bool }` | Toggle yerine mutlak değer: tekrar gönderilse de sonuç aynıdır. |
+| `app.setOutput` | `{ "appID", "outputUID": string \| null }` | `null` = sistem varsayılanı. |
+| `output.setVolume` | `{ "volume" }` | Sistem çıkış cihazı sesi. |
+| `output.setMuted` | `{ "muted": bool }` | |
+| `devices.list` | `{}` | `{ "devices": [ { "uid", "name" } ] }` |
+| `subscribe` | `{ "topics": ["apps", "output", "devices"] }` | Sonrasında olaylar gelir. |
+
+Olaylar (Mixr → DeckHost, `id` yok): `apps.changed { apps }`, `app.changed { app }`,
+`output.changed { name, volume, muted }`, `devices.changed { devices }`.
+
+- `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa PID metni).
+- Mixr yalnızca ses çalan uygulamaları kontrol edebilir. Listede olmayan `appID` için
+  `error` (`app_not_running`) döner; DeckHost tuşu "çalmıyor" olarak gösterir.
+- Hata kodları: `bad_message`, `app_not_running`, `device_not_found`, `permission_denied`
+  (Mixr'ın ses yakalama izni yoksa), `version_unsupported`.
+
+### 9.3 Durum akışı
+
+DeckHost `subscribe` ile Mixr olaylarını dinler, bunları kendi kontrol durumlarına çevirir ve
+remote'a `state.patch` olarak gönderir. Böylece ses Mixr menüsünden de değişse iPad aynı değeri
+gösterir. Mixr ayarları kendi `UserDefaults`'unda kalır; DeckHost onları kopyalamaz.
+
+## 10. Uzaktan erişim (ileride)
+
+v1 yalnızca yerel ağdır. Protokol, ileride Tailscale gibi bir VPN üzerinden aynı şekilde
+çalışacak biçimde tasarlandı:
+
+- Kimlik doğrulama ağ yoluna bağlı değildir (sabitlenmiş sertifika + cihaz anahtarı), bu yüzden
+  VPN üzerinden aynı akış değişmeden çalışır.
+- Bonjour VPN'de çalışmadığı için remote, host için elle girilen ya da eşleştirmede öğrenilen bir
+  adres (ör. MagicDNS adı) saklayabilir. Eşleştirme QR'ı isteğe bağlı `a` alanında adresler
+  taşıyabilir.
+- Port yönlendirme, UPnP ya da bulut aktarma sunucusu kullanılmaz. Hangi kaynak adreslerin
+  kabul edildiği [security.md, bölüm 9](security.md#9-uzaktan-erişim-vpn) içindedir.
+
+## 11. Yapılandırma dosyası (bu belgenin dışında, not)
+
+Host yapılandırması (sayfalar, kontroller, eylemler) JSON'dur ve ilk günden `schemaVersion`
+alanı ile taşıma (migration) adımları taşır. Bu dosya ağ protokolünün parçası değildir ve asla
+remote'a gönderilmez; yalnızca ondan türetilen yerleşim ve durumlar gönderilir. Şeması Aşama 1'de
+DeckCore ile tanımlanır.
+
+## 12. Değişiklik kaydı
+
+| Tarih | Sürüm | Değişiklik |
+|---|---|---|
+| 2026-12-10 | 1 (taslak) | İlk sürüm. |
