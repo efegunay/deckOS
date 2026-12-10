@@ -347,8 +347,10 @@ host üretir (config.md). Liste her zaman Mac'tedir; remote yine yalnızca `inpu
 - Menüler gizli sayfalardır (`deckos.appMenu`, `deckos.audioMenu`; `PageLayout.hidden: true`).
   Bir uygulama yuvasına basmak, o bağlantı için menünün hedefini o an yuvada olan uygulamaya
   bağlar ve menüyü `page.show` ile açar. Menüdeki eylemler bu hedefe uygulanır; yuvalar sonra
-  değişse de hedef değişmez. Hedef kapanırsa menü tuşları devre dışı kalır. Eylemden sonra host
-  dinamik sayfaya geri döner (`page.show`).
+  değişse de hedef değişmez. Hedef kapanırsa menü tuşları devre dışı kalır. Eylemden sonra menü
+  açık kalır (Öne getir, ekrana taşı, oynat/duraklat, sessiz, çıkış seçimi), kullanıcı başka bir
+  eylem seçebilir ya da "‹ Geri" ile döner. Yalnızca "Kapat"tan sonra host dinamik sayfaya geri
+  döner (`page.show`), çünkü hedef artık yoktur.
 - Fader sürüklemesi `begin` anında yuvadaki uygulamaya bağlanır; yuva sürükleme sırasında başka
   bir uygulamaya geçerse sonraki `change`/`end` yok sayılır (6.4).
 

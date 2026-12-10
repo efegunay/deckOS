@@ -144,9 +144,10 @@ extension HostCore {
                 return key(DynamicText.front, symbol: KeySymbols.front, enabled: false, .none)
             }
             return key(DynamicText.front, symbol: KeySymbols.front, enabled: true,
-                       .app(.activate(app), thenBack: true))
+                       .app(.activate(app), thenBack: false))
         case .appMenuQuit:
-            // Finder cannot be quit the normal way (security.md 5.1).
+            // Finder cannot be quit the normal way (security.md 5.1). Quit is the one menu action
+            // that goes back: the target is gone, the menu has nothing left to do (protocol.md 7.5).
             guard let app = appMenuTarget, app.bundleID != Self.finderBundleID else {
                 return key(DynamicText.quit, symbol: KeySymbols.quit, enabled: false, .none)
             }
@@ -164,7 +165,7 @@ extension HostCore {
             }
             guard let app = appMenuTarget else { return key(title, symbol: symbol, enabled: false, .none) }
             return key(title, symbol: symbol, enabled: true,
-                       .app(.moveWindows(app, to: display), thenBack: true))
+                       .app(.moveWindows(app, to: display), thenBack: false))
 
         case .audioVolume(let c), .audioMute(let c), .audioMenu(let c):
             guard let appID = audioSlots.item(group: view.audioGroup, index: c,
@@ -231,8 +232,8 @@ extension HostCore {
                 uid = device.uid
                 title = device.name
             }
-            var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id,
-                                      thenBack: true)
+            // The menu stays open; the "Seçili" badge moves when Mixr reports the new output.
+            var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id)
             if let app = mixr.app(id), app.outputUID == uid { control.state.badge = DynamicText.selected }
             return control
         }
