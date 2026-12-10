@@ -1,19 +1,27 @@
 # deckOS
 
-New repository; there is no application code, build or tests yet.
+Stream Deck-like controller: Mac host (DeckHost, macOS 14.2+) + iPad remote (DeckRemote,
+iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`.
 
 ## Layout
+- `Packages/DeckCore/`: Swift package, protocol messages, input validation, config and action
+  models. Pure Foundation, builds on Linux. Tests in `Packages/DeckCore/Tests/`.
+- `Apps/DeckHost/`, `Apps/DeckRemote/`: app skeletons. `project.yml` is the XcodeGen spec; the
+  `.xcodeproj` and `Info.plist` files are generated, not committed.
 - `.claude/`: Claude Code setup (hooks, `reviewer` agent, `onboard` and `task-brief` skills).
 
 ## Commands
-- Build: none yet
-- Test: none yet
+- DeckCore build: `swift build --package-path Packages/DeckCore`
+- DeckCore test: `swift test --package-path Packages/DeckCore`
+- Cloud (no swift installed): `docker run --rm -v "$PWD/Packages/DeckCore:/pkg" -w /pkg swift:6.1-noble bash -c "swift build --scratch-path /tmp/b && swift test --scratch-path /tmp/b"`
+  (start `dockerd` first if `docker info` fails).
+- Apps (macOS only): `xcodegen generate`, then `xcodebuild build -project deckOS.xcodeproj -scheme DeckHost -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO`
+  (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
+  cannot build the apps; CI does.
 - Lint/format: none configured
-Do not invent commands. The PR that adds the first code must also: fill in this section with
-the exact commands, add CI that builds and tests on every PR (templates:
-github.com/efegunay/ai-dev-architecture `templates/ci/`), and set up
-`.claude/hooks/pre-commit-check.sh`. If cloud (Linux) sessions cannot build it, say so here and
-write "not built or tested; CI runs it" in PRs.
+- CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change.
+- `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore
+  build + tests when DeckCore files are staged.
 
 ## Done means
 - Run the brief's acceptance command (or let CI run it) and quote the result in the PR.
@@ -23,6 +31,9 @@ write "not built or tested; CI runs it" in PRs.
 
 ## Risky areas (say so in the brief; reviewer looks harder)
 - Add exact paths here when auth, data, network or privileged code appears.
+- `Packages/DeckCore/Sources/DeckCore/Protocol.swift` (pre/post-auth allow list, limits),
+  `Input.swift` (input validation), `HostConfig.swift` (import disables scripts),
+  `Actions.swift` (script and value-taking actions): security rules K1, K3, K4, K8.
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
@@ -30,7 +41,10 @@ When compacting, keep: the brief and its acceptance command, the latest failing 
 the current diff summary and open review findings. Drop file dumps already acted on.
 
 ## Code style
-- Match the surrounding code. Record the chosen style here with the first code.
+- Match the surrounding code. Swift, 4-space indent, lines up to ~110 columns.
+- DeckCore: Foundation only, no third-party dependencies; public model types are
+  `Codable`, `Equatable`, `Sendable`. Tests use XCTest (runs on Linux).
+- Comments cite the rule they implement (`protocol.md 6.4`, `security.md K4`).
 
 ## Git
 - Branch: `type/short-description`, type one of feat, fix, chore, docs, refactor, test

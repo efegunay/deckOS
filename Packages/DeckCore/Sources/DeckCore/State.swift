@@ -1,0 +1,249 @@
+import Foundation
+
+// MARK: - Layout (protocol.md 7.1)
+
+public struct Grid: Codable, Equatable, Sendable {
+    public var columns: Int
+    public var rows: Int
+
+    public init(columns: Int, rows: Int) {
+        self.columns = columns
+        self.rows = rows
+    }
+}
+
+/// Where a control sits on a page. Carries no action: actions never leave the host (K1, K2).
+public struct ControlLayout: Codable, Equatable, Sendable {
+    public var controlID: String
+    public var kind: ControlKind
+    public var col: Int
+    public var row: Int
+    public var colSpan: Int
+    public var rowSpan: Int
+
+    public init(controlID: String, kind: ControlKind, col: Int, row: Int,
+                colSpan: Int = 1, rowSpan: Int = 1) {
+        self.controlID = controlID
+        self.kind = kind
+        self.col = col
+        self.row = row
+        self.colSpan = colSpan
+        self.rowSpan = rowSpan
+    }
+}
+
+public struct PageLayout: Codable, Equatable, Sendable {
+    public var pageID: String
+    public var title: String
+    public var controls: [ControlLayout]
+
+    public init(pageID: String, title: String, controls: [ControlLayout]) {
+        self.pageID = pageID
+        self.title = title
+        self.controls = controls
+    }
+}
+
+public struct Layout: Codable, Equatable, Sendable {
+    public var grid: Grid
+    public var pages: [PageLayout]
+    public var currentPageID: String
+
+    public init(grid: Grid, pages: [PageLayout], currentPageID: String) {
+        self.grid = grid
+        self.pages = pages
+        self.currentPageID = currentPageID
+    }
+
+    /// Kind of every control on every page, for `InputBody.validate`.
+    public var controlKinds: [String: ControlKind] {
+        var kinds: [String: ControlKind] = [:]
+        for page in pages {
+            for control in page.controls { kinds[control.controlID] = control.kind }
+        }
+        return kinds
+    }
+}
+
+// MARK: - Control state
+
+/// What a control shows. Never contains an action, command, script or path (protocol.md 7.1).
+public struct ControlState: Codable, Equatable, Sendable {
+    public var title: String?
+    public var iconHash: String?
+    public var value: Double?
+    public var badge: String?
+    public var enabled: Bool?
+
+    public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
+                badge: String? = nil, enabled: Bool? = nil) {
+        self.title = title
+        self.iconHash = iconHash
+        self.value = value
+        self.badge = badge
+        self.enabled = enabled
+    }
+
+    /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
+    public func applying(_ patch: ControlStatePatch) -> ControlState {
+        var s = self
+        patch.title.apply(to: &s.title)
+        patch.iconHash.apply(to: &s.iconHash)
+        patch.value.apply(to: &s.value)
+        patch.badge.apply(to: &s.badge)
+        patch.enabled.apply(to: &s.enabled)
+        return s
+    }
+}
+
+/// One field of a `state.patch`: absent, explicit `null`, or a new value.
+public enum PatchField<Value: Codable & Equatable & Sendable>: Equatable, Sendable {
+    case unchanged
+    case delete
+    case set(Value)
+
+    func apply(to field: inout Value?) {
+        switch self {
+        case .unchanged: break
+        case .delete: field = nil
+        case .set(let v): field = v
+        }
+    }
+}
+
+public struct ControlStatePatch: Equatable, Sendable {
+    public var title: PatchField<String>
+    public var iconHash: PatchField<String>
+    public var value: PatchField<Double>
+    public var badge: PatchField<String>
+    public var enabled: PatchField<Bool>
+
+    public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
+                value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
+                enabled: PatchField<Bool> = .unchanged) {
+        self.title = title
+        self.iconHash = iconHash
+        self.value = value
+        self.badge = badge
+        self.enabled = enabled
+    }
+}
+
+extension ControlStatePatch: Codable {
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func field<T>(_ key: CodingKeys) throws -> PatchField<T> {
+            guard c.contains(key) else { return .unchanged }
+            if try c.decodeNil(forKey: key) { return .delete }
+            return .set(try c.decode(T.self, forKey: key))
+        }
+        title = try field(.title)
+        iconHash = try field(.iconHash)
+        value = try field(.value)
+        badge = try field(.badge)
+        enabled = try field(.enabled)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        func put<T>(_ f: PatchField<T>, _ key: CodingKeys) throws {
+            switch f {
+            case .unchanged: break
+            case .delete: try c.encodeNil(forKey: key)
+            case .set(let v): try c.encode(v, forKey: key)
+            }
+        }
+        try put(title, .title)
+        try put(iconHash, .iconHash)
+        try put(value, .value)
+        try put(badge, .badge)
+        try put(enabled, .enabled)
+    }
+}
+
+// MARK: - snapshot / state.patch bodies
+
+public struct SnapshotBody: Codable, Equatable, Sendable {
+    /// New random value each time the host starts.
+    public var epoch: String
+    /// Per-connection stream counter; every snapshot resets it to 1.
+    public var revision: Int
+    /// Host-wide counter; changes only when the layout changes.
+    public var layoutRevision: Int
+    public var layout: Layout
+    public var states: [String: ControlState]
+
+    public init(epoch: String, revision: Int = 1, layoutRevision: Int, layout: Layout,
+                states: [String: ControlState]) {
+        self.epoch = epoch
+        self.revision = revision
+        self.layoutRevision = layoutRevision
+        self.layout = layout
+        self.states = states
+    }
+}
+
+public struct StatePatchBody: Codable, Equatable, Sendable {
+    public var epoch: String
+    public var revision: Int
+    public var changes: [String: ControlStatePatch]
+
+    public init(epoch: String, revision: Int, changes: [String: ControlStatePatch]) {
+        self.epoch = epoch
+        self.revision = revision
+        self.changes = changes
+    }
+}
+
+// MARK: - Remote-side view state
+
+/// The remote's copy of host state. Applies snapshots, patches and page changes in order and
+/// tells the caller when it must send `resync` (protocol.md 7.2, 7.3).
+public struct RemoteViewState: Equatable, Sendable {
+    public private(set) var epoch: String
+    public private(set) var revision: Int
+    public private(set) var layoutRevision: Int
+    public private(set) var layout: Layout
+    public private(set) var states: [String: ControlState]
+
+    public init(snapshot: SnapshotBody) {
+        epoch = snapshot.epoch
+        revision = snapshot.revision
+        layoutRevision = snapshot.layoutRevision
+        layout = snapshot.layout
+        states = snapshot.states
+    }
+
+    public mutating func apply(snapshot: SnapshotBody) {
+        self = RemoteViewState(snapshot: snapshot)
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        case applied
+        /// Not applied. Send `resync { lastRevision }` and wait for a snapshot.
+        case needsResync(lastRevision: Int)
+    }
+
+    public mutating func apply(patch: StatePatchBody) -> Outcome {
+        guard patch.epoch == epoch, patch.revision == revision + 1 else {
+            return .needsResync(lastRevision: revision)
+        }
+        for (controlID, change) in patch.changes {
+            states[controlID] = (states[controlID] ?? ControlState()).applying(change)
+        }
+        revision = patch.revision
+        return .applied
+    }
+
+    public mutating func apply(pageShow: PageShowBody) -> Outcome {
+        guard pageShow.revision == revision + 1,
+              layout.pages.contains(where: { $0.pageID == pageShow.pageID }) else {
+            return .needsResync(lastRevision: revision)
+        }
+        layout.currentPageID = pageShow.pageID
+        revision = pageShow.revision
+        return .applied
+    }
+}

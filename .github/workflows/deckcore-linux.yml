@@ -1,0 +1,25 @@
+# DeckCore build + tests on Linux. Cheap, so it runs on every PR (project rule 12).
+name: DeckCore (Linux)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --package-path Packages/DeckCore
+      - name: Test
+        run: swift test --package-path Packages/DeckCore

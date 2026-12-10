@@ -1,0 +1,37 @@
+# Builds the Mac and iPad apps. macOS minutes are expensive, so this runs only when app files
+# change (project rule 12). DeckCore itself is covered by the Linux workflow.
+name: Apps (macOS)
+
+on:
+  pull_request:
+    paths:
+      - "Apps/**"
+      - "project.yml"
+      - ".github/workflows/apps-macos.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build DeckHost (macOS)
+        run: >
+          xcodebuild build -project deckOS.xcodeproj -scheme DeckHost
+          -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO
+      - name: Build DeckRemote (iPadOS simulator)
+        run: >
+          xcodebuild build -project deckOS.xcodeproj -scheme DeckRemote
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

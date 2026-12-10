@@ -1,0 +1,67 @@
+# XcodeGen spec. Generate with `xcodegen generate`; the .xcodeproj and Info.plist files are
+# generated and not committed.
+name: deckOS
+options:
+  bundleIdPrefix: com.efegunay.deckos
+  deploymentTarget:
+    macOS: "14.2"
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  DeckCore:
+    path: Packages/DeckCore
+targets:
+  DeckHost:
+    type: application
+    platform: macOS
+    sources: [Apps/DeckHost]
+    dependencies:
+      - package: DeckCore
+    info:
+      path: Apps/DeckHost/Info.plist
+      properties:
+        CFBundleDisplayName: deckOS
+        LSUIElement: true
+        NSLocalNetworkUsageDescription: deckOS listens on the local network so your paired iPad can control this Mac.
+        NSBonjourServices: [_deckos._tcp]
+        NSAppleEventsUsageDescription: deckOS sends Apple Events only for AppleScript actions you set up on this Mac.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.host
+        PRODUCT_NAME: DeckHost
+        ENABLE_HARDENED_RUNTIME: YES
+        # Signing is decided in security.md 14 (Developer ID + notarize); set up with release work.
+        CODE_SIGN_STYLE: Automatic
+    scheme: {}
+  DeckRemote:
+    type: application
+    platform: iOS
+    sources: [Apps/DeckRemote]
+    dependencies:
+      - package: DeckCore
+    info:
+      path: Apps/DeckRemote/Info.plist
+      properties:
+        CFBundleDisplayName: deckOS
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: deckOS finds and connects to your Mac on the local network.
+        NSBonjourServices: [_deckos._tcp]
+        NSCameraUsageDescription: deckOS scans the pairing QR code shown on your Mac.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.remote
+        PRODUCT_NAME: DeckRemote
+        TARGETED_DEVICE_FAMILY: "2"
+        CODE_SIGN_STYLE: Automatic
+    scheme: {}
