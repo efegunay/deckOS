@@ -47,7 +47,7 @@ final class CalendarMonitor {
 
     private func read() {
         guard enabled else { return }
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return onChange?(nil) }
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { onChange?(nil); return }
         let now = Date()
         let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-24 * 3_600),
                                                  end: now.addingTimeInterval(CalendarTile.horizon),
