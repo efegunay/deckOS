@@ -20,6 +20,8 @@ final class NowPlayingMonitor {
     private var timer: Timer?
     private var lastRead: Double = -.infinity
     private var reading = false
+    /// A read was asked for while one ran: read again when it ends.
+    private var readAgain = false
     private var observers: [NSObjectProtocol] = []
 
     static let scriptTimeout: TimeInterval = 3
@@ -65,7 +67,9 @@ final class NowPlayingMonitor {
     }
 
     private func read() {
-        guard enabled, !reading, Self.now - lastRead >= 1 else { return }
+        guard enabled else { return }
+        if reading { readAgain = true; return }
+        guard Self.now - lastRead >= 1 else { return }
         reading = true
         lastRead = Self.now
         var left = PlaybackApp.allCases.count
@@ -80,10 +84,18 @@ final class NowPlayingMonitor {
                 guard let self else { return }
                 self.onSample?(app, output.flatMap { NowPlayingSample.parse(app: app, output: $0) })
                 left -= 1
-                if left == 0 { self.reading = false }
+                if left == 0 { self.finishRead() }
             }
         }
-        if left == 0 { reading = false }
+        if left == 0 { finishRead() }
+    }
+
+    private func finishRead() {
+        reading = false
+        if readAgain {
+            readAgain = false
+            refreshSoon()
+        }
     }
 
     static func isRunning(_ app: PlaybackApp) -> Bool {
@@ -92,8 +104,19 @@ final class NowPlayingMonitor {
 
     // MARK: Cover art
 
-    /// Fetches the current track's cover as a PNG of at most `Limits.iconMaxBytes`, or nil.
-    func fetchArtwork(_ app: PlaybackApp, completion: @escaping (Data?) -> Void) {
+    /// Fetches the cover of the track `key` as a PNG of at most `Limits.iconMaxBytes`, or nil.
+    /// The player is read again afterwards: if the track changed meanwhile, the cover is dropped.
+    func fetchArtwork(_ app: PlaybackApp, key: String, completion: @escaping (Data?) -> Void) {
+        fetchCurrentArtwork(app) { png in
+            guard let png else { return completion(nil) }
+            Self.runScript(app.nowPlayingScript, maxBytes: NowPlayingSample.maxOutputBytes) { output in
+                let sample = output.flatMap { NowPlayingSample.parse(app: app, output: $0) }
+                completion(sample?.trackKey == key ? png : nil)
+            }
+        }
+    }
+
+    private func fetchCurrentArtwork(_ app: PlaybackApp, completion: @escaping (Data?) -> Void) {
         guard Self.isRunning(app) else { return completion(nil) }
         let maxBytes = app == .music ? Self.artworkOutputBytes : 1024
         Self.runScript(app.artworkScript, maxBytes: maxBytes) { output in

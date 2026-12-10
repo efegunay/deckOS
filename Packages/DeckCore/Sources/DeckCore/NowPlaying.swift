@@ -207,7 +207,7 @@ public struct NowPlayingSample: Equatable, Sendable {
     }
 
     /// Same song: title, artist and album.
-    var trackKey: String { [title ?? "", artist ?? "", album ?? ""].joined(separator: "\u{1F}") }
+    public var trackKey: String { [title ?? "", artist ?? "", album ?? ""].joined(separator: "\u{1F}") }
 }
 
 // MARK: - Cover art (security.md 5.6)

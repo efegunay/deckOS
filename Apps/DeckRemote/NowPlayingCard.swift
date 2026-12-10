@@ -14,6 +14,8 @@ struct NowPlayingCard: View {
     let enabled: Bool
     let connected: Bool
     let onPart: (MediaPart) -> Void
+    /// Counts taps on the buttons, for one haptic per tap.
+    @State private var taps = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -142,10 +144,12 @@ struct NowPlayingCard: View {
             button(.next, symbol: "forward.fill", label: "Sonraki", size: large ? 30 : 20)
             Spacer()
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 
     private func button(_ part: MediaPart, symbol: String, label: String, size: CGFloat) -> some View {
         Button {
+            taps += 1
             onPart(part)
         } label: {
             Image(systemName: symbol)
@@ -158,7 +162,6 @@ struct NowPlayingCard: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
-        .sensoryFeedback(.impact(weight: .light), trigger: media.playing)
         .accessibilityLabel(label)
     }
 

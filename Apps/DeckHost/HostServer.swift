@@ -145,7 +145,7 @@ final class HostServer {
         nowPlaying.playing = core.dashboard.nowPlaying.shown?.playing == true
         if let need = core.dashboard.nowPlaying.needsArtwork {
             core.dashboard.nowPlaying.artworkRequested(key: need.key)
-            nowPlaying.fetchArtwork(need.app) { [weak self] png in
+            nowPlaying.fetchArtwork(need.app, key: need.key) { [weak self] png in
                 guard let self, let png, let hash = self.core.icons.setArtwork(png: png),
                       self.core.dashboard.nowPlaying.setArtwork(hash: hash, key: need.key) else { return }
                 self.broadcastStates()

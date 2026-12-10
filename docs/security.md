@@ -480,7 +480,7 @@ oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
 - Kaynak yalnızca 5.1'deki izin listesidir: Müzik (`com.apple.Music`) ve Spotify
   (`com.spotify.client`). Sistem geneli "Şimdi Çalıyor" (MediaRemote) özel API'dir ve macOS
   15.4'ten beri üçüncü taraf uygulamalara kapalıdır; kullanılmaz. Tarayıcıdaki ses gösterilmez.
-- Okuma DeckCore'daki sabit AppleScript metinleriyle (`NowPlayingScript`) yapılır; ağdan ya da
+- Okuma DeckCore'daki sabit AppleScript metinleriyle (`PlaybackApp.nowPlayingScript`) yapılır; ağdan ya da
   dosyadan hiçbir değer metne girmez (K3). DeckHost betiği yalnızca uygulama zaten çalışıyorsa
   gönderir (`tell application` kapalı uygulamayı açardı); betiğin kendisi de `running`'i denetler.
   Çalarken 3 sn'de, duraklatılmışken 15 sn'de bir okunur; uygulamaların dağıtık bildirimleri
@@ -496,12 +496,14 @@ oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
 - Kapak: Müzik'te `raw data of artwork 1 of current track`; Spotify'da `artwork url`. URL yalnızca
   `https://i.scdn.co/` ile başlıyorsa, çerezsiz geçici bir oturumla, 5 sn ve 2 MB sınırıyla
   indirilir; yönlendirme izlenmez. Bu, DeckHost'un internete çıkan tek isteğidir ve yalnızca
-  Spotify çalarken, parça değişince olur. Kapak 256×256 PNG'ye çevrilir (256 KiB sınırı, 7.4) ve
+  kartta bir Spotify parçası gösterilirken, parça başına bir kez olur. Kapak indikten sonra
+  çalar yeniden okunur; parça bu arada değiştiyse kapak atılır. Kapak 256×256 PNG'ye çevrilir (256 KiB sınırı, 7.4) ve
   `IconStore`'da en fazla 4 kapak tutulur; eskisi silinir. Çözülemeyen veri atılır.
 - Düğmeler: remote `input`'a yalnızca `part` (`previous`, `playPause`, `next`) ekler. Host hedef
   uygulamayı kendi o anki durumundan seçer (en son okunan, çalışan uygulama) ve sabit metni
-  gönderir (`back track`/`previous track`, `playpause`, `next track`). Hiçbir uygulama çalışmıyorsa
-  `action_failed`; DeckHost kapalı bir uygulamayı açmaz. Tuş hız sınırı (bölüm 7) geçerlidir.
+  gönderir (`back track`/`previous track`, `playpause`, `next track`). Kartta parça yoksa (uygulama
+  kapalı, durdurulmuş ya da okunamıyor) `action_failed` döner ve remote düğmeleri soluk çizer;
+  DeckHost kapalı bir uygulamayı açmaz, durmuş bir çaları da karttan başlatmaz. Tuş hız sınırı (bölüm 7) geçerlidir.
   Tipli yerleşik eylemlerdir; 5.1'deki oynat/duraklat gibi VPN üzerinden de çalışır.
 - iPad'e giden: şarkı, sanatçı, albüm adı, süre, konum, kapak görüntüsü, uygulama ikonu. VPN
   üzerinden de gider; dinlenen müzik gizli sayılmaz ama bu belge onu açıkça kaydeder.

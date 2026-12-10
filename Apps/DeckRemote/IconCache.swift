@@ -29,6 +29,12 @@ final class IconCache {
         return image
     }
 
+    /// Drops images from memory that no control names any more (Now Playing covers change with
+    /// every track, protocol.md 7.6); they stay on disk under the 50 MB limit.
+    func keepInMemory(_ hashes: Set<String>) {
+        memory = memory.filter { hashes.contains($0.key) }
+    }
+
     /// `png` was already checked by `RemoteSession` (hash, type, size).
     func store(_ hash: String, png: Data) -> UIImage? {
         guard IconFetcher.isValidHash(hash), let image = UIImage(data: png) else { return nil }

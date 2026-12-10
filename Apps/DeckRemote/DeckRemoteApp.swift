@@ -215,6 +215,14 @@ final class RemoteController: ObservableObject {
         let current = view.layout.pages.first { $0.pageID == view.layout.currentPageID }
         let currentIDs = Set(current?.controls.map(\.controlID) ?? [])
         var first: [String] = [], rest: [String] = []
+        // Keep in memory only icons some control names now, so covers do not pile up.
+        let named = Set(view.states.values.flatMap {
+            [$0.iconHash, $0.media?.artworkHash, $0.media?.appIconHash].compactMap { $0 }
+        })
+        if icons.keys.contains(where: { !named.contains($0) }) {
+            icons = icons.filter { named.contains($0.key) }
+            iconCache.keepInMemory(named)
+        }
         for (id, state) in view.states {
             // Keys name one icon; a Now Playing card its cover and app icon (7.4, 7.6).
             let hashes = [state.iconHash, state.media?.artworkHash, state.media?.appIconHash].compactMap { $0 }
