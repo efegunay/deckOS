@@ -133,7 +133,7 @@ final class HostServer {
         nowPlaying.onSample = { [weak self] app, sample in self?.nowPlayingRead(app, sample) }
         nowPlaying.enabled = Self.hasNowPlayingTile(core.config)
         nowPlaying.start()
-        weather.onChange = { [weak self] card in
+        weather.onChange = { [weak self] card in  // nil clears a stale card (security.md 5.7)
             guard let self else { return }
             self.core.dashboard.weather = card
             self.broadcastStates()

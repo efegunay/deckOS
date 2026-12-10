@@ -6,8 +6,8 @@ import os
 /// geocoding once per city, then a forecast every 30 minutes (5 after a failure). Only while a
 /// `weather` tile exists. Only the city name and rounded coordinates leave the Mac.
 final class WeatherMonitor {
-    /// A new card, on the main queue.
-    var onChange: ((WeatherCard) -> Void)?
+    /// A new card, or nil to clear it (city changed, card too old); on the main queue.
+    var onChange: ((WeatherCard?) -> Void)?
     /// Why there is no weather (city not found, no network), for the Mac panel; nil when fine.
     private(set) var failure: String?
     var onFailureChange: (() -> Void)?
@@ -19,8 +19,13 @@ final class WeatherMonitor {
     private var place: OpenMeteo.Place?
     private var nextFetch: Double = 0
     private var fetching = false
+    /// When the shown card was fetched; nil when none is shown.
+    private var cardAt: Double?
+    /// A card older than this is cleared (security.md 5.7).
+    static let maxCardAge: Double = 3 * 3_600
 
-    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+    /// Wall clock: refreshes are due right after the Mac wakes (security.md 5.7).
+    private static var now: Double { Date().timeIntervalSince1970 }
 
     func start() {
         let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in self?.tick() }
@@ -35,13 +40,21 @@ final class WeatherMonitor {
             self.city = city
             place = nil
             nextFetch = 0
+            clearCard()
         }
         let turnedOn = enabled && !self.enabled
         self.enabled = enabled
         if turnedOn || nextFetch == 0 { tick() }
     }
 
+    private func clearCard() {
+        guard cardAt != nil else { return }
+        cardAt = nil
+        onChange?(nil)
+    }
+
     private func tick() {
+        if let cardAt, Self.now - cardAt > Self.maxCardAge { clearCard() }
         guard enabled, !fetching, Self.now >= nextFetch else { return }
         fetching = true
         let city = self.city
@@ -72,6 +85,7 @@ final class WeatherMonitor {
                 return self.finish(ok: false, "Hava durumu alınamadı")
             }
             self.finish(ok: true, nil)
+            self.cardAt = Self.now
             self.onChange?(card)
         }
     }

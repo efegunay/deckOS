@@ -725,7 +725,13 @@ private struct CityField: View {
             .focused($focused)
             .onAppear { text = city }
             .onChange(of: city) { _, new in if !focused { text = new } }
-            .onSubmit { onCommit(text) }
-            .onChange(of: focused) { _, now in if !now { onCommit(text) } }
+            .onSubmit { commit() }
+            .onChange(of: focused) { _, now in if !now { commit() } }
+    }
+
+    /// Saves, and shows the city as it is kept (an empty field shows the default again).
+    private func commit() {
+        onCommit(text)
+        text = OpenMeteo.city(text)
     }
 }

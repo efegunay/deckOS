@@ -54,6 +54,30 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(OpenMeteo.parseForecast(Data(shortArrays.utf8), city: "X")?.hours.count, 1, "no crash")
     }
 
+    func testHugeOrNegativeTimesAreSkippedNotFatal() {
+        let json = """
+        {"current":{"temperature_2m":1,"weather_code":0},
+         "hourly":{"time":[0,1e300,-1e300,-5,\(t0)],"temperature_2m":[1,1,1,1,1],"weather_code":[0,0,0,0,0]},
+         "daily":{"time":[1e300,-1e300,\(t0)],"temperature_2m_max":[1,2,3],"temperature_2m_min":[0,0,0],
+                  "weather_code":[0,0,0]}}
+        """
+        let card = OpenMeteo.parseForecast(Data(json.utf8), city: "X")
+        XCTAssertEqual(card?.hours.map(\.label), ["Şimdi", "19"], "no offset given: UTC")
+        XCTAssertEqual(card?.days.map(\.label), ["Bugün", "Per"], "day 0 is Bugün whatever its time")
+    }
+
+    func testHighAndLowAreTodaysOnly() {
+        let json = """
+        {"current":{"temperature_2m":4,"weather_code":0},
+         "daily":{"time":[\(t0),\(t0 + 86_400)],"temperature_2m_max":[null,20],"temperature_2m_min":[null,10],
+                  "weather_code":[0,0]}}
+        """
+        let card = OpenMeteo.parseForecast(Data(json.utf8), city: "X")
+        XCTAssertEqual(card?.high, 4, "tomorrow's high is not shown as today's")
+        XCTAssertEqual(card?.low, 4)
+        XCTAssertEqual(card?.days.map(\.label), ["Cum"])
+    }
+
     func testSymbolsAreAFixedTable() {
         XCTAssertEqual(WeatherSymbol.from(code: 0, isDay: true).symbol, .clearDay)
         XCTAssertEqual(WeatherSymbol.from(code: 0, isDay: false).symbol, .clearNight)
@@ -70,6 +94,7 @@ final class WeatherTests: XCTestCase {
                        OpenMeteo.Place(name: "İstanbul", latitude: 41.01384, longitude: 28.94966))
         XCTAssertNil(OpenMeteo.parsePlace(Data(#"{"generationtime_ms":0.5}"#.utf8)), "city not found")
         XCTAssertNil(OpenMeteo.parsePlace(Data(#"{"results":[{"name":"X","latitude":91,"longitude":0}]}"#.utf8)))
+        XCTAssertNil(OpenMeteo.parsePlace(Data(#"{"results":[{"name":"X","latitude":0,"longitude":181}]}"#.utf8)))
     }
 
     func testURLsAndAllowList() throws {
@@ -91,6 +116,8 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(OpenMeteo.city("  \n "), "İstanbul")
         XCTAssertEqual(OpenMeteo.city(" Ankara\u{7} "), "Ankara")
         XCTAssertEqual(OpenMeteo.city(String(repeating: "a", count: 100)).count, OpenMeteo.maxCityLength)
+        XCTAssertEqual(OpenMeteo.city(String(repeating: "a", count: 63) + "  b"), String(repeating: "a", count: 63),
+                       "no trailing space after cutting")
         let json = #"{"allowScripts":false,"weatherCity":"İzmir"}"#
         XCTAssertEqual(try JSONDecoder().decode(HostSettings.self, from: Data(json.utf8)).weatherCity, "İzmir")
         let wrong = #"{"weatherCity":5}"#

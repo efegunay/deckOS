@@ -135,7 +135,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
 | `claude.sessionList` | Claude Code oturumları: hangisi seni bekliyor (kırmızı), hangisi çalışıyor, hangisi boşta; proje klasör adı ve süre. Kutucuk 2 satır yükseklikte (`rowSpan`) ya da geniş olursa daha çok satır sığar |
 | `media.nowPlaying` | Şimdi Çalıyor kartı: Müzik ya da Spotify'da çalan şarkı, kapak, ilerleme; geri, oynat/duraklat, ileri düğmeleri o uygulamayı yönetir (security.md 5.6). Kart için `colSpan: 2`, `rowSpan: 2` önerilir; `action` gerekmez |
-| `weather` | Hava durumu: sıcaklık, durum, en yüksek/en düşük; kutucuk 2 satır yükseklikteyse saatlik şerit, 3 satırsa 7 günlük liste de. Şehir Mac panelinde "Hava durumu → Şehir" ile ya da `settings.weatherCity` ile seçilir (varsayılan İstanbul). Veri Open-Meteo'dan (security.md 5.7) |
+| `weather` | Hava durumu: sıcaklık, durum, en yüksek/en düşük; kutucuk en az 2 hücre genişse ve 2 satır yükseklikteyse saatlik şerit, 3 satırsa 7 günlük liste de. Şehir Mac panelinde "Hava durumu → Şehir" ile ya da `settings.weatherCity` ile seçilir (varsayılan İstanbul). Veri Open-Meteo'dan (security.md 5.7) |
 | `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
 
 **Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu

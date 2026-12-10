@@ -519,8 +519,11 @@ yoktur, Mac'in konumu okunmaz (Efe'nin kararı, 2026-12-10).
   kişisel veri şehir adı ve 2 basamağa yuvarlanmış koordinattır. İstekler yalnızca bir `weather`
   kutucuğu varken yapılır; çerez, önbellek ve yönlendirme yoktur, 10 sn ve 256 KiB sınırı vardır.
 - Şehir adı `settings.weatherCity`'dedir; panel yazar, yazdırılamayan karakterler atılır, en fazla
-  64 karakter. Ağdan gelen hiçbir değer onu değiştiremez. İçe aktarılan bir config'in şehri
-  yalnızca hangi şehrin sorulacağını değiştirir.
+  64 karakter. Ağdan gelen hiçbir değer onu değiştiremez. İçe aktarma bütün `settings` gibi şehri de
+  sıfırlar (İstanbul).
+- Şehir değişince eski kart hemen silinir ("Veri bekleniyor"); 3 saatten eski kart da silinir
+  ("Şimdi" ve "Bugün" yanlış kalmasın). Yenileme zamanı duvar saatine göredir (uykudan sonra
+  hemen yenilenir).
 - Open-Meteo cevabı güvenilmez girdidir: `OpenMeteo.parseForecast` yalnızca gereken alanları tipli
   okur, −100…100 °C dışını, sonlu olmayanı ve eksik değeri atar, en fazla 6 saat ve 7 gün alır; hava
   kodu sabit bir tablodan simge ve metne çevrilir. Remote'a giden metinler bu tablodan ve

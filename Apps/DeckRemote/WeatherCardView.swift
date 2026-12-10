@@ -6,6 +6,10 @@ import SwiftUI
 /// bars. Display only: a weather tile has no action (K1).
 struct WeatherCardView: View {
     let weather: WeatherCard
+    /// The tile's cells (config.md): 2 rows add the hourly strip, 3 rows the week; a tile one
+    /// cell wide stays one line.
+    let colSpan: Int
+    let rowSpan: Int
     let connected: Bool
 
     var body: some View {
@@ -13,15 +17,15 @@ struct WeatherCardView: View {
             ZStack(alignment: .topLeading) {
                 background
                 Group {
-                    if geo.size.height >= 300 {
+                    if colSpan >= 2 && rowSpan >= 3 {
                         large
-                    } else if geo.size.height >= 150 {
+                    } else if colSpan >= 2 && rowSpan == 2 {
                         medium
                     } else {
                         compact
                     }
                 }
-                .padding(geo.size.height >= 150 ? 20 : 14)
+                .padding(colSpan >= 2 && rowSpan >= 2 ? 20 : 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }

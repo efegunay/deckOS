@@ -129,8 +129,9 @@ public enum OpenMeteo {
         let printable = String(String.UnicodeScalarView(setting.unicodeScalars.filter {
             !CharacterSet.controlCharacters.contains($0)
         }))
-        let trimmed = printable.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? defaultCity : String(trimmed.prefix(maxCityLength))
+        let cut = String(printable.trimmingCharacters(in: .whitespaces).prefix(maxCityLength))
+            .trimmingCharacters(in: .whitespaces)
+        return cut.isEmpty ? defaultCity : cut
     }
 
     /// Geocoding request for the city: only its name leaves the Mac.
@@ -203,23 +204,28 @@ public enum OpenMeteo {
             let days = h.is_day?.value ?? []
             let n = min(times.count, temps.count, codes.count, WeatherCard.maxHours + 1)
             for i in stride(from: 1, to: n, by: 1) {
-                guard let t = degrees(temps[i]), let c = codes[i] else { continue }
+                guard let t = degrees(temps[i]), let c = codes[i],
+                      let label = hourLabel(times[i], offset: offset) else { continue }
                 let isDay = i < days.count ? (days[i] ?? 1) != 0 : true
-                hours.append(WeatherHour(label: hourLabel(times[i], offset: offset),
+                hours.append(WeatherHour(label: label,
                                          symbol: WeatherSymbol.from(code: c, isDay: isDay).symbol, temperature: t))
             }
         }
 
         var days: [WeatherDay] = []
+        var today: WeatherDay?
         if let d = raw.daily?.value, let times = d.time?.value, let highs = d.temperature_2m_max?.value,
            let lows = d.temperature_2m_min?.value, let codes = d.weather_code?.value {
             for i in 0..<max(0, min(times.count, highs.count, lows.count, codes.count, WeatherCard.maxDays)) {
-                guard let hi = degrees(highs[i]), let lo = degrees(lows[i]), let c = codes[i] else { continue }
-                days.append(WeatherDay(label: i == 0 ? "Bugün" : weekday(times[i], offset: offset),
-                                       symbol: WeatherSymbol.from(code: c, isDay: true).symbol, low: lo, high: hi))
+                guard let hi = degrees(highs[i]), let lo = degrees(lows[i]), let c = codes[i],
+                      let label = i == 0 ? "Bugün" : weekday(times[i], offset: offset) else { continue }
+                let day = WeatherDay(label: label, symbol: WeatherSymbol.from(code: c, isDay: true).symbol,
+                                     low: lo, high: hi)
+                if i == 0 { today = day }
+                days.append(day)
             }
         }
-        let today = days.first
+        // High and low are today's only; without today, the current temperature.
         return WeatherCard(city: city, temperature: temp, symbol: now.symbol, condition: now.text,
                            high: today?.high ?? temp, low: today?.low ?? temp, hours: hours, days: days)
     }
@@ -231,13 +237,18 @@ public enum OpenMeteo {
 
     private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
 
-    static func hourLabel(_ unix: Double, offset: Double) -> String {
+    /// Times outside 2000...2100 are garbage (and could not be turned into an `Int`).
+    static let timeRange = 946_684_800.0...4_102_444_800.0
+
+    static func hourLabel(_ unix: Double, offset: Double) -> String? {
+        guard timeRange.contains(unix) else { return nil }
         let local = Int((unix + offset).rounded(.down))
         let hour = ((local % 86_400) + 86_400) % 86_400 / 3_600
         return String(format: "%02d", hour)
     }
 
-    static func weekday(_ unix: Double, offset: Double) -> String {
+    static func weekday(_ unix: Double, offset: Double) -> String? {
+        guard timeRange.contains(unix) else { return nil }
         // 1970-01-01 was a Thursday (index 4).
         let day = Int(((unix + offset) / 86_400).rounded(.down))
         return weekdays[((day + 4) % 7 + 7) % 7]
