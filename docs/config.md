@@ -73,7 +73,7 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
   security.md 5). İki iPad farklı sayfalarda olabilir.
 - iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. iPad'de sola/sağa kaydırmak ya da
   bir noktaya dokunmak dosyadaki sırayla sonraki/önceki ya da o sayfaya geçer (uçlarda sarmaz;
-  protocol.md 7.3). Menü sayfalarına kaydırılamaz, menüden de kaydırarak çıkılmaz.
+  protocol.md 7.3). Menü sayfalarına kaydırılamaz; menüdeyken kaydırma ve nokta dokunuşu yok sayılır (çıkış "‹ Geri").
 - Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
 
 ### Otomatik sayfa (`autoPages`)
