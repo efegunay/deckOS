@@ -1,3 +1,4 @@
+import CryptoKit
 import DeckCore
 import Foundation
 import Security
@@ -59,11 +60,11 @@ final class HostIdentity {
                 return existing
             }
         } catch IdentityError.unusable {
-            // A broken identity (key missing or not matching its certificate) never worked for
+            // A broken identity (key without certificate, or not matching it) never worked for
             // TLS, so no pairing depends on it: replace it rather than fail on every launch.
         }
         // Remove half-created leftovers (a key without a certificate, or the reverse).
-        delete(dataProtection: dataProtection)
+        delete(hostID: hostID, dataProtection: dataProtection)
         try create(hostID: hostID, dataProtection: dataProtection)
         guard let created = try load(dataProtection: dataProtection) else {
             throw IdentityError.keychain(errSecItemNotFound)
@@ -78,27 +79,39 @@ final class HostIdentity {
     }
 
     private static func load(dataProtection: Bool) throws -> HostIdentity? {
-        var q = base(kSecClassIdentity, dataProtection: dataProtection)
-        q[kSecReturnRef] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(q as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let item, CFGetTypeID(item) == SecIdentityGetTypeID() else {
+        let keyHashes = try hostKeyHashes(dataProtection: dataProtection)
+        if keyHashes.isEmpty { return nil }
+        // The identity is found by matching certificates to our key, never by label: the
+        // file-based login Keychain ignores kSecAttrLabel for kSecClassIdentity and returned the
+        // first identity in the Keychain (an "Apple Development" RSA identity), and it stores the
+        // certificate under its CN instead of the label it was added with.
+        var q: [CFString: Any] = [kSecClass: kSecClassIdentity, kSecReturnRef: true,
+                                  kSecMatchLimit: kSecMatchLimitAll]
+        if dataProtection { q[kSecUseDataProtectionKeychain] = true }
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &items)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
             throw IdentityError.keychain(status)
         }
-        let identity = item as! SecIdentity
-        // The fingerprint comes from the certificate, not from the private key: a private key in
-        // the file-based login Keychain does not always give its public key back
-        // (SecKeyCopyPublicKey returns nil), which broke the first launch (security.md 4.1).
-        var certificate: SecCertificate?
-        guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
-              let certificate, let publicKey = SecCertificateCopyKey(certificate),
-              let x963 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
-              let fingerprint = DeckCrypto.fingerprint(p256X963: x963) else {
-            throw IdentityError.unusable("sertifikada P-256 açık anahtarı yok")
+        let identities = (items as? [SecIdentity]) ?? []
+        var match: (identity: SecIdentity, publicKey: SecKey, fingerprint: String)?
+        for identity in identities {
+            // The fingerprint comes from the certificate (security.md 4.1).
+            var certificate: SecCertificate?
+            guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate,
+                  let publicKey = SecCertificateCopyKey(certificate),
+                  let x963 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+                  keyHashes.contains(Data(Insecure.SHA1.hash(data: x963))),
+                  let fingerprint = DeckCrypto.fingerprint(p256X963: x963) else { continue }
+            match = (identity, publicKey, fingerprint)
+            break
         }
-        try checkPrivateKey(of: identity, matches: publicKey)
-        return HostIdentity(identity: identity, fingerprint: fingerprint)
+        guard let match else {
+            // Our key exists but no certificate belongs to it: a half-created identity.
+            throw IdentityError.unusable("anahtarın sertifikası yok")
+        }
+        try checkPrivateKey(of: match.identity, matches: match.publicKey)
+        return HostIdentity(identity: match.identity, fingerprint: match.fingerprint)
     }
 
     /// Signs a test message with the identity's private key and verifies it with the
@@ -181,10 +194,39 @@ final class HostIdentity {
         }
     }
 
-    private static func delete(dataProtection: Bool) {
-        SecItemDelete(base(kSecClassCertificate, dataProtection: dataProtection) as CFDictionary)
-        var key = base(kSecClassKey, dataProtection: dataProtection)
-        key[kSecAttrApplicationTag] = tag
+    /// kSecAttrApplicationLabel of our private keys: the SHA-1 of the public key (X9.63), the
+    /// same value the Keychain uses to pair a key with its certificate.
+    private static func hostKeyHashes(dataProtection: Bool) throws -> [Data] {
+        // Only the private key is stored (the public key is not permanent), so the tag is enough.
+        var q: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: tag,
+                                  kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitAll]
+        if dataProtection { q[kSecUseDataProtectionKeychain] = true }
+        var items: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &items)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess else { throw IdentityError.keychain(status) }
+        let attrs = (items as? [[String: Any]]) ?? []
+        return attrs.compactMap { $0[kSecAttrApplicationLabel as String] as? Data }
+    }
+
+    /// Deletes only our own items: keys by application tag and certificates whose subject is
+    /// exactly `deckOS <hostID>`, each by reference. No delete is keyed on a label, which the
+    /// login Keychain may ignore (and then delete every certificate in it).
+    private static func delete(hostID: String, dataProtection: Bool) {
+        var certs: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecReturnRef: true,
+                                      kSecMatchLimit: kSecMatchLimitAll]
+        if dataProtection { certs[kSecUseDataProtectionKeychain] = true }
+        var items: CFTypeRef?
+        if SecItemCopyMatching(certs as CFDictionary, &items) == errSecSuccess {
+            for cert in (items as? [SecCertificate]) ?? []
+            where SecCertificateCopySubjectSummary(cert) as String? == "deckOS \(hostID)" {
+                var one: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecValueRef: cert]
+                if dataProtection { one[kSecUseDataProtectionKeychain] = true }
+                SecItemDelete(one as CFDictionary)
+            }
+        }
+        var key: [CFString: Any] = [kSecClass: kSecClassKey, kSecAttrApplicationTag: tag]
+        if dataProtection { key[kSecUseDataProtectionKeychain] = true }
         SecItemDelete(key as CFDictionary)
     }
 }
