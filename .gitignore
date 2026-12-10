@@ -1,3 +1,9 @@
 .claude/allow-test-edits
 .claude/settings.local.json
 .DS_Store
+.build/
+.swiftpm/
+*.xcodeproj/
+Apps/*/Info.plist
+DerivedData/
+xcuserdata/
