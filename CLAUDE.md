@@ -1,7 +1,7 @@
 # deckOS
 
 Stream Deck-like controller: Mac host (DeckHost, macOS 14.2+) + iPad remote (DeckRemote,
-iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`.
+iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs/config.md`.
 
 ## Layout
 - `Packages/DeckCore/`: Swift package, protocol messages, input validation, config and action
@@ -37,8 +37,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`.
   `Actions.swift` (script and value-taking actions): security rules K1, K3, K4, K8.
 - `DeckCrypto.swift`, `Pairing.swift`, `HostSession.swift`, `RemoteSession.swift`,
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
-- `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift` (listener, Keychain,
-  devices.json, action runner); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
+- `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`, `ActionRunner.swift`
+  (listener, Keychain, devices.json/config.json, action runner, confirm prompt, permissions); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 

@@ -94,6 +94,13 @@ final class RemoteController: ObservableObject {
         case .status(let s):
             status = s
             if s == "Bağlı" { connected = true; pairingCode = nil }
+            if s == RemoteConnection.actionFailedStatus {
+                // A failed action is a passing notice; go back to "connected" after 3 s.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    guard let self, self.status == s, self.connected else { return }
+                    self.status = "Bağlı"
+                }
+            }
         case .pairingCode(let code):
             pairingCode = code
         case .paired(let r):
@@ -200,7 +207,7 @@ struct DeckGrid: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(page.controls, id: \.controlID) { control in
                         let state = view.states[control.controlID]
-                        KeyView(title: state?.title ?? "",
+                        KeyView(title: state?.title ?? "", badge: state?.badge,
                                 enabled: controller.connected && (state?.enabled ?? false),
                                 onDown: { controller.press(control.controlID, .down) },
                                 onUp: { controller.press(control.controlID, .up) })
@@ -225,8 +232,11 @@ private func span(_ n: Int, _ cell: CGFloat, _ spacing: CGFloat) -> CGFloat {
     cell * CGFloat(n) + spacing * CGFloat(n - 1)
 }
 
+/// One key. A disabled key (no connection, unsupported action, missing Mac permission) is
+/// dimmed; the host's badge (e.g. "İzin gerekli") is shown under the title.
 struct KeyView: View {
     let title: String
+    let badge: String?
     let enabled: Bool
     let onDown: () -> Void
     let onUp: () -> Void
@@ -234,8 +244,17 @@ struct KeyView: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 16)
-            .fill(isDown ? Color.accentColor : Color.secondary.opacity(0.25))
-            .overlay(Text(title).font(.headline).multilineTextAlignment(.center).padding(6))
+            .fill(isDown ? Color.accentColor : Color.secondary.opacity(enabled ? 0.25 : 0.12))
+            .overlay(
+                VStack(spacing: 4) {
+                    Text(title).font(.headline).multilineTextAlignment(.center)
+                    if let badge {
+                        Text(badge).font(.caption2).foregroundStyle(.orange)
+                    }
+                }
+                .padding(6)
+                .opacity(enabled ? 1 : 0.5)
+            )
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in

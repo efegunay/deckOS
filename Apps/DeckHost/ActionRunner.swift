@@ -1,0 +1,263 @@
+import AppKit
+import ApplicationServices
+import DeckCore
+import Foundation
+import os
+
+/// Runs the actions this build supports (Phase 3): open or switch to an app, send a keyboard
+/// shortcut, run an Apple Shortcut, and system actions. Every target (bundle ID, key code,
+/// shortcut name) comes from the Mac's config; the network only says "key down" (security.md
+/// K1, K2, K3, section 5). Main queue only.
+final class ActionRunner {
+    static let supported: Set<Action.Kind> = [.openApp, .keyboardShortcut, .appleShortcut, .system]
+
+    private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "actions")
+    /// Shortcuts, `pmset` and confirm prompts in flight (K8: one per control, at most 4).
+    private var running = RunningActions()
+
+    /// Runs the control's action. `completion(false)` reports `action_failed` to the remote;
+    /// a press ignored because the same action still runs (K8) calls nothing.
+    func run(_ control: ControlConfig, completion: @escaping (Bool) -> Void) {
+        guard let action = control.action else { return completion(false) }
+        guard control.confirmOnMac else { return perform(action, controlID: control.controlID, completion) }
+        // "Confirm on Mac" (K8): the action runs only after "Run" on the Mac.
+        guard running.begin(control.controlID) else { return }
+        ConfirmPrompt.ask(title: control.title ?? Self.describe(action)) { [weak self] ok in
+            guard let self else { return }
+            self.running.end(control.controlID)
+            guard ok else { return completion(false) }
+            self.perform(action, controlID: control.controlID, completion)
+        }
+    }
+
+    private func perform(_ action: Action, controlID: String, _ completion: @escaping (Bool) -> Void) {
+        switch action {
+        case .openApp(let bundleID):
+            openApp(bundleID, completion)
+        case .keyboardShortcut(let shortcut):
+            completion(Self.post(shortcut))
+        case .appleShortcut(let name):
+            // argv, no shell; the name is from the Mac's config (security.md 5, K3).
+            runProcess("/usr/bin/shortcuts", ["run", name], controlID: controlID, completion)
+        case .system(let system):
+            perform(system, controlID: controlID, completion)
+        default:
+            completion(false)
+        }
+    }
+
+    // MARK: Apps
+
+    /// Opens the app, or brings it to the front if it already runs.
+    private func openApp(_ bundleID: String, _ completion: @escaping (Bool) -> Void) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return completion(false)
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
+            DispatchQueue.main.async {
+                // Unhide a hidden app so "switch to" always shows it.
+                _ = app?.unhide()
+                completion(error == nil)
+            }
+        }
+    }
+
+    // MARK: Keyboard (Accessibility, security.md 10)
+
+    /// Posts key down and key up with the modifiers. Needs the Accessibility permission.
+    static func post(_ shortcut: KeyboardShortcut) -> Bool {
+        guard AXIsProcessTrusted(), (0...127).contains(shortcut.keyCode) else { return false }
+        let source = CGEventSource(stateID: .hidSystemState)
+        let key = CGKeyCode(shortcut.keyCode)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) else {
+            return false
+        }
+        var flags = CGEventFlags()
+        for modifier in shortcut.modifiers {
+            switch modifier {
+            case .command: flags.insert(.maskCommand)
+            case .option: flags.insert(.maskAlternate)
+            case .control: flags.insert(.maskControl)
+            case .shift: flags.insert(.maskShift)
+            case .function: flags.insert(.maskSecondaryFn)
+            }
+        }
+        down.flags = flags
+        up.flags = flags
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
+    }
+
+    // MARK: System actions
+
+    private func perform(_ action: SystemAction, controlID: String, _ completion: @escaping (Bool) -> Void) {
+        switch action {
+        case .sleep:
+            runProcess("/usr/bin/pmset", ["sleepnow"], controlID: controlID, completion)
+        case .lockScreen:
+            // Control-Command-Q, the system "Lock Screen" shortcut (kVK_ANSI_Q = 12).
+            completion(Self.post(KeyboardShortcut(keyCode: 12, modifiers: [.control, .command])))
+        case .quitAllApps:
+            let own = Bundle.main.bundleIdentifier
+            for app in NSWorkspace.shared.runningApplications
+            where app.activationPolicy == .regular && app.bundleIdentifier != own
+                && app.bundleIdentifier != "com.apple.finder" {
+                // A normal quit: apps still ask to save unsaved work.
+                app.terminate()
+            }
+            completion(true)
+        case .logOut:
+            completion(sendToLoginWindow("rlgo"))    // kAEReallyLogOut
+        case .restart:
+            completion(sendToLoginWindow("rest"))    // kAERestart
+        case .shutDown:
+            completion(sendToLoginWindow("shut"))    // kAEShutDown
+        }
+    }
+
+    /// Log out, restart and shut down are Apple Events to loginwindow (Apple QA1134). They need
+    /// the Automation permission; macOS asks on first use (security.md 10).
+    private func sendToLoginWindow(_ eventID: String) -> Bool {
+        let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow")
+        let event = NSAppleEventDescriptor(eventClass: Self.fourCC("aevt"), eventID: Self.fourCC(eventID),
+                                           targetDescriptor: target, returnID: -1, transactionID: 0)
+        do {
+            _ = try event.sendEvent(options: [.noReply], timeout: 10)
+            return true
+        } catch {
+            log.error("loginwindow event failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    private static func fourCC(_ code: String) -> FourCharCode {
+        code.utf8.reduce(0) { ($0 << 8) | FourCharCode($1) }
+    }
+
+    // MARK: Processes (K3, K8)
+
+    /// Fixed executable and argv, no shell. Output is discarded, never sent to the remote; the
+    /// process is stopped after 30 s; a second press while it runs is ignored (K8).
+    private func runProcess(_ path: String, _ arguments: [String], controlID: String,
+                            _ completion: @escaping (Bool) -> Void) {
+        guard running.begin(controlID) else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        var finished = false
+        let finish: (Bool) -> Void = { [weak self] ok in
+            guard !finished else { return }
+            finished = true
+            self?.running.end(controlID)
+            completion(ok)
+        }
+        process.terminationHandler = { p in
+            let ok = p.terminationReason == .exit && p.terminationStatus == 0
+            DispatchQueue.main.async { finish(ok) }
+        }
+        do {
+            try process.run()
+        } catch {
+            log.error("could not start \(path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return finish(false)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + RunningActions.timeoutSeconds) { [weak self] in
+            guard process.isRunning else { return }
+            self?.log.notice("stopped \(path, privacy: .public) after 30 s")
+            process.terminate()
+        }
+    }
+
+    /// Fallback title for the confirm prompt when the control has none.
+    static func describe(_ action: Action) -> String {
+        switch action {
+        case .system(.shutDown): return "Kapat"
+        case .system(.restart): return "Yeniden başlat"
+        case .system(.logOut): return "Oturumu kapat"
+        case .system(.quitAllApps): return "Tüm uygulamalardan çık"
+        case .system(.sleep): return "Uyku"
+        case .system(.lockScreen): return "Ekranı kilitle"
+        case .openApp(let id): return id
+        case .appleShortcut(let name): return name
+        default: return action.kind.rawValue
+        }
+    }
+}
+
+/// "Confirm on Mac" prompt (security.md K8). A floating, non-modal alert so the server keeps
+/// running; "Cancel" is the default button and no answer within 30 s counts as cancel.
+final class ConfirmPrompt: NSObject {
+    private static var open: [ConfirmPrompt] = []
+    private let alert = NSAlert()
+    private var done: ((Bool) -> Void)?
+
+    static func ask(title: String, completion: @escaping (Bool) -> Void) {
+        let prompt = ConfirmPrompt()
+        open.append(prompt)
+        prompt.show(title: title, completion: completion)
+    }
+
+    private func show(title: String, completion: @escaping (Bool) -> Void) {
+        done = completion
+        alert.messageText = "“\(title)” çalıştırılsın mı?"
+        alert.informativeText = "iPad'den istendi. 30 saniye içinde onaylanmazsa iptal edilir."
+        alert.alertStyle = .warning
+        let cancel = alert.addButton(withTitle: "Vazgeç")
+        let run = alert.addButton(withTitle: "Çalıştır")
+        cancel.target = self
+        cancel.action = #selector(reject)
+        run.target = self
+        run.action = #selector(accept)
+        // Return and Escape both cancel; running takes a click.
+        cancel.keyEquivalent = "\r"
+        run.keyEquivalent = ""
+        alert.layout()
+        alert.window.level = .floating
+        alert.window.center()
+        NSApp.activate(ignoringOtherApps: true)
+        alert.window.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + RunningActions.timeoutSeconds) { [weak self] in
+            self?.finish(false)
+        }
+    }
+
+    @objc private func accept() { finish(true) }
+    @objc private func reject() { finish(false) }
+
+    private func finish(_ ok: Bool) {
+        guard let done else { return }
+        self.done = nil
+        alert.window.orderOut(nil)
+        Self.open.removeAll { $0 === self }
+        done(ok)
+    }
+}
+
+/// macOS permissions for actions (security.md 10).
+enum Permissions {
+    /// Accessibility is read directly. Automation cannot be read without a prompt, so it counts
+    /// as granted; macOS asks on first use and a refusal shows as `action_failed`.
+    static func granted() -> Set<HostPermission> {
+        AXIsProcessTrusted() ? [.accessibility, .automation] : [.automation]
+    }
+
+    /// Shows the system Accessibility prompt (once per app; later it only opens Settings).
+    static func requestAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
+    static func openSettings(_ permission: HostPermission) {
+        let pane = permission == .accessibility ? "Privacy_Accessibility" : "Privacy_Automation"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}

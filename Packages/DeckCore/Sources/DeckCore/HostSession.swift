@@ -17,7 +17,14 @@ public final class HostCore {
     public internal(set) var authenticatedConnections = 0
     /// Action kinds this build can run. Controls bound to anything else show as disabled.
     public var supportedActions: Set<Action.Kind>
+    /// macOS permissions the host has now (security.md 10). Controls whose action needs a
+    /// missing one are disabled and carry `permissionBadge`. DeckHost updates this when the
+    /// user grants or revokes a permission, then calls `HostConnection.hostChanged`.
+    public var grantedPermissions: Set<HostPermission> = Set(HostPermission.allCases)
     public let app: AppInfo
+
+    /// Badge text on a control that waits for a macOS permission (security.md 10).
+    public static let permissionBadge = "İzin gerekli"
 
     public init(hostID: String, registry: DeviceRegistry, config: HostConfig, grid: Grid,
                 app: AppInfo, supportedActions: Set<Action.Kind> = [.openApp],
@@ -94,12 +101,20 @@ public final class HostCore {
     public func isRunnable(_ control: ControlConfig) -> Bool {
         guard control.enabled, let action = control.action else { return false }
         return supportedActions.contains(action.kind) && !action.isScript
+            && !needsPermission(control)
+    }
+
+    /// True if the control's action needs a macOS permission the host does not have.
+    public func needsPermission(_ control: ControlConfig) -> Bool {
+        guard let action = control.action else { return false }
+        return !action.requiredPermissions.isSubset(of: grantedPermissions)
     }
 
     public func snapshot() -> SnapshotBody {
         var states: [String: ControlState] = [:]
         for control in config.pages.flatMap(\.controls) {
-            states[control.controlID] = ControlState(title: control.title, iconHash: nil,
+            let badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
+            states[control.controlID] = ControlState(title: control.title, iconHash: nil, badge: badge,
                                                      enabled: isRunnable(control))
         }
         return SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
@@ -245,6 +260,20 @@ public final class HostConnection {
     public func actionFailed(inputID: Int?) -> [HostOutput] {
         guard isAuthenticated else { return [] }
         return [send(.error(ErrorBody(code: .actionFailed)), re: inputID)]
+    }
+
+    /// The host configuration or permissions changed (protocol.md 6.4, 7.1). A pressed key
+    /// whose control is gone or now has another action is cancelled: its later `up` is ignored
+    /// and a new `down` starts fresh. Authenticated connections get a new `snapshot`.
+    public func hostChanged(previous: HostConfig) -> [HostOutput] {
+        guard isAuthenticated else { return [] }
+        pressed = pressed.filter { id in
+            guard let now = core.config.control(id: id), let before = previous.control(id: id) else {
+                return false
+            }
+            return now.action == before.action && now.kind == before.kind
+        }
+        return [send(.snapshot(core.snapshot()))]
     }
 
     /// The device was removed on the Mac (security.md 4.4).

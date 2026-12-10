@@ -14,6 +14,8 @@ final class HostServer {
         case listening(Bool)
         /// The pairing window expired or was closed.
         case pairingClosed
+        /// macOS permissions changed (security.md 10).
+        case permissionsChanged
     }
 
     let core: HostCore
@@ -24,17 +26,37 @@ final class HostServer {
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: ConnectionDriver] = [:]
     private var timer: Timer?
+    private let runner = ActionRunner()
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
         self.identity = identity
+        core.supportedActions = ActionRunner.supported
+        core.grantedPermissions = Permissions.granted()
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        // Common modes: keeps ticking while a menu is open.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
         updateListening()
+    }
+
+    /// "Reload configuration" on the Mac. The caller has validated `config`. Connected remotes
+    /// get a new snapshot; pressed keys whose action changed are cancelled (protocol.md 6.4).
+    func replaceConfig(_ config: HostConfig) {
+        let previous = core.config
+        core.replaceConfig(config)
+        broadcastChange(previous: previous)
+    }
+
+    private func broadcastChange(previous: HostConfig) {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.hostChanged(previous: previous) ?? [])
+        }
     }
 
     // MARK: Mac-side actions
@@ -157,7 +179,7 @@ final class HostServer {
             nw.cancel()
             return
         }
-        let driver = ConnectionDriver(nw: nw, core: core, log: log)
+        let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log)
         let key = ObjectIdentifier(driver)
         driver.onEvent = { [weak self] output in self?.handle(output) }
         driver.onClose = { [weak self] in self?.connections[key] = nil }
@@ -192,6 +214,13 @@ final class HostServer {
             onEvent(.pairingClosed)
             updateListening()
         }
+        // The user may grant or revoke Accessibility at any time; badges follow (security.md 10).
+        let granted = Permissions.granted()
+        if granted != core.grantedPermissions {
+            core.grantedPermissions = granted
+            broadcastChange(previous: core.config)
+            onEvent(.permissionsChanged)
+        }
     }
 
     private func persistDevices() {
@@ -208,6 +237,7 @@ final class HostServer {
 final class ConnectionDriver {
     let nw: NWConnection
     private let core: HostCore
+    private let runner: ActionRunner
     private let log: Logger
     private(set) var session: HostConnection?
     let acceptedAt = HostServer.now
@@ -216,9 +246,10 @@ final class ConnectionDriver {
     var onClose: () -> Void = {}
     private var closed = false
 
-    init(nw: NWConnection, core: HostCore, log: Logger) {
+    init(nw: NWConnection, core: HostCore, runner: ActionRunner, log: Logger) {
         self.nw = nw
         self.core = core
+        self.runner = runner
         self.log = log
     }
 
@@ -315,8 +346,8 @@ final class ConnectionDriver {
     }
 
     private func run(controlID: String, inputID: Int?) {
-        guard let action = core.config.control(id: controlID)?.action else { return }
-        ActionRunner.run(action) { [weak self] ok in
+        guard let control = core.config.control(id: controlID) else { return }
+        runner.run(control) { [weak self] ok in
             guard let self, !ok else { return }
             self.log.error("action failed for control \(controlID, privacy: .public)")
             self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
@@ -328,7 +359,8 @@ final class ConnectionDriver {
         closed = true
         if let session {
             if case .pairing(let id) = session.phase { onEvent(.pairingAbandoned(deviceID: id)) }
-            // Pressed keys get `cancel` (K7). `app.open` has nothing to undo yet.
+            // Pressed keys get `cancel` (K7). Phase 3 actions all fire on `down` (a shortcut
+            // is a full press), so there is nothing to undo yet.
             _ = session.transportClosed()
         }
         onClose()
