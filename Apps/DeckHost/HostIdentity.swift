@@ -17,9 +17,28 @@ final class HostIdentity {
         self.fingerprint = fingerprint
     }
 
-    enum IdentityError: Error {
+    enum IdentityError: Error, CustomStringConvertible {
         case keychain(OSStatus)
         case key(String)
+        /// The stored identity's private key does not work or does not match its certificate.
+        case unusable(String)
+        /// The user denied DeckHost access to its own Keychain item.
+        case accessDenied
+
+        var description: String {
+            switch self {
+            case .keychain(let status):
+                let text = SecCopyErrorMessageString(status, nil) as String? ?? "bilinmeyen hata"
+                return "Keychain hatası \(status) (\(text))"
+            case .key(let reason):
+                return reason
+            case .unusable(let reason):
+                return "Keychain'deki host anahtarı kullanılamıyor (\(reason))"
+            case .accessDenied:
+                return "Keychain erişimi reddedildi. DeckHost'u yeniden aç ve sorulunca"
+                    + " \"Her Zaman İzin Ver\"i seç."
+            }
+        }
     }
 
     /// Loads the identity, or creates key and certificate on first launch. Prefers the data
@@ -35,8 +54,13 @@ final class HostIdentity {
     }
 
     private static func loadOrCreate(hostID: String, dataProtection: Bool) throws -> HostIdentity {
-        if let existing = try load(dataProtection: dataProtection) {
-            return existing
+        do {
+            if let existing = try load(dataProtection: dataProtection) {
+                return existing
+            }
+        } catch IdentityError.unusable {
+            // A broken identity (key missing or not matching its certificate) never worked for
+            // TLS, so no pairing depends on it: replace it rather than fail on every launch.
         }
         // Remove half-created leftovers (a key without a certificate, or the reverse).
         delete(dataProtection: dataProtection)
@@ -63,14 +87,46 @@ final class HostIdentity {
             throw IdentityError.keychain(status)
         }
         let identity = item as! SecIdentity
-        var key: SecKey?
-        guard SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
-              let publicKey = SecKeyCopyPublicKey(key),
+        // The fingerprint comes from the certificate, not from the private key: a private key in
+        // the file-based login Keychain does not always give its public key back
+        // (SecKeyCopyPublicKey returns nil), which broke the first launch (security.md 4.1).
+        var certificate: SecCertificate?
+        guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess,
+              let certificate, let publicKey = SecCertificateCopyKey(certificate),
               let x963 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
               let fingerprint = DeckCrypto.fingerprint(p256X963: x963) else {
-            throw IdentityError.key("identity has no usable P-256 key")
+            throw IdentityError.unusable("sertifikada P-256 açık anahtarı yok")
         }
+        try checkPrivateKey(of: identity, matches: publicKey)
         return HostIdentity(identity: identity, fingerprint: fingerprint)
+    }
+
+    /// Signs a test message with the identity's private key and verifies it with the
+    /// certificate's key, so a key TLS cannot use is found at launch and not at the first
+    /// pairing.
+    private static func checkPrivateKey(of identity: SecIdentity, matches publicKey: SecKey) throws {
+        var privateKey: SecKey?
+        let status = SecIdentityCopyPrivateKey(identity, &privateKey)
+        if status == errSecAuthFailed || status == errSecUserCanceled { throw IdentityError.accessDenied }
+        guard status == errSecSuccess, let privateKey else {
+            throw IdentityError.unusable("özel anahtar okunamadı, Keychain hatası \(status)")
+        }
+        let message = Data("deckOS host identity check".utf8) as CFData
+        var error: Unmanaged<CFError>?
+        guard let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256,
+                                                    message, &error) else {
+            let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? Int(errSecParam)
+            if code == Int(errSecAuthFailed) || code == Int(errSecUserCanceled) {
+                throw IdentityError.accessDenied
+            }
+            // Any other refusal (for example an access list that does not match this build) is
+            // reported, not repaired: deleting a key the user may still need is not ours to do.
+            throw IdentityError.keychain(OSStatus(code))
+        }
+        guard SecKeyVerifySignature(publicKey, .ecdsaSignatureMessageX962SHA256, message,
+                                    signature, nil) else {
+            throw IdentityError.unusable("özel anahtar sertifikayla eşleşmiyor")
+        }
     }
 
     private static func create(hostID: String, dataProtection: Bool) throws {
