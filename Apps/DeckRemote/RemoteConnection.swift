@@ -12,6 +12,10 @@ final class RemoteConnection {
         case pairingCode(String)
         case paired(PairingRecord)
         case view(RemoteViewState)
+        /// Checked icon bytes (protocol.md 7.4).
+        case icon(hash: String, png: Data)
+        /// The open icon request is answered; more may be asked for.
+        case iconsIdle
         case disconnected
         /// Stop retrying; the user must act (re-pair, update an app).
         case failed(String)
@@ -85,6 +89,11 @@ final class RemoteConnection {
 
     func fader(controlID: String, phase: FaderPhase, value: Double) {
         perform(session?.fader(controlID: controlID, phase: phase, value: value, t: Self.now) ?? [])
+    }
+
+    /// Icons the app does not have in its cache (protocol.md 7.4).
+    func requestIcons(_ hashes: [String]) {
+        perform(session?.requestIcons(hashes) ?? [])
     }
 
     func rotary(controlID: String, delta: Int) {
@@ -228,6 +237,10 @@ final class RemoteConnection {
                 onEvent(.status("Bağlı"))
             case .view(let v):
                 onEvent(.view(v))
+            case .icon(let hash, let png):
+                onEvent(.icon(hash: hash, png: png))
+            case .iconsIdle:
+                onEvent(.iconsIdle)
             case .hostError(let e):
                 if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):

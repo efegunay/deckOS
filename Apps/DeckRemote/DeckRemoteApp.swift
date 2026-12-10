@@ -1,5 +1,6 @@
 import DeckCore
 import SwiftUI
+import UIKit
 
 /// iPad remote: pair by QR, then draw the host's grid and send key presses (protocol.md 6-7).
 @main
@@ -26,8 +27,11 @@ final class RemoteController: ObservableObject {
     @Published var view: RemoteViewState?
     @Published var connected = false
     @Published var error: String?
+    /// Icons by hash for the controls that name one (protocol.md 7.4).
+    @Published var icons: [String: UIImage] = [:]
 
     private var connection: RemoteConnection?
+    private let iconCache = IconCache()
 
     func resume() {
         guard connection == nil, let record else { return }
@@ -169,6 +173,27 @@ final class RemoteController: ObservableObject {
         }
     }
 
+    /// Takes icons from the cache, and asks the Mac for the rest, current page first. The
+    /// session keeps to one open request and skips hashes the Mac did not have (protocol.md 7.4).
+    private func fetchIcons() {
+        guard let view else { return }
+        let current = view.layout.pages.first { $0.pageID == view.layout.currentPageID }
+        let currentIDs = Set(current?.controls.map(\.controlID) ?? [])
+        var first: [String] = [], rest: [String] = []
+        for (id, state) in view.states {
+            guard let hash = state.iconHash, icons[hash] == nil else { continue }
+            if let image = iconCache.image(hash) {
+                icons[hash] = image
+            } else if currentIDs.contains(id) {
+                first.append(hash)
+            } else {
+                rest.append(hash)
+            }
+        }
+        let wanted = first.sorted() + rest.sorted()
+        if !wanted.isEmpty { connection?.requestIcons(wanted) }
+    }
+
     private func start(_ c: RemoteConnection) {
         connection = c
         c.onEvent = { [weak self] in self?.handle($0) }
@@ -198,6 +223,11 @@ final class RemoteController: ObservableObject {
             }
         case .view(let v):
             view = v
+            fetchIcons()
+        case .icon(let hash, let png):
+            if let image = iconCache.store(hash, png: png) { icons[hash] = image }
+        case .iconsIdle:
+            fetchIcons()
         case .disconnected:
             connected = false
             status = "Mac'e bağlanılamıyor"
@@ -410,16 +440,18 @@ struct DeckGrid: View {
                         id: \.controlID) { control in
                     let state = view.states[control.controlID]
                     let enabled = controller.connected && (state?.enabled ?? false)
+                    let icon = state?.iconHash.flatMap { controller.icons[$0] }
                     Group {
                         switch control.kind {
                         case .key:
-                            KeyView(title: state?.title ?? "", badge: state?.badge, enabled: enabled,
+                            KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
+                                    enabled: enabled,
                                     onDown: { controller.press(control.controlID, .down) },
                                     onUp: { controller.press(control.controlID, .up) },
                                     onCancel: { controller.press(control.controlID, .cancel) })
                         case .fader:
-                            FaderView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
-                                      enabled: enabled,
+                            FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,
+                                      value: state?.value, enabled: enabled,
                                       onChange: { controller.fader(control.controlID, $0, $1) })
                         case .rotary:
                             RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,

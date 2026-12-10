@@ -1,5 +1,6 @@
 import DeckCore
 import SwiftUI
+import UIKit
 
 /// The "Stüdyo" look: dark deck, raised keys, one amber accent. Display only: the remote still
 /// never knows what a control does (security.md K1).
@@ -79,6 +80,8 @@ struct KeyTitle: Equatable {
 struct KeyView: View {
     let title: String
     let badge: String?
+    /// The app icon the host sent for this key (protocol.md 7.4), drawn in full colour.
+    let icon: UIImage?
     let enabled: Bool
     let onDown: () -> Void
     let onUp: () -> Void
@@ -93,17 +96,25 @@ struct KeyView: View {
             ZStack {
                 KeySlab(pressed: isDown, enabled: enabled)
                 VStack(spacing: big ? 12 : 8) {
-                    if let arrow = t.arrow {
+                    if let icon {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: big ? 76 : 52, height: big ? 76 : 52)
+                            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                    } else if let arrow = t.arrow {
                         Image(systemName: arrow == .forward ? "chevron.right" : "chevron.left")
                             .font(.system(size: big ? 34 : 24, weight: .semibold))
                             .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.secondaryText)
                     }
                     if !t.text.isEmpty {
                         Text(t.text)
-                            .font(.system(size: big ? 19 : 15, weight: .semibold))
+                            .font(.system(size: icon == nil ? (big ? 19 : 15) : (big ? 15 : 13),
+                                          weight: .semibold))
                             .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
                             .multilineTextAlignment(.center)
-                            .lineLimit(3)
+                            .lineLimit(icon == nil ? 3 : 2)
                             .minimumScaleFactor(0.7)
                     }
                 }
@@ -159,6 +170,8 @@ private func accessibilityTitle(_ t: KeyTitle) -> String {
 struct FaderView: View {
     let title: String
     let badge: String?
+    /// The app's icon on the audio page (protocol.md 7.4), next to the name.
+    let icon: UIImage?
     let value: Double?
     let enabled: Bool
     let onChange: (FaderPhase, Double) -> Void
@@ -172,7 +185,14 @@ struct FaderView: View {
         ZStack {
             KeySlab(pressed: dragValue != nil, enabled: enabled)
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 8) {
+                    if let icon {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 26, height: 26)
+                    }
                     Text(title)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(DeckStyle.text)

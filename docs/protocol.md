@@ -299,7 +299,13 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   karşılaştırır, uymuyorsa atar. `icon.data` ve `unknown_icon` hataları `re` alanında
   `icon.request`'in `id`'sini taşır; istenen her hash için ikisinden biri geldiğinde istek
   kapanmış sayılır ve remote yenisini gönderebilir.
-- Bilinmeyen hash için host `error` (`unknown_icon`) döner.
+- Bilinmeyen hash için host `error` (`unknown_icon`) döner. Bağlantının son 1 dakikadaki ikon
+  baytları 32 MiB'ı geçecekse o hash için `error` (`rate_limited`, `re` ile) döner; bu da o hash'in
+  cevabı sayılır. Remote cevabı `icon.data` olmayan hash'leri o bağlantıda yeniden istemez.
+- Hangi kontroller ikon taşır (Aşama 7): `app.open` tuşları, Uygulamalar sayfasındaki uygulama
+  tuşları ve uygulama menüsü başlığı, Ses sayfasındaki uygulama fader'ları ve ses menüsü başlığı.
+  İkon, uygulamanın Mac'teki ikonudur (en fazla 256×256 PNG); host uygulamanın yolunu ya da
+  bundle ID'sini ikon için göndermez, yalnızca baytlarını.
 
 ### 7.5 Dinamik sayfalar (Aşama 6)
 

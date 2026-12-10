@@ -26,6 +26,10 @@ public enum RemoteOutput: Equatable, Sendable {
     case view(RemoteViewState)
     /// An `error` the host sent that does not end the connection (e.g. `action_failed`).
     case hostError(ErrorBody)
+    /// Checked icon bytes (protocol.md 7.4): SHA-256 matches `hash`, PNG, within the size limit.
+    case icon(hash: String, png: Data)
+    /// The open `icon.request` got all its answers; the app may ask for more.
+    case iconsIdle
 }
 
 /// The iPad side of one connection (protocol.md 5-7, security.md 4.2-4.3). Pure state machine;
@@ -53,6 +57,7 @@ public final class RemoteSession {
     private var helloDone = false
     private var pairRequestSent = false
     private var lastReceived: Double
+    private var icons = IconFetcher()
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -78,11 +83,22 @@ public final class RemoteSession {
         let id = takeID()
         helloID = id
         let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
-                             capabilities: [])
+                             capabilities: ["icons.v1"])
         return [send(.hello(body), id: id)]
     }
 
     /// A key on the grid went down or up. Nothing is queued while not connected (K7).
+    /// Asks for icons the app does not have (protocol.md 7.4): at most 16 per request, one open
+    /// request at a time; hashes the host did not send on this connection are not asked again.
+    public func requestIcons(_ wanted: [String]) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed else { return [] }
+        let batch = icons.nextBatch(wanted)
+        guard !batch.isEmpty else { return [] }
+        let id = takeID()
+        icons.opened(id: id, hashes: batch)
+        return [send(.iconRequest(IconRequestBody(hashes: batch)), id: id)]
+    }
+
     public func press(controlID: String, event: KeyEvent, t: Double) -> [RemoteOutput] {
         guard isAuthenticated, !isClosed, let view else { return [] }
         let body = InputBody(layoutRevision: view.layoutRevision, controlID: controlID,
@@ -151,10 +167,23 @@ public final class RemoteSession {
             return after(outcome)
         case .ping:
             return [send(.pong, re: envelope.id)]
+        case .iconData(let body):
+            guard isAuthenticated else { return [] }
+            var out: [RemoteOutput] = []
+            if let png = icons.received(body, re: envelope.re) {
+                out.append(.icon(hash: body.hash, png: png))
+            }
+            if icons.isIdle { out.append(.iconsIdle) }
+            return out
         case .error(let body):
+            // `unknown_icon` and `rate_limited` answering the open icon request (protocol.md 7.4).
+            if isAuthenticated, body.code == .unknownIcon || body.code == .rateLimited,
+               icons.receivedError(re: envelope.re) {
+                return icons.isIdle ? [.iconsIdle] : []
+            }
             return hostError(body)
         default:
-            // Remote-to-host types, icon.data (no icons yet) and unknown types are ignored.
+            // Remote-to-host types and unknown types are ignored.
             return []
         }
     }

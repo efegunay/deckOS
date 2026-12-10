@@ -35,6 +35,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - `Packages/DeckCore/Sources/DeckCore/Protocol.swift` (pre/post-auth allow list, limits),
   `Input.swift` (input validation), `HostConfig.swift` (import disables scripts),
   `Actions.swift` (script and value-taking actions): security rules K1, K3, K4, K8.
+  `Icons.swift` (icon request limits, remote hash check; protocol.md 7.4).
 - `DeckCrypto.swift`, `Pairing.swift`, `HostSession.swift`, `RemoteSession.swift`,
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
 - `DeckCore/SourceAddress.swift`, `Apps/DeckHost/NetworkInterfaces.swift`: source address filter and VPN

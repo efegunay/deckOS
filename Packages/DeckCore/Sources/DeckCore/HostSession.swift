@@ -28,6 +28,9 @@ public final class HostCore {
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
+    /// App icons DeckHost rendered (protocol.md 7.4). After adding one DeckHost calls
+    /// `HostConnection.statesChanged` so remotes get the new `iconHash`.
+    public var icons = IconStore()
     /// Sticky slots of the apps page (by pid) and the audio page (by Mixr app ID), protocol.md 7.5.
     public internal(set) var appSlots = StickySlots<Int32>()
     public internal(set) var audioSlots = StickySlots<String>()
@@ -157,11 +160,30 @@ public final class HostCore {
                 badge = badge ?? mixr.badge
                 value = mixr.value
             }
-            states[control.controlID] = ControlState(title: control.title, iconHash: nil, value: value,
+            states[control.controlID] = ControlState(title: control.title, iconHash: iconHash(control),
+                                                     value: value,
                                                      badge: badge,
                                                      enabled: isRunnable(control, overVPN: overVPN))
         }
         return states
+    }
+
+    /// An `app.open` key shows its app's icon, if DeckHost has it (protocol.md 7.4).
+    func iconHash(_ control: ControlConfig) -> String? {
+        guard case .openApp(let bundleID, _)? = control.action else { return nil }
+        return icons.iconHash(bundleID: bundleID)
+    }
+
+    /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`
+    /// keys, open apps (apps page) and apps on the audio page.
+    public var appsMissingIcons: Set<String> {
+        var ids = Set<String>()
+        for control in config.pages.flatMap(\.controls) {
+            if case .openApp(let bundleID, _)? = control.action { ids.insert(bundleID) }
+        }
+        ids.formUnion(desktop.apps.compactMap(\.bundleID))
+        ids.formUnion(audioKnown.values.compactMap(\.bundleID))
+        return ids.filter { !icons.hasAppIcon($0) }
     }
 
     /// - Parameter currentPageID: the page this connection shows (protocol.md 7.3); nil or a
@@ -230,6 +252,8 @@ public final class HostConnection {
     private var sentStates: [String: ControlState] = [:]
     private var revision = 1
     private var keyDowns: [Double] = []
+    /// Icon bytes sent in the last minute, for the 32 MiB/min limit (protocol.md 2, 7.4).
+    private var iconSends: [(time: Double, bytes: Int)] = []
     private var lastResync = -Double.infinity
     /// The page this connection shows (protocol.md 7.3, 8: page choice is per connection) and
     /// the pages before it, for `back`. nil = the first page.
@@ -287,7 +311,7 @@ public final class HostConnection {
         case .pairRequest(let body): return pairRequest(body, now: now)
         case .authResponse(let body): return authResponse(body, id: envelope.id, now: now)
         case .input(let body): return input(body, id: envelope.id, size: frame.count, now: now)
-        case .iconRequest(let body): return iconRequest(body, id: envelope.id)
+        case .iconRequest(let body): return iconRequest(body, id: envelope.id, now: now)
         case .resync: return resync(now: now)
         default: return close()     // unreachable: filtered by hostHandlingFromRemote
         }
@@ -406,7 +430,7 @@ public final class HostConnection {
         }
         phase = .awaitingAuth
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
-                              capabilities: [])
+                              capabilities: ["icons.v1"])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -649,10 +673,24 @@ public final class HostConnection {
         return [.runDynamic(.mixr(action, body.event), inputID: id)]
     }
 
-    private func iconRequest(_ body: IconRequestBody, id: Int?) -> [HostOutput] {
+    /// One answer per hash: `icon.data`, or `unknown_icon`, or `rate_limited` once this
+    /// connection has had 32 MiB of icons in the last minute (protocol.md 2, 7.4).
+    private func iconRequest(_ body: IconRequestBody, id: Int?, now: Double) -> [HostOutput] {
         guard body.isWithinLimit else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
-        // No icons yet: every hash is unknown (protocol.md 7.4).
-        return body.hashes.map { _ in send(.error(ErrorBody(code: .unknownIcon)), re: id) }
+        iconSends.removeAll { now - $0.time >= 60 }
+        var used = iconSends.reduce(0) { $0 + $1.bytes }
+        return body.hashes.map { hash in
+            guard let data = core.icons.data(hash) else {
+                return send(.error(ErrorBody(code: .unknownIcon)), re: id)
+            }
+            guard used + data.count <= Limits.iconBytesPerMinutePerConnection else {
+                return send(.error(ErrorBody(code: .rateLimited)), re: id)
+            }
+            used += data.count
+            iconSends.append((now, data.count))
+            let body = IconDataBody(hash: hash, mime: "image/png", data: data.base64EncodedString())
+            return send(.iconData(body), re: id)
+        }
     }
 
     private func resync(now: Double) -> [HostOutput] {

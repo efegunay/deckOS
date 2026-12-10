@@ -39,6 +39,8 @@ final class HostServer {
     private let mixr = MixrClient()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
+    /// Bundle IDs whose icon could not be rendered (not installed); not tried again.
+    private var iconFailures: Set<String> = []
 
     init(core: HostCore, identity: HostIdentity) {
         self.core = core
@@ -60,6 +62,7 @@ final class HostServer {
         mixr.onChange = { [weak self] in
             guard let self else { return }
             self.core.mixr = self.mixr.state
+            self.loadIcons()
             for driver in Array(self.connections.values) {
                 driver.perform(driver.session?.statesChanged() ?? [])
             }
@@ -69,12 +72,24 @@ final class HostServer {
         desktop.onChange = { [weak self] state in
             guard let self else { return }
             self.core.desktop = state
+            self.loadIcons()
             self.onEvent(.desktopChanged)
             for driver in Array(self.connections.values) {
                 driver.perform(driver.session?.statesChanged() ?? [])
             }
         }
         desktop.start()
+        loadIcons()
+    }
+
+    /// Renders icons for apps that controls may show and that have none yet (protocol.md 7.4).
+    /// The caller sends the state change; new `iconHash` values go out with it.
+    private func loadIcons() {
+        for bundleID in core.appsMissingIcons.subtracting(iconFailures).sorted() {
+            if let png = AppIcons.png(bundleID: bundleID),
+               core.icons.setAppIcon(bundleID: bundleID, png: png) { continue }
+            iconFailures.insert(bundleID)
+        }
     }
 
     /// Connected displays, for the menu (names to use in `app.open` `display`).
@@ -85,6 +100,7 @@ final class HostServer {
     func replaceConfig(_ config: HostConfig) {
         let previous = core.config
         core.replaceConfig(config)
+        loadIcons()
         broadcastChange(previous: previous)
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
     }
