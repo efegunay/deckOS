@@ -25,6 +25,8 @@ final class MixrClient {
     /// Completion of each request waiting for its reply, by request id.
     private var pending: [Int: (Bool) -> Void] = [:]
     private var retryTimer: Timer?
+    /// When the current connection sent `hello`; one that gets no answer is dropped.
+    private var helloSentAt: Date?
 
     /// Most bytes queued for Mixr before the connection is treated as stuck.
     private static let maxUnsentBytes = 256 * 1024
@@ -37,8 +39,13 @@ final class MixrClient {
     func start() {
         connect()
         let timer = Timer(timeInterval: MixrAPI.retrySeconds, repeats: true) { [weak self] _ in
-            guard let self, self.fd < 0 else { return }
-            self.connect()
+            guard let self else { return }
+            // A Mixr that accepted but never answered `hello` counts as not running.
+            if self.fd >= 0, !self.state.connected, let sent = self.helloSentAt,
+               Date().timeIntervalSince(sent) >= MixrAPI.retrySeconds {
+                self.disconnect("no answer to hello")
+            }
+            if self.fd < 0 { self.connect() }
         }
         RunLoop.main.add(timer, forMode: .common)
         retryTimer = timer
@@ -115,6 +122,7 @@ final class MixrClient {
         readSource = source
         let id = takeID()
         helloID = id
+        helloSentAt = Date()
         write(MixrRequest.hello(client: "DeckHost/\(Self.version)").line(id: id))
     }
 

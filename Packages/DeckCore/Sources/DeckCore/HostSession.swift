@@ -467,12 +467,12 @@ public final class HostConnection {
             continuous[body.controlID] = recent
             return []
         }
+        // Refused inputs count too, so a disabled control is not an unlimited error source.
+        continuous[body.controlID] = recent + [now]
         guard let control = core.config.control(id: body.controlID), core.isRunnable(control),
               control.action?.acceptsValue == true else {
-            continuous[body.controlID] = recent
             return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
         }
-        continuous[body.controlID] = recent + [now]
         return [.runInput(controlID: body.controlID, event: body.event, inputID: id)]
     }
 

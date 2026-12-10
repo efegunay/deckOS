@@ -68,6 +68,11 @@ final class ActionRunner {
     // MARK: Mixr (protocol.md 9)
 
     private func runMixr(_ action: Action, event: InputEvent, _ completion: @escaping (Bool) -> Void) {
+        // A volume key without `step` does nothing (config.md); that is not a failure.
+        switch (action, event) {
+        case (.mixrAppVolume(_, nil), .key), (.mixrOutputVolume(nil), .key): return completion(true)
+        default: break
+        }
         guard let mixr, let request = mixr.state.request(for: action, event: event) else {
             return completion(false)
         }

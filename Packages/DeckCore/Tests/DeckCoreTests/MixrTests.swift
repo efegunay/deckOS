@@ -363,6 +363,14 @@ final class MixrTests: XCTestCase {
                        "a refused begin leaves nothing to end")
     }
 
+    func testRefusedContinuousInputIsRateLimitedToo() {
+        let core = mixrCore()     // Mixr off: every rotary input is refused
+        let (host, _) = connected(core)
+        var errors = 0
+        for i in 0..<40 { errors += errorCodes(host.receive(input("knob", .rotary(delta: 1), msg: i), now: 1)).count }
+        XCTAssertEqual(errors, Limits.continuousEventsPerSecondPerControl)
+    }
+
     func testReloadStopsDraggedFaderWhoseActionChanged() {
         let core = mixrCore()
         core.mixr = MixrState(connected: true, apps: [music])
