@@ -250,6 +250,8 @@ struct HostPanel: View {
         .foregroundStyle(HostStyle.text)
         .tint(HostStyle.accent)
         .environment(\.colorScheme, .dark)
+        // A half-finished "remove?" does not wait for the next time the panel opens.
+        .onDisappear { confirmRemove = nil }
     }
 
     private var header: some View {
@@ -362,7 +364,7 @@ struct HostPanel: View {
 
     private var remoteAccessCard: some View {
         Card {
-            Toggle("VPN üzerinden erişim", isOn: Binding(
+            Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
                 get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
                 .toggleStyle(.switch)
             if controller.allowVPN {
@@ -371,11 +373,12 @@ struct HostPanel: View {
                         Text("Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz.")
                             .foregroundStyle(HostStyle.warnText)
                     } else if let address = controller.vpnAddress {
-                        Text("\(address) · uzaktan betikler kapalı").textSelection(.enabled)
+                        Text("Uzak adres: \(address)").textSelection(.enabled)
                     } else {
                         Text("Tailscale adresi bulunamadı. Tailscale açık mı?")
                             .foregroundStyle(HostStyle.warnText)
                     }
+                    Text("Uzaktan bağlantılarda betikler kapalı.")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(HostStyle.secondaryText)
