@@ -48,6 +48,7 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 | `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
 | `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
 | `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
+| `idleHomeMinutes` | `5` | Bu kadar dakika dokunulmayan iPad ilk sayfaya döner. `0` kapatır, en fazla 240. Bir otomatik sayfa kuralı geçerliyken dönülmez. |
 
 İçe aktarılan bir yapılandırmada bu dört ayar her zaman kapalı gelir (K4).
 
@@ -73,6 +74,36 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 - iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. Sayfalar arasında kaydırarak
   geçiş yoktur: her sayfaya bir dönüş tuşu (ör. `back`) koy, yoksa o sayfadan çıkılamaz.
 - Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
+
+### Otomatik sayfa (`autoPages`)
+
+Mac'te bir şey olunca iPad'i bir sayfaya götüren kurallar. Kurallar yalnızca bu dosyadadır;
+iPad sayfa seçemez (protocol.md 7.3, K1).
+
+```json
+"autoPages": [
+  { "when": "claude.waiting", "page": "claude" },
+  { "when": "app.front", "app": "us.zoom.xos", "page": "toplanti" },
+  { "when": "media.playing", "page": "muzik" }
+]
+```
+
+| `when` | Ne zaman geçerli |
+|---|---|
+| `claude.waiting` | Bir Claude Code oturumu seni bekliyor (oturum listesi hook'ları, Pano) ya da açık bir izin sorusu var |
+| `media.playing` | Müzik ya da Spotify çalıyor (Şimdi Çalıyor kartının verisi) |
+| `app.front` | `app` alanındaki paket kimliğine sahip uygulama Mac'te öndeki uygulama |
+
+- Sıra önemlidir: aynı anda birden fazla kural geçerliyse listedeki ilki kazanır. Dosyada olmayan
+  sayfaya giden, `when`'i bilinmeyen ya da `app.front` olup `app`'i olmayan kural yok sayılır; en
+  fazla 16 kural okunur.
+- Kural geçerli olunca her bağlı iPad o sayfaya gider; son 15 saniyede dokunulan iPad beklenir,
+  parmağın altında sayfa değişmez. Kural bitince iPad hâlâ o sayfadaysa önceki sayfasına döner;
+  sen başka sayfaya geçtiysen yerinde kalır.
+- `claude.waiting` ve `media.playing` için ilgili veri kaynağı açık olmalı (Claude köprüsü kurulu,
+  Şimdi Çalıyor kutucuğu var).
+- iPad ayrıca 22:00-07:00 arasında 2 dakika dokunulmayınca karartılmış bir gece saati gösterir;
+  dokununca kalkar. Şarjdayken ve Mac'e bağlıyken iPad ekranı kapanmaz.
 
 ## Dinamik sayfalar (Aşama 6)
 

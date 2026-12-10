@@ -297,6 +297,12 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
 - Remote sayfa değişince ekrandan kalkan basılı tuş için `cancel`, sürüklenen fader için son
   değerle `end` gönderir (K7).
 - Remote'tan sayfa seçen bir mesaj yoktur (K1); sayfa göstergesi yalnızca bilgi verir.
+- **Otomatik sayfa** (config.md `autoPages`, `settings.idleHomeMinutes`): host bir bağlantıyı
+  kendisi de taşıyabilir; mesaj aynı `page.show`'dur. Bir kural geçerli olunca host bağlantıyı
+  kuralın sayfasına götürür; kural bitince bağlantı hâlâ o sayfadaysa önceki sayfasına döner.
+  Son 15 sn'de `input` ya da `prompt.answer` gönderen bağlantı taşınmaz, sessizleşince taşınır.
+  Hiçbir kural geçerli değilken `idleHomeMinutes` boyunca girdi gelmeyen bağlantı ilk sayfaya
+  döner. Ping/pong girdi sayılmaz.
 
 ### 7.4 İkonlar
 
@@ -663,3 +669,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `weather` kutucuğu, isteğe bağlı `ControlState.weather` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` kutucukları ve isteğe bağlı `ControlState.tint` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `calendar.next` kutucuğu ve isteğe bağlı `ControlState.calendar` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Otomatik sayfa ve boşta ilk sayfaya dönüş (7.3): host `page.show`'u kendisi gönderebilir. Yeni mesaj yok. |
