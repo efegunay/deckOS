@@ -569,6 +569,16 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 - İzin yoksa kutucuk "Takvim izni gerekli" yazar; DeckHost tekrar sormaz (macOS da sormaz),
   kullanıcı Sistem Ayarları'ndan açar.
 
+### 5.10 Otomatik sayfa ve gece saati
+
+- Kurallar (`autoPages`) yalnızca Mac'teki yapılandırmadadır (K2) ve yalnızca bir bağlantının
+  gösterdiği sayfayı değiştirir; hiçbir eylem çalıştırmaz. iPad'den sayfa seçen mesaj yine yoktur
+  (K1). İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
+- `app.front` için DeckHost öndeki uygulamanın paket kimliğini `NSWorkspace`'ten okur (ek izin
+  gerekmez); bu kimlik iPad'e gönderilmez, günlüğe yazılmaz.
+- Gece saati iPad'de yereldir, Mac'e bir şey göndermez. Bir izin sorusu kartı açıkken gösterilmez,
+  böylece soru saatin altında kalmaz.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

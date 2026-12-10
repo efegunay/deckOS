@@ -31,6 +31,8 @@ public final class HostCore {
     /// Data of dashboard tiles (protocol.md 7.6, security.md 5.2). After a change DeckHost
     /// calls `HostConnection.statesChanged`.
     public var dashboard = DashboardState()
+    /// Bundle ID of the Mac's frontmost app, for `app.front` page rules (AutoPages.swift).
+    public var frontmostBundleID: String?
     /// App icons DeckHost rendered (protocol.md 7.4). After adding one DeckHost calls
     /// `HostConnection.statesChanged` so remotes get the new `iconHash`.
     public var icons = IconStore()
@@ -324,6 +326,11 @@ public final class HostConnection {
     /// the pages before it, for `back`. nil = the first page.
     private var currentPageID: String?
     private var pageHistory: [String] = []
+    /// Last input or prompt answer (uptime seconds), for automatic pages (AutoPages.swift).
+    private var lastTouch: Double
+    /// The page a rule moved this connection to, and the page it showed before.
+    private var autoShown: String?
+    private var pageBeforeAuto: String?
     /// Menu targets and "Daha ›" groups of dynamic pages (protocol.md 7.5).
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
@@ -349,6 +356,7 @@ public final class HostConnection {
         self.preAuthDeadline = now + Limits.authTimeoutSeconds
         self.lastReceived = now
         self.lastPing = now
+        self.lastTouch = now
     }
 
     public var deviceID: String? {
@@ -423,12 +431,47 @@ public final class HostConnection {
             }
         case .authenticated:
             if now - lastReceived >= Limits.deadAfterSilenceSeconds { return close() }
+            var out = autoPage(now: now)
             if now - max(lastReceived, lastPing) >= Limits.pingAfterSilenceSeconds {
                 lastPing = now
                 let id = nextID
                 nextID += 1
-                return [send(.ping, id: id)]
+                out.append(send(.ping, id: id))
             }
+            return out
+        }
+        return []
+    }
+
+    /// Page rules and idle return (config.md `autoPages`, `idleHomeMinutes`; protocol.md 7.3).
+    /// A connection touched in the last `touchGrace` seconds is left alone until it is quiet.
+    private func autoPage(now: Double) -> [HostOutput] {
+        // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
+        let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
+        let target = core.autoPageTarget
+        let first = core.config.layout(grid: core.grid).pages.first?.pageID
+        let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
+        if target != autoShown {
+            // A start or an end waits until the connection is quiet; nothing is dropped.
+            guard quiet else { return [] }
+            let shown = shownPageID
+            if let target {
+                // A new rule, or the user left the previous rule's page: remember where they are.
+                if autoShown == nil || shown != autoShown { pageBeforeAuto = shown }
+                autoShown = target
+                return showPage(.go(pageID: target))
+            }
+            // The rule stopped: go back only if the page is still the one it showed; straight to
+            // the first page if the idle time already passed (one move, not two).
+            let ruled = autoShown
+            let before = pageBeforeAuto
+            autoShown = nil
+            pageBeforeAuto = nil
+            guard shown == ruled, let before else { return [] }
+            return showPage(.go(pageID: idleExpired ? (first ?? before) : before))
+        }
+        if target == nil, idleExpired, quiet, let first, shownPageID != first {
+            return showPage(.go(pageID: first))
         }
         return []
     }
@@ -571,6 +614,7 @@ public final class HostConnection {
     // MARK: After auth (K1)
 
     private func input(_ body: InputBody, id: Int?, size: Int, now: Double) -> [HostOutput] {
+        lastTouch = now
         guard size <= Limits.inputMessageBytes else {
             return [send(.error(ErrorBody(code: .badMessage)), re: id)]
         }
@@ -841,6 +885,7 @@ public final class HostConnection {
     /// valid answer from a connection that was shown this open prompt is ignored silently, so
     /// nothing tells which IDs are open. The answering remote closes its own card.
     private func promptAnswer(_ body: PromptAnswerBody, now: Double) -> [HostOutput] {
+        lastTouch = now
         guard let device = deviceID, canShowPrompts,
               ClaudePromptRegistry.isValidPromptID(body.promptID),
               shownPrompts.contains(body.promptID),

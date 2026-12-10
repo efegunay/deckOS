@@ -356,6 +356,8 @@ struct ContentView: View {
     @State private var scanning = false
     @State private var pasted = ""
     @State private var showingSettings = false
+    /// Last touch anywhere on the deck, for the night clock.
+    @State private var lastTouch = Date()
 
     var body: some View {
         ZStack {
@@ -377,12 +379,24 @@ struct ContentView: View {
                 .padding(.bottom, 8)
                 // Over every page, blocking the keys below (protocol.md 7.7).
                 PromptOverlay(controller: controller)
+                NightClockOverlay(allowed: controller.prompts.current == nil && !showingSettings,
+                                  lastTouch: $lastTouch)
             } else {
                 pairingPrompt.padding(32)
             }
         }
         // Dark like StandBy: widgets and icons sit on a dark wallpaper (HIG: Dark Mode).
         .preferredColorScheme(.dark)
+        // Any touch counts, without taking it from the key under the finger.
+        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
+            // A few seconds of precision is enough; fewer view updates while a fader moves.
+            if Date().timeIntervalSince(lastTouch) > 5 { lastTouch = Date() }
+        })
+        .onChange(of: controller.connected) { _, connected in ScreenAwake.update(connected: connected) }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
+            ScreenAwake.update(connected: controller.connected)
+        }
+        .onAppear { ScreenAwake.update(connected: controller.connected) }
         .alert(controller.error ?? "", isPresented: Binding(
             get: { controller.error != nil }, set: { if !$0 { controller.error = nil } })) {
             Button("Tamam") { controller.error = nil }
