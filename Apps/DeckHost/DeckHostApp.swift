@@ -46,6 +46,8 @@ final class HostController: ObservableObject {
     @Published var displayNames: [String] = []
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
     @Published var claudeBridgeNote: String?
+    /// Why the Claude Code token receiver is not running (security.md 5.3).
+    @Published var tokenReceiverError: String?
     /// Paired devices with a live, authenticated connection.
     @Published var connectedIDs: Set<String> = []
 
@@ -219,6 +221,8 @@ final class HostController: ObservableObject {
             updatePermissions()
         case .desktopChanged:
             displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+        case .tokenReceiverChanged:
+            tokenReceiverError = server?.tokenReceiverFailure
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -295,6 +299,12 @@ struct HostPanel: View {
         if let error = controller.configError {
             Banner(text: "config.json yüklenmedi: \(error)", fill: HostStyle.errorFill,
                    ink: HostStyle.errorText, button: "Düzenle…") { controller.editConfig() }
+        }
+        if let error = controller.tokenReceiverError {
+            Text(error)
+                .font(.system(size: 12))
+                .foregroundStyle(HostStyle.warnText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         if controller.missingPermissions.contains(.accessibility) {
             Banner(text: "Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için "

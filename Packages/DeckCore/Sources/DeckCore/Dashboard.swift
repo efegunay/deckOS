@@ -13,6 +13,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case claudeSessions = "claude.sessions"
     /// This connection: local network or VPN, and how many devices are paired.
     case deckosConnection = "deckos.connection"
+    /// Claude Code tokens per minute and the last 10 minutes (OpenTelemetry, security.md 5.3).
+    case claudeTokenRate = "claude.tokenRate"
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -21,6 +23,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .claudeSevenDay: return "Claude haftalık"
         case .claudeSessions: return "Claude Code"
         case .deckosConnection: return "deckOS"
+        case .claudeTokenRate: return "Claude token/dk"
         }
     }
 }
@@ -184,11 +187,15 @@ public struct DashboardState: Equatable, Sendable {
     public var timeZone: TimeZone
     /// When DeckHost last refreshed `claude` (Unix seconds).
     public var now: Double
+    /// Nil until Claude Code sent its first token metric.
+    public var tokens: ClaudeTokenRate?
 
-    public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0) {
+    public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
+                tokens: ClaudeTokenRate? = nil) {
         self.claude = claude
         self.timeZone = timeZone
         self.now = now
+        self.tokens = tokens
     }
 
     /// What the tile shows. `value` is a 0...1 meter; text is short and has no paths (7.6).
@@ -219,6 +226,11 @@ public struct DashboardState: Equatable, Sendable {
         case .deckosConnection:
             let link = overVPN ? "VPN" : "Yerel ağ"
             return ControlState(title: title, subtitle: "\(link)\n\(pairedDevices) eşleşmiş cihaz")
+        case .claudeTokenRate:
+            guard let tokens else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            let detail = "çıktı \(Self.count(tokens.outputPerMinute)) · önbellek \(Self.count(tokens.cacheReadPerMinute))"
+            return ControlState(title: title, subtitle: "\(Self.count(tokens.perMinute))\n\(detail)",
+                                series: Array(tokens.series.suffix(ControlState.maxSeries)))
         }
     }
 
@@ -232,6 +244,17 @@ public struct DashboardState: Equatable, Sendable {
         let clock = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
         guard resetsAt - now >= 86_400 else { return "Sıfırlanma \(clock)" }
         return "Sıfırlanma \(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
+    }
+
+    /// "850", "18,4 bin", "1,2 mn" (Turkish decimal comma).
+    static func count(_ value: Double) -> String {
+        func one(_ v: Double) -> String {
+            String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")
+        }
+        // Compare rounded values so 999.6 reads "1,0 bin", not "1000" (and likewise for "mn").
+        if value.rounded() < 1_000 { return String(Int(value.rounded())) }
+        if (value / 100).rounded() < 10_000 { return one(value / 1_000) + " bin" }
+        return one(value / 1_000_000) + " mn"
     }
 
     /// "$3,12" (Turkish decimal comma).

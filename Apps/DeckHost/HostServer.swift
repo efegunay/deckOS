@@ -20,6 +20,8 @@ final class HostServer {
         case remoteAccessChanged
         /// Open apps or connected displays changed (menu "Displays").
         case desktopChanged
+        /// The local OTLP receiver could not start (menu text).
+        case tokenReceiverChanged
         /// A device finished auth or a connection closed (menu: who is connected).
         case connectionsChanged
     }
@@ -43,6 +45,8 @@ final class HostServer {
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
     private let claude = ClaudeUsageMonitor()
+    /// Claude Code token metrics over OTLP on 127.0.0.1 (protocol.md 7.6, security.md 5.3).
+    private let tokens = OTLPReceiver()
     /// Bundle IDs whose icon could not be rendered (not installed); not tried again.
     private var iconFailures: Set<String> = []
 
@@ -86,13 +90,19 @@ final class HostServer {
         // Claude Code usage drives dashboard tiles; remotes get a `state.patch` (7.6).
         claude.onChange = { [weak self] usage in
             guard let self else { return }
-            self.core.dashboard = DashboardState(claude: usage, timeZone: .current,
-                                                 now: Date().timeIntervalSince1970)
-            for driver in Array(self.connections.values) {
-                driver.perform(driver.session?.statesChanged() ?? [])
-            }
+            self.core.dashboard.claude = usage
+            self.core.dashboard.timeZone = .current
+            self.core.dashboard.now = Date().timeIntervalSince1970
+            self.broadcastStates()
         }
         claude.start()
+        tokens.onChange = { [weak self] rate in
+            guard let self else { return }
+            self.core.dashboard.tokens = rate
+            self.broadcastStates()
+        }
+        tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
+        tokens.start()
         loadIcons()
     }
 
@@ -105,6 +115,9 @@ final class HostServer {
             iconFailures.insert(bundleID)
         }
     }
+
+    /// Why the Claude Code token receiver is not running, for the menu.
+    var tokenReceiverFailure: String? { tokens.failure }
 
     /// Devices with an authenticated connection now, for the menu.
     var connectedDeviceIDs: Set<String> {

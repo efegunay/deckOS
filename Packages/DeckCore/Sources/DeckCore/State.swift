@@ -82,10 +82,15 @@ public struct ControlState: Codable, Equatable, Sendable {
     /// Dashboard tile text under the title, at most 2 lines (protocol.md 7.6). A key with a
     /// subtitle is drawn as a tile: `value` is its meter.
     public var subtitle: String?
+    /// Dashboard tile history, oldest first, each 0...1, at most `maxSeries` values
+    /// (protocol.md 7.6). Drawn as a small line chart in place of the meter.
+    public var series: [Double]?
+
+    public static let maxSeries = 60
 
     public init(title: String? = nil, iconHash: String? = nil, value: Double? = nil,
                 badge: String? = nil, enabled: Bool? = nil, hidden: Bool? = nil,
-                subtitle: String? = nil) {
+                subtitle: String? = nil, series: [Double]? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -93,6 +98,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.enabled = enabled
         self.hidden = hidden
         self.subtitle = subtitle
+        self.series = series
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -105,6 +111,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.enabled.apply(to: &s.enabled)
         patch.hidden.apply(to: &s.hidden)
         patch.subtitle.apply(to: &s.subtitle)
+        patch.series.apply(to: &s.series)
         return s
     }
 }
@@ -132,11 +139,12 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var enabled: PatchField<Bool>
     public var hidden: PatchField<Bool>
     public var subtitle: PatchField<String>
+    public var series: PatchField<[Double]>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
                 enabled: PatchField<Bool> = .unchanged, hidden: PatchField<Bool> = .unchanged,
-                subtitle: PatchField<String> = .unchanged) {
+                subtitle: PatchField<String> = .unchanged, series: PatchField<[Double]> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -144,6 +152,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.enabled = enabled
         self.hidden = hidden
         self.subtitle = subtitle
+        self.series = series
     }
 }
 
@@ -157,12 +166,12 @@ extension ControlStatePatch {
         self.init(title: field(old.title, new.title), iconHash: field(old.iconHash, new.iconHash),
                   value: field(old.value, new.value), badge: field(old.badge, new.badge),
                   enabled: field(old.enabled, new.enabled), hidden: field(old.hidden, new.hidden),
-                  subtitle: field(old.subtitle, new.subtitle))
+                  subtitle: field(old.subtitle, new.subtitle), series: field(old.series, new.series))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -178,6 +187,7 @@ extension ControlStatePatch: Codable {
         enabled = try field(.enabled)
         hidden = try field(.hidden)
         subtitle = try field(.subtitle)
+        series = try field(.series)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -196,6 +206,7 @@ extension ControlStatePatch: Codable {
         try put(enabled, .enabled)
         try put(hidden, .hidden)
         try put(subtitle, .subtitle)
+        try put(series, .series)
     }
 }
 

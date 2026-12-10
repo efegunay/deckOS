@@ -8,6 +8,8 @@ struct TileView: View {
     let title: String
     let subtitle: String
     let value: Double?
+    /// History, oldest first, 0...1 (protocol.md 7.6); drawn instead of the meter.
+    let series: [Double]?
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -41,7 +43,10 @@ struct TileView: View {
                         .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if let value {
+                    if let series, series.count > 1 {
+                        Sparkline(values: series)
+                            .frame(maxHeight: big ? 64 : 36)
+                    } else if let value {
                         Meter(value: value)
                     }
                     if let detail {
@@ -81,6 +86,33 @@ struct TileView: View {
             isDown = false
             onCancel()
         }
+    }
+}
+
+/// A small amber line chart with a soft fill, oldest value on the left.
+private struct Sparkline: View {
+    let values: [Double]
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let pts = values.enumerated().map { i, v in
+                CGPoint(x: w * CGFloat(i) / CGFloat(values.count - 1),
+                        y: h - 2 - (h - 4) * CGFloat(min(max(v, 0), 1)))
+            }
+            let line = Path { p in p.addLines(pts) }
+            ZStack {
+                Path { p in
+                    p.addLines(pts)
+                    p.addLine(to: CGPoint(x: w, y: h))
+                    p.addLine(to: CGPoint(x: 0, y: h))
+                    p.closeSubpath()
+                }
+                .fill(DeckStyle.accent.opacity(0.15))
+                line.stroke(DeckStyle.accent, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

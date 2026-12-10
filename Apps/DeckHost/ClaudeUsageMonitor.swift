@@ -91,7 +91,17 @@ enum ClaudeBridge {
 
     """
 
-    /// Writes the script (0700) and returns the `statusLine` setting to paste.
+    /// Claude Code settings that send its token metrics to `OTLPReceiver` every 10 s
+    /// (Claude Code monitoring docs; security.md 5.3). Logs and prompts are not exported.
+    static let telemetryEnv: [(String, String)] = [
+        ("CLAUDE_CODE_ENABLE_TELEMETRY", "1"),
+        ("OTEL_METRICS_EXPORTER", "otlp"),
+        ("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "http/json"),
+        ("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://127.0.0.1:\(OTLPReceiver.port)/v1/metrics"),
+        ("OTEL_METRIC_EXPORT_INTERVAL", "10000"),
+    ]
+
+    /// Writes the script (0700) and returns the `statusLine` and `env` settings to paste.
     static func install() throws -> String {
         let fm = FileManager.default
         let dir = scriptURL.deletingLastPathComponent()
@@ -100,8 +110,12 @@ enum ClaudeBridge {
                                attributes: [.posixPermissions: 0o700])
         try Data(script.utf8).write(to: scriptURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+        let env = telemetryEnv.map { "    \"\($0.0)\": \"\($0.1)\"" }.joined(separator: ",\n")
         return """
-        "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" }
+        "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },
+        "env": {
+        \(env)
+        }
         """
     }
 }
