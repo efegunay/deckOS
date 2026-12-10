@@ -530,6 +530,22 @@ yoktur, Mac'in konumu okunmaz (Efe'nin kararı, 2026-12-10).
   kullanıcının yazdığı şehir adından gelir.
 - Kutucuğun eylemi yoktur. Hava verisi VPN üzerinden de gider; gizli sayılmaz.
 
+### 5.8 Mac istatistik kutuları
+
+`mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` (protocol.md 7.6) yalnızca bir böyle kutucuk
+varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırmaz, yazmaz, ek izin istemez.
+
+- CPU `host_processor_info`, bellek `host_statistics64` (uygulama belleği + kablolu + sıkıştırılmış,
+  Etkinlik Monitörü gibi), ağ `sysctl NET_RT_IFLIST2` (loopback dışı arayüzlerin 64 bit sayaçları).
+  Hepsi belgeli, ayrıcalık gerektirmeyen çağrılardır.
+- GPU kullanımı IOKit kayıt defterinden, GPU sürücüsünün `PerformanceStatistics` sözlüğündeki
+  `Device Utilization %` değeridir. Okumak ayrıcalık istemez ama Apple bunu belgelememiştir; bir
+  macOS sürümünde kaybolabilir, o zaman kutu "Veri yok" der.
+- Sıcaklık (CPU/GPU) ve GPU gücü için genel API yoktur: SMC ve `IOHIDEventSystem` yolları özel
+  API'dir ya da root ister. deckOS bunları göstermez (Efe'ye 2026-12-10'da bildirildi).
+- iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
+  gider; gizli sayılmaz.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
