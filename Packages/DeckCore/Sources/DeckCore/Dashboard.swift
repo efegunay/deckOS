@@ -15,6 +15,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case deckosConnection = "deckos.connection"
     /// Claude Code tokens per minute and the last 10 minutes (OpenTelemetry, security.md 5.3).
     case claudeTokenRate = "claude.tokenRate"
+    /// Claude Code sessions from hooks: which wait for you, run or are idle (security.md 5.4).
+    case claudeSessionList = "claude.sessionList"
 
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
@@ -24,6 +26,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .claudeSessions: return "Claude Code"
         case .deckosConnection: return "deckOS"
         case .claudeTokenRate: return "Claude token/dk"
+        case .claudeSessionList: return "Claude oturumları"
         }
     }
 }
@@ -110,7 +113,7 @@ public struct ClaudeStatusSample: Equatable, Sendable {
 }
 
 /// A field that decodes to nil instead of failing when it has the wrong type.
-private struct Lossy<T: Decodable>: Decodable {
+struct Lossy<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(T.self) }
 }
@@ -189,13 +192,16 @@ public struct DashboardState: Equatable, Sendable {
     public var now: Double
     /// Nil until Claude Code sent its first token metric.
     public var tokens: ClaudeTokenRate?
+    /// Nil until the first Claude Code hook arrived; then the current list (may be empty).
+    public var sessions: [ClaudeSessionInfo]?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
-                tokens: ClaudeTokenRate? = nil) {
+                tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
         self.claude = claude
         self.timeZone = timeZone
         self.now = now
         self.tokens = tokens
+        self.sessions = sessions
     }
 
     /// What the tile shows. `value` is a 0...1 meter; text is short and has no paths (7.6).
@@ -210,8 +216,17 @@ public struct DashboardState: Equatable, Sendable {
             guard let w = source == .claudeFiveHour ? claude.fiveHour : claude.sevenDay else {
                 return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
             }
+            let window = source == .claudeFiveHour ? Self.fiveHourWindow : Self.sevenDayWindow
+            let pace = Self.pace(usedPercent: w.usedPercent, resetsAt: w.resetsAt, window: window, now: now)
+            var note: String?
+            if w.usedPercent >= 100 {
+                note = "Doldu"
+            } else if let pace {
+                note = pace.fullAt.map { "Bu hızla \(whenText($0, now: now)) civarı dolar" } ?? "Bu hızla yeter"
+            }
             return ControlState(title: title, value: w.usedPercent / 100,
-                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))")
+                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))",
+                                mark: pace?.mark, note: note)
         case .claudeSessions:
             guard let claude, claude.activeSessions > 0 else {
                 return ControlState(title: title, subtitle: "Aktif oturum yok")
@@ -231,19 +246,64 @@ public struct DashboardState: Equatable, Sendable {
             let detail = "çıktı \(Self.count(tokens.outputPerMinute)) · önbellek \(Self.count(tokens.cacheReadPerMinute))"
             return ControlState(title: title, subtitle: "\(Self.count(tokens.perMinute))\n\(detail)",
                                 series: Array(tokens.series.suffix(ControlState.maxSeries)))
+        case .claudeSessionList:
+            guard let sessions else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "Oturum yok") }
+            let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
+            let parts = [(ClaudeSessionStatus.waiting, "bekliyor"), (.running, "çalışıyor"), (.idle, "boşta")]
+                .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
+            let rows = sessions.prefix(ControlState.maxRows).map { s in
+                TileRow(label: s.folder ?? "Adsız oturum", status: s.status.rawValue,
+                        detail: Self.duration(now - s.since))
+            }
+            let rest = parts.dropFirst().joined(separator: " · ")
+            return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
+                                rows: Array(rows))
         }
+    }
+
+    /// "<1 dk", "12 dk", "1 sa 5 dk", "3 g" for a non-negative number of seconds.
+    static func duration(_ seconds: Double) -> String {
+        let minutes = Int(max(seconds, 0) / 60)
+        if minutes < 1 { return "<1 dk" }
+        if minutes < 60 { return "\(minutes) dk" }
+        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60) sa" : "\(minutes / 60) sa \(minutes % 60) dk" }
+        return "\(minutes / (24 * 60)) g"
     }
 
     private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
 
+    /// Length of Claude's usage limit windows, in seconds.
+    static let fiveHourWindow: Double = 5 * 3_600
+    static let sevenDayWindow: Double = 7 * 86_400
+
+    /// Linear pace for a limit window (protocol.md 7.6). `mark` is the share of the window that
+    /// has passed (3 decimals); `fullAt` is when usage reaches 100% at the average rate so far,
+    /// nil if that is after the reset. Nil (no forecast) in the first 5% of the window or before
+    /// 1% is used, where a rate says little.
+    static func pace(usedPercent: Double, resetsAt: Double, window: Double,
+                     now: Double) -> (mark: Double, fullAt: Double?)? {
+        let elapsed = window - (resetsAt - now)
+        guard elapsed >= window * 0.05, elapsed <= window, usedPercent >= 1 else { return nil }
+        let mark = (elapsed / window * 1000).rounded() / 1000
+        guard usedPercent < 100 else { return (mark, now) }  // already full
+        let fullAt = now + (100 - usedPercent) * elapsed / usedPercent
+        return (mark, fullAt < resetsAt ? fullAt : nil)
+    }
+
     /// "Sıfırlanma 21:20" within a day, otherwise "Sıfırlanma Pzt 09:00" (Mac's time zone).
     func resetText(_ resetsAt: Double, now: Double) -> String {
+        "Sıfırlanma \(whenText(resetsAt, now: now))"
+    }
+
+    /// "21:20" within a day of `now`, otherwise "Pzt 09:00" (Mac's time zone).
+    func whenText(_ time: Double, now: Double) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
-        let c = cal.dateComponents([.weekday, .hour, .minute], from: Date(timeIntervalSince1970: resetsAt))
+        let c = cal.dateComponents([.weekday, .hour, .minute], from: Date(timeIntervalSince1970: time))
         let clock = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-        guard resetsAt - now >= 86_400 else { return "Sıfırlanma \(clock)" }
-        return "Sıfırlanma \(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
+        guard time - now >= 86_400 else { return clock }
+        return "\(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
     }
 
     /// "850", "18,4 bin", "1,2 mn" (Turkish decimal comma).

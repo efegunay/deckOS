@@ -15,7 +15,8 @@ biçimini ve akışını tanımlar. İkisi çelişirse security.md kazanır ve b
 Temel kurallar:
 
 - Remote hiçbir zaman komut, betik, dosya yolu, URL ya da eylem tanımı göndermez. Yalnızca
-  "şu kontrol şu girdiyi aldı" der. Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
+  "şu kontrol şu girdiyi aldı" der. Tek istisna, host'un açtığı bir Claude Code izin sorusuna
+  evet/hayır cevabıdır (`prompt.answer`, bölüm 7.7). Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
   ([security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir)).
 - Durumun doğrusu host'tadır. Remote her bağlantıda tam anlık görüntü alır, sonra yalnızca
   değişiklikler gelir.
@@ -51,6 +52,7 @@ Temel kurallar:
 | fader `begin`/`change` ve döner `delta` hızı (kontrol başına) | 30/s | fazlası atılır |
 | `up`, `cancel`, fader `end` | sınırsız | hız sınırıyla atılmaz (takılı tuş ve kayıp son değer olmasın); `layoutRevision` kontrolü için bölüm 6 |
 | `resync` | bağlantı başına 1/s | fazlası yok sayılır |
+| `prompt.answer` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.7) |
 | Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
 | Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
 | `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
@@ -117,6 +119,8 @@ remote                                     host
   | <-- snapshot ---------------------------- |
   | --- input / icon.request / resync ------> |
   | <-- state.patch / page.show / icon.data - |
+  | <-- prompt.show / prompt.clear ---------- |   yalnızca claudePrompt.v1 (7.7)
+  | --- prompt.answer ----------------------> |
   | <-> ping / pong                           |
 ```
 
@@ -366,21 +370,119 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   küçük, `value` (0-1) gösterge çubuğu. Eski remote alanı yok sayar ve normal tuş çizer.
 - Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
   Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
+- Yeni isteğe bağlı alan `ControlState.mark` (0-1): göstergenin üstünde bir çentik. Limit
+  kutucuklarında pencerenin geçen payıdır (tempo). `value > mark` ise kullanım tempodan öndedir,
+  remote göstergeyi kırmızı çizer.
+- Yeni isteğe bağlı alan `ControlState.note`: göstergenin altında tek kısa satır (ör. tempo
+  tahmini). `value > mark` ise kırmızı, değilse ikincil renkte çizilir.
 - Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
   Eylemi olan kutucuk normal tuş gibi çalışır.
-- Kutucuk metni yol, klasör, proje adı ya da oturum kimliği taşımaz (security.md 5.2).
+- Yeni isteğe bağlı alan `ControlState.rows`: en fazla 6 satırlık kısa liste, her satır
+  `{label, status, detail?}`. `status` `running`, `waiting` ya da `idle`; remote bilinmeyen değeri
+  `idle` gibi çizer, `waiting` kırmızıdır. Remote sığdığı kadar satır çizer.
+- Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
+  `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
 | Kaynak | Başlık (yoksa) | `subtitle` | `value` |
 |---|---|---|---|
-| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay |
+| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay; `mark` + `note` aşağıda |
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
+| `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
+**Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
+kullanarak geçen payı hesaplar: `mark = (pencere − (resets_at − şimdi)) / pencere`, 3 basamak.
+Şimdiye kadarki ortalama hızla `%100`'e varış `şimdi + (100 − kullanılan) × geçen / kullanılan`.
+Bu sıfırlanmadan önceyse `note` = `Bu hızla 18:40 civarı dolar` (bir günden uzaksa `Çar 14:00`),
+değilse `Bu hızla yeter`; `%100`'de `Doldu`. Pencerenin ilk %5'inde ya da `%1`'in altında tahmin
+anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Host bu kutucukları yeni veri gelmese de dakikada bir
+yeniler (değişmeyen alan gönderilmez).
+
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
-oturum kutucuğu "Aktif oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
+oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekleniyor", sonra
+oturum yoksa "Oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
 Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
+
+### 7.7 Claude Code izin soruları
+
+Claude Code Mac'te bir araç için izin sorduğunda host soruyu iPad'e gösterebilir; iPad yalnızca
+"izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir.
+
+**Yetenek.** İki taraf da `claudePrompt.v1`'i her zaman bildirir. Taraflardan biri
+bildirmediyse `prompt.*` mesajı gönderilmez; gelirse host `unknown_type` döner. Özelliğin açık
+olup olmadığını yetenek değil Mac'teki ayar belirler: `settings.claudeApprovals` kapalıyken
+host `prompt.show` göndermez ve gelen `prompt.answer`'ı yok sayar; bağlantı sırasında açılıp
+kapanabilir, yeniden bağlanmak gerekmez.
+
+**`prompt.show`** (host → remote):
+
+```json
+{ "type": "prompt.show", "body": {
+  "promptID": "9f2c0d7e5b1a4c3e8d6f0a2b4c6e8f10",
+  "folder": "deckOS", "tool": "Bash",
+  "summary": "rm -rf node_modules && npm install",
+  "truncated": false, "canAllow": true, "reason": null,
+  "expiresIn": 60
+} }
+```
+
+| Alan | Anlam |
+|---|---|
+| `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
+| `folder` | Oturumun klasör adı (yol değil), en fazla 32 karakter; olmayabilir. |
+| `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
+| `summary` | Bash: komut. WebFetch: ham `url` dizesi olduğu gibi (işaretlenmiş); onaylanabilmesi için security.md 5.5 "URL kuralı"na uymalıdır. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, ev klasöründeyse `~/…`, değilse mutlak). En fazla 300 karakter ve 6 satır; sınır işaretlemeden önceki ham metne uygulanır. |
+| `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
+| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Dosya araçlarında her zaman `false`; diğer durumlar security.md 5.5 "Görmeden onay yok"tadır. |
+| `reason` | `canAllow: false` iken nedeni: `file`, `url`, `long`, `characters`. Birden çoğu geçerliyse bu sıradaki ilki gönderilir. |
+| `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
+
+Metinler host'ta işaretlenir, silinmez: Unicode Cc, Cf, Zl ve Zp sınıfındaki her karakter
+(sekme, bidi yön işaretleri, sıfır genişlikli karakterler, U+2028/2029) görünür bir işaretle
+değiştirilir (`⟨U+0009⟩`); yalnızca `summary`'deki `\n` satır sonu kalır. Bu `folder`, `tool` ve
+`summary`'nin hepsine uygulanır. `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve `\n`
+dışında tek bir karakter varsa `canAllow` `false` olur (security.md 5.5): sekme, görünmez
+boşluklar, benzer görünen harfler ve sağdan sola harfler gösterilen metni çalışacak metinden
+farklı gösterebilir (`rm -rf ./build⟨TAB⟩~`). Remote metni düz metin olarak, zorunlu soldan
+sağa yönde çizer: Markdown, bağlantı ya da veri algılama yok; uzun satırlar kaydırılır, asla
+kesilmez, gerekirse kart kaydırılır.
+
+**`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
+`answered`: bir cihaz cevapladı. `expired`: süre doldu. `cancelled`: soru artık cevap
+beklemiyor (Claude Code hook'u kapattı, örneğin terminalden cevaplandığı ya da tur kesildiği için;
+ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `promptID`'yi yok sayar.
+
+**`prompt.answer`** (remote → host): `{ "promptID": "…", "allow": true }`. Yanıt yoktur.
+
+- Host cevabı yalnızca o `promptID` için `prompt.show` gönderdiği, kimliği doğrulanmış ve VPN
+  üzerinden olmayan bağlantıdan kabul eder. Başka her durum (bilinmeyen, süresi geçmiş,
+  cevaplanmış, başka bağlantıya gösterilmiş, biçimsiz `promptID`) sessizce yok sayılır; hangi
+  kimliklerin açık olduğu bu yolla öğrenilemez. `allow` boolean değilse `bad_message`.
+- `canAllow: false` olan bir soruya `allow: true` gelirse yok sayılır.
+- İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
+  Cevaplayan cihaz kendi kartını cevap verir vermez kapatır.
+- Remote yeniden bağlandığında eski cevapları göndermez (K7). Host açık soruları kalan
+  `expiresIn` ile yeniden `prompt.show` olarak gönderir (yeni bir `promptID` üretmez).
+
+**Remote kartı.**
+
+- Hangi sayfada olursa olsun ekranın ortasında açılır ve alttaki tuşlara dokunmayı engeller.
+  Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
+- Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
+  ise metnin sonunda "… (kesildi)". `canAllow: false` iken nedeni tek satırla yazılır
+  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `url` "Adres doğrulanamadı: Mac'te onayla",
+  `long` "Uzun metin: Mac'te onayla",
+  `characters` "Özel karakter: Mac'te onayla").
+- **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
+  her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
+- Yeni sorular kuyruğa girer, görünen kartın yerine geçmez; kartta "1/2" yazar.
+- Süre dolunca remote kartı kendisi de kapatır ve cevap göndermez.
+- Uygulama arka plana geçerken kart gizlenir (uygulama değiştirici ekran görüntüsü almasın).
+  Soru metni diske, önbelleğe ya da günlüğe yazılmaz; bildirim gösterilmez.
+
+**Sınırlar.** `prompt.answer` en fazla 4 KiB ve bağlantı başına 10/s; fazlası atılır.
 
 ## 8. Birden çok cihaz ve bağlantı kopması
 
@@ -517,3 +619,6 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |
+| 2026-12-10 | 1 | Claude Code izin soruları (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; yetenek `claudePrompt.v1`. İsteğe bağlı mesajlar, ana sürüm değişmez. |

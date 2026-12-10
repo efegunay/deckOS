@@ -1,3 +1,4 @@
+import DeckCore
 import SwiftUI
 
 /// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`. Shows the host's
@@ -10,6 +11,12 @@ struct TileView: View {
     let value: Double?
     /// History, oldest first, 0...1 (protocol.md 7.6); drawn instead of the meter.
     let series: [Double]?
+    /// Elapsed share of a limit window, drawn as a notch on the meter (protocol.md 7.6).
+    let mark: Double?
+    /// One short line under the meter, red when usage is ahead of `mark` (protocol.md 7.6).
+    let note: String?
+    /// A short list, e.g. Claude Code sessions (protocol.md 7.6); as many rows as fit are drawn.
+    let rows: [TileRow]?
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -31,7 +38,7 @@ struct TileView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top) {
                         Text(title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(DeckStyle.secondaryText)
                             .lineLimit(1)
                         Spacer(minLength: 4)
@@ -39,21 +46,38 @@ struct TileView: View {
                     }
                     Spacer(minLength: 0)
                     Text(main)
-                        .font(big ? .largeTitle.weight(.semibold) : .title.weight(.semibold))
-                        .foregroundStyle(DeckStyle.text)
+                        .font(.system(size: big ? 40 : 28, weight: .semibold))
+                        .foregroundStyle(isDown ? DeckStyle.accent : DeckStyle.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
-                    if let series, series.count > 1 {
+                    if let rows, !rows.isEmpty, geo.size.height >= 132 {
+                        // Title, big line and detail take about 110 pt; each row about 22 pt.
+                        // A one-cell tile shows only the counts.
+                        let fit = Int((geo.size.height - 110) / 22)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { _, row in
+                                TileRowView(row: row)
+                            }
+                        }
+                    } else if let series, series.count > 1 {
                         Sparkline(values: series)
                             .frame(maxHeight: big ? 64 : 36)
                     } else if let value {
-                        Meter(value: value)
+                        Meter(value: value, mark: mark)
+                    }
+                    if let note {
+                        let ahead = (value ?? 0) >= 1 || (value ?? 0) > (mark ?? 1)
+                        Text(note)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                     if let detail {
                         Text(detail)
-                            .font(.footnote)
+                            .font(.system(size: 13))
                             .foregroundStyle(DeckStyle.secondaryText)
-                            .lineLimit(2)
+                            .lineLimit(note == nil ? 2 : 1)
                             .minimumScaleFactor(0.8)
                     }
                 }
@@ -63,7 +87,8 @@ struct TileView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
-        .pressEffect(isDown)
+        .scaleEffect(isDown ? 0.97 : 1)
+        .animation(.easeOut(duration: 0.08), value: isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         .gesture(
@@ -88,7 +113,34 @@ struct TileView: View {
     }
 }
 
-/// A small accent-coloured line chart with a soft fill, oldest value on the left.
+/// One list row: a status dot, the label and a short detail on the right. Waiting is red.
+private struct TileRowView: View {
+    let row: TileRow
+
+    var body: some View {
+        let color: Color = switch row.status {
+        case "waiting": DeckStyle.danger
+        case "running": DeckStyle.ok
+        default: DeckStyle.secondaryText
+        }
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(row.label)
+                .font(.system(size: 14, weight: row.status == "waiting" ? .semibold : .regular))
+                .foregroundStyle(row.status == "waiting" ? DeckStyle.danger : DeckStyle.text)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if let detail = row.detail {
+                Text(detail)
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+/// A small amber line chart with a soft fill, oldest value on the left.
 private struct Sparkline: View {
     let values: [Double]
 
@@ -115,18 +167,30 @@ private struct Sparkline: View {
     }
 }
 
-/// A 0...1 bar on a system fill, in the accent colour.
+/// A 0...1 bar in a recessed well, amber like the deck's accent. With a `mark` (time passed in
+/// the limit window) it draws a notch there, and turns red when usage is ahead of that pace.
 private struct Meter: View {
     let value: Double
+    var mark: Double?
 
     var body: some View {
+        let v = min(max(value, 0), 1)
+        let ahead = mark.map { v > $0 } ?? false
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(DeckStyle.well)
-                Capsule().fill(DeckStyle.accent)
-                    .frame(width: geo.size.width * min(max(value, 0), 1))
+                Capsule().fill(DeckStyle.well).frame(height: 8)
+                Capsule().fill(ahead ? DeckStyle.danger : DeckStyle.accent)
+                    .frame(width: geo.size.width * v, height: 8)
+                if let mark {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(DeckStyle.text)
+                        .frame(width: 2, height: 14)
+                        .offset(x: geo.size.width * min(max(mark, 0), 1) - 1)
+                }
             }
+            .frame(height: geo.size.height)
         }
-        .frame(height: 8)
+        .frame(height: mark == nil ? 8 : 14)
+        .accessibilityHidden(true)
     }
 }

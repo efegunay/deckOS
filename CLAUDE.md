@@ -49,7 +49,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
 - `DeckCore/Dashboard.swift`, `Apps/DeckHost/ClaudeUsageMonitor.swift` (untrusted status line files,
   bridge script; security.md 5.2, protocol.md 7.6); `DeckCore/ClaudeTokens.swift`,
-  `Apps/DeckHost/OTLPReceiver.swift` (local OTLP/HTTP listener on 127.0.0.1, security.md 5.3).
+  `Apps/DeckHost/OTLPReceiver.swift` (local OTLP/HTTP listener on 127.0.0.1, security.md 5.3);
+  `DeckCore/ClaudeSessions.swift` (Claude Code hook events, untrusted, security.md 5.4).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions

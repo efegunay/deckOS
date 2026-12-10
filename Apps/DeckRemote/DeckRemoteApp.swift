@@ -462,7 +462,8 @@ struct DeckGrid: View {
                             if let subtitle = state?.subtitle {
                                 // A dashboard tile (protocol.md 7.6).
                                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
-                                         series: state?.series, badge: state?.badge, enabled: enabled,
+                                         series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,
+                                         badge: state?.badge, enabled: enabled,
                                          connected: controller.connected,
                                          onDown: { controller.press(control.controlID, .down) },
                                          onUp: { controller.press(control.controlID, .up) },

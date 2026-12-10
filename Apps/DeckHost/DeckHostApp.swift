@@ -180,8 +180,8 @@ final class HostController: ObservableObject {
         Permissions.openSettings(.accessibility)
     }
 
-    /// Writes the status line bridge and copies the `statusLine` setting for
-    /// `~/.claude/settings.json` (protocol.md 7.6). DeckHost never edits that file itself.
+    /// Writes the status line bridge and hook script and copies the `statusLine`, `env` and
+    /// `hooks` settings for `~/.claude/settings.json` (protocol.md 7.6, security.md 5.2-5.4). DeckHost never edits that file itself.
     func installClaudeBridge() {
         do {
             let setting = try ClaudeBridge.install()
