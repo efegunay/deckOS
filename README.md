@@ -2,6 +2,8 @@
 
 Stream Deck-like controller: Mac host (DeckHost) and iPad remote (DeckRemote).
 
+Setup, pairing and a test checklist for every feature (Turkish): [docs/setup-and-testing.md](docs/setup-and-testing.md).
+
 ## Install DeckHost on the Mac (no Xcode needed to run it)
 
 Needs macOS 14.2+, Xcode 16+ signed in to the team's paid Apple account (Xcode > Settings >
