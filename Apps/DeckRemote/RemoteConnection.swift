@@ -38,6 +38,15 @@ final class RemoteConnection {
     private let address: String?
     /// Counts `browse()` calls so an old VPN fallback timer does nothing.
     private var attempt = 0
+    /// The Mac with our hostID showed a certificate other than the pinned one in the last
+    /// handshake: its key changed (a new signature, security.md 14) or it is not our Mac (T3).
+    private var pinRejected = false
+    /// Handshakes in a row that failed the pin. Retrying goes on (a fake Bonjour ad must not stop
+    /// the iPad, T3); from `pinHintAfter` on the status says what to do if the Mac's key changed.
+    private var pinRejections = 0
+    private static let pinHintAfter = 3
+    static let pinHint = "Bulunan Mac'in kimliği eşleşmiyor. Mac'e yeni sürüm kurduysan Ayarlar'dan "
+        + "\"Bu Mac'i unut\" ve yeniden eşleştir."
     /// Bonjour gets this long before the VPN address is tried.
     private static let bonjourHeadStart = 2.0
 
@@ -119,7 +128,7 @@ final class RemoteConnection {
 
     private func browse() {
         guard !stopped, nw == nil else { return }
-        onEvent(.status("Mac aranıyor…"))
+        onEvent(.status(showPinHint ? Self.pinHint : "Mac aranıyor…"))
         browser?.cancel()
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: DeckProtocol.bonjourServiceType, domain: nil),
                           using: .tcp)
@@ -149,7 +158,8 @@ final class RemoteConnection {
     private func connect(to endpoint: NWEndpoint) {
         browser?.cancel()
         browser = nil
-        onEvent(.status("Bağlanılıyor…"))
+        onEvent(.status(showPinHint ? Self.pinHint : "Bağlanılıyor…"))
+        pinRejected = false
         let c = NWConnection(to: endpoint, using: parameters())
         nw = c
         c.stateUpdateHandler = { [weak self, weak c] state in
@@ -171,8 +181,11 @@ final class RemoteConnection {
         let pinned = Base64URL.decode(target.fingerprint) ?? Data()
         // Pinning: only the SPKI fingerprint from the QR is trusted; no chain, no host name
         // (security.md 4.1). Any other certificate fails the handshake.
-        sec_protocol_options_set_verify_block(sec, { _, trust, complete in
-            complete(Self.leafMatches(trust: sec_trust_copy_ref(trust).takeRetainedValue(), pinned: pinned))
+        sec_protocol_options_set_verify_block(sec, { [weak self] _, trust, complete in
+            let leafTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+            let matches = Self.leafMatches(trust: leafTrust, pinned: pinned)
+            if !matches { self?.pinRejected = true }
+            complete(matches)
         }, .main)
         let params = NWParameters(tls: tls)
         let ws = NWProtocolWebSocket.Options()
@@ -249,6 +262,7 @@ final class RemoteConnection {
                     onEvent(.paired(record))
                 }
             case .authenticated:
+                pinRejections = 0
                 onEvent(.status("Bağlı"))
             case .view(let v):
                 onEvent(.view(v))
@@ -287,11 +301,20 @@ final class RemoteConnection {
         }
     }
 
+    private var showPinHint: Bool { pinRejections >= Self.pinHintAfter }
+
     private func dropped() {
         nw = nil
         session = nil
         onEvent(.disconnected)
         guard !stopped else { return }
+        // Only a new pairing (QR shown on the Mac) trusts another key; never trusted here.
+        if pinRejected, case .paired = target {
+            pinRejections += 1
+            if showPinHint { onEvent(.status(Self.pinHint)) }
+        } else {
+            pinRejections = 0
+        }
         // Backoff 0.5 s doubling to 10 s (protocol.md 8). Pairing is one attempt only.
         if case .pair = target { return fail(.pairingClosed) }
         let delay = retryDelay

@@ -28,7 +28,7 @@ uygulamanın kabul ölçütüdür.
 |---|---|---|---|
 | T1 | Aynı yerel ağdaki herhangi bir cihaz | Host portuna doğrudan bağlanır, mesaj gönderir | Cihaz anahtarıyla kimlik doğrulama (bölüm 4.3); doğrulamadan önce yalnızca el sıkışma mesajları (K6) |
 | T2 | Ağda ortadaki adam (ARP/DNS sahteciliği, sahte Wi-Fi) | Trafiği okumaya, değiştirmeye çalışır | TLS 1.3 ve QR'daki parmak izine sabitleme (bölüm 4.1) |
-| T3 | Sahte Bonjour ilanı | iPad'i kendi sunucusuna yönlendirir | Sabitleme; `hid` eşleşse bile parmak izi tutmazsa bağlantı kesilir |
+| T3 | Sahte Bonjour ilanı | iPad'i kendi sunucusuna yönlendirir | Sabitleme; `hid` eşleşse bile parmak izi tutmazsa bağlantı kesilir, iPad yeniden denemeyi sürdürür (3 başarısız denemeden sonra yalnızca yeniden eşleştirme ipucu gösterir, bölüm 4.1 göç) |
 | T4 | QR'ın fotoğrafını çeken kişi | Kendi cihazını eşleştirmeye çalışır | Tek kullanımlık, 120 s geçerli sır; Mac'te ekranda onay ve iki ekranda aynı doğrulama kodu (bölüm 4.2) |
 | T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1); Mac'te işaretliyse Claude Code izin sorularını cevaplayabilir (bölüm 5.5) |
 | T6 | Kaydedilmiş trafiği yeniden oynatma | Eski bir "bas" mesajını tekrar gönderir | TLS; bağlantı başına rastgele meydan okuma ve TLS kanal bağlama (bölüm 4.3) |
@@ -139,11 +139,21 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
 - Host ilk açılışta bir P-256 anahtarı ve kendinden imzalı X.509 sertifikası (10 yıl geçerli)
   üretir. Özel anahtar Keychain'de, senkronize edilmeyen olarak saklanır. Hedef, veri koruma
   Keychain'i (`kSecUseDataProtectionKeychain`) ve
-  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`'dir; bu, takım kimliğiyle imzalanmış
-  (Developer ID) ve keychain-access-group yetkisi olan bir uygulama ister. Uygulama ad-hoc
-  imzalanırsa dosya tabanlı giriş Keychain'i kullanılır: orada `kSecAttrAccessible` etkisizdir,
-  koruma yalnızca öğenin erişim listesidir (yalnızca DeckHost). Seçim imza kararına bağlıdır
-  (bölüm 14).
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`'dir. Bu, takım kimliğiyle imzalanmış ve
+  `keychain-access-groups` yetkisi (`<takım>.com.efegunay.deckos.host`, project.yml) bir
+  provisioning profile ile onaylanmış bir uygulama ister: Developer ID kurulumu
+  (`scripts/install-host.sh`) ve aynı takımla Xcode Run. Anahtar imzaya değil bu erişim grubuna
+  bağlıdır; aynı takımın her derlemesi aynı anahtarı bulur, iPad'in sabitlemesi güncellemelerde
+  bozulmaz. Yetkisi olmayan derleme (imzasız, ad-hoc) `errSecMissingEntitlement` alır ve dosya
+  tabanlı giriş Keychain'ine düşer: orada `kSecAttrAccessible` etkisizdir, koruma yalnızca öğenin
+  erişim listesidir (yalnızca DeckHost). Bu yedek yol yalnızca yerel geliştirme içindir (bölüm 14).
+- Göç (bölüm 14, karar 2026-12-11): giriş Keychain'indeki eski anahtar taşınmaz. Veri koruma
+  Keychain'ine geçen ilk Developer ID kurulumu orada yeni bir anahtar üretir; eşleşmiş iPad bir
+  kez yeniden eşleşir. iPad üst üste 3 el sıkışmada sabitlenmiş parmak izinden başka bir sertifika
+  görürse durum satırında "Bu Mac'i unut" ile yeniden eşleştirmeyi söyler ama denemeyi bırakmaz
+  (sahte Bonjour ilanı bağlantıyı kalıcı durduramasın, T3). Otomatik güven yok: yeni anahtara
+  yalnızca Mac'te gösterilen QR ile güvenilir. Eski anahtar silinmez: giriş Keychain'inde etiketle
+  arama ve silme yapılmaz (bölüm 4.1 dersi); kullanıcı isterse Anahtar Zinciri Erişimi'nden siler.
 - Host her açılışta özel anahtarla bir deneme mesajı imzalar ve sertifikadaki anahtarla doğrular.
   Özel anahtar bulunamazsa ya da sertifikayla eşleşmezse kimlik silinip yeniden üretilir (böyle
   bir kimlikle TLS hiç çalışmamıştır, bozulan sabitleme yoktur). Kilitli ya da erişilemeyen
@@ -613,7 +623,7 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 
 | Veri | Yer | Koruma |
 |---|---|---|
-| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; Developer ID imzada veri koruma Keychain'i ve `AfterFirstUnlockThisDeviceOnly`, ad-hoc imzada giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
+| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; takım imzasında (Developer ID, Xcode Run) veri koruma Keychain'i, `keychain-access-groups` ve `AfterFirstUnlockThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
 | Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude izinlerine cevap verebilir" işareti (bölüm 5.5) |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
@@ -736,8 +746,8 @@ DeckHost ses yakalama izni istemez; ses Mixr'dadır.
   (kontrol başına 30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
   (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
   öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
-  anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; bu, imzalama işiyle
-  (bölüm 14) eklenecek, o zamana kadar her derleme giriş Keychain'ine düşer (bölüm 4.1).
+  anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; Aşama A'da (imzalı
+  dağıtım) eklendi (bölüm 4.1, 14).
 - Aşama 3 (temel eylemler) durumu: `app.open`, `keyboard.shortcut`, `shortcuts.run` ve `system`
   eylemleri çalışır (`Apps/DeckHost/ActionRunner.swift`). Kestirmeler ve `pmset` K8'in 30 s,
   tek-çalışma ve en fazla 4 sınırına uyar (`RunningActions`). "Mac'te onay iste" engellemeyen bir
@@ -787,6 +797,15 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   Apple Developer hesabıyla imzalanır (ücretsiz hesapla iPad'e kurulan uygulama 7 günde sona
   erer). Bu yüzden host anahtarı veri koruma Keychain'inde tutulur (bölüm 4.1); ad-hoc yedek yol
   yalnızca yerel geliştirme içindir. macOS izinleri güncellemeler arasında korunur.
+- Uygulama (2026-12-11): `scripts/install-host.sh` arşivler, Developer ID ile dışa aktarır,
+  .dmg'yi imzalar, `notarytool` ile notarize eder, damgalar (staple) ve Gatekeeper'a sordurur;
+  imza Developer ID değilse ya da erişim grubu yoksa kurmaz. Apple Development kopyasından geçiş
+  bir kez `--new-identity` ister: macOS izinleri yalnızca DeckHost için sıfırlanır
+  (`tccutil reset All com.efegunay.deckos.host`), iPad bir kez yeniden eşleşir (bölüm 4.1 göç).
+  Notarization bilgileri Mac'in Keychain'indeki `notarytool` profilinde durur, repoda değil.
+  Adımlar: [release.md](release.md). DeckRemote'u `scripts/install-remote.sh` kurar: takımın
+  geliştirme profiliyle imzalar, profilin takımı farklıysa ya da 30 günden önce bitiyorsa
+  (ücretsiz hesap) kurmaz.
 - "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
 - Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
 - iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,

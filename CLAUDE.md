@@ -19,7 +19,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - Apps (macOS only): `xcodegen generate`, then `xcodebuild build -project deckOS.xcodeproj -scheme DeckHost -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO`
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
-- Install DeckHost on the Mac (Release, signed with project.yml's team): `scripts/install-host.sh [--update]`.
+- Install DeckHost on the Mac (Developer ID + notarize, team in project.yml): `scripts/install-host.sh [--update]`;
+  one-time setup in `docs/release.md`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change.
 - `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore
@@ -42,6 +43,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
 - `DeckCore/SourceAddress.swift`, `Apps/DeckHost/NetworkInterfaces.swift`: source address filter and VPN
   access (security.md 7, 9).
+- `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
+  security.md 4.1, 14).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
   `ActionRunner.swift`, `MixrClient.swift` (listener, Keychain, devices.json/config.json, action
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`

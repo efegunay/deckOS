@@ -43,9 +43,10 @@ final class HostIdentity {
     }
 
     /// Loads the identity, or creates key and certificate on first launch. Prefers the data
-    /// protection Keychain (needs a Developer ID-signed build with a keychain access group);
-    /// an unsigned or ad-hoc dev build falls back to the login Keychain, where the item's
-    /// access list allows only DeckHost (security.md 4.1, 14).
+    /// protection Keychain (a team-signed build with the keychain access group: Developer ID
+    /// install or Xcode Run, so all of them share one key); an unsigned or ad-hoc dev build
+    /// falls back to the login Keychain, where the item's access list allows only DeckHost.
+    /// A key left in the login Keychain by an older build is not moved (security.md 4.1, 14).
     static func loadOrCreate(hostID: String) throws -> HostIdentity {
         do {
             return try loadOrCreate(hostID: hostID, dataProtection: true)

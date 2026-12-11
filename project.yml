@@ -41,12 +41,15 @@ targets:
         com.apple.security.automation.apple-events: true
         # Calendar tile (security.md 5.9): hardened runtime needs it for EventKit.
         com.apple.security.personal-information.calendars: true
+        # Host key in the data protection Keychain under the team's group, so every build of
+        # this team (Developer ID install, Xcode Run) finds the same key (security.md 4.1, 14).
+        keychain-access-groups: ["$(AppIdentifierPrefix)com.efegunay.deckos.host"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.host
         PRODUCT_NAME: DeckHost
         ENABLE_HARDENED_RUNTIME: YES
-        # Signing is decided in security.md 14 (Developer ID + notarize); set up with release work.
+        # Developer ID + notarize via scripts/install-host.sh (security.md 14, docs/release.md).
         CODE_SIGN_STYLE: Automatic
     scheme: {}
   DeckRemote:
