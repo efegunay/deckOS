@@ -681,6 +681,8 @@ struct StatusLine: View {
 /// knows what a key does (security.md K1).
 struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
+    /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
+    @State private var sessionDetail: SessionDetailItem?
 
     var body: some View {
         if let view = controller.view,
@@ -698,6 +700,11 @@ struct DeckGrid: View {
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
                             .padding(.top, 8)
                     }
+                }
+                .sheet(item: $sessionDetail) { SessionDetailSheet(item: $0) }
+                // A permission card must not wait under the sheet (protocol.md 7.7).
+                .onChange(of: controller.prompts.current?.body.promptID) { _, id in
+                    if id != nil { sessionDetail = nil }
                 }
         } else {
             VStack(spacing: 12) {
@@ -735,6 +742,7 @@ struct DeckGrid: View {
                             SmartStackView(stack: stack,
                                            pressable: { isPressable(view.states[$0]) },
                                            partsEnabled: { partsEnabled(view.states[$0]) },
+                                           onRowInfo: showDetail,
                                            content: { id in
                                                if let member = page.controls.first(where: { $0.controlID == id }) {
                                                    controlView(member, view)
@@ -759,6 +767,11 @@ struct DeckGrid: View {
             .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    /// Opens a session row's detail on the iPad; nothing goes to the Mac (7.6 `TileRow.info`, K1).
+    private func showDetail(_ row: TileRow) {
+        sessionDetail = SessionDetailItem(row: row)
     }
 
     /// A stacked key or plain tile that may run; cards take no body press (protocol.md 7.6).
@@ -808,7 +821,8 @@ struct DeckGrid: View {
                          connected: controller.connected,
                          onDown: { controller.press(control.controlID, .down) },
                          onUp: { controller.press(control.controlID, .up) },
-                         onCancel: { controller.press(control.controlID, .cancel) })
+                         onCancel: { controller.press(control.controlID, .cancel) },
+                         onRowInfo: showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
                         enabled: enabled,

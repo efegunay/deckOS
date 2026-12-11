@@ -16,7 +16,8 @@ struct MediaPartFramesKey: PreferenceKey {
 /// a swipe never reaches the Mac: a tap sends `down` + `up`, a hold sends `down` after 0.3 s
 /// and `up` on lift, both with the touch's start time; a swipe sends nothing (vertical turns the
 /// stack, horizontal asks for a page like the deck's own swipe). A tap on a Now Playing button
-/// goes to that button (`part`).
+/// goes to that button (`part`); a tap or a released hold on a session row with `info` opens its
+/// detail on the iPad, never a swipe (`TileRow.info`).
 struct SmartStackView<Content: View>: View {
     let stack: SmartStack
     /// Whether a press on the whole tile goes out: a key or plain tile that may run. Cards
@@ -24,17 +25,22 @@ struct SmartStackView<Content: View>: View {
     let pressable: (String) -> Bool
     /// Whether the tile's card buttons work (Now Playing: connected and controls allowed).
     let partsEnabled: (String) -> Bool
+    /// A classified tap on a session row with `info` (protocol.md 7.6); nothing goes to the Mac.
+    let onRowInfo: (TileRow) -> Void
     @ViewBuilder let content: (String) -> Content
     @ObservedObject var controller: RemoteController
     let key: SmartStacks.StackKey
 
     @State private var touch: StackTouch?
-    /// The tile and the button (if any) the current touch began on.
-    @State private var target: (id: String, part: MediaPart?)?
+    /// The tile and the button or session row (if any) the current touch began on.
+    @State private var target: (id: String, part: MediaPart?, row: TileRow?)?
+    /// The touch on `target.row` was classified as a tap or hold; it opens on release.
+    @State private var rowDown = false
     /// The tile whose `down` was sent and still needs `up`.
     @State private var held: String?
     @State private var holdTimer: Task<Void, Never>?
     @State private var partFrames: [MediaPart: CGRect] = [:]
+    @State private var rowFrames: [Int: InfoRowFrame] = [:]
     @State private var translation = CGSize.zero
     /// Where the current touch began, to tell a new touch from one SwiftUI dropped without `onEnded`.
     @State private var startLocation: CGPoint?
@@ -56,6 +62,14 @@ struct SmartStackView<Content: View>: View {
                     Color.clear
                         .onAppear { partFrames = anchors.mapValues { geo[$0] } }
                         .onChange(of: anchors.mapValues { geo[$0] }) { _, new in partFrames = new }
+                }
+            }
+            .overlayPreferenceValue(InfoRowFramesKey.self) { anchors in
+                GeometryReader { geo in
+                    let frames = anchors.mapValues { InfoRowFrame(frame: geo[$0.bounds], row: $0.row) }
+                    Color.clear
+                        .onAppear { rowFrames = frames }
+                        .onChange(of: frames) { _, new in rowFrames = new }
                 }
             }
             dots.padding(.trailing, 6)
@@ -116,7 +130,9 @@ struct SmartStackView<Content: View>: View {
         touch = StackTouch(start: now)
         startLocation = point
         let part = partFrames.first { $0.value.insetBy(dx: -6, dy: -6).contains(point) }?.key
-        target = (stack.front, part)
+        let row = part == nil ? rowFrames.values.first(where: { $0.frame.contains(point) })?.row : nil
+        target = (stack.front, part, row)
+        rowDown = false
         controller.stackTouch(true)
         holdTimer?.cancel()
         holdTimer = Task { @MainActor in
@@ -134,11 +150,18 @@ struct SmartStackView<Content: View>: View {
                 if let part = target.part {
                     // A card button is one `down` with its `part`; no `up` follows (protocol.md 6.1).
                     if partsEnabled(target.id) { controller.stackPart(key, target.id, part, t: t) }
+                } else if target.row != nil {
+                    // Not a swipe: the detail opens when the finger lifts (7.6 `TileRow.info`).
+                    rowDown = true
                 } else if pressable(target.id) {
                     controller.stackPress(key, target.id, .down, t: t)
                     held = target.id
                 }
             case .up:
+                if rowDown, let target, target.id == stack.front, let row = target.row {
+                    rowDown = false
+                    onRowInfo(row)
+                }
                 if let id = held {
                     controller.stackPress(key, id, .up, t: Self.uptime)
                     held = nil
@@ -168,6 +191,7 @@ struct SmartStackView<Content: View>: View {
         holdTimer = nil
         if cancel, let id = held { controller.press(id, .cancel) }
         held = nil
+        rowDown = false
         touch = nil
         target = nil
         startLocation = nil

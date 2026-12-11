@@ -5,7 +5,8 @@ import SwiftUI
 /// widget. The data picks the widget: `rows` a list (like Reminders), `series` a Stocks-style
 /// chart, `value` a ring (like the Batteries widget) with `mark` as a pace notch, otherwise the
 /// subtitle's first line large. A tile without an action is display-only and sends nothing; a
-/// tile with one behaves like a key: down, up and cancel (K7).
+/// tile with one behaves like a key: down, up and cancel (K7). A list row with `info` opens the
+/// session detail on the iPad; nothing goes to the Mac (protocol.md 7.6 `TileRow.info`).
 struct TileView: View {
     let title: String
     let subtitle: String
@@ -28,7 +29,14 @@ struct TileView: View {
     let onDown: () -> Void
     let onUp: () -> Void
     let onCancel: () -> Void
+    /// A tap on a row with `info` (protocol.md 7.6). Rows without `info` are not tappable.
+    var onRowInfo: ((TileRow) -> Void)? = nil
     @State private var isDown = false
+
+    /// Some row can be tapped for its session detail.
+    private var hasInfoRows: Bool {
+        onRowInfo != nil && (rows?.contains { $0.info != nil } ?? false)
+    }
 
     private var chartColor: Color {
         switch tint {
@@ -71,11 +79,13 @@ struct TileView: View {
                 .opacity(connected ? 1 : 0.5)
             }
         }
-        .accessibilityElement(children: .combine)
+        // Tappable rows stay separate accessibility elements.
+        .accessibilityElement(children: hasInfoRows ? .contain : .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
         .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
+        // The tile's own press only when it may run; rows with `info` take their own taps.
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in
@@ -87,9 +97,9 @@ struct TileView: View {
                     guard isDown else { return }
                     isDown = false
                     onUp()
-                }
+                }, including: enabled || isDown ? .all : .subviews
         )
-        .allowsHitTesting(enabled || isDown)
+        .allowsHitTesting(enabled || isDown || hasInfoRows)
         .onDisappear {
             guard isDown else { return }
             isDown = false
@@ -249,7 +259,15 @@ struct TileView: View {
             Spacer().frame(height: 6)
             ForEach(Array(rows.prefix(fit).enumerated()), id: \.offset) { i, row in
                 if i > 0 { Divider().padding(.leading, 44) }
-                TileRowView(row: row)
+                if row.info != nil, let onRowInfo {
+                    InfoRowButton(row: row) { onRowInfo(row) }
+                        // A smart stack routes its classified taps by these frames (7.6 "Yığın").
+                        .anchorPreference(key: InfoRowFramesKey.self, value: .bounds) {
+                            [i: InfoRowAnchor(bounds: $0, row: row)]
+                        }
+                } else {
+                    TileRowView(row: row)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -260,6 +278,8 @@ struct TileView: View {
 /// Waiting is red.
 private struct TileRowView: View {
     let row: TileRow
+    /// Drawn with a chevron, like a navigation row: it opens the session detail.
+    var tappable = false
 
     var body: some View {
         let color: Color = switch row.status {
@@ -285,8 +305,46 @@ private struct TileRowView: View {
                     .foregroundStyle(DeckStyle.secondaryText)
                     .lineLimit(1)
             }
+            if tappable {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A row with `info` (protocol.md 7.6): a tap opens the session detail. Classified like a touch
+/// on a stacked tile (`StackTouch`): a finger that moved more than the slop was a swipe (maybe a
+/// page swipe) and opens nothing.
+private struct InfoRowButton: View {
+    let row: TileRow
+    let action: () -> Void
+    @GestureState private var pressed = false
+
+    var body: some View {
+        TileRowView(row: row, tappable: true)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(DeckStyle.pressedOverlay)
+                .padding(.horizontal, -6)
+                .opacity(pressed ? 1 : 0))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($pressed) { g, state, _ in state = Self.isTap(g.translation) }
+                    .onEnded { g in if Self.isTap(g.translation) { action() } }
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Oturum ayrıntılarını gösterir")
+            .accessibilityAction { action() }
+    }
+
+    /// Moved no more than `StackTouch.slop` (10 pt) from where it began.
+    private static func isTap(_ t: CGSize) -> Bool {
+        Double((t.width * t.width + t.height * t.height).squareRoot()) <= StackTouch.slop
     }
 }
 
