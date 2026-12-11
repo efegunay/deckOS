@@ -72,4 +72,39 @@ extension AutoPagesTests {
         XCTAssertEqual(json, #"{"body":{"pin":true},"id":3,"type":"page.request"}"#)
         XCTAssertEqual(try WireCoding.decode(Data(json.utf8)).message, .pageRequest(PageRequestBody(pin: true)))
     }
+
+    func testPagePin_OlderHostNeverGetsAPin() {
+        func supportsPin(_ caps: [String]) -> Bool {
+            let hostID = DeckCrypto.newHostID()
+            let remote = RemoteSession(mode: .connect(hostID: hostID), signer: SoftwareDeviceSigner(),
+                                       channelBinding: DeckCrypto.randomBytes(32), app: app,
+                                       device: DeviceInfo(kind: "ipad", name: "iPad"), now: 0)
+            _ = remote.start()
+            let hello = HelloBody(selected: 1, hostID: hostID,
+                                  app: AppInfo(name: "DeckHost", version: "0", build: "0"),
+                                  role: .host, capabilities: caps)
+            _ = remote.receive(try! WireCoding.encode(Envelope(re: 1, .hello(hello))), now: 0)
+            XCTAssertFalse(remote.requestPage(PageRequestBody(pin: true)).contains { _ in true },
+                           "nothing goes out before auth")
+            return remote.hostSupportsPagePin
+        }
+        XCTAssertTrue(supportsPin([PageRequest.capability, PageRequest.pinCapability]))
+        XCTAssertFalse(supportsPin([PageRequest.capability]))
+        XCTAssertFalse(supportsPin([PageRequest.pinCapability]), "pin needs page.request")
+    }
+
+    func testPagePin_RepeatedPinKeepsTheWayBack() {
+        let c = core(rules: [AutoPageRule(when: .appFront, app: "us.zoom.xos", page: "media")])
+        let link = Link(c, app: app)
+        link.tap("toHome")
+        link.advance(to: 20)
+        c.frontmostBundleID = "us.zoom.xos"
+        link.advance(to: 21)
+        XCTAssertEqual(link.shown, ["home", "media"])
+        pin(link, false)  // already unpinned: changes nothing
+        link.advance(to: 40)
+        c.frontmostBundleID = nil
+        link.advance(to: 41)
+        XCTAssertEqual(link.shown, ["home", "media", "home"], "back to the page before the rule")
+    }
 }

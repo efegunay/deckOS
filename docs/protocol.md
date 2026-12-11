@@ -329,6 +329,7 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   otomatik sayfa kuralları ve `idleHomeMinutes` dönüşü o bağlantı için durur. Sayfa tuşları,
   kaydırma ve sayfa noktaları çalışmaya devam eder. `false` ile ya da bağlantı bitince sabitleme
   kalkar; o an geçerli bir kural varsa bağlantı sessizleşince (15 sn) kuralın sayfasına gider.
+  Sabitleme açılıp kapanınca host kuraldan önceki sayfayı unutur: kural bitince geri dönülmez.
   Sabitleme sayfa değiştirmez, `page.show` göndermez, dokunuş sayılır ve Mac'te hiçbir şey
   çalıştırmaz. Remote seçimi kendinde saklar ve her bağlantıdan sonra yeniden gönderir. Yalnızca
   `pageRequest.v1` ilan eden host `pagePin.v1` ilan edebilir; ilan etmeyen eski host'a `pin`

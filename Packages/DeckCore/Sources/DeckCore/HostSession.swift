@@ -770,6 +770,8 @@ public final class HostConnection {
         if let pin = body.pin {
             // "Stay on this page" (7.3 "Sabitleme"): no page changes now; automatic moves stop
             // or resume. A rule that holds when the pin is lifted moves the iPad once it is quiet.
+            // Only a real change forgets the rule state; a repeated pin keeps the way back.
+            guard pin != pinned else { return [] }
             pinned = pin
             autoShown = nil
             pageBeforeAuto = nil
