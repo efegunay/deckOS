@@ -37,7 +37,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 | `action` | Aşağıdaki eylemlerden biri. Yoksa tuş boş ve devre dışıdır. |
 | `enabled` | İsteğe bağlı, varsayılan `true`. |
 | `vpn` | İsteğe bağlı, yalnızca `push` kutucuğunda: `"hide"` ise VPN'den bağlı iPad yalnızca başlığı ve "Gizli" yazısını görür (security.md 5.11). |
-| `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. |
+| `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. Yalnızca `key`: fader ya da döner kontrolde `true` ise yapılandırma geçersiz olur (her değer için Mac'te soru açılmaz). |
 
 `pages` birden çok sayfa tutabilir; iPad önce ilk sayfayı gösterir. Sayfalar arasında sayfa
 tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.

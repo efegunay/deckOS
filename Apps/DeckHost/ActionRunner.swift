@@ -95,8 +95,13 @@ final class ActionRunner {
     /// A validated fader or rotary input on a control with a value-taking action
     /// (`Action.acceptsValue`). The value is a number checked by DeckCore and goes to Mixr's API
     /// as a number, never into a command (K3).
+    ///
+    /// A control that asks for "confirm on Mac" never gets here (no prompt per value, K8):
+    /// DeckCore refuses it, and this checks again.
     func runInput(_ control: ControlConfig, event: InputEvent, completion: @escaping (Bool) -> Void) {
-        guard let action = control.action, action.acceptsValue else { return completion(false) }
+        guard let action = control.action, action.acceptsValue, !control.confirmOnMac else {
+            return completion(false)
+        }
         switch action {
         case .midi, .osc:
             completion(output?(control.controlID, event) ?? false)

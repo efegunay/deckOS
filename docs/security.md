@@ -136,6 +136,10 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
   onaylanınca çalışır. Varsayılan olarak kapalıdır; yalnızca geri alınamayan sistem
   eylemlerinde açık gelir: kapat, yeniden başlat, oturumu kapat, tüm uygulamaları kapat
   (karar 2026-12-10). Betik eylemleri zaten K4 ile ayrıca kilitlidir.
+- Onay yalnızca tuşlarda vardır. Fader ve döner hareket boyunca değer gönderir; her değer için
+  soru açılmaz. Bu yüzden `confirmOnMac` taşıyan fader/döner yapılandırması yüklenmez, böyle bir
+  kontrol (kodda kurulmuş olsa da) hiç çalışmaz ve DeckHost'un çalıştırıcısı da aynı koşulu
+  denetler.
 
 ## 4. Eşleştirme ve kimlik doğrulama
 
