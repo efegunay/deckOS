@@ -127,7 +127,7 @@ extension PageConfig {
         for variant in LayoutVariant.allCases {
             guard let given = layouts[variant] else { continue }
             let grid = variant.grid
-            var owner: [GridCell: String] = [:]   // cell -> stack name or control ID
+            var owner: [GridCell: CellOwner] = [:]
             for (id, slot) in given.sorted(by: { $0.key < $1.key }) {
                 guard let control = byID[id] else { throw ConfigError.invalidLayout(pageID: pageID, controlID: id) }
                 if let stack = control.stack {
@@ -143,7 +143,7 @@ extension PageConfig {
                       s.col <= grid.columns - s.colSpan, s.row <= grid.rows - s.rowSpan else {
                     throw ConfigError.invalidLayout(pageID: pageID, controlID: id)
                 }
-                let who = control.stack.map { "stack:" + $0 } ?? id
+                let who = control.stack.map(CellOwner.stack) ?? .control(id)
                 for cell in s.cells {
                     if let other = owner[cell], other != who {
                         throw ConfigError.invalidLayout(pageID: pageID, controlID: id)
@@ -153,6 +153,12 @@ extension PageConfig {
             }
         }
     }
+}
+
+/// Who holds a cell: tagged so a control ID can never equal a stack name.
+private enum CellOwner: Hashable {
+    case stack(String)
+    case control(String)
 }
 
 struct GridCell: Hashable {
