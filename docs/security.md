@@ -774,6 +774,42 @@ Mixr'la (bölüm 8) aynıdır.
   hesabındaki evi görür. VPN üzerinden de çalışır (tipli eylem, bölüm 9). "Mac'te onay iste"
   varsayılan kapalıdır.
 
+### 5.15 Codex kullanım limitleri
+
+`codex.fiveHour` ve `codex.sevenDay` kutucukları (protocol.md 7.6) Codex'in kullanım limitlerini
+Claude'unkiler gibi gösterir.
+
+- Kaynak yalnızca OpenAI'ın belgeli arayüzüdür: Codex CLI'ın `codex app-server` komutu (stdio
+  üzerinde satır başına bir JSON-RPC mesajı) ve onun `account/rateLimits/read` yöntemi ile
+  `account/rateLimits/updated` bildirimi. Belgesiz yollar (`~/.codex/auth.json`'daki jetonu okuyup
+  ChatGPT'nin iç uç noktasını çağırmak) kullanılmaz: DeckHost Codex'in oturum dosyalarını okumaz,
+  jeton görmez; oturumu ve ağ isteğini Codex kendisi yapar.
+- DeckHost app-server'ı yalnızca yapılandırmada bir `codex.*` kutucuğu varken başlatır, son kutucuk
+  kalkınca durdurur. DeckHost kapanınca app-server stdin'in kapandığını görüp çıkar.
+- Çalıştırılabilir dosya yalnızca sabit yollarda aranır (`CodexAppServer.executableCandidates`:
+  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app);
+  kabuk yok, PATH araması yok, argüman yalnızca `app-server`. Çocuğun PATH'i dosyanın klasörü ve
+  sabit sistem klasörleridir (npm başlatıcısı `node` arar). Bu, kullanıcının kendi kurduğu
+  programdır; ağdan ya da iPad'den gelen hiçbir değer yola, argümana ya da yazılan satıra girmez
+  (K3).
+- DeckHost'un yazdığı satırlar DeckCore'daki sabit metinlerdir: `initialize`, `initialized` ve
+  2 dakikada bir `account/rateLimits/read`. Konuşma (`thread/*`, `turn/*`) başlatılmaz, dosya ya da
+  komut yöntemi çağrılmaz, sunucudan gelen istekler cevaplanmaz. 20 sn içinde `initialize`
+  cevaplanmazsa ya da süreç çıkarsa 30 sn'den 10 dakikaya katlanan bekleyişle yeniden başlatılır.
+- App-server çıktısı güvenilmez girdidir: 256 KiB'tan uzun satır okunmadan atılır, stderr
+  okunmaz. `CodexAppServer.parse` yalnızca `primary`/`secondary` pencerelerinin `usedPercent`
+  (0-100'e sıkıştırılır), `windowDurationMins` (1 dk-31 gün, dışı atılır) ve `resetsAt`
+  (pozitif Unix saniyesi) alanlarını alır; plan, kredi, e-posta gibi alanlar çözülmez bile. Tip
+  tutmayan pencere atılır; `resetsAt` yoksa (API'de isteğe bağlı) pencere kalır, kutucuk yalnızca
+  yüzdeyi gösterir, sıfırlanma ve tempo göstermez. Sahte bir çıktı yalnızca ekrandaki sayıyı bozar.
+- Okuma hata dönerse (çoğunlukla Codex'e ChatGPT ile değil API anahtarıyla girilmiştir) kutucuk
+  "Limit okunamadı" yazar; daha önce limit okunduysa bu yazı üst üste üçüncü hatada çıkar, o
+  zamana kadar son limitler kalır. Codex bulunamazsa "Codex bulunamadı" yazar ve DeckHost 10
+  dakikada bir yeniden bakar. App-server hiç cevap vermeden çıkarsa (ör. `app-server`'ı olmayan
+  eski bir Codex CLI) "Codex başlamadı" yazar.
+- iPad'e yalnızca yüzde, sıfırlanma zamanı ve tempo gider. VPN üzerinden de gider; Claude
+  limitleri gibi gizli sayılmaz.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

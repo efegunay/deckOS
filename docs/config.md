@@ -83,6 +83,14 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 Mac'te bir şey olunca iPad'i bir sayfaya götüren kurallar. Kurallar yalnızca bu dosyadadır;
 iPad yalnızca kaydırma ve sayfa noktalarıyla sayfa isteyebilir (protocol.md 7.3, K1).
 
+Kuralları elle yazmak gerekmez: Mac panelinde **Otomatik sayfalar → Düzenle…** penceresi kural
+ekler, siler, sırasını değiştirir ve `settings.idleHomeMinutes`'ı seçer. Her değişiklik dosyaya
+hemen yazılır ve yeniden yüklemeden geçerli olur. Menü anahtarlarında olduğu gibi dosya düzenli
+biçimde yeniden yazılır: bilinmeyen alanlar ve okunurken atlanan bozuk kurallar düşer; yüklenemeyen
+dosyaya ya da elle değiştirilip yeniden yüklenmemiş kurallara yazılmaz (önce Yeniden yükle). Pencere aynı koşul için ikinci kuralı (yalnızca ilki çalışırdı),
+dosyada olmayan sayfayı ve paket kimliği gibi görünmeyen `app`'i reddeder. `app.front` için çalışan
+uygulamalardan seçilir ya da paket kimliği yazılır; dosyaya yalnızca paket kimliği gider.
+
 ```json
 "autoPages": [
   { "when": "claude.waiting", "page": "claude" },
@@ -165,6 +173,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 |---|---|
 | `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır; bu hızla ne zaman dolar (tempo çentiği, protocol.md 7.6) |
 | `claude.sevenDay` | Haftalık limit, aynı biçimde |
+| `codex.fiveHour`, `codex.sevenDay` | Codex'in 5 saatlik ve haftalık kullanım limiti, Claude'unkilerle aynı biçimde (tempo dahil). Mac'te Codex CLI kurulu ve ChatGPT ile giriş yapılmış olmalı; DeckHost `codex app-server`'ı yalnızca bu kutucuk varken çalıştırır (security.md 5.15) |
 | `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
 | `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
 | `claude.sessionList` | Claude Code oturumları: hangisi seni bekliyor (kırmızı), hangisi çalışıyor, hangisi boşta; proje klasör adı ve süre. Kutucuk 2 satır yükseklikte (`rowSpan`) ya da geniş olursa daha çok satır sığar |
