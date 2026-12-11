@@ -151,7 +151,7 @@ enum ClaudeBridge {
     }
 
     /// Per-tool-call events: they run in the background (`"async": true`) so Claude Code never
-    /// waits for the script on a tool call; the once-per-turn events stay in order (security.md 5.4).
+    /// waits for the script on a tool call; the other events stay synchronous and in order (security.md 5.4).
     static let asyncHookEvents: Set<String> = ["PreToolUse", "PostToolUse"]
 
     /// The `hooks` block for settings.json: every session-list event runs the hook script (3 s

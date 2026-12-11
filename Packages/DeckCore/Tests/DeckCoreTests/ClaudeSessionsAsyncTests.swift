@@ -51,4 +51,28 @@ final class ClaudeSessionsAsyncTests: XCTestCase {
         t.apply(event(.preToolUse), at: now)
         XCTAssertEqual(status(t), .running)
     }
+
+    func testLateToolEventAfterSessionEndDoesNotReviveSession() {
+        var t = ClaudeSessionTracker()
+        t.apply(event(.userPromptSubmit), at: now)
+        t.apply(event(.sessionEnd), at: now + 5)
+        t.apply(event(.postToolUse), at: now + 5.1)
+        XCTAssertNil(t.sessions["s1"])
+        t.apply(event(.sessionStart), at: now + 5.2)
+        XCTAssertEqual(status(t), .idle)
+    }
+
+    func testToolEventAfterSessionEndWindowStartsSession() {
+        var t = ClaudeSessionTracker()
+        t.apply(event(.sessionEnd), at: now)
+        t.apply(event(.preToolUse), at: now + 2)
+        XCTAssertEqual(status(t), .running)
+    }
+
+    func testClockGoingBackDoesNotHoldToolEvents() {
+        var t = ClaudeSessionTracker()
+        t.apply(event(.stop), at: now)
+        t.apply(event(.preToolUse), at: now - 100)
+        XCTAssertEqual(status(t), .running)
+    }
 }
