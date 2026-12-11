@@ -123,22 +123,14 @@ new upload before then (any `--update`) resets that.
 - The old "deckOS host identity" key in the login Keychain is not deleted. You can delete it by hand
   in Keychain Access if you like; the app does not delete it (security.md 4.1).
 
-## CI runner (Mac)
+## CI runner (Mac, retired)
 
-The `Apps (macOS)` job (deckOS) and mixr's `CI` job run on this Mac, not on GitHub's paid macOS
-machines. Setup is one-time:
+deckOS and Mixr are public (open source, MIT), so their macOS CI runs on GitHub's free hosted
+runners. A self-hosted runner must not serve a public repo: a fork PR can change the workflow and
+run its own code on that machine. Remove the old runner from the Mac once:
 
 ```sh
-cd ~/deckOS && git switch main && git pull --ff-only
-gh auth login            # if missing: brew install gh; so you do not paste a token
-./scripts/ci-runner.sh install
+cd ~/deckOS && ./scripts/ci-runner.sh uninstall
 ```
 
-- Jobs run as a hidden, non-admin user named `deckci` (LaunchDaemon). It cannot reach the login
-  Keychain or the signing identities; CI builds unsigned. Because on macOS every user can read the open files in
-  other home folders, the script suggests locking down your home folder
-  (`chmod go-rwx ~`); answer "Y".
-- Each runner is bound only to its own repo; the workflows do not run fork PRs.
-- When the Mac is off or asleep, jobs wait in the queue. In an emergency, Actions > workflow >
-  Run workflow > runner `github` (paid minutes).
-- Status: `./scripts/ci-runner.sh status`. Removal: `./scripts/ci-runner.sh uninstall`.
+`./scripts/ci-runner.sh status` should then show no runner. The script stays only for this removal.

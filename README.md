@@ -222,11 +222,16 @@ common cases:
 | `Packages/DeckCore/` | Swift package: protocol messages, input validation, config and action models (builds and tests on Linux) |
 | `Apps/DeckHost/` | Mac menu bar app |
 | `Apps/DeckRemote/` | iPad app |
-| `scripts/` | Install scripts, `pano-layout.py`, CI runner |
+| `scripts/` | Install and release scripts, `pano-layout.py` |
 | `project.yml` | XcodeGen spec (the `.xcodeproj` is generated) |
 
 Build and test DeckCore: `swift test --package-path Packages/DeckCore`. Build the apps on macOS:
 `xcodegen generate`, then build the `DeckHost` or `DeckRemote` scheme. Contributor notes:
 [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md).
+
+## License
+
+[MIT](LICENSE). Security issues: please report them privately (GitHub → Security → Report a
+vulnerability) rather than in a public issue.
 
 **Coming later:** an iPhone version and a visual page editor.
