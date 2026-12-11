@@ -1333,12 +1333,12 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
 
 - `scripts/release-host.sh` (on Efe's Mac) builds with `install-host.sh` (Developer ID, notarized,
   stapled .dmg), signs the .dmg with an EdDSA (ed25519) Sparkle key and writes a one-item feed
-  (`appcast.xml`) that is signed too. Both go to a release of the public, binaries-only repo
-  `efegunay/deckos-releases`; the source repo stays private. Sparkle cannot download from a private
-  repo without a token, and a token in the app would be readable by anyone with the .dmg. The
-  binary holds no secret (the team ID is public; keys are made on each Mac).
+  (`appcast.xml`) that is signed too. Both go to a release of this repo, which must be public
+  (open source, Efe 2026-12-11): Sparkle cannot download from a private repo without a token, and a
+  token in the app would be readable by anyone with the .dmg. The binary holds no secret (the team
+  ID is public; keys are made on each Mac).
 - DeckHost (Sparkle 2.10.1, pinned in `project.yml`) reads only
-  `https://github.com/efegunay/deckos-releases/releases/latest/download/appcast.xml` (HTTPS,
+  `https://github.com/efegunay/deckOS/releases/latest/download/appcast.xml` (HTTPS,
   `SUFeedURL`). `SURequireSignedFeed` and `SUVerifyUpdateBeforeExtraction` are on: a feed or a .dmg
   that does not verify is refused before it is opened. Sparkle checks the download's EdDSA
   signature against the installed copy's `SUPublicEDKey`, not the new one's; the only other path

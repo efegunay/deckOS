@@ -10,9 +10,9 @@
 # Runs on the Mac, from a clean main that matches origin/main. It runs install-host.sh (so this
 # Mac gets the same build), signs the .dmg and the feed with the Sparkle key from the login
 # Keychain (made here on the first run; back it up, see docs/release.md) and creates release
-# v<version> in the repo named by the feed URL in project.yml (DECKOS_UPDATE_FEED,
-# efegunay/deckos-releases: public, binaries only; the source repo stays private). Installed
-# copies read https://github.com/<repo>/releases/latest/download/appcast.xml
+# v<version> (tag on this commit) in the repo named by the feed URL in project.yml
+# (DECKOS_UPDATE_FEED, this repo; it must be public, Sparkle downloads without a token).
+# Installed copies read https://github.com/<repo>/releases/latest/download/appcast.xml
 # Needs everything install-host.sh needs, plus gh signed in (gh auth login).
 set -euo pipefail
 
@@ -46,11 +46,6 @@ git fetch --quiet origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
     || die "main is not origin/main. Run: git pull --ff-only"
 
-# The source repo is private: never publish into it, Sparkle could not download from there.
-source_repo="$(gh repo view --json nameWithOwner -q .nameWithOwner 2> /dev/null || true)"
-lower() { tr '[:upper:]' '[:lower:]' <<< "$1"; }
-[ "$(lower "$REPO")" != "$(lower "$source_repo")" ] || die "The release repo must not be the source repo."
-
 build="$(git rev-list --count HEAD)"
 if [ -z "$version" ]; then
     base="$(awk -F'"' '/^ *MARKETING_VERSION:/{print $2; exit}' project.yml)"
@@ -61,14 +56,11 @@ tag="v$version"
 
 if [ "$dry_run" -eq 0 ]; then
     gh auth status > /dev/null 2>&1 || die "gh is not signed in. Run: gh auth login"
-    if ! gh repo view "$REPO" > /dev/null 2>&1; then
-        say "Creating the public release repo $REPO (binaries only)"
-        gh repo create "$REPO" --public --add-readme \
-            --description "Signed deckOS Mac builds and the update feed (no source code)" > /dev/null
-    fi
     [ "$(gh repo view "$REPO" --json visibility -q .visibility)" = "PUBLIC" ] \
         || die "$REPO must be public: Sparkle downloads without a token."
     ! gh release view "$tag" --repo "$REPO" > /dev/null 2>&1 || die "$REPO already has $tag."
+    ! git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1 \
+        || die "The tag $tag already exists on origin."
 fi
 
 # Sparkle's tools come from the pinned package (project.yml), fetched into build/spm.
@@ -145,6 +137,7 @@ fi
 
 say "Publishing $tag to $REPO"
 gh release create "$tag" "$dmg" "$out/appcast.xml" --repo "$REPO" --latest \
+    --target "$(git rev-parse HEAD)" \
     --title "deckOS $version" \
     --notes "deckOS $version (build $build, $commit). Open the .dmg and drag deckOS to Applications. Installed copies update from the menu: Check for Updates…" \
     > /dev/null

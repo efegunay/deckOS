@@ -54,7 +54,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: deckOS shows your next events on the iPad's calendar tile. It only reads them.
         NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down, and to show and control what Music or Spotify plays on your Now Playing card.
         # Sparkle updates (security.md 14.2, AppUpdater.swift). The feed is the latest release
-        # of the public binaries-only repo; the key is set by the build scripts from the Sparkle
+        # of this (public) repo; the key is set by the build scripts from the Sparkle
         # key in the Mac's Keychain. Empty key = this copy does not update itself.
         SUFeedURL: $(DECKOS_UPDATE_FEED)
         SUPublicEDKey: $(DECKOS_SPARKLE_PUBLIC_KEY)
@@ -79,7 +79,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.host
         PRODUCT_NAME: DeckHost
         ENABLE_HARDENED_RUNTIME: YES
-        DECKOS_UPDATE_FEED: https://github.com/efegunay/deckos-releases/releases/latest/download/appcast.xml
+        DECKOS_UPDATE_FEED: https://github.com/efegunay/deckOS/releases/latest/download/appcast.xml
         DECKOS_SPARKLE_PUBLIC_KEY: ""
         # Developer ID + notarize via scripts/install-host.sh (security.md 14, docs/release.md).
         CODE_SIGN_STYLE: Automatic

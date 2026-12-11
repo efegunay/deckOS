@@ -51,7 +51,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   on Efe's Mac: separate `deckci` user, no forks).
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
   security.md 4.1, 14); `scripts/release-host.sh`, `Apps/DeckHost/AppUpdater.swift`, `SU*` keys in
-  `project.yml` (Sparkle updates, EdDSA key, public release repo; security.md 14.2).
+  `project.yml` (Sparkle updates, EdDSA key, release feed; security.md 14.2).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
   `ActionRunner.swift`, `MixrClient.swift`, `OBSClient.swift` (listener, Keychain, devices.json/config.json, action
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`

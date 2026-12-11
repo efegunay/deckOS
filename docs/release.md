@@ -99,7 +99,7 @@ gh auth login            # if missing: brew install gh; so you do not paste a to
 ## Releases and in-app updates
 
 The easy install for any Mac: open the latest `deckOS-<version>.dmg` from
-[efegunay/deckos-releases](https://github.com/efegunay/deckos-releases/releases/latest) and drag
+[Releases](https://github.com/efegunay/deckOS/releases/latest) and drag
 deckOS to Applications. No Terminal, no Xcode. Installed copies update themselves: deckOS menu >
 **Check for Updates…** (Sparkle also checks once a day and asks before it installs). Pairings and
 permissions stay (security.md 14.2).
@@ -116,8 +116,8 @@ creates the release. `--dry-run` does everything but publish.
 
 First run, once:
 
-1. `gh auth login` if gh is not signed in. The script creates the public repo
-   `efegunay/deckos-releases` (only .dmg files and the feed, never source code).
+1. `gh auth login` if gh is not signed in. The repo must be public (Sparkle downloads without a
+   token); the script stops otherwise.
 2. The script makes the Sparkle signing key in the login Keychain and prints how to back it up:
    `build/spm/artifacts/sparkle/Sparkle/bin/generate_keys -x ~/Desktop/sparkle-key.txt`. Put the
    file's text into your password manager, then delete the file. Without the key no later update
