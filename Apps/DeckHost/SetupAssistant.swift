@@ -305,6 +305,17 @@ enum ClaudeSetup {
             try? fm.removeItem(at: tmp)
             throw SetupError.writeFailed(code == 0 ? EIO : code)
         }
+        // Checked again right before the swap: a save during the script install or the backup
+        // is never overwritten (security.md 5.2).
+        let now: String?
+        do { now = try readSettings() } catch {
+            try? fm.removeItem(at: tmp)
+            throw error
+        }
+        guard (now ?? "") == plan.oldText else {
+            try? fm.removeItem(at: tmp)
+            throw SetupError.changed
+        }
         guard rename(tmp.path, real.path) == 0 else {
             let code = errno
             try? fm.removeItem(at: tmp)
