@@ -132,10 +132,10 @@ Pages whose controls deckOS generates from the Mac's current state. `controls` i
 { "pageID": "audio", "title": "Audio", "dynamic": "audio" }
 ```
 
-These pages are reached with normal page keys (e.g. `{ "type": "page", "pageID": "apps" }`);
-every dynamic page automatically has a "‹ Back" key at the bottom right.
+These pages are reached like any page: page dots, swipe, the page overview or a page key (e.g.
+`{ "type": "page", "pageID": "apps" }`). They have no "‹ Back" key; their menus do.
 
-**Apps (`apps`)**: Every open app visible in the Dock is a key (at most 13; "More ›" for the
+**Apps (`apps`)**: Every open app visible in the Dock is a key (at most 14; "More ›" for the
 rest). Pressing a key opens a menu:
 
 | Key | What it does |
@@ -152,7 +152,7 @@ changes in the meantime it does not quit a different app (security.md 5.1).
 for the rest). A column has a fader (app volume), a mute key and an output key. The output key
 opens a menu: "System Output" or one of the connected audio devices is chosen (the selected one
 carries a "Selected" badge). For Music and Spotify the menu also has "Play/Pause" (macOS asks for
-Automation permission on first use). The column on the right is the system output volume and "‹ Back".
+Automation permission on first use). The column on the right is the system output volume (two cells tall) and "More ›".
 
 - An app that stops playing stays in place as "Not playing" as long as it remains open on the Mac.
   Music and Spotify are shown while open even if they are not playing (for the play key).
