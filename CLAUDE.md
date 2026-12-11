@@ -31,6 +31,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 ## Done means
 - Run the brief's acceptance command (or let CI run it) and quote the result in the PR.
 - The PR's CI is green, once CI exists. Red: fix it, at most 2 rounds, then stop and report.
+- Codex reviews every PR on GitHub (rules in `AGENTS.md`). Before merging, read its comments:
+  fix real P0/P1 findings or answer why not; a security finding stays open until Efe decides.
 - Existing tests are locked (`.claude/hooks/test-lock.sh`). Fix code, not tests, unless the
   brief says "Tests: may change". New test files are fine.
 
