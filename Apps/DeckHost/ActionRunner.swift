@@ -15,6 +15,7 @@ final class ActionRunner {
                                                                .system, .mediaKey])
         .union(HostCore.mixrActions)
         .union(HostCore.obsActions)
+        .union(HostCore.outputActions)
 
     /// Mixr's API client; Mixr actions fail while it is nil or not connected.
     var mixr: MixrClient?
@@ -22,6 +23,11 @@ final class ActionRunner {
     var obs: OBSClient?
     /// Called after a Now Playing card button ran, so the card is read again soon (security.md 5.6).
     var onMediaCommand: (() -> Void)?
+    /// Builds and sends the MIDI/OSC messages for an input on a control (security.md 5.13);
+    /// false if they could not be sent. HostServer sets it: the values live in `HostCore.outputs`.
+    var output: ((_ controlID: String, _ event: InputEvent) -> Bool)?
+    /// Ends a held note on a control (key up, cancel, closed connection; K7).
+    var releaseOutput: ((_ controlID: String) -> Void)?
 
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "actions")
     /// Shortcuts, `pmset` and confirm prompts in flight (K8: one per control, at most 4).
@@ -65,9 +71,17 @@ final class ActionRunner {
             // Scene and input names come from the Mac's config; the iPad only said "down" (K3).
             guard let obs else { return completion(false) }
             obs.send(a, completion: completion)
+        case .midi, .osc:
+            // Channel, note, address and arguments come from the Mac's config (K3).
+            completion(output?(controlID, .key(.down)) ?? false)
         default:
             completion(false)
         }
+    }
+
+    /// A held action ended: its key went up, was cancelled, or its control changed (K7).
+    func release(controlID: String) {
+        releaseOutput?(controlID)
     }
 
     /// A validated fader or rotary input on a control with a value-taking action
@@ -75,7 +89,12 @@ final class ActionRunner {
     /// as a number, never into a command (K3).
     func runInput(_ control: ControlConfig, event: InputEvent, completion: @escaping (Bool) -> Void) {
         guard let action = control.action, action.acceptsValue else { return completion(false) }
-        runMixr(action, event: event, completion)
+        switch action {
+        case .midi, .osc:
+            completion(output?(control.controlID, event) ?? false)
+        default:
+            runMixr(action, event: event, completion)
+        }
     }
 
     // MARK: Mixr (protocol.md 9)

@@ -302,7 +302,9 @@ extension HostConfig {
                     guard action.supportedControlKinds.contains(control.kind) else {
                         throw ConfigError.actionNotSupported(controlID: control.controlID, kind: control.kind)
                     }
-                    guard action.hasValidFields else {
+                    // A held note cannot wait for "Run" on the Mac: its `up` may come first
+                    // and the note would never end (K7, security.md 5.13).
+                    guard action.hasValidFields, !(control.confirmOnMac && !action.runsOnce) else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {

@@ -714,7 +714,8 @@ da OSC dinlemez.
   olarak yazılır (ad çözülmez, IPv6 bölge `%en0` yok); yalnızca loopback, özel IPv4 (`10/8`,
   `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) ve IPv6 ULA (`fc00::/7`) kabul edilir.
   VPN aralıkları (`100.64/10`, `fd7a:115c:a1e0::/48`, bölüm 7) ULA içinde olsa da reddedilir;
-  IPv4-mapped IPv6 IPv4 sayılır. Başkası yapılandırmayı geçersiz kılar (`OSCTarget`). Böylece içe
+  IPv4-mapped IPv6 IPv4 sayılır. Başkası yapılandırmayı geçersiz kılar (`OSC.isAllowedHost`, DeckHost göndermeden önce
+  yeniden denetler). Böylece içe
   aktarılan bir yapılandırma internete paket yollatamaz. Özel bir aralık (ör. `10/8`) kullanıcının
   ağına göre bir iş ya da VPN ağına yönlenebilir; bu, Mac'te yazılmış bir hedef olduğu için kabul
   edildi. Port
