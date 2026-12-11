@@ -245,8 +245,12 @@ struct KeyPress: ViewModifier {
     func body(content: Content) -> some View {
         content
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                .onChanged { g in tap ? changed(g) : immediateDown() }
-                .onEnded { g in tap ? ended(g) : immediateUp() }, including: mask)
+                // The mode is fixed for the whole touch: a layout that changes `tap` under the
+                // finger never leaves a `down` without its `up` (K7).
+                .onChanged { g in
+                    if touch != nil || (tap && !isDown) { changed(g) } else { immediateDown() }
+                }
+                .onEnded { g in touch != nil ? ended(g) : immediateUp() }, including: mask)
             .onDisappear {
                 if tap {
                     finish(cancel: true)

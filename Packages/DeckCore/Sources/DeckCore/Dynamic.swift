@@ -207,9 +207,11 @@ public enum DynamicLayout {
         let cols = grid.columns
         let last = grid.columns * grid.rows - 1
         func key(_ slot: DynamicSlot, cell: Int) -> (DynamicSlot, ControlLayout) {
-            // Every generated key runs once (open a menu, quit, move, mute): `tap` (protocol.md 6.1).
-            (slot, ControlLayout(controlID: slot.controlID, kind: .key, col: cell % cols, row: cell / cols,
-                                 tap: true))
+            // Every generated key with an action runs once (open a menu, quit, move, mute): `tap`
+            // (protocol.md 6.1). Menu titles have no action.
+            let title = slot == .appMenuTitle || slot == .audioMenuTitle
+            return (slot, ControlLayout(controlID: slot.controlID, kind: .key, col: cell % cols,
+                                        row: cell / cols, tap: title ? nil : true))
         }
         func fader(_ slot: DynamicSlot, col: Int) -> (DynamicSlot, ControlLayout) {
             (slot, ControlLayout(controlID: slot.controlID, kind: .fader, col: col, row: 0))

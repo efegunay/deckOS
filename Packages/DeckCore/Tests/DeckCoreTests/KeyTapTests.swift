@@ -45,8 +45,10 @@ final class KeyTapTests: XCTestCase {
         ])
         let generated = l.pages.dropFirst().flatMap(\.controls)
         XCTAssertFalse(generated.isEmpty)
+        let titles: Set = [DynamicSlot.appMenuTitle.controlID, DynamicSlot.audioMenuTitle.controlID]
         for c in generated {
-            XCTAssertEqual(c.tap, c.kind == .key ? true : nil, c.controlID)
+            let expected: Bool? = c.kind == .key && !titles.contains(c.controlID) ? true : nil
+            XCTAssertEqual(c.tap, expected, c.controlID)
         }
         XCTAssertNil(l.pages[0].controls[0].tap, "a key without an action")
     }
