@@ -86,9 +86,10 @@ public enum LocalHTTP {
 
     /// A short response; the receiver closes the connection after it.
     public static func response(status: Int) -> Data {
-        let reason = [200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed",
+        let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed",
                       411: "Length Required", 413: "Payload Too Large", 415: "Unsupported Media Type",
-                      421: "Misdirected Request", 431: "Request Header Fields Too Large",
+                      421: "Misdirected Request", 429: "Too Many Requests",
+                      431: "Request Header Fields Too Large",
                       501: "Not Implemented"][status] ?? "Error"
         let body = status == 200 ? "{}" : ""
         return Data(("HTTP/1.1 \(status) \(reason)\r\nContent-Type: application/json\r\n"

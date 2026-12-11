@@ -20,7 +20,7 @@ struct TileView: View {
     let note: String?
     /// A short list, e.g. Claude Code sessions (protocol.md 7.6).
     let rows: [TileRow]?
-    /// Chart colour (protocol.md 7.6); orange when absent.
+    /// Chart colour, or the meter's without a chart (protocol.md 7.6); orange when absent.
     var tint: TileTint? = nil
     /// Apps by CPU share (protocol.md 7.6 `bars`, `mac.topApps`).
     var bars: [TileBar]? = nil
@@ -150,7 +150,10 @@ struct TileView: View {
 
     /// Like the Batteries widget: a ring with the value in it, the note under it.
     private func ring(_ value: Double, size: CGSize) -> some View {
-        let color: Color = ahead ? DeckStyle.danger : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
+        // A tint without a chart colours the meter (protocol.md 7.6 `push`).
+        let color: Color = ahead ? DeckStyle.danger
+            : tint != nil && mark == nil ? chartColor
+            : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
         let diameter = max(40, min(size.width - 36, size.height - 130))
         // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
         // shows the value as a percentage.

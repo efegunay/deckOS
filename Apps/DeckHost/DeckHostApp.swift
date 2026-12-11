@@ -46,6 +46,8 @@ final class HostController: ObservableObject {
     @Published var displayNames: [String] = []
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
     @Published var claudeBridgeNote: String?
+    /// The push row's note (security.md 5.11).
+    @Published var pushNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
     @Published var tokenReceiverError: String?
     /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
@@ -277,6 +279,18 @@ final class HostController: ObservableObject {
 
     func openLoginItemSettings() {
         LoginItem.openSystemSettings()
+    }
+
+    /// Copies a `curl` example for push tiles; `renew` writes a new token first (security.md 5.11).
+    func copyPushExample(renew: Bool = false) {
+        guard let example = server?.pushExample(renew: renew) else {
+            pushNote = "Token dosyası yazılamadı."
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(example, forType: .string)
+        pushNote = renew ? "Yeni token yazıldı, örnek panoda. Eski token artık çalışmaz."
+            : "curl örneği panoda. Token: ~/Library/Application Support/deckOS/push-auth"
     }
 
     // MARK: Permissions (security.md 10)
@@ -551,6 +565,15 @@ struct HostPanel: View {
             PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code köprüsü",
                      subtitle: controller.claudeBridgeNote) {
                 Button("Kur…") { controller.installClaudeBridge() }
+            }
+            // Push tiles (security.md 5.11): local scripts only, token in push-auth.
+            PanelRow(symbol: "arrow.down.to.line", tint: .purple, title: "İtilen değerler",
+                     subtitle: controller.pushNote ?? "Betikler 127.0.0.1:4318'e değer iter") {
+                Menu("Örnek") {
+                    Button("İtme örneğini kopyala") { controller.copyPushExample() }
+                    Button("Token'ı yenile") { controller.copyPushExample(renew: true) }
+                }
+                .fixedSize()
             }
             // security.md 5.5: off by default; only devices marked in the list above get prompts,
             // never over VPN. Any error leaves the question in the terminal.

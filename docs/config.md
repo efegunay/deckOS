@@ -413,6 +413,8 @@ vurgulu çizer.
 
 ### İtilen değerler (`push` kutucuğu)
 
+**Durum: çalışıyor.**
+
 Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.md 5.11):
 
 ```json

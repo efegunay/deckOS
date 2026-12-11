@@ -32,6 +32,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case clock = "clock"
     /// The regular apps that used the most CPU in the last minute (security.md 5.8, `mac.topApps`).
     case macTopApps = "mac.topApps"
+    /// A value a local script pushed to 127.0.0.1:4318 (security.md 5.11); the name is the
+    /// control's `push` field.
+    case push = "push"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -54,6 +57,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .calendarNext: return "Takvim"
         case .clock: return "Saat"
         case .macTopApps: return "En çok CPU"
+        case .push: return "Değer"
         }
     }
 }
@@ -253,6 +257,10 @@ public struct DashboardState: Equatable, Sendable {
     public var calendarAllowed = true
     /// Apps using the most CPU over the last 60 s; nil until sampled (security.md 5.8).
     public var topApps: [TopAppUsage]?
+    /// Values pushed by local scripts (security.md 5.11).
+    public var pushed = PushStore()
+    /// When `pushed` last changed or was pruned (Unix seconds), to hide an expired value.
+    public var pushNow: Double = 0
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -356,6 +364,9 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
         case .macTopApps:
             return TopAppsTracker.state(apps: topApps, title: title, iconHash: appIcon)
+        case .push:
+            // Filled per control from `pushed` (`pushState`); the source alone names no value.
+            return ControlState(title: title, subtitle: "Veri yok")
         }
     }
 

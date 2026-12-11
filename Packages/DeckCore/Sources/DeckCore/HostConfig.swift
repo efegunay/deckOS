@@ -137,11 +137,16 @@ public struct ControlConfig: Codable, Equatable, Sendable {
     public var show: DashboardSource?
     /// Smart stack name (protocol.md 7.6 "Yığın", config.md).
     public var stack: String?
+    /// The pushed value a `push` tile shows (security.md 5.11).
+    public var push: String?
+    /// `push` tiles only: `hide` sends only the title over VPN (security.md 5.11).
+    public var vpn: TileVPNRule?
 
     public init(controlID: String, kind: ControlKind, col: Int, row: Int, colSpan: Int = 1,
                 rowSpan: Int = 1, title: String? = nil, iconHash: String? = nil,
                 action: Action? = nil, enabled: Bool = true, confirmOnMac: Bool? = nil,
-                show: DashboardSource? = nil, stack: String? = nil) {
+                show: DashboardSource? = nil, stack: String? = nil, push: String? = nil,
+                vpn: TileVPNRule? = nil) {
         self.controlID = controlID
         self.kind = kind
         self.col = col
@@ -155,10 +160,12 @@ public struct ControlConfig: Codable, Equatable, Sendable {
         self.confirmOnMac = confirmOnMac ?? (action?.confirmsOnMacByDefault ?? false)
         self.show = show
         self.stack = stack
+        self.push = push
+        self.vpn = vpn
     }
 
     private enum CodingKeys: String, CodingKey {
-        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac, show, stack
+        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac, show, stack, push, vpn
     }
 
     public init(from decoder: Decoder) throws {
@@ -176,13 +183,21 @@ public struct ControlConfig: Codable, Equatable, Sendable {
                   enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
                   confirmOnMac: try c.decodeIfPresent(Bool.self, forKey: .confirmOnMac),
                   show: try c.decodeIfPresent(DashboardSource.self, forKey: .show),
-                  stack: try c.decodeIfPresent(String.self, forKey: .stack))
+                  stack: try c.decodeIfPresent(String.self, forKey: .stack),
+                  push: try c.decodeIfPresent(String.self, forKey: .push),
+                  vpn: try c.decodeIfPresent(TileVPNRule.self, forKey: .vpn))
     }
 
     public var layout: ControlLayout {
         ControlLayout(controlID: controlID, kind: kind, col: col, row: row,
                       colSpan: colSpan, rowSpan: rowSpan, stack: stack)
     }
+}
+
+/// What a tile sends over VPN (security.md 5.11).
+public enum TileVPNRule: String, Codable, Sendable {
+    /// Only the title.
+    case hide
 }
 
 public enum ConfigError: Error, Equatable, Sendable {
@@ -208,6 +223,8 @@ public enum ConfigError: Error, Equatable, Sendable {
     case gridTooSmallForDynamicPage
     /// A smart stack breaks a rule of protocol.md 7.6 "Yığın" (name, 2-6 keys, one frame, overlap).
     case invalidStack(pageID: String, stack: String)
+    /// `push` and `vpn` need `"show": "push"` and a valid name (security.md 5.11).
+    case invalidPush(controlID: String)
 }
 
 extension HostConfig {
@@ -260,6 +277,13 @@ extension HostConfig {
                 }
                 if control.show != nil, control.kind != .key {
                     throw ConfigError.dashboardNeedsKey(controlID: control.controlID)
+                }
+                if control.show == .push {
+                    guard let name = control.push, PushEndpoint.isValidName(name) else {
+                        throw ConfigError.invalidPush(controlID: control.controlID)
+                    }
+                } else if control.push != nil || control.vpn != nil {
+                    throw ConfigError.invalidPush(controlID: control.controlID)
                 }
                 if let action = control.action {
                     guard action.supportedControlKinds.contains(control.kind) else {
@@ -326,6 +350,11 @@ extension HostConfig {
         Set(pages.flatMap(\.controls).filter(\.enabled).compactMap(\.action)
             .flatMap(\.requiredPermissions))
             .union(pages.contains { $0.dynamic == .apps } ? [.accessibility] : [])
+    }
+
+    /// Names that `push` tiles show; pushes to any other name get 404 (security.md 5.11).
+    public var pushNames: Set<String> {
+        Set(pages.flatMap(\.controls).filter { $0.show == .push }.compactMap(\.push))
     }
 
     public func control(id: String) -> ControlConfig? {
