@@ -14,8 +14,9 @@ final class ClaudeHookScriptTests: XCTestCase {
     var home: URL!
 
     override func setUpWithError() throws {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("dk\(UInt32.random(in: 0...UInt32.max))")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        home = try Self.makeShortHome()
+        // The socket path the script builds from HOME must fit sun_path (104 bytes on macOS).
+        XCTAssertTrue(ClaudePermission.fitsSunPath(socketPath), "test socket path too long: \(socketPath)")
     }
 
     override func tearDownWithError() throws {
@@ -151,7 +152,32 @@ final class ClaudeHookScriptTests: XCTestCase {
         XCTAssertEqual(outPipe.fileHandleForReading.readDataToEndOfFile(), Data())
     }
 
+    /// A long socket path is a clear error from the fake host, never a crash of the test process.
+    func testFakeHostRejectsAPathThatDoesNotFitSunPath() throws {
+        let long = home.appendingPathComponent(String(repeating: "x", count: ClaudePermission.sunPathBytes)).path
+        XCTAssertThrowsError(try FakeDeckHost(path: long, answer: "allow")) { error in
+            XCTAssertEqual(error as? FakeDeckHost.PathTooLong, FakeDeckHost.PathTooLong(path: long))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: long))
+    }
+
     // MARK: Helpers
+
+    /// A short, unique, owner-only HOME under /tmp. FileManager.temporaryDirectory on macOS is
+    /// the long per-user /var/folders/... path (it ignores TMPDIR), and with the fixed
+    /// "Library/Application Support/deckOS/run/claude.sock" under it the socket path passes the
+    /// 104-byte sun_path limit. mkdtemp makes the folder with mode 0700 and a random name.
+    static func makeShortHome() throws -> URL {
+        var template = Array("/tmp/dk.XXXXXX".utf8CString)
+        let made = template.withUnsafeMutableBufferPointer { buf -> Bool in
+            guard let base = buf.baseAddress else { return false }
+            return mkdtemp(base) != nil
+        }
+        guard made else { throw CocoaError(.fileWriteUnknown) }
+        // /tmp is a link to /private/tmp on macOS; the script's `! -L` check looks only at the
+        // run folder itself, so the link in the prefix does not matter.
+        return URL(fileURLWithPath: String(cString: template), isDirectory: true)
+    }
 
     func requireCurl() throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/curl") else {
@@ -219,7 +245,13 @@ final class FakeDeckHost: @unchecked Sendable {
     /// With `hang`, set once the client closed its end without getting an answer.
     var peerClosed: Bool { lock.lock(); defer { lock.unlock() }; return _peerClosed }
 
+    /// The socket path does not fit `sun_path` with its NUL.
+    struct PathTooLong: Error, Equatable { let path: String }
+
     init(path: String, answer: String, status: Int = 200, hang: Bool = false) throws {
+        var addr = sockaddr_un()
+        // Checked before anything is made: copying a longer path would overrun sun_path.
+        guard path.utf8.count < MemoryLayout.size(ofValue: addr.sun_path) else { throw PathTooLong(path: path) }
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
                                                 withIntermediateDirectories: true)
         #if canImport(Glibc)
@@ -228,7 +260,6 @@ final class FakeDeckHost: @unchecked Sendable {
         let s = socket(AF_UNIX, SOCK_STREAM, 0)
         #endif
         guard s >= 0 else { throw CocoaError(.fileWriteUnknown) }
-        var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         #if canImport(Darwin)
         addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
