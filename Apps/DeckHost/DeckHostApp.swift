@@ -51,6 +51,8 @@ final class HostController: ObservableObject {
     @Published var displayNames: [String] = []
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
     @Published var claudeBridgeNote: String?
+    /// Whether Claude Code has the deckOS settings and scripts (SetupAssistant.swift); nil until checked.
+    @Published var claudeSetUp: Bool?
     /// The push row's note (security.md 5.11).
     @Published var pushNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
@@ -110,8 +112,15 @@ final class HostController: ObservableObject {
             // Opened outside launchd while "Open at Login" is on: let launchd's copy take over
             // once this one has launched (security.md 14.1).
             DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() }
-            // Ask once at launch if a configured key needs it; the menu explains it later.
-            if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
+            // First launch with nothing paired: the setup assistant explains the permissions.
+            if SetupWindow.shouldOpenAtLaunch(devices: devices) {
+                DispatchQueue.main.async { [weak self] in
+                    if let self { SetupWindow.shared.show(controller: self) }
+                }
+            } else if missingPermissions.contains(.accessibility) {
+                // Ask once at launch if a configured key needs it; the menu explains it later.
+                Permissions.requestAccessibility()
+            }
         } catch {
             status = "Could not prepare the host key: \(error)"
         }
@@ -422,7 +431,7 @@ final class HostController: ObservableObject {
     }
 
     /// Writes the status line bridge and hook script and copies the `statusLine`, `env` and
-    /// `hooks` settings for `~/.claude/settings.json` (protocol.md 7.6, security.md 5.2-5.4). DeckHost never edits that file itself.
+    /// `hooks` settings for `~/.claude/settings.json` (protocol.md 7.6, security.md 5.2-5.4), for "Copy Settings Instead"; nothing is written to that file here.
     func installClaudeBridge() {
         do {
             let setting = try ClaudeBridge.install()
@@ -432,6 +441,18 @@ final class HostController: ObservableObject {
         } catch {
             claudeBridgeNote = "Could not write the bridge: \(error.localizedDescription)"
         }
+    }
+
+    /// Checks Claude Code's settings for the panel row, off the main queue (reads settings.json).
+    func updateClaudeSetUp() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let done = ClaudeSetup.check().isSetUp
+            DispatchQueue.main.async { self?.claudeSetUp = done }
+        }
+    }
+
+    func openSetupAssistant(step: SetupStep? = nil) {
+        SetupWindow.shared.show(controller: self, step: step)
     }
 
     /// Copies the two Terminal lines that register DeckHost as the `deckos` channel and add the
@@ -524,6 +545,7 @@ struct HostPanel: View {
         .onAppear {
             controller.loginItemError = nil
             controller.updateLoginItem()
+            controller.updateClaudeSetUp()
         }
         // A half-finished "remove?" does not wait for the next time the panel opens.
         .onDisappear { confirmRemove = nil }
@@ -735,9 +757,10 @@ struct HostPanel: View {
     /// Dashboard tiles read Claude Code's status line through this bridge (protocol.md 7.6).
     private var claudeSection: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // The setup assistant's Claude Code step: diff, then write on request (security.md 5.2).
             PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code Bridge",
-                     subtitle: controller.claudeBridgeNote) {
-                Button("Set Up…") { controller.installClaudeBridge() }
+                     subtitle: claudeSetUpNote) {
+                Button("Set Up…") { controller.openSetupAssistant(step: .claude) }
             }
             // Push tiles (security.md 5.11): local scripts only, token in push-auth.
             PanelRow(symbol: "arrow.down.to.line", tint: .purple, title: "Pushed Values",
@@ -771,6 +794,12 @@ struct HostPanel: View {
             }
         }
         .modifier(Grouped())
+    }
+
+    /// Live state first; the last "Copy Settings Instead" note while not connected.
+    private var claudeSetUpNote: String? {
+        if controller.claudeSetUp == true { return "Connected" }
+        return controller.claudeBridgeNote ?? (controller.claudeSetUp == false ? "Not connected" : nil)
     }
 
     /// What the replies row says under its title (security.md 5.16).
@@ -829,6 +858,7 @@ struct HostPanel: View {
 
     private var footer: some View {
         VStack(spacing: 0) {
+            MenuRow(title: "Setup Assistant…") { controller.openSetupAssistant() }
             MenuRow(title: "Open Configuration…") { controller.editConfig() }
             MenuRow(title: "Reload", shortcut: "⌘R") { controller.reloadConfig() }
                 .keyboardShortcut("r")
