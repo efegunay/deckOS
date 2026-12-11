@@ -114,6 +114,9 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var raise: Bool?
     /// Bar list, at most `TopAppsTracker.maxApps` rows (protocol.md 7.6, `mac.topApps` tiles only).
     public var bars: [TileBar]?
+    /// The thing the key controls is on now (OBS scene live, recording; protocol.md 7.6 `active`).
+    /// Only `true` or absent.
+    public var active: Bool?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -124,7 +127,7 @@ public struct ControlState: Codable, Equatable, Sendable {
                 note: String? = nil, rows: [TileRow]? = nil, media: NowPlaying? = nil,
                 weather: WeatherCard? = nil, tint: TileTint? = nil,
                 calendar: CalendarCard? = nil, clock: ClockCard? = nil, raise: Bool? = nil,
-                bars: [TileBar]? = nil) {
+                bars: [TileBar]? = nil, active: Bool? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -143,6 +146,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.clock = clock
         self.raise = raise
         self.bars = bars
+        self.active = active
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -166,6 +170,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.clock.apply(to: &s.clock)
         patch.raise.apply(to: &s.raise)
         patch.bars.apply(to: &s.bars)
+        patch.active.apply(to: &s.active)
         return s
     }
 }
@@ -273,6 +278,7 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var clock: PatchField<ClockCard>
     public var raise: PatchField<Bool>
     public var bars: PatchField<[TileBar]>
+    public var active: PatchField<Bool>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
@@ -283,7 +289,7 @@ public struct ControlStatePatch: Equatable, Sendable {
                 weather: PatchField<WeatherCard> = .unchanged, tint: PatchField<TileTint> = .unchanged,
                 calendar: PatchField<CalendarCard> = .unchanged,
                 clock: PatchField<ClockCard> = .unchanged, raise: PatchField<Bool> = .unchanged,
-                bars: PatchField<[TileBar]> = .unchanged) {
+                bars: PatchField<[TileBar]> = .unchanged, active: PatchField<Bool> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -302,6 +308,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.clock = clock
         self.raise = raise
         self.bars = bars
+        self.active = active
     }
 }
 
@@ -320,12 +327,13 @@ extension ControlStatePatch {
                   rows: field(old.rows, new.rows), media: field(old.media, new.media),
                   weather: field(old.weather, new.weather), tint: field(old.tint, new.tint),
                   calendar: field(old.calendar, new.calendar), clock: field(old.clock, new.clock),
-                  raise: field(old.raise, new.raise), bars: field(old.bars, new.bars))
+                  raise: field(old.raise, new.raise), bars: field(old.bars, new.bars),
+                  active: field(old.active, new.active))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars, active }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -352,6 +360,7 @@ extension ControlStatePatch: Codable {
         clock = try field(.clock)
         raise = try field(.raise)
         bars = try field(.bars)
+        active = try field(.active)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -381,6 +390,7 @@ extension ControlStatePatch: Codable {
         try put(clock, .clock)
         try put(raise, .raise)
         try put(bars, .bars)
+        try put(active, .active)
     }
 }
 

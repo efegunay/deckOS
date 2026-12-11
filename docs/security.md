@@ -60,14 +60,17 @@ Remote → host yönünde izinli mesajların tam listesi:
 - Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
 - Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
   (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `page.request`
-  (`next`/`previous` ya da host'un verdiği gizli olmayan bir `pageID`), `ping`, `pong`.
+  (`next`/`previous`, host'un verdiği gizli olmayan bir `pageID` ya da sabitleme için `pin`
+  boolean'ı), `ping`, `pong`.
 
 Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
 anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
 komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
 eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. `page.request` eylem değildir: yalnızca o
 bağlantının gösterdiği sayfayı değiştirmeyi ister, Mac'te bir şey çalıştırmaz; hangi sayfanın
-gösterileceğine host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3). Bu
+gösterileceğine host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3).
+`pin` yalnızca host'un o bağlantıyı kendiliğinden taşımasını (otomatik sayfa, boşta dönüş) durdurur
+ya da yeniden başlatır; sayfa seçmez, kural taşımaz, kuralları değiştirmez (K2). Bu
 listeye ekleme yapan her değişiklik bu belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
 olmayan değeri reddeder.
 
@@ -621,7 +624,8 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 
 - Kurallar (`autoPages`) yalnızca Mac'teki yapılandırmadadır (K2) ve yalnızca bir bağlantının
   gösterdiği sayfayı değiştirir; hiçbir eylem çalıştırmaz. iPad yalnızca kaydırma ve sayfa
-  noktalarıyla `page.request` gönderebilir; o da eylem değildir ve host karar verir (K1). İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
+  noktalarıyla `page.request` gönderebilir; o da eylem değildir ve host karar verir (K1). "Bu
+  sayfada kal" (`pin`) yalnızca o bağlantı için otomatik geçişleri durdurur; kurallar Mac'te kalır. İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
 - `app.front` için DeckHost öndeki uygulamanın paket kimliğini `NSWorkspace`'ten okur (ek izin
   gerekmez); bu kimlik iPad'e gönderilmez, günlüğe yazılmaz.
 - Gece saati iPad'de yereldir, Mac'e bir şey göndermez. Bir izin sorusu kartı açıkken gösterilmez,
@@ -676,9 +680,9 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   genel parola, servis `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; bölüm 4.1)
   saklanır; yetkisiz derlemede giriş Keychain'i kullanılır; config.json'a, günlüğe ya da iPad'e gitmez. Kimlik doğrulama obs-websocket'in
   meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
-  üzerinden gitmez. Hesap DeckCore'da (`OBSAuth`), test vektörüyle.
+  üzerinden gitmez. Hesap DeckCore'da (`OBSProtocol.authResponse`), obs-websocket belgesindeki örnekle test edilir.
 - Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
-  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetSceneList`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetCurrentProgramScene`,
   `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
   Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
   `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
@@ -688,7 +692,7 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   parolanın tuzlu özetidir, çevrimdışı denemeye açıktır. Etki OBS'i yönetmekle sınırlı olduğu için
   kabul edildi (T12); menü güçlü bir parola önerir. İçe aktarılan bir yapılandırmanın `obsPort`'u
   da aynı riski taşır (yalnızca `127.0.0.1`, parola özeti); aynı kabul geçerlidir.
-- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSName`); tutmayan
+- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSProtocol.isValidName`); tutmayan
   yapılandırma yüklenmez.
 - OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
   bilinmeyen op ve olay yok sayılır. Sahne adları yalnızca yapılandırmadakiyle karşılaştırılır;
@@ -714,7 +718,8 @@ da OSC dinlemez.
   olarak yazılır (ad çözülmez, IPv6 bölge `%en0` yok); yalnızca loopback, özel IPv4 (`10/8`,
   `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) ve IPv6 ULA (`fc00::/7`) kabul edilir.
   VPN aralıkları (`100.64/10`, `fd7a:115c:a1e0::/48`, bölüm 7) ULA içinde olsa da reddedilir;
-  IPv4-mapped IPv6 IPv4 sayılır. Başkası yapılandırmayı geçersiz kılar (`OSCTarget`). Böylece içe
+  IPv4-mapped IPv6 IPv4 sayılır. Başkası yapılandırmayı geçersiz kılar (`OSC.isAllowedHost`, DeckHost göndermeden önce
+  yeniden denetler). Böylece içe
   aktarılan bir yapılandırma internete paket yollatamaz. Özel bir aralık (ör. `10/8`) kullanıcının
   ağına göre bir iş ya da VPN ağına yönlenebilir; bu, Mac'te yazılmış bir hedef olduğu için kabul
   edildi. Port
@@ -724,7 +729,8 @@ da OSC dinlemez.
   NUL/kontrol karakteri yok, `T`/`F`; en fazla 8 argüman);
   fader ve döner yalnızca tek bir `f` (0...1, ya da `min`-`max` aralığına doğrusal) ekler. Paket en
   fazla 1 KiB; kontrol başına saniyede 30 paket (fader sınırı, protocol.md 2).
-- Yanıt beklenmez, gelen UDP okunmaz. Gönderim hatası tuşta "action_failed" olur.
+- Yanıt beklenmez, gelen UDP okunmaz. Hedefe yol yoksa (UDP akışı bekliyor ya da kapandı) basış tuşta "action_failed" olur ve akış
+  sonraki basışta yeniden kurulur; kayıp datagram fark edilmez.
 
 ### 5.14 HomeKit (DeckHome yardımcısı)
 
@@ -972,6 +978,11 @@ sorunun cevabı sayılmıyor (terminalde soru açık kalıyor). Biri tutmazsa ko
 - Mixr tarafı sınırları: satır 64 KiB, en fazla 4 istemci, okumayan istemci 1 MiB'ta kapatılır,
   `hello` önce gelmezse bağlantı kapanır. Canlı başka bir soket ya da soket olmayan bir dosya
   silinmez.
+- Mikrofon (2026-12-11): API sistem giriş cihazını sessize alıp açabilir. Aynı kullanıcının bir
+  süreci bunu yapabilir; mikrofonun sesini okuyamaz, yalnızca sessiz ayarını değiştirir. Bas-konuş
+  tutuşu bir kiralamadır: en fazla 10 s, yenilenmezse ve her durumda 60 s sonunda, bağlantı
+  kapanınca ya da uykudan uyanınca mikrofon yeniden sessize alınır. iPad bu eylemi yalnızca
+  Mac'te tanımlı bir tuşla tetikler (K2); ağdan değer gelmez.
 
 ## 9. Uzaktan erişim (VPN)
 

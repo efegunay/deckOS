@@ -28,6 +28,12 @@ final class MixrClient {
     /// When the current connection sent `hello`; one that gets no answer is dropped.
     private var helloSentAt: Date?
 
+    /// Push-to-talk is on: the lease is renewed every second (protocol.md 9.2, 9.4).
+    private var talking = false
+    private var talkTimer: Timer?
+    /// The `input.get` sent after `hello`; its answer shows Mixr knows `input.*`.
+    private var inputProbeID: Int?
+
     /// Most bytes queued for Mixr before the connection is treated as stuck.
     private static let maxUnsentBytes = 256 * 1024
 
@@ -72,6 +78,33 @@ final class MixrClient {
             break
         }
         if state != before { onChange() }
+    }
+
+    // MARK: Push-to-talk (protocol.md 9.2 `input.setMuted` `holdSeconds`, security.md 8)
+
+    /// Opens the default microphone while `on`: a short lease renewed every second, so Mixr
+    /// mutes it by itself if DeckHost stops (crash, hang). `false` mutes it at once.
+    func setTalking(_ on: Bool) {
+        guard on != talking else { return }
+        talking = on
+        talkTimer?.invalidate()
+        talkTimer = nil
+        guard on else {
+            // An older Mixr without the input API never had the microphone opened.
+            if state.input != nil { send(.inputSetMuted(muted: true, holdSeconds: nil)) }
+            return
+        }
+        renewTalk()
+        let timer = Timer(timeInterval: MixrAPI.talkRenewSeconds, repeats: true) { [weak self] _ in
+            self?.renewTalk()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        talkTimer = timer
+    }
+
+    private func renewTalk() {
+        guard talking, state.input?.canMute == true else { return }
+        send(.inputSetMuted(muted: false, holdSeconds: MixrAPI.talkLeaseSeconds))
     }
 
     // MARK: Connection
@@ -133,6 +166,7 @@ final class MixrClient {
         readSource = nil
         fd = -1
         helloID = nil
+        inputProbeID = nil
         let waiting = pending
         pending.removeAll()
         for completion in waiting.values { completion(false) }
@@ -201,14 +235,24 @@ final class MixrClient {
             }
             state.connected = true
             log.notice("Connected to Mixr")
-            // Initial state, then events keep it current (protocol.md 9.3).
+            // Initial state, then events keep it current (protocol.md 9.3). The `input` topic is
+            // asked for only once Mixr answered `input.get`: an older Mixr refuses unknown topics.
             for request: MixrRequest in [.subscribe(MixrTopic.allCases), .appsList, .outputGet, .devicesList] {
                 write(request.line(id: takeID()))
             }
+            let probe = takeID()
+            inputProbeID = probe
+            write(MixrRequest.inputGet.line(id: probe))
             onChange()
             return
         }
         guard state.connected else { return disconnect("message before hello") }
+        if let re = message.re, re == inputProbeID {
+            inputProbeID = nil
+            if case .input = message {
+                write(MixrRequest.subscribe(MixrTopic.allCases + [.input]).line(id: takeID()))
+            }
+        }
         if let re = message.re, let completion = pending.removeValue(forKey: re) {
             if case .error(_, let code) = message {
                 log.notice("Mixr refused a request: \(code, privacy: .public)")

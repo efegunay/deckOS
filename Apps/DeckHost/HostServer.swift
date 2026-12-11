@@ -23,6 +23,8 @@ final class HostServer {
         case desktopChanged
         /// The local OTLP receiver could not start (menu text).
         case tokenReceiverChanged
+        /// OBS connected, closed or refused the password (security.md 5.12).
+        case obsChanged
         /// A device finished auth or a connection closed (menu: who is connected).
         case connectionsChanged
         /// The Claude permission socket opened or failed (menu text, security.md 5.5).
@@ -47,6 +49,10 @@ final class HostServer {
     private var frontmostObserver: NSObjectProtocol?
     private let runner = ActionRunner()
     private let mixr = MixrClient()
+    /// OBS Studio over obs-websocket on 127.0.0.1 (security.md 5.12).
+    private let obs = OBSClient()
+    /// MIDI through a virtual source, OSC over UDP to configured addresses (security.md 5.13).
+    private let outputs = OutputSender()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
@@ -82,7 +88,22 @@ final class HostServer {
         core.supportedActions = ActionRunner.supported
         core.grantedPermissions = Permissions.granted()
         runner.mixr = mixr
+        runner.obs = obs
         runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
+        runner.output = { [weak self] controlID, event in
+            guard let self else { return false }
+            let messages = self.core.outputMessages(controlID: controlID, event: event)
+            let ok = self.outputs.send(messages)
+            if !messages.isEmpty { self.broadcastStates() }
+            return ok
+        }
+        runner.releaseOutput = { [weak self] controlID in
+            guard let self else { return }
+            let messages = self.core.releaseOutput(controlID: controlID)
+            guard !messages.isEmpty else { return }
+            _ = self.outputs.send(messages)
+            self.broadcastStates()
+        }
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -111,6 +132,14 @@ final class HostServer {
             }
         }
         mixr.start()
+        // OBS state drives `obs.*` keys: `active`, badge (security.md 5.12).
+        obs.onChange = { [weak self] in
+            guard let self else { return }
+            self.core.obs = self.obs.state
+            self.onEvent(.obsChanged)
+            self.broadcastStates()
+        }
+        obs.configure(actions: core.config.obsActions, port: core.config.settings.effectiveOBSPort)
         // Apps and displays drive the dynamic pages; remotes get a `state.patch` (7.5).
         desktop.onChange = { [weak self] state in
             guard let self else { return }
@@ -340,6 +369,20 @@ final class HostServer {
         }
     }
 
+    /// OBS status for the menu (security.md 5.12); nil while no key uses OBS.
+    var obsStatus: String? {
+        guard !core.config.obsActions.isEmpty else { return nil }
+        switch obs.state.connection {
+        case .closed: return "OBS kapalı ya da WebSocket sunucusu kapalı (Araçlar → WebSocket Sunucu Ayarları)"
+        case .badPassword: return "Parola yanlış ya da girilmedi"
+        case .connected:
+            return obs.authenticationOff ? "Bağlı. Uyarı: OBS'te parola kapalı, açman önerilir" : "Bağlı"
+        }
+    }
+
+    /// The menu stored a new OBS password: connect again.
+    func obsPasswordChanged() { obs.passwordChanged() }
+
     /// Why the Claude Code token receiver is not running, for the menu.
     var tokenReceiverFailure: String? { tokens.failure }
 
@@ -365,6 +408,10 @@ final class HostServer {
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
         configureWeather(config)
         configurePush(config)
+        obs.configure(actions: config.obsActions, port: config.settings.effectiveOBSPort)
+        // Notes of removed controls end; UDP flows to addresses no longer used close.
+        _ = outputs.send(core.pruneOutputs())
+        outputs.keepOSC(targets: Self.oscTargets(config))
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)
@@ -372,6 +419,7 @@ final class HostServer {
         codex.enabled = Self.hasCodexTile(config)
         loadIcons()
         broadcastChange(previous: previous)
+        updateTalk()
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
         // `claudeApprovals` turned off: open prompts get `none` and every card closes
         // (`cancelled`, security.md 5.5). Turned on: nothing is open yet.
@@ -381,6 +429,14 @@ final class HostServer {
             }
         }
         syncClaudePrompts()
+    }
+
+    /// `host|port` of every `osc.send` key in the config.
+    static func oscTargets(_ config: HostConfig) -> Set<String> {
+        Set(config.pages.flatMap(\.controls).compactMap { control in
+            guard case .osc(let o)? = control.action else { return nil }
+            return "\(o.host)|\(o.port)"
+        })
     }
 
     // MARK: Remote access (security.md 9)
@@ -649,8 +705,10 @@ final class HostServer {
             self?.channels.send(text, to: channelID) ?? false
         }
         driver.onEvent = { [weak self] output in self?.handle(output) }
+        driver.onInput = { [weak self] in self?.updateTalk() }
         driver.onClose = { [weak self] in
             self?.connections[key] = nil
+            self?.updateTalk()
             self?.onEvent(.connectionsChanged)
         }
         connections[key] = driver
@@ -671,12 +729,23 @@ final class HostServer {
             // Every device sees the same target (security.md 5.16).
             broadcastStates()
             onEvent(.claudePermissionsChanged)
-        case .send, .close, .runAction, .runInput, .runDynamic, .claudeReply:
+        case .send, .close, .runAction, .runInput, .runDynamic, .claudeReply,
+             .releaseAction:
             break   // handled by the driver
         }
     }
 
+    /// Push-to-talk (protocol.md 9.4, security.md 8): the microphone stays open while any
+    /// connection holds a `mixr.input.talk` key. Checked after every received frame, every
+    /// close, every config change and every tick, so `up`, `cancel`, a dropped iPad and a
+    /// removed key all close it; Mixr also closes it by itself when renewals stop.
+    private func updateTalk() {
+        let holding = connections.values.contains { $0.session?.holdsTalkKey == true }
+        mixr.setTalking(holding)
+    }
+
     private func tick() {
+        updateTalk()
         let now = Self.now
         for driver in Array(connections.values) {
             if let session = driver.session {
@@ -752,6 +821,8 @@ final class ConnectionDriver {
     var onEvent: (HostOutput) -> Void = { _ in }
     /// Writes a fixed reply to a channel helper (`ClaudeChannelServer.send`); false = failed.
     var sendClaudeReply: (_ channelID: Int, _ text: String) -> Bool = { _, _ in false }
+    /// After each received frame was handled (push-to-talk follows the pressed keys).
+    var onInput: () -> Void = {}
     var onClose: () -> Void = {}
     private var closed = false
 
@@ -805,6 +876,7 @@ final class ConnectionDriver {
             switch meta?.opcode {
             case .text?:
                 self.perform(self.session?.receive(content ?? Data(), now: HostServer.now) ?? [])
+                self.onInput()
             case .ping?, .pong?:
                 break
             case .close?, nil:
@@ -849,6 +921,9 @@ final class ConnectionDriver {
                           self.core.config.control(id: controlID)?.action == control.action else { return }
                     self.sendReply(channelID, text, controlID, inputID)
                 }
+            
+            case .releaseAction(let controlID):
+                runner.release(controlID: controlID)
             case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered, .claudeTargetChanged:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
@@ -915,9 +990,10 @@ final class ConnectionDriver {
         closed = true
         if let session {
             if case .pairing(let id) = session.phase { onEvent(.pairingAbandoned(deviceID: id)) }
-            // Pressed keys get `cancel` (K7). Every action fires on `down` and a fader's value
-            // is applied as it moves, so there is nothing to undo.
-            _ = session.transportClosed()
+            // Pressed keys get `cancel` (K7). Actions fire on `down` and a fader's value is
+            // applied as it moves; only a held note has something to end.
+            // A held MIDI note ends too (security.md 5.13).
+            for controlID in session.transportClosed().sorted() { runner.release(controlID: controlID) }
         }
         onClose()
     }

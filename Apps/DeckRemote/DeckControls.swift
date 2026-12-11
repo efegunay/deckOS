@@ -139,6 +139,8 @@ struct KeyView: View {
     let onUp: () -> Void
     /// The key left the screen while held (page change): `cancel`, so nothing stays pressed (K7).
     let onCancel: () -> Void
+    /// The thing the key controls is on (protocol.md 7.6 `active`): a ring around the icon.
+    var active = false
     @State private var isDown = false
 
     var body: some View {
@@ -171,6 +173,12 @@ struct KeyView: View {
                     }
                 }
                 .frame(width: side, height: side)
+                .overlay {
+                    Circle()
+                        .strokeBorder(DeckStyle.ok, lineWidth: max(3, side * 0.05))
+                        .padding(-max(5, side * 0.08))
+                        .opacity(active ? 1 : 0)
+                }
                 .brightness(isDown ? -0.2 : 0)
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 VStack(spacing: 1) {
@@ -189,7 +197,7 @@ struct KeyView: View {
                     if let badge {
                         Text(badge)
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(DeckStyle.warn)
+                            .foregroundStyle(active ? DeckStyle.ok : DeckStyle.warn)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }

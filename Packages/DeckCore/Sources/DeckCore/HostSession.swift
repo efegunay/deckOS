@@ -25,6 +25,10 @@ public final class HostCore {
     /// What DeckHost last heard from Mixr (protocol.md 9). Mixr controls follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged` so remotes get a `state.patch`.
     public var mixr = MixrState() { didSet { refreshDynamicLists() } }
+    /// What DeckHost last heard from OBS (security.md 5.12); `obs.*` keys follow it.
+    public var obs = OBSState()
+    /// MIDI CC values, OSC positions and toggles, held notes (security.md 5.13).
+    public var outputs = OutputState()
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
@@ -51,7 +55,30 @@ public final class HostCore {
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
-                                                        .mixrOutputVolume, .mixrOutputMute]
+                                                        .mixrOutputVolume, .mixrOutputMute,
+                                                        .mixrInputMute, .mixrInputTalk]
+    /// OBS actions; DeckHost runs them through obs-websocket (security.md 5.12).
+    public static let obsActions: Set<Action.Kind> = [.obsScene, .obsRecord, .obsRecordPause, .obsStream,
+                                                       .obsVirtualCam, .obsInputMute]
+    /// MIDI and OSC actions; DeckHost sends what `outputMessages` builds (security.md 5.13).
+    public static let outputActions: Set<Action.Kind> = [.midiNote, .midiCC, .midiProgram, .oscSend]
+
+    /// The MIDI/OSC messages for a validated input on `controlID`, updating `outputs`. Empty
+    /// for other actions. The only network value used is the checked fader/rotary number (K3).
+    public func outputMessages(controlID: String, event: InputEvent) -> [OutputMessage] {
+        guard let action = config.control(id: controlID)?.action else { return [] }
+        return outputs.messages(for: action, controlID: controlID, event: event)
+    }
+
+    /// Ends a note held on `controlID` (key up, cancel, closed connection; K7).
+    public func releaseOutput(controlID: String) -> [OutputMessage] {
+        outputs.release(controlID: controlID)
+    }
+
+    /// After a config change: forget controls that are gone, end their notes.
+    public func pruneOutputs() -> [OutputMessage] {
+        outputs.prune(keep: Set(config.pages.flatMap(\.controls).map(\.controlID)))
+    }
 
     /// Actions DeckCore runs itself: page keys only change one connection's view (protocol.md
     /// 7.3, security.md 5), so every build supports them.
@@ -175,6 +202,9 @@ public final class HostCore {
         // security.md 9: over VPN, scripts run only with "Run scripts on remote connections".
         // Scripts have no runner yet (K4), so today this only keeps the rule in place.
         if action.isScript, overVPN, !config.settings.allowScriptsOverVPN { return false }
+        // Push-to-talk opens the microphone while held, before any Mac prompt could answer, so
+        // a talk key that asks for confirmation never runs (security.md K8, protocol.md 9.4).
+        if action == .mixrInputTalk, control.confirmOnMac { return false }
         let supported = supportedActions.contains(action.kind) || Self.builtInActions.contains(action.kind)
         guard supported, !action.isScript, !needsPermission(control) else {
             return false
@@ -184,6 +214,8 @@ public final class HostCore {
         if action.isClaudeChannel {
             guard config.settings.claudeReplies, claudeChannels.target != nil else { return false }
         }
+        // OBS keys only while OBS is connected (security.md 5.12).
+        if case .obs(let a) = action { return obs.display(for: a).available }
         // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
         return mixr.display(for: action)?.available ?? true
     }
@@ -211,11 +243,24 @@ public final class HostCore {
                 badge = badge ?? mixr.badge
                 value = mixr.value
             }
+            var active: Bool?
+            if control.enabled, case .obs(let a)? = control.action, supportedActions.contains(control.action!.kind) {
+                let obs = obs.display(for: a)
+                badge = badge ?? obs.badge
+                active = obs.active ? true : nil
+            }
+            // MIDI/OSC: the last value sent and toggles (security.md 5.13).
+            if control.enabled, let action = control.action, Self.outputActions.contains(action.kind) {
+                let shown = outputs.display(for: action, controlID: control.controlID)
+                value = shown.value
+                active = shown.active ? true : nil
+            }
             var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
             if let action = control.action, action.isClaudeChannel {
                 claudeKeyState(&state, action)
             }
+            state.active = active
             // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
             if let source = control.show {
                 let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
@@ -288,6 +333,8 @@ public final class HostCore {
         var muted = false
         if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
+        if case .obs(.inputMute(let name)) = action { muted = obs.mutedInputs[name] == true }
+        if case .mixrInputMute = action { muted = mixr.input?.muted == true }
         return icons.iconHash(symbol: KeySymbols.symbol(for: action, muted: muted))
     }
 
@@ -335,6 +382,9 @@ public enum HostOutput: Equatable, Sendable {
     /// Run a dynamic control's action (protocol.md 7.5, security.md 5.1). Every target in it
     /// comes from the host's own lists. Report failure with `actionFailed(inputID:)`.
     case runDynamic(DynamicRun, inputID: Int?)
+    /// A held action ended (`up`, `cancel`, or its control changed): end its note (K7,
+    /// security.md 5.13). Only for actions that do not `runsOnce`.
+    case releaseAction(controlID: String)
     /// A valid `prompt.answer` closed this prompt (security.md 5.5): reply `answer` (`allow` or
     /// `deny`) to the waiting hook and send `prompt.clear` (`answered`) to the other connections.
     case promptAnswered(promptID: String, answer: ClaudeHookAnswer, deviceID: String)
@@ -394,6 +444,8 @@ public final class HostConnection {
     /// The page a rule moved this connection to, and the page it showed before.
     private var autoShown: String?
     private var pageBeforeAuto: String?
+    /// The iPad pinned its page (`page.request { "pin": true }`, protocol.md 7.3 "Sabitleme").
+    public private(set) var pinned = false
     /// Menu targets and "Daha ›" groups of dynamic pages (protocol.md 7.5).
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
@@ -519,6 +571,8 @@ public final class HostConnection {
     /// Page rules and idle return (config.md `autoPages`, `idleHomeMinutes`; protocol.md 7.3).
     /// A connection touched in the last `touchGrace` seconds is left alone until it is quiet.
     private func autoPage(now: Double) -> [HostOutput] {
+        // The iPad asked to stay where it is (7.3 "Sabitleme"): no rule, no idle return.
+        guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
         let target = core.autoPageTarget
@@ -577,6 +631,7 @@ public final class HostConnection {
             }
             return now.action == before.action && now.kind == before.kind
         }
+        let released = pressed.filter { !unchanged($0) }
         pressed = pressed.filter(unchanged)
         // A page that is gone falls back to the first page (protocol.md 7.3).
         let pageIDs = Set(core.config.layout(grid: core.grid).pages.map(\.pageID))
@@ -586,7 +641,10 @@ public final class HostConnection {
         // already has the last value, so nothing needs to be applied.
         dragging = dragging.filter { unchanged($0) || core.dynamicSlot($0) != nil }
         dragBinding = dragBinding.filter { dragging.contains($0.key) }
-        return [sendSnapshot()]
+        // A held key whose action changed ends now; DeckHost ends notes of removed controls too.
+        let ends = released.filter { previous.control(id: $0)?.action?.runsOnce == false }
+            .sorted().map { HostOutput.releaseAction(controlID: $0) }
+        return ends + [sendSnapshot()]
     }
 
     /// Control states changed on the host without a layout change (Mixr state, protocol.md
@@ -613,6 +671,20 @@ public final class HostConnection {
         deviceID == id ? close() : []
     }
 
+    /// A push-to-talk key (`mixr.input.talk`) is held on this connection now. DeckHost keeps the
+    /// microphone open while any connection holds one (protocol.md 9.4, K7): `up`, `cancel`, a
+    /// closed connection and a key that stops being runnable (removed, disabled, permission,
+    /// VPN, confirm on Mac) all end it.
+    public var holdsTalkKey: Bool {
+        guard isAuthenticated else { return false }
+        return pressed.contains { id in
+            guard let control = core.config.control(id: id), control.action == .mixrInputTalk else {
+                return false
+            }
+            return core.isRunnable(control, overVPN: overVPN)
+        }
+    }
+
     /// The transport closed. Pressed keys are cancelled (K7); returns their control IDs.
     @discardableResult
     public func transportClosed() -> [String] {
@@ -634,7 +706,8 @@ public final class HostConnection {
         phase = .awaitingAuth
         remoteCapabilities = Set(body.capabilities)
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
-                              capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability])
+                              capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability,
+                                             PageRequest.pinCapability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -732,8 +805,9 @@ public final class HostConnection {
             // Finishing events are never rate limited or revision checked (K7). A card
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
-            pressed.remove(body.controlID)
-            return []
+            guard pressed.remove(body.controlID) != nil else { return [] }
+            return core.config.control(id: body.controlID)?.action?.runsOnce == false
+                ? [.releaseAction(controlID: body.controlID)] : []
         case .fader(.end, _):
             // Finishing: never rate limited; only for a fader whose `begin` was accepted.
             guard dragging.remove(body.controlID) != nil else { return [] }
@@ -806,6 +880,16 @@ public final class HostConnection {
     private func pageRequest(_ body: PageRequestBody, id: Int?, now: Double) -> [HostOutput] {
         guard body.isWellFormed else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
         lastTouch = now
+        if let pin = body.pin {
+            // "Stay on this page" (7.3 "Sabitleme"): no page changes now; automatic moves stop
+            // or resume. A rule that holds when the pin is lifted moves the iPad once it is quiet.
+            // Only a real change forgets the rule state; a repeated pin keeps the way back.
+            guard pin != pinned else { return [] }
+            pinned = pin
+            autoShown = nil
+            pageBeforeAuto = nil
+            return []
+        }
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
         // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Geri" (7.5).

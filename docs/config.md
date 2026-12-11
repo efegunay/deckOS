@@ -399,6 +399,8 @@ DeckHost Mixr'ı 5 s arayla yeniden arar.
 | `mixr.app.output` | `appID`, `outputUID`? | `key` | Uygulamanın sesini bu cihaza yollar; `outputUID` yoksa sistem çıkışını izler. |
 | `mixr.output.volume` | `step`? | `key`, `fader`, `rotary` | Sistem çıkış sesi, aynı kurallarla. |
 | `mixr.output.mute` | yok | `key` | Sistem çıkışını sessize alır / açar. |
+| `mixr.input.mute` | yok | `key` | Mikrofonu (sistem girişi) sessize alır / açar. |
+| `mixr.input.talk` | yok | `key` | Bas-konuş: tuş basılıyken mikrofon açık, bırakınca sessiz. Mixr 3 s yenileme gelmezse, en geç 60 s sonra kendisi kapatır. `confirmOnMac` ile çalışmaz. |
 
 - `appID`: Mixr'ın uygulama kimliği, yani bundle ID (`osascript -e 'id of app "Music"'`).
 - `outputUID`: çıkış cihazının Core Audio UID'si. `step`: -1...1, sıfır olamaz.
@@ -479,6 +481,8 @@ curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
 
 ### OBS Studio
 
+**Durum: çalışıyor.**
+
 OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirle; deckOS menüsünde
 "OBS parolasını gir…" ile aynı parolayı gir (Keychain'de durur). OBS bu Mac'te çalışmalı.
 
@@ -507,6 +511,8 @@ OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirl
 
 ### MIDI
 
+**Durum: çalışıyor.**
+
 deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton…) giriş olarak seç.
 
 ```json
@@ -522,7 +528,15 @@ deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton�
 | `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | Fader 0-127 gönderir; döner her adımda `step` (yoksa 1/127) kadar değiştirir; tuş `value`'yu gönderir, `toggle: true` ise 127 ile 0 arasında geçer (vurgulu = 127) |
 | `midi.program` | `channel`, `program` 0-127 | `key` | Program değiştirir |
 
+- `midi.cc` tuşunda `step` (-1...1, 127 ile çarpılır) da verilebilir: her basış değeri o kadar
+  değiştirir. `value`, `toggle` ve `step` yoksa tuş bir şey göndermez.
+- `midi.note` tuşu `"confirmOnMac": true` alamaz (nota, Mac'te "Çalıştır"ı beklerken tuş bırakılırsa
+  kapanmazdı); yapılandırma geçersiz olur.
+- Bağlantı koparsa, tuş iptal edilirse ya da yapılandırma değişirse basılı nota kapatılır.
+
 ### OSC
+
+**Durum: çalışıyor.**
 
 ```json
 { "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Sahne 1",

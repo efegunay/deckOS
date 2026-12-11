@@ -51,12 +51,22 @@ public enum KeySymbols {
     static let display = KeySymbol("display", .teal)
     static let claudeReply = KeySymbol("text.bubble.fill", .orange)
     static let claudeTarget = KeySymbol("arrow.triangle.2.circlepath", .orange)
+    static let obsScene = KeySymbol("rectangle.on.rectangle", .purple)
+    static let record = KeySymbol("record.circle", .red)
+    static let recordPause = KeySymbol("pause.circle.fill", .orange)
+    static let stream = KeySymbol("dot.radiowaves.left.and.right", .red)
+    static let camera = KeySymbol("web.camera.fill", .teal)
+    static let mic = KeySymbol("mic.fill", .blue)
+    static let micMuted = KeySymbol("mic.slash.fill", .gray)
+    static let midi = KeySymbol("pianokeys", .indigo)
+    static let osc = KeySymbol("antenna.radiowaves.left.and.right", .teal)
 
     /// Every symbol a key can show; DeckHost renders these once at launch.
     public static let all: [KeySymbol] = [
         back, forward, more, page, link, command, shortcut, speaker, speakerMuted, output, playPause,
         next, previous, volumeUp, volumeDown, mediaMute, shutDown, restart, logOut, quitAll, sleep, lock,
-        shell, appleScript, front, quit, display, claudeReply, claudeTarget,
+        shell, appleScript, front, quit, display, obsScene, record, recordPause, stream, camera, mic, micMuted,
+        midi, osc, claudeReply, claudeTarget,
     ]
 
     /// The symbol of a config key. Nil for `app.open`: that key shows the app's own icon.
@@ -81,6 +91,8 @@ public enum KeySymbols {
         case .systemMute: return speakerMuted
         case .mixrAppMute, .mixrOutputMute: return muted ? speakerMuted : speaker
         case .mixrAppOutput: return output
+        case .mixrInputMute: return muted ? micMuted : mic
+        case .mixrInputTalk: return mic
         case .page(let target):
             switch target {
             case .go: return page
@@ -100,6 +112,17 @@ public enum KeySymbols {
         case .appleScript: return appleScript
         case .claudeReply: return claudeReply
         case .claudeTarget: return claudeTarget
+        case .obs(let a):
+            switch a {
+            case .scene: return obsScene
+            case .record: return record
+            case .recordPause: return recordPause
+            case .stream: return stream
+            case .virtualCam: return camera
+            case .inputMute: return muted ? micMuted : mic
+            }
+        case .midi: return midi
+        case .osc: return osc
         }
     }
 }

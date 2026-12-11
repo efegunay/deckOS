@@ -75,12 +75,18 @@ final class StateAndConfigTests: XCTestCase {
             .mixrAppVolume(appID: "com.spotify.client", step: nil),
             .mixrAppMute(appID: "123"),
             .mixrAppOutput(appID: "a", outputUID: nil), .mixrAppOutput(appID: "a", outputUID: "BuiltIn"),
-            .mixrOutputVolume(step: -0.1), .mixrOutputMute,
+            .mixrOutputVolume(step: -0.1), .mixrOutputMute, .mixrInputMute, .mixrInputTalk,
             .page(.go(pageID: "p2")), .page(.back),
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
             .claudeReply(text: "Devam et"), .claudeTarget,
+            .obs(.scene("Kamera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),
+            .obs(.inputMute("Mic/Aux")),
+            .midi(.note(channel: 1, note: 60, velocity: 100)),
+            .midi(.cc(channel: 2, controller: 7, value: nil, toggle: false, step: 0.05)),
+            .midi(.program(channel: 1, program: 3)),
+            .osc(OSCAction(host: "192.168.1.20", port: 8000, address: "/mixer/fader/1", args: [.int(1)])),
         ]
         XCTAssertEqual(Set(actions.map(\.kind)), Set(Action.Kind.allCases), "every kind covered")
         for a in actions {

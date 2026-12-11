@@ -211,6 +211,26 @@ final class RemoteController: ObservableObject {
         !heldKeys.isEmpty || !draggedFaders.isEmpty || touchingStack || Self.uptime - lastControlAt < 0.5
     }
 
+    // MARK: Page pin (protocol.md 7.3 "Sabitleme")
+
+    private static let pinKey = "deckPagePinned"
+    /// "Stay on this page": the Mac stops moving this iPad by itself (automatic pages, idle
+    /// return). Kept on this iPad and sent again after every connect; swipes and keys still work.
+    @Published private(set) var pagePinned = UserDefaults.standard.bool(forKey: RemoteController.pinKey)
+    /// The connected Mac understands the pin (older hosts do not; the button is hidden).
+    @Published private(set) var pagePinAvailable = false
+
+    func setPagePinned(_ on: Bool) {
+        pagePinned = on
+        UserDefaults.standard.set(on, forKey: Self.pinKey)
+        sendPin()
+    }
+
+    private func sendPin() {
+        guard connected, pagePinAvailable else { return }
+        connection?.requestPage(PageRequestBody(pin: pagePinned))
+    }
+
     /// Swipe or page dot (protocol.md 7.3): only a request; the Mac picks the page and answers
     /// with `page.show`. Not under the permission card.
     func requestPage(_ body: PageRequestBody) {
@@ -404,7 +424,14 @@ final class RemoteController: ObservableObject {
         switch event {
         case .status(let s):
             status = s
-            if s == "Bağlı" { connected = true; pairingCode = nil }
+            if s == "Bağlı" {
+                let wasConnected = connected
+                connected = true
+                pairingCode = nil
+                pagePinAvailable = connection?.supportsPagePin ?? false
+                // A new connection starts unpinned on the Mac: say it again (7.3 "Sabitleme").
+                if !wasConnected, pagePinned { sendPin() }
+            }
             if s == RemoteConnection.actionFailedStatus {
                 // A failed action is a passing notice; go back to "connected" after 3 s.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -634,6 +661,18 @@ struct DeckTopBar: View {
             StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                        connected: controller.connected)
             Spacer(minLength: 8)
+            if controller.pagePinAvailable && controller.connected {
+                // Stay on this page: the Mac's automatic pages and idle return stop (7.3).
+                Button { controller.setPagePinned(!controller.pagePinned) } label: {
+                    Image(systemName: controller.pagePinned ? "pin.fill" : "pin")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Bu sayfada kal")
+                .accessibilityValue(controller.pagePinned ? "Açık" : "Kapalı")
+                .accessibilityHint("Mac iPad'i kendiliğinden başka sayfaya götürmez")
+            }
             Button(action: onSettings) {
                 Image(systemName: "gearshape.fill")
                     .font(.body.weight(.medium))
@@ -834,7 +873,8 @@ struct DeckGrid: View {
                         enabled: enabled, tap: control.tap == true,
                         onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
-                        onCancel: { controller.press(control.controlID, .cancel) })
+                        onCancel: { controller.press(control.controlID, .cancel) },
+                        active: state?.active == true)
             }
         case .fader:
             FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,

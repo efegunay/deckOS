@@ -119,6 +119,9 @@ final class RemoteConnection {
         perform(session?.requestPage(body) ?? [])
     }
 
+    /// The Mac accepts "stay on this page" (protocol.md 7.3 "Sabitleme").
+    var supportsPagePin: Bool { session?.hostSupportsPagePin ?? false }
+
     /// "Allow" or "Deny" on the card. Sent only on the live connection; never queued (K7).
     func answerPrompt(promptID: String, allow: Bool) {
         perform(session?.answerPrompt(promptID: promptID, allow: allow) ?? [])

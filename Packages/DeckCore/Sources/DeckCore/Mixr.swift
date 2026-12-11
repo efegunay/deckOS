@@ -15,6 +15,12 @@ public enum MixrAPI {
     public static let notPlayingBadge = "Çalmıyor"
     /// Badge on mute controls while muted.
     public static let mutedBadge = "Sessiz"
+    /// Badge on a push-to-talk key while the microphone is open.
+    public static let talkingBadge = "Açık"
+    /// Push-to-talk lease DeckHost asks for, and how often it renews it while the key is held
+    /// (protocol.md 9.2 `holdSeconds`). Mixr mutes again if renewals stop (security.md 8).
+    public static let talkLeaseSeconds = 3.0
+    public static let talkRenewSeconds = 1.0
     /// Volume change per rotary detent when the action has no `step` (protocol.md 9.4).
     public static let defaultRotaryStep = 0.02
 
@@ -73,8 +79,31 @@ public struct MixrDevice: Codable, Equatable, Sendable {
     }
 }
 
+/// The Mac's default microphone, as Mixr reports it (protocol.md 9.2 `input.*`).
+public struct MixrInput: Codable, Equatable, Sendable {
+    public var name: String?
+    public var muted: Bool
+    /// The device has a settable input mute.
+    public var canMute: Bool
+    /// A push-to-talk hold keeps it open now.
+    public var held: Bool
+
+    public init(name: String? = nil, muted: Bool = false, canMute: Bool = false, held: Bool = false) {
+        self.name = name
+        self.muted = muted
+        self.canMute = canMute
+        self.held = held
+    }
+}
+
 public enum MixrTopic: String, Codable, Sendable, CaseIterable {
     case apps, output, devices
+    /// Only for a Mixr that answered `input.get`: an older Mixr refuses unknown topics, so it is
+    /// left out of `allCases` (protocol.md 9.2, 9.3).
+    case input
+
+    /// The topics every Mixr with API version 1 knows.
+    public static var allCases: [MixrTopic] { [.apps, .output, .devices] }
 }
 
 /// A request DeckHost sends to Mixr. Every value comes from the Mac's config or is a clamped
@@ -90,6 +119,9 @@ public enum MixrRequest: Equatable, Sendable {
     case appSetOutput(appID: String, outputUID: String?)
     case outputSetVolume(Double)
     case outputSetMuted(Bool)
+    case inputGet
+    /// `holdSeconds` only with `muted == false`: a push-to-talk lease (protocol.md 9.2).
+    case inputSetMuted(muted: Bool, holdSeconds: Double?)
 
     public var type: String {
         switch self {
@@ -103,6 +135,8 @@ public enum MixrRequest: Equatable, Sendable {
         case .appSetOutput: return "app.setOutput"
         case .outputSetVolume: return "output.setVolume"
         case .outputSetMuted: return "output.setMuted"
+        case .inputGet: return "input.get"
+        case .inputSetMuted: return "input.setMuted"
         }
     }
 
@@ -129,6 +163,7 @@ public enum MixrRequest: Equatable, Sendable {
     }
     private struct Volume: Encodable { var volume: Double }
     private struct Muted: Encodable { var muted: Bool }
+    private struct InputMuted: Encodable { var muted: Bool; var holdSeconds: Double? }
 
     /// One JSON object and a newline (protocol.md 9.1 framing).
     public func line(id: Int) -> Data {
@@ -141,7 +176,7 @@ public enum MixrRequest: Equatable, Sendable {
         switch self {
         case .hello(let client):
             data = encode(Hello(api: Range(min: MixrAPI.version, max: MixrAPI.version), client: client))
-        case .appsList, .outputGet, .devicesList: data = encode(Empty())
+        case .appsList, .outputGet, .devicesList, .inputGet: data = encode(Empty())
         case .subscribe(let topics): data = encode(Topics(topics: topics))
         case .appSetVolume(let appID, let volume):
             data = encode(AppVolume(appID: appID, volume: Self.clamped(volume)))
@@ -149,6 +184,12 @@ public enum MixrRequest: Equatable, Sendable {
         case .appSetOutput(let appID, let uid): data = encode(AppOutput(appID: appID, outputUID: uid))
         case .outputSetVolume(let volume): data = encode(Volume(volume: Self.clamped(volume)))
         case .outputSetMuted(let muted): data = encode(Muted(muted: muted))
+        case .inputSetMuted(let muted, let hold):
+            // A lease only opens the microphone and stays within Mixr's 0 < h <= 10.
+            let lease = muted ? nil : hold.map {
+                min(10, max(0.5, $0.isFinite ? $0 : MixrAPI.talkLeaseSeconds))
+            }
+            data = encode(InputMuted(muted: muted, holdSeconds: lease))
         }
         data.append(0x0A)
         return data
@@ -168,6 +209,7 @@ public enum MixrMessage: Equatable, Sendable {
     case app(re: Int?, MixrApp)
     case output(re: Int?, MixrOutput)
     case devices(re: Int?, [MixrDevice])
+    case input(re: Int?, MixrInput)
     case subscribed(re: Int?)
     case error(re: Int?, code: String)
     /// A well-formed line of a type this build does not use; ignored.
@@ -176,7 +218,7 @@ public enum MixrMessage: Equatable, Sendable {
     public var re: Int? {
         switch self {
         case .hello(let re, _), .apps(let re, _), .app(let re, _), .output(let re, _), .devices(let re, _),
-             .subscribed(let re), .error(let re, _), .other(let re):
+             .input(let re, _), .subscribed(let re), .error(let re, _), .other(let re):
             return re
         }
     }
@@ -188,6 +230,7 @@ public enum MixrMessage: Equatable, Sendable {
     private struct AppBody: Decodable { var app: MixrApp }
     private struct OutputBody: Decodable { var output: MixrOutput }
     private struct DevicesBody: Decodable { var devices: [MixrDevice] }
+    private struct InputBody: Decodable { var input: MixrInput }
     private struct ErrorBody: Decodable { var code: String }
 
     /// nil for a line that is not valid for its type (DeckHost then drops the connection).
@@ -204,6 +247,8 @@ public enum MixrMessage: Equatable, Sendable {
         case "output.get", "output.setVolume", "output.setMuted", "output.changed":
             return body(OutputBody.self).map { .output(re: re, $0.output) }
         case "devices.list", "devices.changed": return body(DevicesBody.self).map { .devices(re: re, $0.devices) }
+        case "input.get", "input.setMuted", "input.changed":
+            return body(InputBody.self).map { .input(re: re, $0.input) }
         case "subscribe": return .subscribed(re: re)
         case "error": return body(ErrorBody.self).map { .error(re: re, code: $0.code) }
         default: return .other(re: re)
@@ -239,13 +284,16 @@ public struct MixrState: Equatable, Sendable {
     public var apps: [MixrApp]
     public var output: MixrOutput?
     public var devices: [MixrDevice]
+    /// The default microphone; nil until Mixr answered `input.get` (older Mixr never does).
+    public var input: MixrInput?
 
     public init(connected: Bool = false, apps: [MixrApp] = [], output: MixrOutput? = nil,
-                devices: [MixrDevice] = []) {
+                devices: [MixrDevice] = [], input: MixrInput? = nil) {
         self.connected = connected
         self.apps = apps
         self.output = output
         self.devices = devices
+        self.input = input
     }
 
     public func app(_ id: String) -> MixrApp? { apps.first { $0.appID == id } }
@@ -258,6 +306,7 @@ public struct MixrState: Equatable, Sendable {
             if let i = apps.firstIndex(where: { $0.appID == app.appID }) { apps[i] = app }
         case .output(_, let o): output = o
         case .devices(_, let list): devices = list
+        case .input(_, let i): input = i
         case .hello, .subscribed, .error, .other: break
         }
     }
@@ -268,6 +317,17 @@ public struct MixrState: Equatable, Sendable {
         switch action {
         case .mixrAppVolume(let id, _), .mixrAppMute(let id), .mixrAppOutput(let id, _): appID = id
         case .mixrOutputVolume, .mixrOutputMute: appID = nil
+        case .mixrInputMute, .mixrInputTalk:
+            guard connected else { return MixrDisplay(available: false, value: nil, badge: MixrAPI.offBadge) }
+            // An older Mixr, or a microphone without a settable mute: disabled.
+            guard let input, input.canMute else {
+                return MixrDisplay(available: false, value: nil, badge: nil)
+            }
+            if case .mixrInputTalk = action {
+                let talking = input.held && !input.muted
+                return MixrDisplay(available: true, value: nil, badge: talking ? MixrAPI.talkingBadge : nil)
+            }
+            return MixrDisplay(available: true, value: nil, badge: input.muted ? MixrAPI.mutedBadge : nil)
         default: return nil
         }
         guard connected else { return MixrDisplay(available: false, value: nil, badge: MixrAPI.offBadge) }
@@ -317,6 +377,9 @@ public struct MixrState: Equatable, Sendable {
         case (.mixrOutputMute, .key(.down)):
             guard let output, output.canMute else { return nil }
             return .outputSetMuted(!output.muted)
+        case (.mixrInputMute, .key(.down)):
+            guard let input, input.canMute else { return nil }
+            return .inputSetMuted(muted: !input.muted, holdSeconds: nil)
         case (.mixrOutputVolume(let step), _):
             guard let output, output.canSetVolume,
                   let volume = Self.newValue(current: output.volume ?? 0, step: step, event: event) else {

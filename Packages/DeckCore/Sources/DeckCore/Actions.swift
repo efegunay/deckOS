@@ -22,6 +22,11 @@ public enum Action: Equatable, Sendable {
     case mixrAppOutput(appID: String, outputUID: String?)
     case mixrOutputVolume(step: Double?)
     case mixrOutputMute
+    /// Mutes or unmutes the Mac's default microphone through Mixr (protocol.md 9.2 `input.*`).
+    case mixrInputMute
+    /// Push-to-talk: the default microphone is open only while the key is held; Mixr mutes it
+    /// again by itself if the renewals stop (security.md 8, K7).
+    case mixrInputTalk
     case page(PageTarget)
     case system(SystemAction)
     case shell(command: String)
@@ -30,6 +35,12 @@ public enum Action: Equatable, Sendable {
     case claudeReply(text: String)
     /// Moves the Claude reply target to the next session (security.md 5.16).
     case claudeTarget
+    /// OBS Studio through obs-websocket on 127.0.0.1 (security.md 5.12).
+    case obs(OBSAction)
+    /// MIDI out through the "deckOS" virtual source (security.md 5.13).
+    case midi(MIDIAction)
+    /// One OSC message over UDP to a local address (security.md 5.13).
+    case osc(OSCAction)
 
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case openApp = "app.open"
@@ -44,12 +55,24 @@ public enum Action: Equatable, Sendable {
         case mixrAppOutput = "mixr.app.output"
         case mixrOutputVolume = "mixr.output.volume"
         case mixrOutputMute = "mixr.output.mute"
+        case mixrInputMute = "mixr.input.mute"
+        case mixrInputTalk = "mixr.input.talk"
         case page = "page"
         case system = "system"
         case shell = "script.shell"
         case appleScript = "script.applescript"
         case claudeReply = "claude.reply"
         case claudeTarget = "claude.target"
+        case obsScene = "obs.scene"
+        case obsRecord = "obs.record"
+        case obsRecordPause = "obs.recordPause"
+        case obsStream = "obs.stream"
+        case obsVirtualCam = "obs.virtualCam"
+        case obsInputMute = "obs.input.mute"
+        case midiNote = "midi.note"
+        case midiCC = "midi.cc"
+        case midiProgram = "midi.program"
+        case oscSend = "osc.send"
     }
 
     public var kind: Kind {
@@ -66,12 +89,27 @@ public enum Action: Equatable, Sendable {
         case .mixrAppOutput: return .mixrAppOutput
         case .mixrOutputVolume: return .mixrOutputVolume
         case .mixrOutputMute: return .mixrOutputMute
+        case .mixrInputMute: return .mixrInputMute
+        case .mixrInputTalk: return .mixrInputTalk
         case .page: return .page
         case .system: return .system
         case .shell: return .shell
         case .appleScript: return .appleScript
         case .claudeReply: return .claudeReply
         case .claudeTarget: return .claudeTarget
+        case .obs(let a):
+            switch a {
+            case .scene: return .obsScene
+            case .record: return .obsRecord
+            case .recordPause: return .obsRecordPause
+            case .stream: return .obsStream
+            case .virtualCam: return .obsVirtualCam
+            case .inputMute: return .obsInputMute
+            }
+        case .midi(.note): return .midiNote
+        case .midi(.cc): return .midiCC
+        case .midi(.program): return .midiProgram
+        case .osc: return .oscSend
         }
     }
 
@@ -87,7 +125,7 @@ public enum Action: Equatable, Sendable {
     /// built-in actions do; the number goes to an API, never into a command string (K3).
     public var acceptsValue: Bool {
         switch kind {
-        case .systemVolume, .mixrAppVolume, .mixrOutputVolume: return true
+        case .systemVolume, .mixrAppVolume, .mixrOutputVolume, .midiCC, .oscSend: return true
         default: return false
         }
     }
@@ -99,8 +137,13 @@ public enum Action: Equatable, Sendable {
         switch kind {
         case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
-             .mixrOutputMute, .page, .system, .shell, .appleScript, .claudeReply, .claudeTarget:
+             .mixrOutputMute, .mixrInputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
+             .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend,
+             .claudeReply, .claudeTarget:
             return true
+        // Held: the note sounds, or the microphone is open, until `up`/`cancel`.
+        case .midiNote, .mixrInputTalk:
+            return false
         }
     }
 
@@ -158,6 +201,14 @@ public enum Action: Equatable, Sendable {
             return Self.isValidStep(step)
         case .claudeReply(let text):
             return ClaudeReplyText.isValid(text)
+        case .obs(.scene(let name)), .obs(.inputMute(let name)):
+            // Sent to OBS as a JSON string, never into a command (security.md 5.12).
+            return OBSProtocol.isValidName(name)
+        case .midi(let m):
+            return m.isValid
+        case .osc(let o):
+            // Local addresses only, fixed typed arguments (security.md 5.13).
+            return o.isValid
         default:
             return true
         }
@@ -260,7 +311,8 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
 extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
-             direction, action, command, source, text
+             direction, action, command, source, scene, input, channel, note, velocity, controller, value,
+             toggle, program, host, port, address, args, min, max, text
     }
 
     public init(from decoder: Decoder) throws {
@@ -286,6 +338,8 @@ extension Action: Codable {
         case .mixrOutputVolume:
             self = .mixrOutputVolume(step: try c.decodeIfPresent(Double.self, forKey: .step))
         case .mixrOutputMute: self = .mixrOutputMute
+        case .mixrInputMute: self = .mixrInputMute
+        case .mixrInputTalk: self = .mixrInputTalk
         case .page:
             if try c.decodeIfPresent(Bool.self, forKey: .back) == true {
                 self = .page(.back)
@@ -305,6 +359,35 @@ extension Action: Codable {
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
         case .claudeReply: self = .claudeReply(text: try c.decode(String.self, forKey: .text))
         case .claudeTarget: self = .claudeTarget
+        case .obsScene: self = .obs(.scene(try c.decode(String.self, forKey: .scene)))
+        case .obsRecord: self = .obs(.record)
+        case .obsRecordPause: self = .obs(.recordPause)
+        case .obsStream: self = .obs(.stream)
+        case .obsVirtualCam: self = .obs(.virtualCam)
+        case .obsInputMute: self = .obs(.inputMute(try c.decode(String.self, forKey: .input)))
+        case .midiNote:
+            self = .midi(.note(channel: try c.decode(Int.self, forKey: .channel),
+                               note: try c.decode(Int.self, forKey: .note),
+                               velocity: try c.decodeIfPresent(Int.self, forKey: .velocity)
+                                   ?? MIDIAction.defaultVelocity))
+        case .midiCC:
+            self = .midi(.cc(channel: try c.decode(Int.self, forKey: .channel),
+                             controller: try c.decode(Int.self, forKey: .controller),
+                             value: try c.decodeIfPresent(Int.self, forKey: .value),
+                             toggle: try c.decodeIfPresent(Bool.self, forKey: .toggle) ?? false,
+                             step: try c.decodeIfPresent(Double.self, forKey: .step)))
+        case .midiProgram:
+            self = .midi(.program(channel: try c.decode(Int.self, forKey: .channel),
+                                  program: try c.decode(Int.self, forKey: .program)))
+        case .oscSend:
+            self = .osc(OSCAction(host: try c.decode(String.self, forKey: .host),
+                                  port: try c.decode(Int.self, forKey: .port),
+                                  address: try c.decode(String.self, forKey: .address),
+                                  args: try c.decodeIfPresent([OSCArg].self, forKey: .args) ?? [],
+                                  min: try c.decodeIfPresent(Double.self, forKey: .min) ?? 0,
+                                  max: try c.decodeIfPresent(Double.self, forKey: .max) ?? 1,
+                                  step: try c.decodeIfPresent(Double.self, forKey: .step),
+                                  toggle: try c.decodeIfPresent(Bool.self, forKey: .toggle) ?? false))
         }
     }
 
@@ -336,7 +419,31 @@ extension Action: Codable {
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)
         case .claudeReply(let text): try c.encode(text, forKey: .text)
-        case .systemMute, .mixrOutputMute, .claudeTarget: break
+        case .obs(.scene(let name)): try c.encode(name, forKey: .scene)
+        case .obs(.inputMute(let name)): try c.encode(name, forKey: .input)
+        case .midi(.note(let ch, let note, let velocity)):
+            try c.encode(ch, forKey: .channel)
+            try c.encode(note, forKey: .note)
+            try c.encode(velocity, forKey: .velocity)
+        case .midi(.cc(let ch, let controller, let value, let toggle, let step)):
+            try c.encode(ch, forKey: .channel)
+            try c.encode(controller, forKey: .controller)
+            try c.encodeIfPresent(value, forKey: .value)
+            if toggle { try c.encode(true, forKey: .toggle) }
+            try c.encodeIfPresent(step, forKey: .step)
+        case .midi(.program(let ch, let program)):
+            try c.encode(ch, forKey: .channel)
+            try c.encode(program, forKey: .program)
+        case .osc(let o):
+            try c.encode(o.host, forKey: .host)
+            try c.encode(o.port, forKey: .port)
+            try c.encode(o.address, forKey: .address)
+            if !o.args.isEmpty { try c.encode(o.args, forKey: .args) }
+            if o.min != 0 { try c.encode(o.min, forKey: .min) }
+            if o.max != 1 { try c.encode(o.max, forKey: .max) }
+            try c.encodeIfPresent(o.step, forKey: .step)
+            if o.toggle { try c.encode(true, forKey: .toggle) }
+        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs, .claudeTarget: break
         }
     }
 }

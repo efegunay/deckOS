@@ -46,8 +46,10 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
   security.md 4.1, 14).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
-  `ActionRunner.swift`, `MixrClient.swift` (listener, Keychain, devices.json/config.json, action
-  runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
+  `ActionRunner.swift`, `MixrClient.swift`, `OBSClient.swift` (listener, Keychain, devices.json/config.json, action
+  runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`
+  (obs-websocket on 127.0.0.1, OBS password in the Keychain, security.md 5.12); `DeckCore/MIDIOSC.swift`,
+  `Apps/DeckHost/OutputSender.swift` (CoreMIDI source, OSC UDP only to local addresses, held notes, security.md 5.13); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - `DeckCore/Dynamic.swift`, `DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`:
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
