@@ -62,6 +62,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),
   `Apps/DeckHost/ClaudeUsageMonitor.swift` (installs the hook script), `Apps/DeckRemote/PromptCard.swift`:
   answering Claude Code permission prompts from the iPad (security.md 5.5, K1 exception, protocol.md 7.7).
+- `claude.reply`/`claude.target` actions, DeckHost `--claude-channel` mode, `run/channel.sock`
+  (peer uid/pid checks), reply text rule, target choice: fixed replies into a running Claude Code
+  session over channels (security.md 5.16; code paths added with the code PR).
 - `DeckCore/NowPlaying.swift` (fixed AppleScript, untrusted script output, cover URL allow list),
   `part` in `Input.swift`/`HostSession.swift`, `Apps/DeckHost/NowPlayingMonitor.swift` (osascript,
   cover download via `BoundedDownloader.swift`): Now Playing card (security.md 5.6, protocol.md 6.1, 7.6).
