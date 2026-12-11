@@ -561,8 +561,6 @@ struct ContentView: View {
                 pairingCodeView(code)
             } else if controller.record != nil {
                 VStack(spacing: DeckStyle.isPhone ? 8 : 16) {
-                    // iPad: the pages as a tab bar at the top, like iPadOS 18 apps (HIG: Tab
-                    // bars). A tab only asks the Mac for the page (page.request, protocol.md 7.3).
                     // The iPhone in portrait has the page title inside its scrolling column, but
                     // keeps this bar (and Settings) while there is no page or no connection.
                     if !phonePortrait || controller.view == nil || !controller.connected {
