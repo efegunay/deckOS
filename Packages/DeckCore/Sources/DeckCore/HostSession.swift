@@ -52,7 +52,8 @@ public final class HostCore {
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
-                                                        .mixrOutputVolume, .mixrOutputMute]
+                                                        .mixrOutputVolume, .mixrOutputMute,
+                                                        .mixrInputMute, .mixrInputTalk]
     /// OBS actions; DeckHost runs them through obs-websocket (security.md 5.12).
     public static let obsActions: Set<Action.Kind> = [.obsScene, .obsRecord, .obsRecordPause, .obsStream,
                                                        .obsVirtualCam, .obsInputMute]
@@ -198,6 +199,9 @@ public final class HostCore {
         // security.md 9: over VPN, scripts run only with "Run scripts on remote connections".
         // Scripts have no runner yet (K4), so today this only keeps the rule in place.
         if action.isScript, overVPN, !config.settings.allowScriptsOverVPN { return false }
+        // Push-to-talk opens the microphone while held, before any Mac prompt could answer, so
+        // a talk key that asks for confirmation never runs (security.md K8, protocol.md 9.4).
+        if action == .mixrInputTalk, control.confirmOnMac { return false }
         let supported = supportedActions.contains(action.kind) || Self.builtInActions.contains(action.kind)
         guard supported, !action.isScript, !needsPermission(control) else {
             return false
@@ -299,6 +303,7 @@ public final class HostCore {
         if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
         if case .obs(.inputMute(let name)) = action { muted = obs.mutedInputs[name] == true }
+        if case .mixrInputMute = action { muted = mixr.input?.muted == true }
         return icons.iconHash(symbol: KeySymbols.symbol(for: action, muted: muted))
     }
 
@@ -623,6 +628,20 @@ public final class HostConnection {
     /// The device was removed on the Mac (security.md 4.4).
     public func deviceRemoved(_ id: String) -> [HostOutput] {
         deviceID == id ? close() : []
+    }
+
+    /// A push-to-talk key (`mixr.input.talk`) is held on this connection now. DeckHost keeps the
+    /// microphone open while any connection holds one (protocol.md 9.4, K7): `up`, `cancel`, a
+    /// closed connection and a key that stops being runnable (removed, disabled, permission,
+    /// VPN, confirm on Mac) all end it.
+    public var holdsTalkKey: Bool {
+        guard isAuthenticated else { return false }
+        return pressed.contains { id in
+            guard let control = core.config.control(id: id), control.action == .mixrInputTalk else {
+                return false
+            }
+            return core.isRunnable(control, overVPN: overVPN)
+        }
     }
 
     /// The transport closed. Pressed keys are cancelled (K7); returns their control IDs.

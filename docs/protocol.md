@@ -700,11 +700,20 @@ kapatır. `hello`'dan sonraki hatalı istekler bağlantıyı kapatmaz.
 | `output.setVolume` | `{ "volume" }` | `{ "output" }`. Sistem çıkış cihazı sesi, 0...1'e kırpılır. |
 | `output.setMuted` | `{ "muted": bool }` | `{ "output" }` |
 | `devices.list` | `{}` ya da yok | `{ "devices": [ { "uid", "name" } ] }` |
-| `subscribe` | `{ "topics": ["apps", "output", "devices"] }` | `{ "topics" }`. Bilinmeyen konu `bad_message`. Sonrasında olaylar gelir. |
+| `input.get` | `{}` ya da yok | `{ "input": { "name"?, "muted", "canMute", "held" } }` Sistem giriş cihazı (mikrofon). `held` = bas-konuş tutuşu sürüyor. |
+| `input.setMuted` | `{ "muted": bool, "holdSeconds"? }` | `{ "input" }`. `holdSeconds` yalnızca `muted: false` ile, 0 < h ≤ 10; varsa bas-konuş tutuşudur (aşağıda). |
+| `subscribe` | `{ "topics": ["apps", "output", "devices", "input"] }` | `{ "topics" }`. Bilinmeyen konu `bad_message`. Sonrasında olaylar gelir. |
 
 Olaylar (Mixr → DeckHost, yalnızca abone olunan konular): `apps.changed { apps }`,
-`output.changed { output }`, `devices.changed { devices }`. Mixr bir konuyu yalnızca içeriği
-değiştiğinde gönderir.
+`output.changed { output }`, `devices.changed { devices }`, `input.changed { input }`. Mixr bir
+konuyu yalnızca içeriği değiştiğinde gönderir.
+
+Bas-konuş tutuşu (`input.setMuted` + `holdSeconds`): Mixr mikrofonu açar ve `holdSeconds`
+(0,5...10'a kırpılır) içinde aynı istemciden yeni bir tutuş gelmezse yeniden sessize alır.
+Tutuş, başladığı cihazı hatırlar: varsayılan giriş değişse de o cihazı sessize alır. Yenilemeler
+ne olursa olsun bir tutuş en fazla 60 s sürer; sonra mikrofon sessize alınır. İstemci bağlantısı
+kapanınca, Mac uykudan uyanınca ya da `holdSeconds`'suz bir `input.setMuted` gelince tutuş biter
+(kapanma ve uyanmada mikrofon sessize alınır).
 
 - `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa `pid:<n>`).
   `appID` ve `outputUID` en fazla 512 bayt.
@@ -717,7 +726,9 @@ değiştiğinde gönderir.
 ### 9.3 Durum akışı
 
 DeckHost bağlanınca `hello`, sonra `subscribe` (üç konu), `apps.list`, `output.get` ve
-`devices.list` gönderir. Gelen yanıt ve olayları kendi Mixr durumuna işler, kontrol durumlarına
+`devices.list` gönderir. Ardından `input.get` ile yoklar; yanıt gelirse `input` konusunu da içeren
+ikinci bir `subscribe` gönderir. Eski bir Mixr `unknown_type` verirse giriş eylemleri rozetsiz
+`enabled: false` olur, diğer eylemler etkilenmez. Gelen yanıt ve olayları kendi Mixr durumuna işler, kontrol durumlarına
 çevirir ve remote'a `state.patch` olarak gönderir (yalnızca değişen alanlar). Böylece ses Mixr
 menüsünden de değişse iPad aynı değeri gösterir. Mixr ayarları kendi `UserDefaults`'unda kalır;
 DeckHost onları kopyalamaz.
@@ -730,6 +741,8 @@ DeckHost onları kopyalamaz.
 | `mixr.app.mute`, `mixr.output.mute` | sessizse rozet "Sessiz"; cihazda sessiz ayarı yoksa `enabled: false` |
 | `mixr.app.output` | seçilen cihaz bağlı değilse `enabled: false` |
 | `mixr.output.volume` | `value` = çıkış sesi; cihazın ses ayarı yoksa `enabled: false` |
+| `mixr.input.mute` | sessizse rozet "Sessiz"; giriş cihazı yoksa ya da sessiz ayarı yoksa `enabled: false` |
+| `mixr.input.talk` | Mixr'da bas-konuş tutuşu sürüyor ve mikrofon açıkken rozet "Açık"; yoksa / ayarı yoksa ya da `confirmOnMac` varsa `enabled: false` |
 
 Eksik macOS izni rozeti ("İzin gerekli") Mixr rozetinden önce gelir.
 
@@ -740,10 +753,19 @@ Eksik macOS izni rozeti ("İzin gerekli") Mixr rozetinden önce gelir.
 | `mixr.app.volume`, `mixr.output.volume` | `step` varsa mevcut + `step`, yoksa bir şey yapmaz | değerin kendisi | mevcut + `delta` × `step` (yoksa 0,02) |
 | `mixr.app.mute`, `mixr.output.mute` | mevcudun tersi (mutlak `setMuted`) | - | - |
 | `mixr.app.output` | `setOutput` | - | - |
+| `mixr.input.mute` | mevcudun tersi (mutlak `input.setMuted`) | - | - |
+| `mixr.input.talk` | basılı tutulur (aşağıda) | - | - |
 
 Sonuç her zaman 0...1'e kırpılır. Tuş `up` bir şey yapmaz. Host ses isteğini gönderir göndermez
 kendi kopyasındaki değeri günceller (hızlı döner adımları birikir); Mixr'ın yanıtı ya da olayı
 gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
+
+`mixr.input.talk` (bas-konuş): tuş `tap` taşımaz, `down` hemen gelir. Herhangi bir oturumda
+bu eylemin tuşu basılı olduğu sürece DeckHost her 1 s'de `input.setMuted {muted: false,
+holdSeconds: 3}` gönderir. Tuş `up`/`cancel` olunca, oturum kapanınca ya da yapılandırma tuşu
+kaldırınca, kapatınca ya da tuş başka bir nedenle çalışamaz olunca (izin, VPN) `input.setMuted
+{muted: true}` gönderir. Mac onayı (`confirmOnMac`) olan bir bas-konuş tuşu hiç çalışmaz (K8). Bağlantı ya da DeckHost giderse Mixr en geç
+3 s içinde kendisi sessize alır (K7).
 
 ## 10. Uzaktan erişim (Aşama 5)
 
@@ -832,3 +854,4 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |
 | 2026-12-11 | 1 | Sayfa sabitleme (7.3 "Sabitleme"): `page.request`'e isteğe bağlı `pin`; yetenek `pagePin.v1`. Yeni mesaj yok. |
 | 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |
+| 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` tutuşu), `input` konusu (9.2); eylemler `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). Remote mesajı eklenmez. |

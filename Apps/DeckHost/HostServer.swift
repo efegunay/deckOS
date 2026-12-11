@@ -397,6 +397,7 @@ final class HostServer {
         codex.enabled = Self.hasCodexTile(config)
         loadIcons()
         broadcastChange(previous: previous)
+        updateTalk()
         if previous.settings.allowVPN != config.settings.allowVPN { remoteAccessSettingChanged() }
         // `claudeApprovals` turned off: open prompts get `none` and every card closes
         // (`cancelled`, security.md 5.5). Turned on: nothing is open yet.
@@ -679,8 +680,10 @@ final class HostServer {
         let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log, overVPN: verdict == .vpn)
         let key = ObjectIdentifier(driver)
         driver.onEvent = { [weak self] output in self?.handle(output) }
+        driver.onInput = { [weak self] in self?.updateTalk() }
         driver.onClose = { [weak self] in
             self?.connections[key] = nil
+            self?.updateTalk()
             self?.onEvent(.connectionsChanged)
         }
         connections[key] = driver
@@ -702,7 +705,17 @@ final class HostServer {
         }
     }
 
+    /// Push-to-talk (protocol.md 9.4, security.md 8): the microphone stays open while any
+    /// connection holds a `mixr.input.talk` key. Checked after every received frame, every
+    /// close, every config change and every tick, so `up`, `cancel`, a dropped iPad and a
+    /// removed key all close it; Mixr also closes it by itself when renewals stop.
+    private func updateTalk() {
+        let holding = connections.values.contains { $0.session?.holdsTalkKey == true }
+        mixr.setTalking(holding)
+    }
+
     private func tick() {
+        updateTalk()
         let now = Self.now
         for driver in Array(connections.values) {
             if let session = driver.session {
@@ -776,6 +789,8 @@ final class ConnectionDriver {
     let overVPN: Bool
     private var wasAuthenticated = false
     var onEvent: (HostOutput) -> Void = { _ in }
+    /// After each received frame was handled (push-to-talk follows the pressed keys).
+    var onInput: () -> Void = {}
     var onClose: () -> Void = {}
     private var closed = false
 
@@ -829,6 +844,7 @@ final class ConnectionDriver {
             switch meta?.opcode {
             case .text?:
                 self.perform(self.session?.receive(content ?? Data(), now: HostServer.now) ?? [])
+                self.onInput()
             case .ping?, .pong?:
                 break
             case .close?, nil:

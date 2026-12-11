@@ -65,7 +65,8 @@ final class ActionRunner {
             runProcess("/usr/bin/shortcuts", ["run", name], controlID: controlID, completion)
         case .system(let system):
             perform(system, controlID: controlID, completion)
-        case .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume, .mixrOutputMute:
+        case .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume, .mixrOutputMute,
+             .mixrInputMute:
             runMixr(action, event: .key(.down), completion)
         case .obs(let a):
             // Scene and input names come from the Mac's config; the iPad only said "down" (K3).
@@ -74,6 +75,10 @@ final class ActionRunner {
         case .midi, .osc:
             // Channel, note, address and arguments come from the Mac's config (K3).
             completion(output?(controlID, .key(.down)) ?? false)
+        case .mixrInputTalk:
+            // Held, not run once: HostServer opens the microphone while the key is pressed
+            // (`updateTalk`). Here only report whether Mixr can do it.
+            completion(mixr?.state.input?.canMute == true)
         default:
             completion(false)
         }

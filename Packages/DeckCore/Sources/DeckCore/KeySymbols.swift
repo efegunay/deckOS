@@ -89,6 +89,8 @@ public enum KeySymbols {
         case .systemMute: return speakerMuted
         case .mixrAppMute, .mixrOutputMute: return muted ? speakerMuted : speaker
         case .mixrAppOutput: return output
+        case .mixrInputMute: return muted ? micMuted : mic
+        case .mixrInputTalk: return mic
         case .page(let target):
             switch target {
             case .go: return page
