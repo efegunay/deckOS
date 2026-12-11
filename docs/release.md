@@ -77,12 +77,15 @@ in App Store Connect and need no beta review (security.md 14).
 
 One-time setup (Apple account, on the web):
 
-1. [App Store Connect](https://appstoreconnect.apple.com) > Apps > **+** > New App: platform iOS,
+1. If the bundle ID is not offered in step 2 (earlier builds used the team's wildcard profile):
+   [developer.apple.com](https://developer.apple.com/account/resources/identifiers/add/bundleId) >
+   Identifiers > **+** > App IDs > App, Explicit `com.efegunay.deckos.remote`, no capabilities.
+2. [App Store Connect](https://appstoreconnect.apple.com) > Apps > **+** > New App: platform iOS,
    name `deckOS` (any free name works; it is not published), language English, bundle ID
    `com.efegunay.deckos.remote`, SKU `deckos-remote`, access Full Access.
-2. In the app, TestFlight > Internal Testing > **+**: a group (for example `Me`), add yourself,
+3. In the app, TestFlight > Internal Testing > **+**: a group (for example `Me`), add yourself,
    turn on automatic distribution so each new build goes to the group.
-3. On the iPad: install **TestFlight** from the App Store and sign in with the same Apple account.
+4. On the iPad: install **TestFlight** from the App Store and sign in with the same Apple account.
    The invite arrives by email; after the first build, the TestFlight app lists deckOS.
 
 Upload (on the Mac, from the clone; signing uses the account in Xcode > Settings > Accounts):
