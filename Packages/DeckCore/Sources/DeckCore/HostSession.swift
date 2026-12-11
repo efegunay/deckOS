@@ -40,9 +40,10 @@ public final class HostCore {
     /// App icons DeckHost rendered (protocol.md 7.4). After adding one DeckHost calls
     /// `HostConnection.statesChanged` so remotes get the new `iconHash`.
     public var icons = IconStore()
-    /// Sticky slots of the apps page (by pid) and the audio page (by Mixr app ID), protocol.md 7.5.
-    public internal(set) var appSlots = StickySlots<Int32>()
-    public internal(set) var audioSlots = StickySlots<String>()
+    /// Slots of the apps page (by pid) and the audio page (by Mixr app ID): stable order, no holes
+    /// (protocol.md 7.5).
+    public internal(set) var appSlots = StickySlots<Int32>(compacting: true)
+    public internal(set) var audioSlots = StickySlots<String>(compacting: true)
     /// Apps seen on the audio page: name and bundle ID, kept while the app is open.
     var audioKnown: [String: (name: String, bundleID: String?)] = [:]
     var dynamicSlotsByID: [String: DynamicSlot] = [:]

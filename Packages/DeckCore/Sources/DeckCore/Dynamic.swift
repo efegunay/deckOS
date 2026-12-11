@@ -111,16 +111,21 @@ public enum DynamicRun: Equatable, Sendable {
 
 // MARK: - Slots
 
-/// Keeps items in the slot they first got (protocol.md 7.5): an item that stays keeps its place,
-/// a new one fills the first free slot, then the end.
+/// Keeps items in the slot they first got: an item that stays keeps its place, a new one fills the
+/// first free slot, then the end. With `compacting` (the dynamic pages, protocol.md 7.5) a gone item
+/// leaves no hole: the items after it move up in the same order and new ones go to the end.
 public struct StickySlots<ID: Hashable & Sendable>: Equatable, Sendable {
     public private(set) var slots: [ID?] = []
+    public let compacting: Bool
 
-    public init() {}
+    public init(compacting: Bool = false) {
+        self.compacting = compacting
+    }
 
     public mutating func update(_ ids: [ID]) {
         let present = Set(ids)
         slots = slots.map { $0.flatMap { present.contains($0) ? $0 : nil } }
+        if compacting { slots = slots.filter { $0 != nil } }
         var placed = Set(slots.compactMap { $0 })
         var waiting: [ID] = []
         for id in ids where placed.insert(id).inserted { waiting.append(id) }
