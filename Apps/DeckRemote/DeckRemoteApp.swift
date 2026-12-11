@@ -36,6 +36,9 @@ final class RemoteController: ObservableObject {
     @Published var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
     @Published var icons: [String: UIImage] = [:]
+    /// The last page shown that is not a menu: drawn under the app and audio menu sheet
+    /// (`MenuSheet`, protocol.md 7.5).
+    @Published private(set) var backdropPageID: String?
     /// Claude Code permission prompts from the Mac (protocol.md 7.7). Memory only: never
     /// written to disk, cache or log, no notification; emptied when the app leaves the
     /// foreground or the connection drops (the Mac shows open ones again on reconnect).
@@ -163,6 +166,7 @@ final class RemoteController: ObservableObject {
         RemoteKeychain.forget()
         record = nil
         view = nil
+        backdropPageID = nil
         pairingCode = nil
     }
 
@@ -506,6 +510,10 @@ final class RemoteController: ObservableObject {
                 DeckSounds.pageChanged()
             }
             awaitingFirstView = false
+            if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
+               page.hidden != true {
+                backdropPageID = page.pageID
+            }
             view = v
             if stacks.update(v, now: Self.uptime) { cancelHiddenStackKeys() }
             scheduleStackTimer()
@@ -923,10 +931,23 @@ struct DeckGrid: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
     @State private var sessionDetail: SessionDetailItem?
+    /// "Done" was pressed on the menu sheet; cleared when the Mac shows another page.
+    @State private var closingMenu = false
+    /// "Back" was not answered (no connection, or 2 s passed): the menu is drawn as a grid.
+    @State private var menuStuck = false
+    /// The menu the sheet shows, kept while it slides out after the Mac has left it.
+    @State private var sheetMenu: PageLayout?
 
     var body: some View {
         if let view = controller.view,
-           let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
+           let current = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
+            // An app or audio menu opens as a sheet over the page it came from (protocol.md 7.5).
+            // If "Back" was not sent or the Mac does not answer, the grid shows the menu itself, so
+            // its keys stay reachable.
+            let backdrop = MenuSheet.isMenu(current) && !menuStuck
+                ? controller.backdropPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } }
+                : nil
+            let page = backdrop ?? current
             Group {
                 if DeckStyle.isPhone && heightClass != .compact {
                     if page.slots(in: .phonePortrait) != nil {
@@ -974,9 +995,24 @@ struct DeckGrid: View {
                     }
                 }
                 .sheet(item: $sessionDetail) { SessionDetailSheet(item: $0) }
+                .background {
+                    // A permission card must not wait under the menu sheet either (protocol.md 7.7).
+                    Color.clear.sheet(isPresented: Binding(
+                        get: { backdrop != nil && !closingMenu && controller.prompts.current == nil },
+                        set: { shown in if !shown { closeMenu() } })) {
+                        if let menu = currentMenu ?? sheetMenu {
+                            MenuSheet(controller: controller, page: menu, onDone: closeMenu)
+                        }
+                    }
+                }
                 // A permission card must not wait under the sheet (protocol.md 7.7).
                 .onChange(of: controller.prompts.current?.body.promptID) { _, id in
                     if id != nil { sessionDetail = nil }
+                }
+                .onChange(of: view.layout.currentPageID, initial: true) {
+                    closingMenu = false
+                    menuStuck = false
+                    if let menu = currentMenu { sheetMenu = menu }
                 }
         } else {
             VStack(spacing: 12) {
@@ -984,6 +1020,33 @@ struct DeckGrid: View {
                 Text(controller.status).foregroundStyle(DeckStyle.secondaryText)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// The menu page shown now, if it is one of the host's app or audio menus.
+    private var currentMenu: PageLayout? {
+        guard let view = controller.view,
+              let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }),
+              MenuSheet.isMenu(page) else { return nil }
+        return page
+    }
+
+    /// "Done" or a swipe down: the menu's own "‹ Back" key, so the Mac leaves the menu as from the
+    /// grid (protocol.md 7.5; `page.request` is ignored on a menu, 7.3). Nothing when the Mac has
+    /// already left it (after "Quit") or a permission card covers the deck.
+    private func closeMenu() {
+        guard !closingMenu, controller.prompts.current == nil, let menu = currentMenu,
+              let back = MenuSheet.backControl(menu) else { return }
+        closingMenu = true
+        guard controller.connected else {
+            menuStuck = true
+            return controller.missedPress()
+        }
+        controller.press(back.controlID, .down)
+        controller.press(back.controlID, .up)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if closingMenu, currentMenu?.pageID == menu.pageID { menuStuck = true }
         }
     }
 

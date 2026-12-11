@@ -20,10 +20,13 @@ struct NowPlayingCard: View {
     var body: some View {
         GeometryReader { geo in
             let large = geo.size.height >= 260
-            // A page-sized card (the Music page) is drawn like Apple Music's full-screen player.
-            let full = geo.size.width >= 640 && geo.size.height >= 380
-            // A tall, narrow card (the iPhone's Music page) stacks the player like the iPhone's own.
-            let tall = DeckStyle.isPhone && !full && geo.size.width < 640 && geo.size.height >= 420
+            // An upright page-sized card (the Music page in portrait, iPad included) stacks the
+            // player like the iPhone's own Now Playing: cover on top, controls under it.
+            let upright = geo.size.height > geo.size.width * 1.1 && geo.size.height >= 420
+            // A wide page-sized card (the Music page) is drawn like Apple Music's full-screen player.
+            let full = !upright && geo.size.width >= 640 && geo.size.height >= 380
+            let tall = upright
+                || (DeckStyle.isPhone && !full && geo.size.width < 640 && geo.size.height >= 420)
             ZStack {
                 // Sized to the card: an aspect-fill cover is larger than the card and would
                 // otherwise grow the stack past its cell (seen on the page-sized card).
@@ -36,7 +39,7 @@ struct NowPlayingCard: View {
                         .opacity(connected ? 1 : 0.5)
                 } else if tall {
                     tallPlayer(size: geo.size)
-                        .padding(24)
+                        .padding(geo.size.width >= 500 ? 40 : 24)
                         .opacity(connected ? 1 : 0.5)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -144,19 +147,22 @@ struct NowPlayingCard: View {
     /// The iPhone's Now Playing: a large cover on top, then title and artist, scrubber and
     /// buttons, all centred.
     private func tallPlayer(size: CGSize) -> some View {
-        let side = max(80, min(size.width - 48, size.height - 48 - 210))
+        // An iPad's upright card is wider: larger type and buttons, like the iPad's own player.
+        let big = size.width >= 500
+        let inset: CGFloat = big ? 80 : 48
+        let side = max(80, min(size.width - inset, size.height - inset - (big ? 290 : 210)))
         return VStack(spacing: 0) {
             cover(side: side)
             Spacer(minLength: 16)
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(media.title)
-                        .font(.title3.weight(.bold))
+                        .font((big ? Font.title : .title3).weight(.bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     if let artist = media.artist {
                         Text(artist)
-                            .font(.body)
+                            .font(big ? .title3 : .body)
                             .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
@@ -171,9 +177,9 @@ struct NowPlayingCard: View {
                 }
             }
             progress
-                .padding(.top, 14)
-            controls(large: true)
-                .padding(.top, 8)
+                .padding(.top, big ? 22 : 14)
+            controls(large: true, scale: big ? 1.35 : 1)
+                .padding(.top, big ? 16 : 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

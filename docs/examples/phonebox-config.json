@@ -153,25 +153,44 @@
             "col": 0,
             "row": 2,
             "colSpan": 4,
-            "rowSpan": 2
+            "rowSpan": 3
           },
           "anaOturumlar": {
             "col": 0,
             "row": 2,
             "colSpan": 4,
-            "rowSpan": 2
+            "rowSpan": 3
           },
           "anaHava": {
             "col": 0,
             "row": 2,
             "colSpan": 4,
-            "rowSpan": 2
+            "rowSpan": 3
           },
           "anaTakvim": {
             "col": 0,
             "row": 2,
             "colSpan": 4,
-            "rowSpan": 2
+            "rowSpan": 3
+          },
+          "safari": {
+            "col": 0,
+            "row": 5
+          },
+          "finder": {
+            "col": 1,
+            "row": 5
+          },
+          "notes": {
+            "col": 2,
+            "row": 5
+          },
+          "music": {
+            "col": 3,
+            "row": 5
+          },
+          "calculator": {
+            "hidden": true
           }
         }
       }

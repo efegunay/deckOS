@@ -341,7 +341,8 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 
 The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
 widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
-for one of these pages in the Mac page editor is kept on later runs.
+for one of these pages in the Mac page editor is kept on later runs. On iPhone portrait the Dock is
+the bottom row with its first 4 keys, like the iPhone's own Dock; a 5th key is hidden there only.
 
 Each data source has one place; only Now Playing and the session list are both in the Smart
 Stack (which raises them when music plays or a session waits) and on their own page.
