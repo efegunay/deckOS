@@ -134,3 +134,32 @@ cd ~/deckOS && ./scripts/ci-runner.sh uninstall
 ```
 
 `./scripts/ci-runner.sh status` should then show no runner. The script stays only for this removal.
+
+## Releases and in-app updates
+
+The easy install for any Mac: open the latest `deckOS-<version>.dmg` from
+[Releases](https://github.com/efegunay/deckOS/releases/latest) and drag
+deckOS to Applications. No Terminal, no Xcode. Installed copies update themselves: deckOS menu >
+**Check for Updates…** (Sparkle also checks once a day and asks before it installs). Pairings and
+permissions stay (security.md 14.2).
+
+To publish a new version (on the Mac, after the PRs are merged):
+
+```sh
+cd ~/deckOS && git switch main && git pull --ff-only
+./scripts/release-host.sh          # or: ./scripts/release-host.sh 0.3.0
+```
+
+It builds and installs on this Mac like `install-host.sh`, then signs the .dmg and the feed and
+creates the release. `--dry-run` does everything but publish.
+
+First run, once:
+
+1. `gh auth login` if gh is not signed in. The repo must be public (Sparkle downloads without a
+   token); the script stops otherwise.
+2. The script makes the Sparkle signing key in the login Keychain and prints how to back it up:
+   `build/spm/artifacts/sparkle/Sparkle/bin/generate_keys -x ~/Desktop/sparkle-key.txt`. Put the
+   file's text into your password manager, then delete the file. Without the key no later update
+   reaches installed copies; to move to another Mac, import it there with `generate_keys -f <file>`.
+3. Copies installed before the key existed have no public key and do not update themselves:
+   install the first release's .dmg once by hand (or run `install-host.sh` again).

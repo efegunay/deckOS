@@ -1,10 +1,13 @@
 #!/bin/bash
-# Build DeckRemote (the deckOS iPad app), sign it with the team's paid account and install it on
-# a connected iPad, so it runs for a year instead of 7 days (security.md 14). Run again to update.
+# Build DeckRemote (the deckOS iPad and iPhone app), sign it with the team's paid account and
+# install it on a connected iPad (or iPhone), so it runs for a year instead of 7 days (security.md 14). Run
+# again to update.
 #
 #   ./scripts/install-remote.sh            build this clone as it is
 #   ./scripts/install-remote.sh --update   first switch to main and pull (clean tree only),
 #                                          then run the updated script
+#   ./scripts/install-remote.sh --iphone   install on an iPhone instead of an iPad (only
+#                                          iPhones are looked for, never an iPad)
 #
 # Needs a Mac with Xcode 16+ signed in to the team's account (Xcode > Settings > Accounts),
 # XcodeGen (brew install xcodegen) and the iPad connected by cable or on the same network,
@@ -20,10 +23,12 @@ warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 update=0
+kind="iPad"
 for arg in "$@"; do
     case "$arg" in
         --update) update=1 ;;
-        -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --iphone) kind="iPhone" ;;
+        -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $arg (see --help)" ;;
     esac
 done
@@ -53,6 +58,7 @@ if [ "$update" -eq 1 ]; then
     git switch --quiet main
     git merge --quiet --ff-only origin/main || die "main has local commits; update it by hand."
     # bash keeps reading the old copy of this file: run the pulled one instead.
+    if [ "$kind" = "iPhone" ]; then exec "$root/scripts/install-remote.sh" --iphone; fi
     exec "$root/scripts/install-remote.sh"
 fi
 branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || echo '?')"
@@ -71,8 +77,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 log="$work/build.log"
 
-# Find the iPad: devicectl's JSON, read with plutil (no Python needed).
-say "Looking for the iPad"
+# Find the iPad or iPhone: devicectl's JSON, read with plutil (no Python needed).
+say "Looking for the $kind"
 xcrun devicectl list devices --json-output "$work/devices.json" > /dev/null 2>&1 \
     || die "devicectl could not list devices (Xcode 15+ needed)."
 field() { plutil -extract "result.devices.$1.$2" raw -o - "$work/devices.json" 2> /dev/null || true; }
@@ -80,7 +86,7 @@ count="$(plutil -extract result.devices raw -o - "$work/devices.json" 2> /dev/nu
 device=""; udid=""; name=""; found=0; seen=""
 wired=0; wired_device=""; wired_udid=""; wired_name=""
 for ((i = 0; i < count; i++)); do
-    [ "$(field "$i" hardwareProperties.deviceType)" = "iPad" ] || continue
+    [ "$(field "$i" hardwareProperties.deviceType)" = "$kind" ] || continue
     [ "$(field "$i" hardwareProperties.reality)" = "physical" ] || continue
     # devicectl also lists paired devices that are off or away.
     [ "$(field "$i" connectionProperties.pairingState)" = "paired" ] || continue
@@ -99,21 +105,21 @@ for ((i = 0; i < count; i++)); do
         wired=$((wired + 1)); wired_device="$device"; wired_udid="$udid"; wired_name="$name"
     fi
 done
-# Other iPads of the family can be reachable over Wi-Fi: the one on the cable wins.
+# Other devices of the family can be reachable over Wi-Fi: the one on the cable wins.
 if [ "$found" -gt 1 ] && [ "$wired" -eq 1 ]; then
     found=1; device="$wired_device"; udid="$wired_udid"; name="$wired_name"
 fi
-[ "$found" -gt 0 ] || die "No reachable iPad found${DECKOS_DEVICE:+ named '$DECKOS_DEVICE'}. Connect it
+[ "$found" -gt 0 ] || die "No reachable $kind found${DECKOS_DEVICE:+ named '$DECKOS_DEVICE'}. Connect it
   (cable or same Wi-Fi), unlock it and check Xcode > Window > Devices and Simulators."
-[ "$found" -eq 1 ] || die "More than one iPad found; connect yours by cable or run again with
+[ "$found" -eq 1 ] || die "More than one $kind found; connect yours by cable or run again with
   DECKOS_DEVICE=<identifier>:$seen"
 [ -n "$udid" ] || die "devicectl gave no UDID for $name."
-say "iPad: $name"
+say "$kind: $name"
 
 say "Generating the Xcode project"
 xcodegen generate --quiet > "$log" 2>&1 || { tail -20 "$log" >&2; die "xcodegen failed."; }
 
-# Building for this iPad (not a generic iOS device) with device registration allowed lets Xcode
+# Building for this device (not a generic iOS device) with device registration allowed lets Xcode
 # add it to the team and to the provisioning profile.
 say "Building $APP_NAME (Release, $branch @ $commit). This takes a minute or two."
 if ! xcodebuild -project deckOS.xcodeproj -scheme "$APP_NAME" -configuration Release \
@@ -147,12 +153,12 @@ say "Signed for team $team; profile valid until ${expires%%T*} ($days days)"
 say "Installing on $name"
 if ! xcrun devicectl device install app --device "$device" "$app" > "$log" 2>&1; then
     tail -15 "$log" >&2
-    die "Install failed (lines above). If deckOS on the iPad was installed with another team
-  (for example a free account), delete it on the iPad first, run this again and pair again
-  (docs/release.md). Keep the iPad unlocked during the install."
+    die "Install failed (lines above). If deckOS on the $kind was installed with another team
+  (for example a free account), delete it on the $kind first, run this again and pair again
+  (docs/release.md). Keep the $kind unlocked during the install."
 fi
 xcrun devicectl device process launch --device "$device" "$BUNDLE_ID" > /dev/null 2>&1 \
-    || warn "installed, but could not open deckOS on the iPad (open it by hand)."
+    || warn "installed, but could not open deckOS on the $kind (open it by hand)."
 
 cat << MSG
 

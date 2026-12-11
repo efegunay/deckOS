@@ -20,7 +20,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
 - Install DeckHost on the Mac (Developer ID + notarize, team in project.yml): `scripts/install-host.sh [--update]`;
-  one-time setup in `docs/release.md`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
+  one-time setup in `docs/release.md`. Publish a .dmg + Sparkle update: `scripts/release-host.sh [version]`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change,
   on GitHub-hosted `macos-15` (free: the repo is public, MIT). No self-hosted runner on a public repo.
@@ -48,7 +48,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   access (security.md 7, 9).
 - `.github/workflows/*.yml`: public repo, fork PRs run them; no secrets, no self-hosted runner.
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
-  security.md 4.1, 14).
+  security.md 4.1, 14); `scripts/release-host.sh`, `Apps/DeckHost/AppUpdater.swift`, `SU*` keys in
+  `project.yml` (Sparkle updates, EdDSA key, release feed; security.md 14.2).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
   `ActionRunner.swift`, `MixrClient.swift`, `OBSClient.swift` (listener, Keychain, devices.json/config.json, action
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`
@@ -63,6 +64,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `DeckCore/ClaudeSessions.swift` (Claude Code hook events, untrusted, security.md 5.4);
   `DeckCore/Push.swift` and the push route in `OTLPReceiver.swift` (token, untrusted pushed values,
   security.md 5.11).
+- `DeckCore/ClaudeSettings.swift`, `Apps/DeckHost/SetupAssistant.swift`, `scripts/claude-settings.py`:
+  first-run setup window, writes `~/.claude/settings.json` after a shown diff (backup, same rules
+  in Swift and Python), permission requests (security.md 5.2, 10).
 - `DeckCore/ClaudePermission.swift` (permission prompt rules, prompt registry, hook script and its
   fixed output), `prompt.*` handling in `HostSession.swift`/`RemoteSession.swift`,
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),

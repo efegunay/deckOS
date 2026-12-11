@@ -312,11 +312,17 @@ Dashboard tiles (protocol.md 7.6) carry data to the iPad in a new direction: dis
 Mac to the iPad. There is no new message from the remote to the Mac (K1); tapping a tile is a
 normal `input`.
 
-- Claude Code data comes from Claude Code's documented status line interface. In the DeckHost
-  panel, "Set Up…" on the "Claude Code Bridge" row writes the script
-  `~/Library/Application Support/deckOS/bin/deckos-claude-bridge` (0700) and copies the
-  `statusLine` setting to the clipboard. DeckHost does not change `~/.claude/settings.json`; the
-  user adds it.
+- Claude Code data comes from Claude Code's documented status line interface. The DeckHost setup
+  window's "Claude Code" step (also "Set Up…" on the panel's "Claude Code Bridge" row) shows the
+  change to `~/.claude/settings.json` as a diff. Only when the user presses "Add to settings.json"
+  does DeckHost write the script `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
+  (0700) and the settings, with the same rules as `scripts/claude-settings.py` below (DeckCore
+  `ClaudeSettings`, tested against that script's output): a 0600 backup first, never over an older
+  backup; only if the file still has the text that was shown; at most 1 MiB, UTF-8, a regular file
+  (a symlink is followed and kept); the file's mode kept; written through a temporary file and
+  `rename`. Nothing from the network reaches this step (K1): it runs only from the Mac's own window.
+  "Copy Settings Instead" writes the script and copies the settings to the clipboard for the user to
+  add by hand.
 - `scripts/setup.sh` may add it instead, only after the user agrees: `DeckHost
   --install-claude-bridge` writes the same scripts and prints the same settings (it opens no menu
   and listens on nothing), and `scripts/claude-settings.py` shows the change as a diff, asks y/N on
@@ -382,10 +388,9 @@ second, separate listener; it has nothing to do with deckOS's network listener (
 
 ### 5.4 Claude Code session list (hooks)
 
-The `claude.sessionList` tile uses Claude Code's documented hooks. In the DeckHost panel, "Set
-Up…" on the "Claude Code Bridge" row also writes the `deckos-claude-hook` script (0700, next to the
-bridge) and copies the `hooks` block to the clipboard; DeckHost does not change
-`~/.claude/settings.json`.
+The `claude.sessionList` tile uses Claude Code's documented hooks. The same setup step (5.2) also
+writes the `deckos-claude-hook` script (0700, next to the bridge) and adds the `hooks` block to
+`~/.claude/settings.json` (or copies it to the clipboard).
 
 - Events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
   `Stop`, `SessionEnd`. Each runs the script as a **command hook** (3 s timeout for the
@@ -681,7 +686,9 @@ permission.
 The `calendar.next` tile (protocol.md 7.6) shows the next events from Calendar on the Mac.
 
 - DeckHost uses EventKit only while a `calendar.next` tile exists; it asks for the permission
-  (`full access`, the only level needed in macOS 14 even for reading only) at that moment. For the
+  (`full access`, the only level needed in macOS 14 even for reading only) at that moment, or
+  earlier when the user presses "Allow…" in the setup window (section 10; nothing is read until a
+  tile exists). For the
   hardened runtime there is the `com.apple.security.personal-information.calendars` entitlement. It
   only reads and writes nothing; it reads every 5 minutes and when Calendar changes.
 - From events, only the title (control and line separator characters are dropped, at most 60
@@ -1180,9 +1187,14 @@ Added in Phase 5; the setting on the Mac is off by default:
 | Local Network (macOS 15+) | Listening and Bonjour; sending to an OSC target on the home network (section 5.13) | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
 | Accessibility | Sending shortcut and media key events, moving a window to another display (section 5.1) | TCC; if the setting is missing, the key shows a "Permission needed" badge |
 | Automation (Apple Events) | AppleScript; play/pause in Music and Spotify (section 5.1), per target app | `NSAppleEventsUsageDescription` and the hardened runtime entitlement `com.apple.security.automation.apple-events` |
+| Calendars | Calendar tile (section 5.9), read only | `NSCalendarsFullAccessUsageDescription`, entitlement `com.apple.security.personal-information.calendars` |
 | Keychain | Host key | Its own items; no extra entitlement |
 | Hardened runtime | Notarization and against code injection | On |
 | App Sandbox | Off | Sending events with Accessibility, arbitrary Apple Events and shell actions do not work with the sandbox. This makes K1-K8 more important. |
+
+The setup window (first launch with no paired device, or "Setup Assistant…" in the menu) shows each
+permission's live state and asks for it only when the user presses its button. Automation is checked
+against loginwindow with `AEDeterminePermissionToAutomateTarget` (asking only on the button).
 
 DeckHost does not ask for audio capture permission; audio is in Mixr.
 
@@ -1337,3 +1349,41 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   authority.
 - A freeze (the main queue hangs but the process lives) is not restarted; a separate watcher is
   needed for that. The known source of freezes, window moving, was bounded in section 5.1.
+
+### 14.2 Distribution as a .dmg and in-app updates (2026-12-11)
+
+- `scripts/release-host.sh` (on Efe's Mac) builds with `install-host.sh` (Developer ID, notarized,
+  stapled .dmg), signs the .dmg with an EdDSA (ed25519) Sparkle key and writes a one-item feed
+  (`appcast.xml`) that is signed too. Both go to a release of this repo, which must be public
+  (open source, Efe 2026-12-11): Sparkle cannot download from a private repo without a token, and a
+  token in the app would be readable by anyone with the .dmg. The binary holds no secret (the team
+  ID is public; keys are made on each Mac).
+- DeckHost (Sparkle 2.10.1, pinned in `project.yml`) reads only
+  `https://github.com/efegunay/deckOS/releases/latest/download/appcast.xml` (HTTPS,
+  `SUFeedURL`). `SURequireSignedFeed` and `SUVerifyUpdateBeforeExtraction` are on: a feed or a .dmg
+  that does not verify is refused before it is opened. Sparkle checks the download's EdDSA
+  signature against the installed copy's `SUPublicEDKey`, not the new one's; the only other path
+  it accepts is a download signed with the same Apple code signing identity as the installed app
+  (its key rotation path), which needs our Developer ID private key. A GitHub account takeover
+  alone can therefore not ship code.
+- The private key lives only in Efe's login Keychain (Sparkle `generate_keys`), plus one offline
+  backup in his password manager. It is never in the repo, CI or the app. The key is the trust
+  anchor: Sparkle accepts an update with a valid EdDSA signature even if the new app is signed
+  another way, so a leaked key plus write access to the release repo would ship any code. Installed
+  copies check the signed feed only with their own key (the Developer ID path exists only for the
+  archive), so a rotation release must be signed, feed and .dmg, with the OLD key while its app
+  carries the NEW public key; only the release after it uses the new key. `release-host.sh` cannot
+  do that (one key for both); it is a manual step, to be scripted when needed. If the key is lost,
+  installed copies stop getting updates until a .dmg with a new key is installed by hand.
+- The public key is put into the build from the Keychain by `install-host.sh`; `release-host.sh`
+  stops if it cannot read it and checks that the app inside the .dmg carries it. A copy built
+  without it (no key on that Mac), a Debug build, and a copy outside an Applications folder never
+  update themselves (`AppUpdater.swift`).
+- Sparkle checks once a day and asks before it installs (`SUAutomaticallyUpdate` and
+  `SUAllowsAutomaticUpdates` off, so its alert has no "install automatically" box). A daily alert
+  does not take focus; only "Check for Updates…" brings it to the front. The update
+  keeps the bundle ID and the Developer ID designated requirement, so the host key (keychain access
+  group, section 4.1), the pairings and the macOS permissions stay; no re-pair. After the update
+  Sparkle opens the app again; with "Open at Login" on, that copy hands over to launchd's
+  (section 14.1).
+- The build number is the commit count of `main`, so every release is newer than the last one.
