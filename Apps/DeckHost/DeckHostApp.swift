@@ -58,6 +58,8 @@ final class HostController: ObservableObject {
     /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
     @Published var weatherCity = OpenMeteo.defaultCity
     @Published var weatherError: String?
+    /// OBS connection for the panel; nil while no key uses OBS (security.md 5.12).
+    @Published var obsStatus: String?
     /// Paired devices with a live, authenticated connection.
     @Published var connectedIDs: Set<String> = []
     /// "Send Claude Code permission prompts to the iPad" (`settings.claudeApprovals`,
@@ -230,6 +232,7 @@ final class HostController: ObservableObject {
     func updateWeather() {
         weatherCity = OpenMeteo.city(server?.core.config.settings.weatherCity)
         weatherError = server?.weatherFailure
+        obsStatus = server?.obsStatus
     }
 
     // MARK: Automatic pages (config.md "Otomatik sayfa", protocol.md 7.3)
@@ -365,6 +368,27 @@ final class HostController: ObservableObject {
             : "curl örneği panoda. Token: ~/Library/Application Support/deckOS/push-auth"
     }
 
+    /// Asks for the OBS WebSocket password in a secure field and stores it in the Keychain
+    /// (security.md 5.12). An empty answer deletes it.
+    func askOBSPassword() {
+        let alert = NSAlert()
+        alert.messageText = "OBS WebSocket parolası"
+        alert.informativeText = "OBS → Araçlar → WebSocket Sunucu Ayarları'ndaki parola. Keychain'de saklanır; "
+            + "güçlü bir parola kullan."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Kaydet")
+        alert.addButton(withTitle: "Vazgeç")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard OBSPassword.save(field.stringValue) else {
+            obsStatus = "Parola Keychain'e yazılamadı"
+            return
+        }
+        server?.obsPasswordChanged()
+    }
+
     // MARK: Permissions (security.md 10)
 
     func requestAccessibility() {
@@ -419,6 +443,8 @@ final class HostController: ObservableObject {
             claudePermissionError = server?.claudePermissionFailure
         case .weatherChanged:
             weatherError = server?.weatherFailure
+        case .obsChanged:
+            obsStatus = server?.obsStatus
         case .remoteAccessChanged:
             updateRemoteAccess()
             // The port check finishes after the QR is drawn: drop `a` if the port is taken.
@@ -445,6 +471,7 @@ struct HostPanel: View {
             displaysSection
             autoPagesSection
             weatherSection
+            if controller.obsStatus != nil { obsSection }
             claudeSection
             generalSection
             Divider().padding(.horizontal, 4)
@@ -617,6 +644,18 @@ struct HostPanel: View {
                          : controller.displayNames.joined(separator: ", "))
                 .textSelection(.enabled)
                 .modifier(Grouped())
+        }
+    }
+
+    /// OBS WebSocket password (security.md 5.12): typed here, kept in the Keychain only.
+    private var obsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("OBS")
+            PanelRow(symbol: "video.fill", tint: .purple, title: "OBS WebSocket",
+                     subtitle: controller.obsStatus) {
+                Button("OBS parolasını gir…") { controller.askOBSPassword() }
+            }
+            .modifier(Grouped())
         }
     }
 

@@ -30,10 +30,10 @@ uygulamanın kabul ölçütüdür.
 | T2 | Ağda ortadaki adam (ARP/DNS sahteciliği, sahte Wi-Fi) | Trafiği okumaya, değiştirmeye çalışır | TLS 1.3 ve QR'daki parmak izine sabitleme (bölüm 4.1) |
 | T3 | Sahte Bonjour ilanı | iPad'i kendi sunucusuna yönlendirir | Sabitleme; `hid` eşleşse bile parmak izi tutmazsa bağlantı kesilir, iPad yeniden denemeyi sürdürür (3 başarısız denemeden sonra yalnızca yeniden eşleştirme ipucu gösterir, bölüm 4.1 göç) |
 | T4 | QR'ın fotoğrafını çeken kişi | Kendi cihazını eşleştirmeye çalışır | Tek kullanımlık, 120 s geçerli sır; Mac'te ekranda onay ve iki ekranda aynı doğrulama kodu (bölüm 4.2) |
-| T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1); Mac'te işaretliyse Claude Code izin sorularını cevaplayabilir (bölüm 5.5) |
+| T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1); Mac'te işaretliyse Claude Code izin sorularını cevaplayabilir (bölüm 5.5) ve Claude'a Mac'te tanımlı sabit cevapları gönderebilir (bölüm 5.16) |
 | T6 | Kaydedilmiş trafiği yeniden oynatma | Eski bir "bas" mesajını tekrar gönderir | TLS; bağlantı başına rastgele meydan okuma ve TLS kanal bağlama (bölüm 4.3) |
 | T7 | Kötü niyetli ya da bozuk remote istemcisi | Beklenmeyen değer, bilinmeyen kontrol, sel gönderir | Sınırlar, değer kırpma, bilinmeyeni reddetme (K1, bölüm 7) |
-| T8 | Paylaşılan kötü niyetli yapılandırma dosyası | İçe aktarılınca tuşlara komut bağlar | İçe aktarılan betik eylemleri kapalı gelir (K4) |
+| T8 | Paylaşılan kötü niyetli yapılandırma dosyası | İçe aktarılınca tuşlara komut ya da Claude'a talimat bağlar | İçe aktarılan betik ve `claude.reply` eylemleri kapalı gelir (K4); cevap metninde görünmez karakter yok (bölüm 5.16) |
 | T9 | Mac'teki başka bir kullanıcı hesabı | Mixr soketine bağlanır | Soket izinleri ve uid kontrolü (bölüm 8) |
 | T10 | Gecikmiş paketler, kopan bağlantı | Eski basma geç çalışır ya da tuş basılı kalır | Kuyruksuz teslim ve kopunca `cancel` (K7) |
 | T11 | Hizmet engelleme (bağlantı ya da mesaj seli) | Host'u meşgul eder | Bağlantı, boyut, hız ve süre sınırları (bölüm 7) |
@@ -46,8 +46,8 @@ uygulamanın kabul ölçütüdür.
 - Mac'te root ya da kilidi açık Mac'e fiziksel erişim.
 - İşletim sistemi, Network.framework, CryptoKit ya da Secure Enclave hataları.
 - Kilidi açık iPad'i eline alan kişi: tanımlı tuşlara basabilir ve cihaz işaretliyse açık
-  Claude Code izin sorularını cevaplayabilir (T5 iptal ile sınırlanır; isteğe bağlı Mac'te onay K8;
-  bölüm 5.5).
+  Claude Code izin sorularını cevaplayabilir ve Claude'a sabit cevap gönderebilir (T5 iptal ile
+  sınırlanır; isteğe bağlı Mac'te onay K8; bölüm 5.5, 5.16).
 
 ## 3. Kurallar
 
@@ -100,9 +100,10 @@ eklenmez.
 
 - "Betik eylemlerine izin ver" (kabuk ve AppleScript) genel ayarı varsayılan olarak kapalıdır;
   açılırken Mac'te uyarı gösterilir.
-- İçe aktarılan bir yapılandırmadaki kabuk ve AppleScript eylemleri devre dışı gelir; Mac'te
-  liste halinde gösterilir ve kullanıcı her birini tek tek açar. İçe aktarma, kod çalıştırmak
-  demektir.
+- İçe aktarılan bir yapılandırmadaki kabuk ve AppleScript eylemleri ile Claude'a sabit cevaplar
+  (`claude.reply`, bölüm 5.16) devre dışı gelir; Mac'te liste halinde, tam metinleriyle
+  gösterilir ve kullanıcı her birini tek tek açar. İçe aktarma, kod çalıştırmak demektir; Claude'a
+  talimat vermek de öyledir.
 
 ### K5. Yetki yükseltme yok
 
@@ -257,6 +258,7 @@ halkasını sınırlar. Eylem tiplerine göre:
 | OBS (sahne, kayıt, yayın, sanal kamera, giriş sessiz) | Yalnızca "basıldı" | Bölüm 5.12; sahne/giriş adı Mac'te, yalnızca `127.0.0.1` |
 | MIDI nota/CC, OSC mesajı | Basma ya da 0...1 sayı | Bölüm 5.13; sayı 0-127'ye ya da `f`'ye çevrilir, metne girmez; OSC hedefi yalnızca yerel adres |
 | HomeKit (aç/kapat, parlaklık, sahne) | Basma ya da 0...1 sayı | Bölüm 5.14; DeckHome üzerinden, kilit/garaj/güvenlik hariç |
+| Claude'a sabit cevap (`claude.reply`, `claude.target`) | Yalnızca "basıldı" | Bölüm 5.16; metin Mac'te, hedef oturumu host seçer, `settings.claudeReplies`, işaretli cihaz, VPN'de kapalı, içe aktarmada kapalı |
 
 ### 5.1 Dinamik sayfalar (Aşama 6)
 
@@ -375,7 +377,8 @@ yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost
   ve son hook'u aldığı an, status line'dan (5.2) model adı, bağlam doluluğu ve tahmini maliyet,
   OTLP'den (5.3) o oturumun token toplamları gider. Eşleştirme Mac'te oturum kimliğiyle yapılır;
   kimlik iPad'e gitmez. `unknown.json` status line dosyası hiçbir oturumla eşleşmez. Araç adı,
-  komut, dosya yolu ve istem gitmez; hook betiği değişmez (dört alan).
+  komut, dosya yolu ve istem gitmez; hook betiği değişmez (dört alan). Claude'a sabit cevap
+  (5.16) bu listeyi hedef seçmek için kullanmaz.
 - Bilinen sınırlar: izin verildikten sonra araç bitene (`PostToolUse`) kadar oturum "bekliyor"
   görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
   ya da yeni isteme kadar "çalışıyor" kalır.
@@ -677,9 +680,9 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   genel parola, servis `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; bölüm 4.1)
   saklanır; yetkisiz derlemede giriş Keychain'i kullanılır; config.json'a, günlüğe ya da iPad'e gitmez. Kimlik doğrulama obs-websocket'in
   meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
-  üzerinden gitmez. Hesap DeckCore'da (`OBSAuth`), test vektörüyle.
+  üzerinden gitmez. Hesap DeckCore'da (`OBSProtocol.authResponse`), obs-websocket belgesindeki örnekle test edilir.
 - Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
-  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetSceneList`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetCurrentProgramScene`,
   `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
   Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
   `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
@@ -689,7 +692,7 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   parolanın tuzlu özetidir, çevrimdışı denemeye açıktır. Etki OBS'i yönetmekle sınırlı olduğu için
   kabul edildi (T12); menü güçlü bir parola önerir. İçe aktarılan bir yapılandırmanın `obsPort`'u
   da aynı riski taşır (yalnızca `127.0.0.1`, parola özeti); aynı kabul geçerlidir.
-- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSName`); tutmayan
+- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSProtocol.isValidName`); tutmayan
   yapılandırma yüklenmez.
 - OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
   bilinmeyen op ve olay yok sayılır. Sahne adları yalnızca yapılandırmadakiyle karşılaştırılır;
@@ -814,12 +817,122 @@ Claude'unkiler gibi gösterir.
 - iPad'e yalnızca yüzde, sıfırlanma zamanı ve tempo gider. VPN üzerinden de gider; Claude
   limitleri gibi gizli sayılmaz.
 
+### 5.16 iPad'den Claude'a sabit cevap (Claude Code channels)
+
+iPad'de bir tuşa basınca Mac'te açık bir Claude Code oturumuna kısa, sabit bir mesaj gider
+("Devam et", "Testleri çalıştır" gibi). Etkisi o oturuma istem yazmakla aynıdır: Claude araç
+kullanabilir. Bu yüzden izin soruları (5.5) kadar hassastır. Tasarım Efe'nin 2026-12-11 kararıyla
+Claude Code channels üzerine kuruludur; merge öncesi Codex incelemesi Efe'ye sorulur. Serbest
+metin bu bölümün dışındadır; gelirse K1'i değiştirir, ayrı tasarım ister.
+
+**Kaynak: belgeli channels arayüzü.** Claude Code "channels" (araştırma önizlemesi), stdio MCP
+sunucusunun çalışan oturuma `notifications/claude/channel` ile mesaj itmesidir. Claude mesajı
+`<channel source="deckos">` etiketiyle görür. Kendi kanalımız izin listesinde olmadığı için
+oturum `claude --dangerously-load-development-channels server:deckos` ile başlar; Claude Code
+açılışta bir onay sorar. Yalnızca etkileşimli oturumlar: `-p` ile bayrak yok sayılır. Pro, Max
+ve Ultra planlarında `channelsEnabled` gerekmez; Team/Enterprise'da yönetici açar. Önizleme
+olduğu için bayrak ya da sözleşme değişebilir; o zaman yalnızca bu özellik çalışmaz. Terminale
+tuş basma, Erişilebilirlik ile yazma, konuşma dosyasına yazma kullanılmaz.
+
+**Kanal yardımcısı.** Kanal sunucusu ayrı bir program değil, DeckHost'un kendisidir:
+`DeckHost.app/Contents/MacOS/DeckHost --claude-channel` uygulama arayüzü açmadan yalnızca kanal
+olarak çalışır (Node ya da Bun gerekmez).
+
+- MCP `initialize`'da yalnızca `experimental["claude/channel"]: {}` bildirir. Araç (`tools`)
+  sunmaz: Claude geri yazamaz, iPad'e metin gelmez. `claude/channel/permission` bildirmez: izinler
+  5.5'teki hook ile, kendi kurallarıyla kalır; kanal izin vermez, izin sorusunu ya da Claude'un
+  sorusunu (`AskUserQuestion`) cevaplamaz.
+- `instructions` sabit metindir: mesajın kullanıcının iPad'den gönderdiği, Mac'te önceden tanımlı
+  kısa bir cevap olduğunu söyler. Mesaj `content` olarak, `meta` olmadan itilir.
+- Yardımcı DeckHost'a `~/Library/Application Support/deckOS/run/channel.sock` (klasör 0700, soket
+  0600) üzerinden bağlanır. Bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait
+  olduğunu, sembolik bağ olmadığını ve soketin gerçekten soket olduğunu denetler; bağlanınca
+  karşı tarafın kullanıcı kimliğini (`getpeereid`) kendi kimliğiyle karşılaştırır. Eski soket ve
+  104 baytlık `sun_path` kuralı 5.5'tekiyle aynıdır.
+- DeckHost bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) denetler, süreç kimliğini
+  kendisi okur (`LOCAL_PEERPID`); yardımcının beyanına güvenmez. Sürecin çalıştırılabilir dosyası
+  (`proc_pidpath`) DeckHost'un kendi dosyası değilse bağlantıyı kapatır. Yardımcının üst süreci
+  (`proc_pidinfo`) Claude Code oturumudur; DeckHost o sürecin çalışma klasörünün son bileşenini
+  (kontrol karakterleri atılır, en fazla 32 karakter, 5.4 gibi) yalnızca tuşta göstermek için
+  okur. Yardımcı hiçbir şey beyan etmez.
+- Çerçeve: satır başına bir JSON, en fazla 4 KiB. DeckHost yalnızca `{"text": "..."}` gönderir;
+  yardımcı metni aynı kuralla (aşağıda) yeniden denetler, tutmazsa atar. Aynı anda en fazla 16
+  yardımcı; 17. bağlantı hemen kapatılır. Yardımcıdan gelen her bayt bağlantıyı kapatır
+  (yardımcı hiçbir şey göndermez). Aynı Claude Code sürecinden ikinci yardımcı gelirse ikisi de
+  hedef olamaz.
+- DeckHost kapalıysa yardımcı 5 sn'de bir yeniden bağlanmayı dener; stdin kapanınca (Claude Code
+  çıktı) kendisi de çıkar. Yardımcı ağ dinlemez, DeckHost'tan başka yerden metin almaz.
+- DeckHost kapalıyken soket yolunu aynı kullanıcının başka bir süreci tutup yardımcıya metin
+  verebilir. Aynı kullanıcının süreçleri `~/.claude` ayarlarını zaten değiştirebildiği için bu
+  tehdit modelinin dışındadır (bölüm 2); başka kullanıcı `run/` klasörüne yazamaz ve uid
+  denetiminden geçemez.
+
+**Kurulum.** Menüdeki "Claude Code köprüsünü kur…" panoya, statusline ve hook bloklarına (5.2,
+5.4) ek olarak iki satır koyar: `claude mcp add --scope user deckos -- <DeckHost yolu>
+--claude-channel` ve `alias claude-deck='claude --dangerously-load-development-channels
+server:deckos'`. `~/.claude.json`'ı ve kabuk dosyalarını DeckHost değiştirmez. Ayrı takma ad
+bilerek seçildi: bayrak her `claude` çağrısına eklenmez.
+
+**Eylem: `claude.reply`.** Cevap metni yalnızca Mac'teki yapılandırmadadır (K2):
+`{ "type": "claude.reply", "text": "Devam et" }`. iPad yalnızca tuşa basıldığını bildirir
+(`input`); K1 değişmez, yeni mesaj yoktur. Metin ağdan değer almaz (K3).
+
+- **Metin kuralı** (yapılandırma yüklenirken ve yardımcıda): 1-500 Unicode skaleri, en fazla 6
+  satır. Yalnızca harf (L), rakam (N), noktalama (P), simge (S), U+0020 boşluk ve satır sonu
+  (U+000A). Biçim karakterleri (Cf; sıfır genişlikli, bidi, etiket karakterleri U+E0000-E007F),
+  değişken seçiciler, birleşik işaretler (M), diğer boşluklar, özel kullanım ve atanmamış
+  karakterler reddedilir; ayrıca Unicode'un `Default_Ignorable_Code_Point` karakterleri ve boş
+  görünen U+115F, U+1160, U+3164, U+FFA0, U+2800, U+1D159 da reddedilir. Böylece görünmeyen ek
+  metin taşınamaz. Türkçe harfler (L) serbesttir; renkli emoji (U+FE0F, U+200D içerir) yüklenmez.
+- **Genel anahtar:** `settings.claudeReplies` (varsayılan kapalı, menüde anahtar). Kapalıyken
+  her `claude.reply` ve `claude.target` basışı `action_failed` döner. İçe aktarılan
+  yapılandırmada bu ayar kapalı gelir (5.5'teki `claudeApprovals` gibi).
+- **İçe aktarılan** yapılandırmadaki `claude.reply` eylemleri betikler gibi kapalı gelir (K4):
+  Mac'te metnin tamamıyla listelenir, kullanıcı tek tek açar.
+- **Hangi cihaz:** yalnızca Mac'te işaretli cihazlar. 5.5'teki işaret genişler ve adı "Claude'a
+  cevap verebilir" olur: tek işaret hem izin sorularını hem sabit cevapları kapsar. Aşağıdaki
+  cihaz ve VPN kuralları `claude.target` için de geçerlidir: işaretsiz ya da VPN'den bağlı cihaz
+  hedefi değiştiremez. İşaretsiz cihazdan basış `action_failed` döner. Tuş durumu bütün bağlantılara
+  aynıdır (protocol.md 8); cihaza göre soluklaştırma yoktur.
+- **VPN:** VPN üzerinden gelen bağlantıda `action_failed` (5.5 ile aynı); v1'de açan ayar yok.
+- **Hedef oturum host'ta seçilir**, iPad'den gelmez. Adaylar yalnızca bağlı yardımcılardır; hook
+  verisi (5.4) hedef seçmede kullanılmaz, çünkü 4318'e başka kullanıcı da yazabilir. Varsayılan
+  hedef en son bağlanan yardımcının oturumudur. Birden çok oturum varsa `claude.target`
+  eylemi (`{ "type": "claude.target" }`, iPad'den yalnızca basma) hedefi sıradaki oturuma
+  geçirir; seçim host'ta tutulur, bütün cihazlar aynı hedefi görür. Hedef oturum kapanınca
+  hedef en son bağlanana döner. DeckHost yeniden başlayınca yardımcılar yeniden bağlanır ve
+  varsayılan hedef rastgele olabilir; tuş hedefi gösterdiği ve basış gösterilene gittiği için
+  yanlış oturuma gitmez.
+- **Gördüğün hedefe gider:** tuşun `subtitle`'ı hedefi gösterir (`→ deckOS`; klasör adı aynı olan
+  iki oturumda `→ deckOS (2)`), hedef yoksa `Açık oturum yok` ve `enabled: false`. Host her
+  bağlantıya en son gönderdiği hedefi tutar; basış anında hedef değişmişse gönderilmez,
+  `action_failed` döner ve yeni hedef gider.
+- **Zamanlama:** channels teslim onayı vermez; başarı "yardımcı yazdı" demektir. Claude çalışıyorsa
+  ya da bir izin sorusunda bekliyorsa mesaj Claude Code'da sıraya girer ve tur bitince yeni bir
+  talimat olarak okunur; izin sorusunu cevaplamaz. Bu sırayı deckOS değil Claude Code tutar;
+  deckOS'un kendisi basışı biriktirmez (K7). Tuşun `note`'u bunu söyler: "Claude meşgulse tur
+  bitince okur".
+- **Hız:** oturum başına 3 sn'de en fazla bir cevap; arada gelen basış yok sayılır. Basılı tutma
+  tekrarlamaz.
+- **Günlük:** yalnızca "claude.reply gönderildi/başarısız" ve `controlID`; metin ve klasör adı
+  günlüğe yazılmaz (5.5 ve bölüm 11 ile aynı).
+
+**Bilinen sınırlar.** Bayrakla başlatılmamış oturum aday değildir. Kanal Claude'un cevabını geri
+getirmez; sonucu iPad oturum listesinde durum olarak görür. Channels önizlemeden çıkarsa ya da
+kanal izin listesine eklenmek eklenti paketlemesi isterse kurulum değişir.
+
+**Bitti şartı (kod PR'ı).** Mac'te doğrulanacaklar: Claude Code stdio MCP sunucusunu kabuk
+olmadan doğrudan başlatıyor (yardımcının üst süreci Claude Code); `--dangerously-load-development-channels
+server:deckos` user kapsamındaki sunucuyu yüklüyor; mesaj boşta oturumda hemen, çalışan
+oturumda tur sonunda okunuyor; bir izin sorusu ya da `AskUserQuestion` açıkken gelen cevap o
+sorunun cevabı sayılmıyor (terminalde soru açık kalıyor). Biri tutmazsa kod PR'ı açılmadan bu bölüm güncellenir.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
 |---|---|---|
 | Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; takım imzasında (Developer ID, Xcode Run) veri koruma Keychain'i, `keychain-access-groups` ve `AfterFirstUnlockThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
-| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude izinlerine cevap verebilir" işareti (bölüm 5.5) |
+| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude'a cevap verebilir" işareti (bölüm 5.5, 5.16) |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
@@ -936,6 +1049,9 @@ ağ adresine giderse macOS 15+ Yerel Ağ izni zaten DeckHost'ta vardır).
 - Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL kuralı,
   karakter işaretleme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
   testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
+- Claude'a sabit cevap (bölüm 5.16): metin kuralı, hedef seçimi ve sırası, "hedef değişti"
+  denetimi, ayar/cihaz/VPN kapıları DeckCore'da Linux testleriyle kapsanır; yardımcı modu ve
+  soket sunucusu CLAUDE.md "Risky areas"a yazılır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
   `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
   Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host
@@ -1019,3 +1135,6 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   plan dışı. HomeKit Developer ID ile imzalanamadığından DeckHome geliştirme profiliyle imzalanır
   (bölüm 5.14). İtilen değerler, OBS ve OSC yalnızca bu Mac'e ya da yerel adreslere bağlanır;
   yerel ağa açılan yeni bir dinleyici yoktur.
+- iPad'den Claude'a sabit cevap (bölüm 5.16, Efe 2026-12-11): Claude Code channels üzerinden;
+  cevaplar Mac'te tanımlı `claude.reply` eylemleri (K1 değişmez), serbest metin sonra ve ayrı
+  tasarımla.

@@ -53,19 +53,28 @@ public struct HostSettings: Codable, Equatable, Sendable {
     /// Minutes without a touch before an iPad goes back to the first page (protocol.md 7.3);
     /// nil = 5, 0 = off.
     public var idleHomeMinutes: Int?
+    /// OBS WebSocket port on 127.0.0.1 (security.md 5.12); nil = 4455. Kept on import.
+    public var obsPort: Int?
 
     public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false,
-                claudeApprovals: Bool = false, weatherCity: String? = nil, idleHomeMinutes: Int? = nil) {
+                claudeApprovals: Bool = false, weatherCity: String? = nil, idleHomeMinutes: Int? = nil,
+                obsPort: Int? = nil) {
         self.allowScripts = allowScripts
         self.allowVPN = allowVPN
         self.allowScriptsOverVPN = allowScriptsOverVPN
         self.claudeApprovals = claudeApprovals
         self.weatherCity = weatherCity
         self.idleHomeMinutes = idleHomeMinutes
+        self.obsPort = obsPort
+    }
+
+    /// The OBS port to use: `obsPort` if it is 1024...65535, else 4455.
+    public var effectiveOBSPort: Int {
+        obsPort.flatMap { (1024...65535).contains($0) ? $0 : nil } ?? OBSProtocol.defaultPort
     }
 
     private enum CodingKeys: String, CodingKey {
-        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity, idleHomeMinutes
+        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity, idleHomeMinutes, obsPort
     }
 
     public init(from decoder: Decoder) throws {
@@ -79,6 +88,9 @@ public struct HostSettings: Codable, Equatable, Sendable {
         // Negative or of the wrong type: ignored (the default is used).
         idleHomeMinutes = ((try? c.decodeIfPresent(Int.self, forKey: .idleHomeMinutes)) ?? nil)
             .flatMap { $0 >= 0 ? $0 : nil }
+        // Out of range or of the wrong type: ignored (4455 is used, security.md 5.12).
+        obsPort = ((try? c.decodeIfPresent(Int.self, forKey: .obsPort)) ?? nil)
+            .flatMap { (1024...65535).contains($0) ? $0 : nil }
     }
 }
 
@@ -319,6 +331,8 @@ extension HostConfig {
         }
         // Global script, VPN and Claude approval switches never come from a file (K4).
         copy.settings = HostSettings()
+        // The OBS port only says where on 127.0.0.1 to look; it is kept (security.md 5.12).
+        copy.settings.obsPort = settings.obsPort
         return copy
     }
 
@@ -356,6 +370,14 @@ extension HostConfig {
     /// Names that `push` tiles show; pushes to any other name get 404 (security.md 5.11).
     public var pushNames: Set<String> {
         Set(pages.flatMap(\.controls).filter { $0.show == .push }.compactMap(\.push))
+    }
+
+    /// Every `obs.*` action in the config, for OBS status requests (security.md 5.12).
+    public var obsActions: [OBSAction] {
+        pages.flatMap(\.controls).compactMap { control -> OBSAction? in
+            if case .obs(let a)? = control.action { return a }
+            return nil
+        }
     }
 
     public func control(id: String) -> ControlConfig? {

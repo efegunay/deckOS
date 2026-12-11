@@ -80,6 +80,8 @@ final class StateAndConfigTests: XCTestCase {
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
+            .obs(.scene("Kamera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),
+            .obs(.inputMute("Mic/Aux")),
         ]
         XCTAssertEqual(Set(actions.map(\.kind)), Set(Action.Kind.allCases), "every kind covered")
         for a in actions {

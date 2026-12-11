@@ -873,7 +873,8 @@ struct DeckGrid: View {
                         enabled: enabled, tap: control.tap == true,
                         onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
-                        onCancel: { controller.press(control.controlID, .cancel) })
+                        onCancel: { controller.press(control.controlID, .cancel) },
+                        active: state?.active == true)
             }
         case .fader:
             FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,

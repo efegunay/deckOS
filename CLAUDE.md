@@ -46,8 +46,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
   security.md 4.1, 14).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
-  `ActionRunner.swift`, `MixrClient.swift` (listener, Keychain, devices.json/config.json, action
-  runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
+  `ActionRunner.swift`, `MixrClient.swift`, `OBSClient.swift` (listener, Keychain, devices.json/config.json, action
+  runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`
+  (obs-websocket on 127.0.0.1, OBS password in the Keychain, security.md 5.12); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - `DeckCore/Dynamic.swift`, `DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`:
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
@@ -62,6 +63,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),
   `Apps/DeckHost/ClaudeUsageMonitor.swift` (installs the hook script), `Apps/DeckRemote/PromptCard.swift`:
   answering Claude Code permission prompts from the iPad (security.md 5.5, K1 exception, protocol.md 7.7).
+- `claude.reply`/`claude.target` actions, DeckHost `--claude-channel` mode, `run/channel.sock`
+  (peer uid/pid checks), reply text rule, target choice: fixed replies into a running Claude Code
+  session over channels (security.md 5.16; code paths added with the code PR).
 - `DeckCore/NowPlaying.swift` (fixed AppleScript, untrusted script output, cover URL allow list),
   `part` in `Input.swift`/`HostSession.swift`, `Apps/DeckHost/NowPlayingMonitor.swift` (osascript,
   cover download via `BoundedDownloader.swift`): Now Playing card (security.md 5.6, protocol.md 6.1, 7.6).
