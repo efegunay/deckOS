@@ -741,11 +741,13 @@ başlamaz. `holdID` basışı adlandırır: istemci her yeni basışta bağlant�
 bir `holdID` seçer, yenilemelerde aynısını gönderir. Mixr her bağlantı için gördüğü en büyük
 `holdID`'yi tutar; açık tutuşun `holdID`'siyle gelen istek yenilemedir, daha büyük `holdID` yeni
 basıştır, diğerleri (bitmiş bir basış) hiçbir şey açmaz ve hata vermeden güncel `input`'u döner.
-`holdID` göndermeyen eski istemcilerde uyanma, cihaz değişikliği ya da başka bir bağlantıdan veya
-Mixr'ın kendisinden gelen mutlak `input.setMuted` tutuşu bitirince, o bağlantının sonraki tutuş
-istekleri kendisi mutlak bir `input.setMuted` (tuş bırakma) gönderene kadar hiçbir şey açmaz. Eski
-istemcinin kendi bağlantısından gelen mutlak sessize alma tuş bırakmadan ayırt edilemez; bu durum
-yalnızca `holdID` ile korunur. Eski Mixr bilinmeyen `holdID` alanını yok sayar.
+Tutuş biterken (uyanma, cihaz değişikliği, bağlantı kapanması ya da herhangi bir mutlak
+`input.setMuted`) onu o ana kadar tutmuş her bağlantı, tutuşu kendi mutlak isteğiyle bitiren hariç,
+`holdID`'siz tutuş isteklerinde engellenir: kendisi mutlak bir `input.setMuted` (tuş bırakma)
+gönderene kadar bunlar hiçbir şey açmaz. Böylece `holdID` göndermeyen eski istemciler de biten bir
+tutuşu yenilemeyle yeniden açamaz. Yeni basışın mikrofonu açması başarısız olursa o basışın
+yenilemeleri yeniden denemez; tuş yeniden basılmalıdır. Eski istemcinin kendi bağlantısından
+gelen mutlak sessize alma tuş bırakmadan ayırt edilemez; bu durum yalnızca `holdID` ile korunur. Eski Mixr bilinmeyen `holdID` alanını yok sayar.
 
 - `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa `pid:<n>`).
   `appID` ve `outputUID` en fazla 512 bayt.
@@ -794,8 +796,8 @@ gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
 
 `mixr.input.talk` (bas-konuş): tuş `tap` taşımaz, `down` hemen gelir. Herhangi bir oturumda
 bu eylemin tuşu basılı olduğu sürece DeckHost her 1 s'de `input.setMuted {muted: false,
-holdSeconds: 3, holdID}` gönderir. `holdID` hiçbir oturumda tuş basılı değilken gelen ilk basışta bir
-artar; başka oturumların basışları aynı tutuşu sürdürür. Mixr bağlantısı tutuş sırasında koparsa
+holdSeconds: 3, holdID}` gönderir. `holdID` hiçbir oturumda tuş basılı değilken gelen ilk
+basışta bir artar; başka oturumların basışları aynı tutuşu sürdürür. Mixr bağlantısı tutuş sırasında koparsa
 DeckHost yeniden bağlansa da o basışı yenilemez; mikrofon için tuş yeniden basılmalıdır. Tuş `up`/`cancel` olunca, oturum kapanınca ya da yapılandırma tuşu
 kaldırınca, kapatınca ya da tuş başka bir nedenle çalışamaz olunca (izin, VPN) `input.setMuted
 {muted: true}` gönderir. Mac onayı (`confirmOnMac`) olan bir bas-konuş tuşu hiç çalışmaz (K8). Bağlantı ya da DeckHost giderse Mixr en geç
