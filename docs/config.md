@@ -176,16 +176,18 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 
 **Akıllı yığın:** aynı hücreye birden çok kutucuk koymak için onlara aynı `stack` adını ver ve
 hepsine aynı `col`, `row`, `colSpan`, `rowSpan`'ı yaz. iPad bir tanesini gösterir; yukarı / aşağı
-kaydırınca sıradakine geçer (iPadOS Akıllı Yığını gibi). Bekleyen Claude oturumu ya da çalan şarkı
-varsa yığın kendiliğinden o kutucuğa döner. Bir yığında 2-6 kutucuk olur, hepsi `key`
-(fader ve döner olmaz). Aynı hücreyi paylaşan ama `stack`'i olmayan ya da farklı olan kontroller
-eskisi gibi hata verir.
+kaydırınca sıradakine geçer (iPadOS Akıllı Yığını gibi). Yığında `claude.sessionList` ya da
+`media.nowPlaying` varsa, bekleyen Claude oturumu olunca ya da şarkı çalmaya başlayınca yığın
+kendiliğinden o kutucuğa döner (son dokunuştan 15 sn sonra). Kurallar: bir yığında 2-6 kutucuk,
+hepsi `key` (fader ve döner olmaz), hepsi aynı hücrede; başka bir kontrol yığının alanına kısmen
+de olsa giremez. Ad sayfa içinde geçerlidir. Bu kurallara uymayan yapılandırma yüklenmez, menü
+hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi denetlenmez.
 
 ```json
 { "controlID": "yiginMuzik", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
   "stack": "sag", "show": "media.nowPlaying" },
 { "controlID": "yiginClaude", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
-  "stack": "sag", "show": "claude.fiveHour" },
+  "stack": "sag", "show": "claude.sessionList" },
 { "controlID": "yiginHava", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
   "stack": "sag", "show": "weather" }
 ```
