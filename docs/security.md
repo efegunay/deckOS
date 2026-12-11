@@ -285,8 +285,10 @@ verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `inpu
   adını (en fazla 32 yazdırılabilir karakter) alır; tip tutmayan, sonlu olmayan ya da aralık
   dışı değer atılır veya kırpılır. Sahte bir dosya yalnızca ekrandaki sayıyı bozar; hiçbir eylem
   tetiklemez.
-- Status line dosyalarından çalışma klasörü, `transcript_path`, proje adı ve oturum kimliği
-  DeckCore'a bile alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Konuşma metni (JSONL kayıtları) hiç okunmaz.
+- Status line dosyalarından çalışma klasörü, `transcript_path` ve proje adı DeckCore'a bile
+  alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Oturum kimliği yalnızca
+  dosya adından ve yalnızca Mac'te, oturum detayı için (5.4) hook olaylarıyla eşleştirmeye
+  kullanılır; iPad'e gitmez. Konuşma metni (JSONL kayıtları) hiç okunmaz.
 - Kutucuk verisi VPN üzerinden de gider; Claude kullanım yüzdeleri ve bağlantı türü gizli
   sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
   kuralı ayrıca belirlenir.
@@ -343,6 +345,15 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
   VPN üzerinden de gider; klasör adları da buna dahildir.
 - En fazla 32 oturum tutulur; 2 saattir hook gelmeyen oturum düşer (kapanan terminal
   `SessionEnd` göndermeyebilir).
+- **Oturum detayı** (protocol.md 7.6 `TileRow.info`): iPad'e oturum başına ayrıca ilk ve son hook
+  anı, status line'dan model adı, bağlam doluluğu ve tahmini maliyet, OTLP'den (5.3) o oturumun
+  giriş ve çıkış token toplamı ve son aracın adı gider. Eşleştirme Mac'te oturum kimliğiyle
+  yapılır; kimlik iPad'e gitmez.
+- **Araç adı:** betik `PreToolUse`'ta `tool_name`'i de yollar, ama yalnızca sabit bir listedeki
+  yerleşik araçlardan biriyse (`Bash`, `Read`, `Edit`, `MultiEdit`, `Write`, `Grep`, `Glob`,
+  `LS`, `WebFetch`, `WebSearch`, `Task`, `TodoWrite`, `NotebookEdit`); `mcp__` ile başlayan ad
+  `MCP` olarak gider (sunucu ve araç adı gitmez), başka ad hiç gitmez. DeckHost listeyi yeniden
+  uygular. Araç girdisi (komut, dosya yolu, URL) hiçbir zaman okunmaz.
 - Bilinen sınırlar: izin verildikten sonra araç bitene (`PostToolUse`) kadar oturum "bekliyor"
   görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
   ya da yeni isteme kadar "çalışıyor" kalır.
@@ -552,6 +563,13 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
   (`ProcessInfo.thermalState`: normal, orta, yüksek, kritik); bu sürümde kullanılmaz.
 - iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
   gider; gizli sayılmaz.
+- **İstisna, `mac.topApps`:** yalnızca bu kutucuk varken, 5 sn'de bir `proc_listallpids` ve
+  `proc_pid_rusage` (genel `libproc`, aynı kullanıcının süreçleri; başka kullanıcınınkiler okunamaz
+  ve atlanır) ile süreç başına işlemci süresi okunur. Süreçler `NSRunningApplication` ile yalnızca
+  Dock'ta görünen (`activationPolicy == .regular`) uygulamalara toplanır; arka plan süreçleri,
+  yardımcılar ve komut satırı araçları listeye girmez. iPad'e uygulamanın görünen adı (en fazla
+  32 karakter), yüzdesi ve ikonu (7.4 akışı, yol ya da bundle ID gitmez) gider; süreç kimliği,
+  yol ve argümanlar gitmez. VPN üzerinden de gider.
 
 ### 5.9 Takvim kutusu
 
