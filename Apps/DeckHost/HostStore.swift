@@ -79,6 +79,34 @@ enum HostStore {
         try write(config.encoded(), to: configURL)
     }
 
+    static var backupsFolder: URL { folder.appendingPathComponent("backups", isDirectory: true) }
+    static let keptBackups = 10
+    private static var backedUp = false
+
+    /// Before the page editor's first save in this run (config.md "Page Editor"): a copy of
+    /// `config.json` in `backups/` (folder 0700, file 0600, security.md 6); the newest
+    /// `keptBackups` copies are kept. A failed backup stops the save.
+    static func backUpConfigOnce() throws {
+        guard !backedUp else { return }
+        let fm = FileManager.default
+        let data = try Data(contentsOf: configURL)
+        try fm.createDirectory(at: backupsFolder, withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupsFolder.path)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        let url = backupsFolder.appendingPathComponent("config-\(f.string(from: Date())).json")
+        guard fm.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        backedUp = true
+        // Names sort by time; drop the oldest beyond the limit.
+        let old = ((try? fm.contentsOfDirectory(atPath: backupsFolder.path)) ?? [])
+            .filter { $0.hasPrefix("config-") && $0.hasSuffix(".json") }.sorted().dropLast(keptBackups)
+        for name in old { try? fm.removeItem(at: backupsFolder.appendingPathComponent(name)) }
+    }
+
     /// The first-launch layout: a few apps, two shortcuts and two system actions. Apple
     /// Shortcuts are left out because their names are the user's own (see docs/config.md).
     static func exampleConfig() -> HostConfig {

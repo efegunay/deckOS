@@ -16,23 +16,26 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $controller.settingsTab) {
             GeneralSettings(controller: controller)
+                .frame(width: 560).frame(minHeight: 480)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             DevicesSettings(controller: controller)
+                .frame(width: 560).frame(minHeight: 480)
                 .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
                 .tag(SettingsTab.devices)
-            PagesSettings(controller: controller)
+            PageEditorView(controller: controller)
+                .frame(minWidth: 1040, minHeight: 640)
                 .tabItem { Label("Pages", systemImage: "square.grid.2x2") }
                 .tag(SettingsTab.pages)
             ClaudeSettingsTab(controller: controller)
+                .frame(width: 560).frame(minHeight: 480)
                 .tabItem { Label("Claude", systemImage: "text.bubble") }
                 .tag(SettingsTab.claude)
             IntegrationsSettings(controller: controller)
+                .frame(width: 560).frame(minHeight: 480)
                 .tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
                 .tag(SettingsTab.integrations)
         }
-        .frame(width: 560)
-        .frame(minHeight: 480)
         .onAppear { controller.refreshForSettings() }
     }
 }
@@ -237,39 +240,6 @@ extension PairedDevice {
         f.locale = Locale(identifier: "en_US")
         f.unitsStyle = .short
         return f.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-// MARK: Pages
-
-private struct PagesSettings: View {
-    @ObservedObject var controller: HostController
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(Array(controller.autoPageTargets.enumerated()), id: \.element.pageID) { i, page in
-                    LabeledContent {
-                        Text(page.dynamic != nil ? "Automatic"
-                             : "\(page.controls.count) control\(page.controls.count == 1 ? "" : "s")")
-                            .foregroundStyle(.secondary)
-                    } label: {
-                        Text("\(i + 1). \(page.title)")
-                    }
-                }
-            } header: {
-                Text("Pages")
-            } footer: {
-                HStack {
-                    Text("Every device opens the first page first. To change keys, edit config.json.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Open config.json") { controller.editConfig() }
-                }
-            }
-            AutoPagesSections(controller: controller)
-        }
-        .formStyle(.grouped)
     }
 }
 

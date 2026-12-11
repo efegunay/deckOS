@@ -14,7 +14,34 @@ file; the host sends it only the layout and the key states (protocol.md 7.1, sec
 - If the file cannot be read (no permission, a folder instead of a file) or is invalid, the file is
   left untouched and the running configuration is kept (at launch the sample layout is used in memory
   only). The panel warns, and Settings → General shows the reason ("Not loaded: …"). The sample is written only when the file does not exist at all.
-- A visual editor will come in later stages.
+- Most of the file can be changed without editing it: see "Page Editor" below.
+
+## Page Editor
+
+Menu bar → **Edit Pages…** (or Settings → **Pages**) shows the pages on the left, the selected page in
+the middle and the selected key on the right.
+
+- **Pages:** **+** adds a page, **−** removes it (refused while a key of another page goes to it; its
+  automatic page rules go with it), the arrows change the order, the title field renames it (Return).
+  Apps and Audio pages are made by deckOS and cannot be edited.
+- **Layout:** iPad Landscape (the base, `col`/`row`), iPad Portrait, iPhone Portrait, iPhone Landscape
+  (`layouts`, see "Layouts" below). Another layout is "Automatic" until you drag a key in it or press
+  **Customize**; **Reset to Automatic** removes it.
+- **Keys:** click **+** on an empty place of the iPad Landscape layout to add a key; drag a key to
+  move it (onto a key of the same size: the two swap); click a key to change its title, action, "Ask on
+  the Mac before running" (`confirmOnMac`, K8), size, or to delete it (a smart stack is deleted as a whole). In another layout, **Hide on …**
+  leaves it out there only; drag it back from the "Hidden" row to show it.
+- **Actions the editor writes:** Open App (chosen in Finder or from the running apps, optional display),
+  Keyboard Shortcut (recorded by pressing the keys; Escape cancels), Run Shortcut, Open URL, Media
+  Control, Mixr Audio (volume up/down, mute output, mute microphone, push to talk), Go to Page and
+  System. Other actions (scripts, Claude replies, OBS, MIDI, OSC, per-app Mixr, Dashboard tiles) are
+  shown and kept as they are, and are written in the file only (K4, security.md 5.16).
+- Every change is checked like a hand edit, saved to the file at once and sent to connected devices;
+  **Undo** takes back the editor's last changes. Before the editor's first save after DeckHost starts,
+  the file is copied to `backups/config-<date>-<time>.json` next to it (the 10 newest are kept).
+- Like the Settings switches, the editor rewrites the file in a tidy format (unknown fields are not
+  kept). If the file was changed by hand and not reloaded, or does not load, nothing is written:
+  **Reload** first. Undo is not available after a change made outside the editor.
 
 ## Format
 
@@ -125,7 +152,7 @@ landscape: the base grid as it is).
 Rules that take the iPad to a page when something happens on the Mac. The rules exist only in this
 file; the iPad can only request a page by swiping and with the page dots (protocol.md 7.3, K1).
 
-You do not need to write the rules by hand: in the Mac app, **Settings → Pages**
+You do not need to write the rules by hand: in the Mac app, **Settings → Pages → Edit Rules…**
 adds rules, deletes them, changes their order and chooses `settings.idleHomeMinutes`. Every
 change is written to the file immediately and takes effect without a reload. As with the Settings
 switches, the file is rewritten in a tidy format: unknown fields and broken rules skipped while
