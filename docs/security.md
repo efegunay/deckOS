@@ -898,7 +898,11 @@ olarak çalışır (Node ya da Bun gerekmez).
   (yardımcı hiçbir şey göndermez). Aynı Claude Code sürecinden ikinci yardımcı gelirse ikisi de
   hedef olamaz.
 - DeckHost kapalıysa yardımcı 5 sn'de bir yeniden bağlanmayı dener; stdin kapanınca (Claude Code
-  çıktı) kendisi de çıkar. Yardımcı ağ dinlemez, DeckHost'tan başka yerden metin almaz.
+  çıktı) kendisi de çıkar. `install-host.sh` güncellerken yalnızca menü uygulamasını kapatır:
+  adı DeckHost olan ve komut satırı `.../Contents/MacOS/DeckHost --claude-channel` olmayan
+  süreç kimliklerine sinyal gönderir. Açık oturumların yardımcıları kapatılmaz; 5 sn'lik
+  döngüyle yeni kopyaya bağlanmaları beklenir (Mac'te doğrulanacak). Yardımcı ağ dinlemez,
+  DeckHost'tan başka yerden metin almaz.
 - DeckHost kapalıyken soket yolunu aynı kullanıcının başka bir süreci tutup yardımcıya metin
   verebilir. Aynı kullanıcının süreçleri `~/.claude` ayarlarını zaten değiştirebildiği için bu
   tehdit modelinin dışındadır (bölüm 2); başka kullanıcı `run/` klasörüne yazamaz ve uid

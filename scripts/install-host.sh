@@ -231,13 +231,42 @@ the iPad pairs again and macOS asks for permissions again (docs/release.md). To 
     fi
 fi
 
-if pgrep -x "$APP_NAME" > /dev/null; then
+# The menu bar app's process ids. `DeckHost --claude-channel` helpers run the same executable
+# for open Claude Code sessions; they are left running and are expected to reconnect to the
+# new copy on their own (security.md 5.16). So the name alone does not pick the process.
+host_pids() {
+    local pid args
+    for pid in $(pgrep -x "$APP_NAME" || true); do
+        # -ww: BSD ps cuts the line to the terminal width (79 with no terminal) even in a pipe.
+        args="$(ps -ww -o args= -p "$pid" 2> /dev/null)" || continue
+        # The helper is started as `<app>/Contents/MacOS/DeckHost --claude-channel` (argv[1]).
+        case "$args " in
+            *"/Contents/MacOS/$APP_NAME --claude-channel "*) continue ;;
+        esac
+        printf '%s\n' "$pid"
+    done
+}
+
+pids="$(host_pids)"
+if [ -n "$pids" ]; then
     # A signal, not an Apple Event: "quit app" would make macOS ask for Automation permission.
     # DeckHost exits 0 on SIGTERM, so launchd does not start the old copy again (security.md 14.1).
+    # Only the ids picked above get a signal, also the last-resort SIGKILL.
     say "Quitting the running $APP_NAME"
-    pkill -TERM -x "$APP_NAME" 2> /dev/null || true
-    for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x "$APP_NAME" > /dev/null || break; sleep 0.5; done
-    pkill -KILL -x "$APP_NAME" 2> /dev/null || true
+    # shellcheck disable=SC2086 # one id per word
+    kill -TERM $pids 2> /dev/null || true
+    alive="$pids"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        left=""
+        for pid in $alive; do
+            if kill -0 "$pid" 2> /dev/null; then left="$left $pid"; fi
+        done
+        alive="$left"
+        [ -n "$alive" ] || break
+        sleep 0.5
+    done
+    # shellcheck disable=SC2086
+    [ -z "$alive" ] || kill -KILL $alive 2> /dev/null || true
 fi
 
 mkdir -p "$INSTALL_DIR" 2> /dev/null || true
