@@ -363,6 +363,8 @@ final class HostController: ObservableObject {
     /// Read again whenever the panel opens: the user can change it in System Settings.
     func updateLoginItem() {
         loginItem = LoginItem.state
+        // Approved in System Settings while this copy ran: let launchd's copy take over.
+        if loginItem == .on { DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() } }
     }
 
     func setLoginItem(_ on: Bool) {
@@ -812,7 +814,7 @@ struct HostPanel: View {
     private var loginItemNote: String? {
         if let error = controller.loginItemError { return error }
         switch controller.loginItem {
-        case .on: return "Mac'e giriş yapınca deckOS kendiliğinden açılır."
+        case .on: return "Girişte ve çökerse deckOS kendiliğinden açılır."
         case .off: return nil
         case .needsApproval: return "Sistem Ayarları → Genel → Giriş Öğeleri'nde DeckHost'u aç."
         case .notInstalled: return "Yalnızca kurulu kopyada: scripts/install-host.sh ile kur."

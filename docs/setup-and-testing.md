@@ -456,9 +456,16 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
    VPN anahtarı açılınca altında "Uzak adres: 100.x.y.z" ve "Uzaktan bağlantılarda betikler kapalı."
 2. config.json'ı boz (virgül sil), **Yeniden yükle**. Beklenen: panelde "config.json yüklenmedi", neden
    ve **Düzenle…**; iPad eski yapılandırmayla sürer.
-3. **Girişte aç**. Beklenen: "Mac'e giriş yapınca deckOS kendiliğinden açılır."; Giriş Öğeleri'nde
-   DeckHost var; Mac yeniden başlayınca deckOS açılır, iPad bağlanır. Giriş Öğeleri'nden elle
-   kapatırsan **Ayarlar…** çıkar. (Yalnızca `/Applications`'taki kopyada.)
+3. **Girişte aç**. Beklenen: deckOS bir kez kapanıp açılır (menü simgesi 1-2 sn kaybolur), not
+   "Girişte ve çökerse deckOS kendiliğinden açılır."; Giriş Öğeleri'nde DeckHost var; Mac yeniden
+   başlayınca deckOS açılır, iPad bağlanır. Giriş Öğeleri'nden elle kapatırsan **Ayarlar…** çıkar.
+   (Yalnızca `/Applications`'taki kopyada.)
+   - Çökme: Terminal'de `pkill -KILL -x DeckHost`. Beklenen: ~10 sn içinde deckOS kendiliğinden
+     açılır, iPad yeniden bağlanır.
+   - **deckOS’tan çık ⌘Q**. Beklenen: kapalı kalır. Finder'dan açınca açılır; sonra yine
+     `pkill -KILL -x DeckHost` ile yeniden açıldığını gör.
+   - Anahtarı kapat. Beklenen: deckOS bir kez kapanıp açılır; `pkill -KILL -x DeckHost` sonrası
+     artık açılmaz (Finder'dan aç).
 4. `~/deckOS/scripts/install-host.sh --update`. Beklenen: derler, imzalar, notarize eder, DeckHost'u
    kapatıp kurar ve açar; iPad birkaç sn kopar, kendiliğinden bağlanır; eşleşme ve izinler kalır.
 

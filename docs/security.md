@@ -1149,3 +1149,22 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 - iPad'den Claude'a sabit cevap (bölüm 5.16, Efe 2026-12-11): Claude Code channels üzerinden;
   cevaplar Mac'te tanımlı `claude.reply` eylemleri (K1 değişmez), serbest metin sonra ve ayrı
   tasarımla.
+
+### 14.1 Çökünce yeniden başlama (2026-12-11)
+
+- "Girişte aç" açıkken DeckHost kullanıcı başına bir launch agent olarak çalışır
+  (`SMAppService.agent`, plist uygulama paketinde `Contents/Library/LaunchAgents`): `RunAtLoad`,
+  `KeepAlive` = `SuccessfulExit: false`, `ThrottleInterval` 10 s, yalnızca Aqua oturumu. Çöken
+  ya da öldürülen DeckHost'u launchd yeniden açar; normal çıkış (menü, ⌘Q, SIGTERM) 0 ile çıkar
+  ve kapalı kalır. Root, yeni yetki ya da yeni izin yoktur; Keychain anahtarı ve eşleşmeler aynı
+  imzalı ikili dosyada kaldığı için değişmez. Önceki `SMAppService.mainApp` kaydı bir kez agent'a
+  taşınır.
+- Tek kopya: kurulu kopya açılırken başka bir DeckHost hâlâ çalışıyorsa 5 s bekler; çalışmaya
+  devam ederse agent kopyası launchd sonra yeniden denesin diye 75 ile, diğerleri 0 ile çıkar.
+  Agent açıkken Finder'dan ya da kurulum betiğinden açılan kopya agent'ı başlatır
+  (`/bin/launchctl kickstart gui/<uid>/com.efegunay.deckos.host.agent`, sabit argümanlar, kabuk
+  yok, K3) ve çıkar; böylece çalışan kopya hep launchd'nin izlediği kopyadır. Xcode'dan çalışan
+  kopya bu kurallara girmez.
+- `DECKOS_LAUNCH_AGENT` ortam değişkeni yalnızca hangi kopyanın kalacağını seçer; yetki vermez.
+- Donma (ana kuyruk takılır ama süreç yaşar) yeniden başlatılmaz; bunun için ayrı bir izleyici
+  gerekir. Bilinen donma kaynağı pencere taşıma bölüm 5.1'de sınırlandı.
