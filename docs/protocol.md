@@ -339,8 +339,9 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   bundle ID'sini ikon için göndermez, yalnızca baytlarını.
 - Uygulama açmayan tuşlar (config tuşları, dinamik sayfaların Geri/Daha/Öne getir/Çık/ekran/ses
   tuşları, Mixr fader'ları) eylem türüne göre sabit bir tablodan (`KeySymbols`) seçilen bir SF
-  Symbol ikonu taşır: koyu gri yuvarlak (Denetim Merkezi düğmesi) içinde beyaz sembol, 128×128
-  PNG. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
+  Symbol ikonu taşır: tablodaki renkle dolu yuvarlak (Denetim Merkezi düğmesi; medya pembe,
+  sistem gri, sayfa mavi) içinde beyaz sembol, 128×128 PNG. Renk aynı sabit tablodan gelir ve
+  yalnızca eylemin türünü (medya, sistem, sayfa) gösterir; config onu değiştiremez. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
   başlığın zaten söylediğinden fazlasını söylemez (ör. kilit tuşunda kilit simgesi; K1).
 
 ### 7.5 Dinamik sayfalar (Aşama 6)
@@ -688,3 +689,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Pano: `calendar.next` kutucuğu ve isteğe bağlı `ControlState.calendar` (7.6). Yeni mesaj yok. |
 | 2026-12-10 | 1 | Otomatik sayfa ve boşta ilk sayfaya dönüş (7.3): host `page.show`'u kendisi gönderebilir. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |
+| 2026-12-11 | 1 | Simge ikonlarının yuvarlağı tablodaki renkle dolu (7.4). Mesaj ve alan değişmez. |

@@ -4,7 +4,7 @@ import Foundation
 /// (protocol.md 7.4). The host picks it from the action kind and sends it as a PNG like an app
 /// icon; the remote only ever sees the image, never the symbol name or the action (K1).
 public struct KeySymbol: Codable, Hashable, Sendable {
-    /// A system color for the symbol; the current host look (a grey plate) does not use it.
+    /// A system color: the host fills the round plate with it (DeckHost `AppIcons`).
     public enum Tint: String, Codable, Sendable, CaseIterable {
         case blue, gray, green, indigo, orange, pink, purple, red, teal
     }

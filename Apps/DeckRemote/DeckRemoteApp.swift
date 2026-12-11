@@ -407,6 +407,9 @@ struct ContentView: View {
     /// a key, fader or rotary (that touch already went to the Mac). Keyed by the start point,
     /// so a drag SwiftUI cancelled without `onEnded` cannot leave a stale answer.
     @State private var swipe: (start: CGPoint, allowed: Bool)?
+    /// All pages at once, from a long press on the page dots.
+    @State private var showingOverview = false
+    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
 
     var body: some View {
         ZStack {
@@ -420,7 +423,11 @@ struct ContentView: View {
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     if let layout = controller.view?.layout {
-                        PageDots(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
+                        PageDots(layout: layout,
+                                 onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) },
+                                 onOverview: {
+                                     withAnimation(.easeOut(duration: 0.2)) { showingOverview = true }
+                                 })
                     }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
@@ -429,22 +436,33 @@ struct ContentView: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 6)
                 .padding(.bottom, 8)
+                if showingOverview {
+                    PageOverview(controller: controller) {
+                        withAnimation(.easeOut(duration: 0.2)) { showingOverview = false }
+                    }
+                    .accessibilityAddTraits(.isModal)
+                }
                 // Over every page, blocking the keys below (protocol.md 7.7).
                 PromptOverlay(controller: controller)
-                NightClockOverlay(allowed: controller.prompts.current == nil && !showingSettings,
+                NightClockOverlay(allowed: controller.prompts.current == nil && !showingSettings
+                                      && !showingOverview,
                                   lastTouch: $lastTouch)
             } else {
                 pairingPrompt.padding(32)
             }
         }
-        // Dark like StandBy: widgets and icons sit on a dark wallpaper (HIG: Dark Mode).
-        .preferredColorScheme(.dark)
+        // Follows the iPad or the choice in Settings (HIG: Dark Mode); the wallpaper changes with it.
+        .preferredColorScheme((DeckAppearance(rawValue: appearance) ?? .dark).colorScheme)
         // Any touch counts, without taking it from the key under the finger.
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
             // A few seconds of precision is enough; fewer view updates while a fader moves.
             if Date().timeIntervalSince(lastTouch) > 5 { lastTouch = Date() }
         })
-        .onChange(of: controller.connected) { _, connected in ScreenAwake.update(connected: connected) }
+        .onChange(of: controller.connected) { _, connected in
+            ScreenAwake.update(connected: connected)
+            // A lost connection closes the overview: its pages may be out of date.
+            if !connected { showingOverview = false }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
             ScreenAwake.update(connected: controller.connected)
         }
@@ -718,6 +736,8 @@ struct DeckGrid: View {
 struct PageDots: View {
     let layout: DeckCore.Layout
     let onSelect: (String) -> Void
+    /// Long press: every page at once (`PageOverview`), like the Home Screen's page dots.
+    var onOverview: (() -> Void)? = nil
 
     var body: some View {
         // Menu pages are hidden: no dot (protocol.md 7.5).
@@ -735,6 +755,10 @@ struct PageDots: View {
             }
         }
         .frame(height: 28)
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        // Above the dots' own taps, so a held dot opens the overview instead of its page.
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
@@ -744,6 +768,7 @@ struct PageDots: View {
             let next = direction == .increment ? index + 1 : index - 1
             if visible.indices.contains(next) { onSelect(visible[next].pageID) }
         }
+        .accessibilityAction(named: "Tüm sayfalar") { onOverview?() }
     }
 }
 
@@ -754,6 +779,7 @@ struct SettingsView: View {
     let onDone: () -> Void
     @State private var confirmForget = false
     @AppStorage(DeckSounds.enabledKey) private var soundsEnabled = true
+    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
 
     var body: some View {
         NavigationStack {
@@ -770,6 +796,13 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("Uzaktan erişim", value: controller.record?.address ?? "Kapalı")
                     }
+                }
+                Section {
+                    Picker("Görünüm", selection: $appearance) {
+                        ForEach(DeckAppearance.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                } footer: {
+                    Text("Otomatik, iPad'in açık ya da koyu modunu izler. Varsayılan Koyu.")
                 }
                 Section {
                     Toggle("Sesler", isOn: $soundsEnabled)

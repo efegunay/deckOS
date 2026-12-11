@@ -20,18 +20,31 @@ struct NowPlayingCard: View {
     var body: some View {
         GeometryReader { geo in
             let large = geo.size.height >= 260
+            // A page-sized card (the Music page) is drawn like Apple Music's full-screen player.
+            let full = geo.size.width >= 640 && geo.size.height >= 380
             ZStack {
+                // Sized to the card: an aspect-fill cover is larger than the card and would
+                // otherwise grow the stack past its cell (seen on the page-sized card).
                 background
-                VStack(alignment: .leading, spacing: 0) {
-                    header(large: large, size: geo.size)
-                    Spacer(minLength: 8)
-                    progress
-                    controls(large: large)
-                        .padding(.top, large ? 14 : 6)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                if full {
+                    fullPlayer(size: geo.size)
+                        .padding(36)
+                        .opacity(connected ? 1 : 0.5)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header(large: large, size: geo.size)
+                        Spacer(minLength: 8)
+                        progress
+                        controls(large: large)
+                            .padding(.top, large ? 14 : 6)
+                    }
+                    .padding(large ? 24 : 16)
+                    .opacity(connected ? 1 : 0.5)
                 }
-                .padding(large ? 24 : 16)
-                .opacity(connected ? 1 : 0.5)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         }
         .environment(\.colorScheme, .dark)
@@ -85,6 +98,43 @@ struct NowPlayingCard: View {
         }
     }
 
+    /// Apple Music's full-screen Now Playing: a large cover on the left; the app, title and
+    /// artist, scrubber and large buttons on the right.
+    private func fullPlayer(size: CGSize) -> some View {
+        let side = min(size.height - 72, (size.width - 72) * 0.48)
+        return HStack(alignment: .center, spacing: 44) {
+            cover(side: side)
+            VStack(alignment: .leading, spacing: 0) {
+                if let appIcon {
+                    Image(uiImage: appIcon)
+                        .resizable()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                        .padding(.bottom, 14)
+                        .accessibilityHidden(true)
+                }
+                Text(media.title)
+                    .font(.title.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                if let artist = media.artist {
+                    Text(media.album.map { "\(artist) — \($0)" } ?? artist)
+                        .font(.title3)
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(2)
+                        .padding(.top, 4)
+                }
+                Spacer(minLength: 20)
+                progress
+                controls(large: true, scale: 1.4)
+                    .padding(.top, 20)
+                Spacer(minLength: 12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func cover(side: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: side * 0.08, style: .continuous)
         return Group {
@@ -133,15 +183,15 @@ struct NowPlayingCard: View {
         .opacity(media.duration == nil ? 0 : 1)
     }
 
-    private func controls(large: Bool) -> some View {
+    private func controls(large: Bool, scale: CGFloat = 1) -> some View {
         HStack {
             Spacer()
-            button(.previous, symbol: "backward.fill", label: "Önceki", size: large ? 30 : 20)
+            button(.previous, symbol: "backward.fill", label: "Önceki", size: (large ? 30 : 20) * scale)
             Spacer()
             button(.playPause, symbol: media.playing ? "pause.fill" : "play.fill",
-                   label: media.playing ? "Duraklat" : "Oynat", size: large ? 40 : 26)
+                   label: media.playing ? "Duraklat" : "Oynat", size: (large ? 40 : 26) * scale)
             Spacer()
-            button(.next, symbol: "forward.fill", label: "Sonraki", size: large ? 30 : 20)
+            button(.next, symbol: "forward.fill", label: "Sonraki", size: (large ? 30 : 20) * scale)
             Spacer()
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
