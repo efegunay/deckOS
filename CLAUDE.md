@@ -23,8 +23,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   one-time setup in `docs/release.md`. Publish a .dmg + Sparkle update: `scripts/release-host.sh [version]`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change,
-  on Efe's Mac (self-hosted, `scripts/ci-runner.sh`); a queued job means the Mac is off. Do not
-  start a hosted macOS run (dispatch `runner: github`) unless Efe asks: it bills 10x minutes.
+  on GitHub-hosted `macos-15` (free: the repo is public, MIT). No self-hosted runner on a public repo.
 - `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore
   build + tests when DeckCore files are staged.
 
@@ -47,8 +46,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
 - `DeckCore/SourceAddress.swift`, `Apps/DeckHost/NetworkInterfaces.swift`: source address filter and VPN
   access (security.md 7, 9).
-- `scripts/ci-runner.sh`, `runs-on`/`if` in `.github/workflows/apps-macos.yml` (self-hosted runner
-  on Efe's Mac: separate `deckci` user, no forks).
+- `.github/workflows/*.yml`: public repo, fork PRs run them; no secrets, no self-hosted runner.
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
   security.md 4.1, 14); `scripts/release-host.sh`, `Apps/DeckHost/AppUpdater.swift`, `SU*` keys in
   `project.yml` (Sparkle updates, EdDSA key, release feed; security.md 14.2).
