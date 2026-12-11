@@ -996,7 +996,7 @@ struct DeckGrid: View {
                              inColumn: true)
                     .frame(height: control.kind == .fader ? PhoneMetrics.faderBar
                            // A Now Playing card of its own (not in a stack) is drawn as the tall player.
-                           : view.states[id]?.media != nil && stackOf[id] == nil && rows >= 2
+                           : view.states[id]?.media != nil && stackOf[id] == nil && rows >= 3
                            ? PhoneMetrics.player : PhoneMetrics.fullHeight(rows))
             }
         case .pair(let a, let b, let rows):

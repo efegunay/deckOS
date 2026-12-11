@@ -23,7 +23,7 @@ struct NowPlayingCard: View {
             // A page-sized card (the Music page) is drawn like Apple Music's full-screen player.
             let full = geo.size.width >= 640 && geo.size.height >= 380
             // A tall, narrow card (the iPhone's Music page) stacks the player like the iPhone's own.
-            let tall = !full && geo.size.width < 640 && geo.size.height >= 420
+            let tall = DeckStyle.isPhone && !full && geo.size.width < 640 && geo.size.height >= 420
             ZStack {
                 // Sized to the card: an aspect-fill cover is larger than the card and would
                 // otherwise grow the stack past its cell (seen on the page-sized card).

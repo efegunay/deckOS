@@ -124,9 +124,9 @@ struct TileView: View {
         VStack(alignment: .leading, spacing: 4) {
             header
             Spacer(minLength: 0)
-            // A number reads large; a status sentence ("Waiting for data") stays a heading.
+            // A number reads large; on the iPhone a status sentence ("Waiting for data") stays a heading.
             Text(lines.main)
-                .font(lines.main.rangeOfCharacter(from: .decimalDigits) != nil
+                .font(!DeckStyle.isPhone || lines.main.rangeOfCharacter(from: .decimalDigits) != nil
                       ? .system(.largeTitle, design: .default).weight(.semibold)
                       : .title3.weight(.semibold))
                 .monospacedDigit()
@@ -152,10 +152,13 @@ struct TileView: View {
         // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
         // shows the value as a percentage.
         let inside = lines.main.count <= 6
-        // The ring takes what the header and the text lines under it leave.
+        // On the iPhone the ring takes what the header and the text lines under it leave.
         let textLines = (inside ? 0 : 1) + (note == nil ? 0 : 1) + (lines.detail == nil ? 0 : 1)
         let reserved = 2 * Self.padding + 24 + 12 + 18 * CGFloat(textLines)
-        let diameter = max(28, min(size.width - 2 * Self.padding, size.height - reserved))
+        // The iPad keeps its earlier ring size.
+        let diameter = DeckStyle.isPhone
+            ? max(28, min(size.width - 2 * Self.padding, size.height - reserved))
+            : max(40, min(size.width - 36, size.height - 130))
         return VStack(spacing: 6) {
             header
             Spacer(minLength: 0)
