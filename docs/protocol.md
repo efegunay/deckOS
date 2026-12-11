@@ -145,7 +145,7 @@ Host yanıtı aynı biçimdedir ve `body.selected` alanında seçilen ana sürü
 
 ```json
 { "type": "hello", "re": 1, "body": { "selected": 1, "hostID": "…", "app": { … },
-  "role": "host", "capabilities": ["icons.v1", "claudePrompt.v1", "pageRequest.v1"] } }
+  "role": "host", "capabilities": ["icons.v1", "claudePrompt.v1", "pageRequest.v1", "pagePin.v1"] } }
 ```
 
 Sürüm kuralları:
@@ -323,6 +323,17 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
   değişmiş olabilir). İstek otomatik sayfa için dokunuş sayılır. Yetenek ilan etmeyen host'a
   remote bu mesajı göndermez; eski host `unknown_type` döner. Remote bağlantı yokken isteği
   kuyruğa almaz (6.5).
+- **Sabitleme** (`pagePin.v1`, "Bu sayfada kal"): host bu yeteneği de ilan ederse remote
+  `page.request { "pin": true }` ya da `{ "pin": false }` gönderebilir; gövdede `direction`,
+  `pageID` ve `pin`'den tam biri olur. `true` olunca host o bağlantıyı kendiliğinden taşımaz:
+  otomatik sayfa kuralları ve `idleHomeMinutes` dönüşü o bağlantı için durur. Sayfa tuşları,
+  kaydırma ve sayfa noktaları çalışmaya devam eder. `false` ile ya da bağlantı bitince sabitleme
+  kalkar; o an geçerli bir kural varsa bağlantı sessizleşince (15 sn) kuralın sayfasına gider.
+  Sabitleme açılıp kapanınca host kuraldan önceki sayfayı unutur: kural bitince geri dönülmez.
+  Sabitleme sayfa değiştirmez, `page.show` göndermez, dokunuş sayılır ve Mac'te hiçbir şey
+  çalıştırmaz. Remote seçimi kendinde saklar ve her bağlantıdan sonra yeniden gönderir. Yalnızca
+  `pageRequest.v1` ilan eden host `pagePin.v1` ilan edebilir; ilan etmeyen eski host'a `pin`
+  gönderilmez (gövdesi ona `bad_message` olurdu).
 - **Otomatik sayfa** (config.md `autoPages`, `settings.idleHomeMinutes`): host bir bağlantıyı
   kendisi de taşıyabilir; mesaj aynı `page.show`'dur. Bir kural geçerli olunca host bağlantıyı
   kuralın sayfasına götürür; kural bitince bağlantı hâlâ o sayfadaysa önceki sayfasına döner.
@@ -819,4 +830,5 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | Tuşun üstünden kaydırma: isteğe bağlı `ControlLayout.tap` (6.1 "Dokunuş", 7.1). Yeni mesaj yok. |
 | 2026-12-11 | 1 | Aşama C: isteğe bağlı `ControlState.active`, `push` kutucuğu (7.6); DeckHome yerel API'si (12). OBS, MIDI ve OSC yalnızca Mac'te çalışır, remote mesajı eklenmez. |
 | 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |
+| 2026-12-11 | 1 | Sayfa sabitleme (7.3 "Sabitleme"): `page.request`'e isteğe bağlı `pin`; yetenek `pagePin.v1`. Yeni mesaj yok. |
 | 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |
