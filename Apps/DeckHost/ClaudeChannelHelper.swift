@@ -142,6 +142,11 @@ enum DeckHostMain {
         if CommandLine.arguments.dropFirst().first == ClaudeChannelHelper.argument {
             ClaudeChannelHelper.run()
         }
+        // scripts/setup.sh: write or print the Claude Code bridge settings, no app, no menu.
+        if let argument = CommandLine.arguments.dropFirst().first,
+           argument == ClaudeBridge.installArgument || argument == ClaudeBridge.settingsArgument {
+            ClaudeBridge.runCommandLine(argument)
+        }
         // One DeckHost, and launchd's copy when "Open at Login" is on (security.md 14.1).
         HostLaunch.prepare()
         DeckHostApp.main()

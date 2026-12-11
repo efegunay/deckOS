@@ -317,6 +317,12 @@ normal `input`.
   `~/Library/Application Support/deckOS/bin/deckos-claude-bridge` (0700) and copies the
   `statusLine` setting to the clipboard. DeckHost does not change `~/.claude/settings.json`; the
   user adds it.
+- `scripts/setup.sh` may add it instead, only after the user agrees: `DeckHost
+  --install-claude-bridge` writes the same scripts and prints the same settings (it opens no menu
+  and listens on nothing), and `scripts/claude-settings.py` shows the change as a diff, asks y/N on
+  the terminal, writes a backup first and adds only entries whose commands are under
+  `deckOS/bin/`. Settings it does not own (the user's `env` values, hooks, other keys) are never
+  changed; a user's own status line command is kept as the bridge's argument.
 - The script writes the JSON that Claude Code gives on stdin, without interpreting it, at most 64
   KiB, to `~/Library/Application Support/deckOS/claude/<session>.json` (0600, folder 0700). The
   file name is only letters, digits and `-`; any other value becomes `unknown`, and it cannot write
@@ -972,7 +978,8 @@ app UI (no Node or Bun is needed).
 the clipboard (a separate button so that the bridge does not get mixed into the `settings.json`
 JSON, 5.2, 5.4): `claude mcp add --scope user deckos -- <DeckHost path>
 --claude-channel` and `alias claude-deck='claude --dangerously-load-development-channels
-server:deckos'`. DeckHost does not change `~/.claude.json` or shell files. A separate alias was
+server:deckos'`. DeckHost does not change `~/.claude.json` or shell files. `scripts/setup.sh`
+runs the same two steps only after a y/N question each (5.2). A separate alias was
 chosen on purpose: the flag is not added to every `claude` call.
 
 **Action: `claude.reply`.** The reply text is only in the configuration on the Mac (K2):

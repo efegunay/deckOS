@@ -115,52 +115,48 @@ One-time signing setup: [docs/release.md](docs/release.md).
 
 ## Install
 
-The full, step-by-step guide (Turkish, kept up to date) is
-[docs/setup-and-testing.md](docs/setup-and-testing.md), section 1. In short:
+One command sets up everything on the Mac: it pulls the latest main, builds, signs, notarizes and
+installs DeckHost, installs or updates Mixr, lays out the Dashboard pages, connects Claude Code
+(after showing the change to `~/.claude/settings.json` and asking) and installs DeckRemote on the
+iPad on the cable.
 
-1. **Mac:** clone the repo and run the install script. It builds, signs with Developer ID,
-   notarizes, installs `/Applications/DeckHost.app` and opens it in the menu bar.
+```sh
+git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/setup.sh
+~/deckOS/scripts/setup.sh --dry-run   # show what it would do, change nothing
+~/deckOS/scripts/setup.sh --update    # later: update everything, keep pages and permissions
+```
 
-   ```sh
-   git clone https://github.com/efegunay/deckOS.git ~/deckOS
-   ~/deckOS/scripts/install-host.sh            # first install
-   ~/deckOS/scripts/install-host.sh --update   # later: pull main, rebuild, reinstall
-   ```
+Running it again is safe: each step checks first and updates what changed (without `--update` it
+also lays out the Dashboard pages again). With more than one iPad in reach it installs
+only on the one on the cable, or the one in `DECKOS_DEVICE=<identifier>`. When it finishes it lists
+what only you can do: allow the macOS permission dialogs, allow audio capture in Mixr, pair the iPad
+(on the Mac **Pair Device…**, on the iPad **Scan Code**, check the 6 digits, **Add**) and restart
+Claude Code. Options (`--restore-config FILE`, `--no-ipad`, `--yes`, …): `scripts/setup.sh --help`.
+The full guide is [docs/setup-and-testing.md](docs/setup-and-testing.md), section 1.
 
-   Turn on **Open at Login** in the panel to start DeckHost with the Mac. Updates keep the pairing
-   and the macOS permissions.
+The steps it runs can also be run one by one:
 
-2. **iPad:** connect and unlock the iPad, then:
-
-   ```sh
-   ~/deckOS/scripts/install-remote.sh          # later: --update
-   ```
-
+1. **Mac:** `~/deckOS/scripts/install-host.sh [--update]` builds, signs with Developer ID,
+   notarizes, installs `/Applications/DeckHost.app` and opens it in the menu bar. Turn on
+   **Open at Login** in the panel to start DeckHost with the Mac. Updates keep the pairing and
+   the macOS permissions.
+2. **iPad:** connect and unlock the iPad, then `~/deckOS/scripts/install-remote.sh [--update]`.
    It signs with the paid team (the app runs for a year), installs and opens DeckRemote. Allow
    **Local Network** (and **Camera** for pairing) when asked.
-
-3. **Mixr (optional):** install it from the [Mixr repo](https://github.com/efegunay/mixr) and allow
-   audio capture in its menu.
-
+3. **Mixr (optional):** `curl -fsSL https://raw.githubusercontent.com/efegunay/mixr/main/scripts/install.sh | bash`,
+   then allow audio capture in its menu.
 4. **Pair:** on the Mac, **Pair Device…** shows a QR code. On the iPad, **Scan Code**, check that
    both screens show the same 6 digits, then **Add** on the Mac.
-
 5. **Claude Code (optional):** in the Mac panel, press **Set Up…** on the **Claude Code Bridge**
    row. DeckHost writes its helper scripts and copies a `statusLine`, `env` and `hooks` block to the
-   clipboard; paste it into `~/.claude/settings.json` (DeckHost never edits that file) and restart
-   Claude Code. Permission prompts on the iPad are a separate switch, off by default.
-
-6. **Dashboard pages:** to lay out the Home, Claude, Status, Music and Deck pages, run on the Mac:
-
-   ```sh
-   cd ~/deckOS && python3 scripts/pano-layout.py --dry-run   # preview
-   python3 scripts/pano-layout.py                            # write config.json (backup first)
-   ```
-
-   Then **Reload** (⌘R) in the panel. Your own keys on the Deck page are kept; the Home, Claude,
-   Status and Music pages are rewritten on every run, so edit them after the last run.
-
-7. **Remote access (optional):** install Tailscale on both devices, turn on
+   clipboard; paste it into `~/.claude/settings.json` (DeckHost never edits that file; `setup.sh`
+   does it with `scripts/claude-settings.py` after asking) and restart Claude Code. Permission
+   prompts on the iPad are a separate switch, off by default.
+6. **Dashboard pages:** `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]` writes the
+   Home, Claude, Status, Music and Deck pages into `config.json` (backup first), then **Reload**
+   (⌘R) in the panel. Your own keys on the Deck page are kept; the Home, Claude, Status and Music
+   pages are rewritten on every run, so edit them after the last run.
+7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in the Mac panel and enter the shown address on the iPad under
    **Remote Access**.
 
