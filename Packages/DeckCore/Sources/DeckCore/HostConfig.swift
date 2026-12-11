@@ -181,7 +181,8 @@ public struct ControlConfig: Codable, Equatable, Sendable {
 
     public var layout: ControlLayout {
         ControlLayout(controlID: controlID, kind: kind, col: col, row: row,
-                      colSpan: colSpan, rowSpan: rowSpan, stack: stack)
+                      colSpan: colSpan, rowSpan: rowSpan, stack: stack,
+                      tap: kind == .key && action?.runsOnce == true ? true : nil)
     }
 }
 
