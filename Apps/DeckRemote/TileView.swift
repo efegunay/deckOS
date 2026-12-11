@@ -2,7 +2,8 @@ import DeckCore
 import SwiftUI
 
 /// A dashboard tile (protocol.md 7.6): a key whose state has a `subtitle`, drawn as an iPadOS
-/// widget. The data picks the widget: `rows` a list (like Reminders), `series` a Stocks-style
+/// widget. The data picks the widget: `bars` a Screen Time "Most used" list (`TopAppsList`),
+/// `rows` a list (like Reminders), `series` a Stocks-style
 /// chart, `value` a ring (like the Batteries widget) with `mark` as a pace notch, otherwise the
 /// subtitle's first line large. A tile without an action is display-only and sends nothing; a
 /// tile with one behaves like a key: down, up and cancel (K7). A list row with `info` opens the
@@ -21,6 +22,10 @@ struct TileView: View {
     let rows: [TileRow]?
     /// Chart colour (protocol.md 7.6); orange when absent.
     var tint: TileTint? = nil
+    /// Apps by CPU share (protocol.md 7.6 `bars`, `mac.topApps`).
+    var bars: [TileBar]? = nil
+    /// Icons by hash, for `bars` (protocol.md 7.4).
+    var icons: [String: UIImage] = [:]
     let badge: String?
     /// The host says the tile has an action it can run now.
     let enabled: Bool
@@ -64,7 +69,10 @@ struct TileView: View {
             ZStack(alignment: .topLeading) {
                 KeySlab(pressed: isDown, enabled: connected)
                 Group {
-                    if let rows, !rows.isEmpty, geo.size.height >= 132 {
+                    if let bars {
+                        TopAppsList(title: title, subtitle: subtitle, bars: bars, icons: icons, badge: badge,
+                                    height: geo.size.height)
+                    } else if let rows, !rows.isEmpty, geo.size.height >= 132 {
                         list(rows, height: geo.size.height)
                     } else if let series, series.count > 1 {
                         chart(series)

@@ -30,6 +30,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case calendarNext = "calendar.next"
     /// Lock Screen clock: the iPad's own time and date, plus a short host summary (protocol.md 7.6).
     case clock = "clock"
+    /// The regular apps that used the most CPU in the last minute (security.md 5.8, `mac.topApps`).
+    case macTopApps = "mac.topApps"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -51,6 +53,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .macNetwork: return "Ağ"
         case .calendarNext: return "Takvim"
         case .clock: return "Saat"
+        case .macTopApps: return "En çok CPU"
         }
     }
 }
@@ -248,6 +251,8 @@ public struct DashboardState: Equatable, Sendable {
     /// Events in the next 48 hours; nil until read. `calendarAllowed` false: no permission.
     public var calendarEvents: [CalendarEventInfo]?
     public var calendarAllowed = true
+    /// Apps using the most CPU over the last 60 s; nil until sampled (security.md 5.8).
+    public var topApps: [TopAppUsage]?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -264,9 +269,11 @@ public struct DashboardState: Equatable, Sendable {
     ///   - readsNowPlaying: the config has a `media.nowPlaying` tile (clock summary, security.md 5.6).
     ///   - rowInfo: add `TileRow.info` to session list rows; only for a tile without an action
     ///     (protocol.md 7.6).
+    ///   - appIcon: an app's icon hash by bundle ID, for `mac.topApps` bars (protocol.md 7.4).
     public func state(for source: DashboardSource, title: String?, overVPN: Bool,
                       pairedDevices: Int, promptsShown: Int = 0,
-                      readsNowPlaying: Bool = false, rowInfo: Bool = false) -> ControlState {
+                      readsNowPlaying: Bool = false, rowInfo: Bool = false,
+                      appIcon: (String) -> String? = { _ in nil }) -> ControlState {
         let title = title ?? source.defaultTitle
         switch source {
         case .claudeFiveHour, .claudeSevenDay:
@@ -347,6 +354,8 @@ public struct DashboardState: Equatable, Sendable {
             let card = clockCard(promptsShown: promptsShown, readsNowPlaying: readsNowPlaying)
             let items = card.summary.map(\.text).joined(separator: " · ")
             return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
+        case .macTopApps:
+            return TopAppsTracker.state(apps: topApps, title: title, iconHash: appIcon)
         }
     }
 

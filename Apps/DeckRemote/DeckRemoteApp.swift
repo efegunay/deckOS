@@ -295,6 +295,13 @@ final class RemoteController: ObservableObject {
         }
     }
 
+    /// Keys name one icon; a Now Playing card its cover and app icon; `mac.topApps` bars their
+    /// apps' icons (protocol.md 7.4, 7.6).
+    private static func iconHashes(_ state: ControlState) -> [String] {
+        [state.iconHash, state.media?.artworkHash, state.media?.appIconHash].compactMap { $0 }
+            + (state.bars ?? []).compactMap(\.iconHash)
+    }
+
     /// Takes icons from the cache, and asks the Mac for the rest, current page first. The
     /// session keeps to one open request and skips hashes the Mac did not have (protocol.md 7.4).
     private func fetchIcons() {
@@ -303,17 +310,13 @@ final class RemoteController: ObservableObject {
         let currentIDs = Set(current?.controls.map(\.controlID) ?? [])
         var first: [String] = [], rest: [String] = []
         // Keep in memory only icons some control names now, so covers do not pile up.
-        let named = Set(view.states.values.flatMap {
-            [$0.iconHash, $0.media?.artworkHash, $0.media?.appIconHash].compactMap { $0 }
-        })
+        let named = Set(view.states.values.flatMap { Self.iconHashes($0) })
         if icons.keys.contains(where: { !named.contains($0) }) {
             icons = icons.filter { named.contains($0.key) }
             iconCache.keepInMemory(named)
         }
         for (id, state) in view.states {
-            // Keys name one icon; a Now Playing card its cover and app icon (7.4, 7.6).
-            let hashes = [state.iconHash, state.media?.artworkHash, state.media?.appIconHash].compactMap { $0 }
-            for hash in hashes where icons[hash] == nil {
+            for hash in Self.iconHashes(state) where icons[hash] == nil {
                 if !notOnDisk.contains(hash), let image = iconCache.image(hash) {
                     icons[hash] = image
                     continue
@@ -816,7 +819,8 @@ struct DeckGrid: View {
                 // A dashboard tile (protocol.md 7.6).
                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
                          series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,
-                         tint: state?.tint,
+                         tint: state?.tint, bars: state?.bars,
+                         icons: state?.bars == nil ? [:] : controller.icons,
                          badge: state?.badge, enabled: enabled,
                          connected: controller.connected,
                          onDown: { controller.press(control.controlID, .down) },
