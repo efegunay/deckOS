@@ -146,14 +146,18 @@ struct KeyView: View {
     let onCancel: () -> Void
     /// The thing the key controls is on (protocol.md 7.6 `active`): a ring around the icon.
     var active = false
+    /// iPhone size: an icon like on the iPhone Home Screen with one short line of title.
+    var compact = DeckStyle.isPhone
     @State private var isDown = false
 
     var body: some View {
         let t = KeyTitle(title)
         GeometryReader { geo in
-            // Room for the title (up to two lines) and the badge under the icon.
-            let side = max(36, min(geo.size.width * 0.5, geo.size.height - 90, 112))
-            VStack(spacing: 10) {
+            // Room for the title (up to two lines, one on the iPhone) and the badge under the icon.
+            let side = compact
+                ? max(30, min(geo.size.width * 0.75, geo.size.height - (badge == nil ? 24 : 38), 60))
+                : max(36, min(geo.size.width * 0.5, geo.size.height - 90, 112))
+            VStack(spacing: compact ? 5 : 10) {
                 Spacer(minLength: 0)
                 Group {
                     if let icon {
@@ -193,15 +197,15 @@ struct KeyView: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(.secondary)
                         (t.arrow == .forward ? Text(t.text) + Text(" ") + chevron : Text(t.text))
-                            .font(.headline)
+                            .font(compact ? .caption.weight(.medium) : .headline)
                             .foregroundStyle(DeckStyle.text)
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
+                            .lineLimit(compact ? 1 : 2)
                             .minimumScaleFactor(0.7)
                     }
                     if let badge {
                         Text(badge)
-                            .font(.footnote.weight(.medium))
+                            .font(compact ? .caption2.weight(.medium) : .footnote.weight(.medium))
                             .foregroundStyle(active ? DeckStyle.ok : DeckStyle.warn)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
