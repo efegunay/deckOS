@@ -139,7 +139,7 @@ cd ~/deckOS && ./scripts/ci-runner.sh uninstall
 
 The easy install for any Mac: open the latest `deckOS-<version>.dmg` from
 [Releases](https://github.com/efegunay/deckOS/releases/latest) and drag
-deckOS to Applications. No Terminal, no Xcode. Installed copies update themselves: deckOS menu >
+deckOS to Applications. No Terminal, no Xcode. Installed copies update themselves: deckOS Settings > General >
 **Check for Updates…** (Sparkle also checks once a day and asks before it installs). Pairings and
 permissions stay (security.md 14.2).
 

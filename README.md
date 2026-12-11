@@ -75,9 +75,9 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 - **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad.
 - **Fixed replies:** send a fixed reply into a Claude Code session over channels.
 
-Limits, tokens, sessions and the permission card are connected with one **Set Up…** step in the
-Mac panel (see [Install](#install)); permission prompts also need a switch and a per-iPad checkbox.
-Fixed replies have their own setup on the **Allow Replies to Claude** row
+Limits, tokens, sessions and the permission card are connected with one **Set Up…** step in
+Settings → **Claude** (see [Install](#install)); permission prompts also need a switch and a per-iPad switch in Settings → **Claude**.
+Fixed replies have their own setup on the **Allow Replies to Claude** row in Settings → **Claude**
 ([docs/setup-and-testing.md](docs/setup-and-testing.md), 2.17). Codex needs no setup in deckOS.
 
 ### Mixr, studio and home tools
@@ -138,7 +138,7 @@ The steps it runs can also be run one by one:
 
 1. **Mac:** `~/deckOS/scripts/install-host.sh [--update]` builds, signs with Developer ID,
    notarizes, installs `/Applications/DeckHost.app` and opens it in the menu bar. Turn on
-   **Open at Login** in the panel to start DeckHost with the Mac. Updates keep the pairing and
+   **Open at Login** in Settings → **General** to start DeckHost with the Mac. Updates keep the pairing and
    the macOS permissions.
 2. **iPad:** connect and unlock the iPad, then `~/deckOS/scripts/install-remote.sh [--update]`.
    It signs with the paid team (the app runs for a year), installs and opens DeckRemote. Allow
@@ -150,7 +150,7 @@ The steps it runs can also be run one by one:
 4. **Pair:** on the Mac, **Pair Device…** shows a QR code. On the iPad, **Scan Code**, check that
    both screens show the same 6 digits, then **Add** on the Mac.
 5. **Claude Code (optional):** the setup window's **Claude Code** step (also **Set Up…** on the
-   panel's **Claude Code Bridge** row) shows the change to `~/.claude/settings.json` as a diff and
+   **Claude Code Bridge** row in Settings → **Claude**) shows the change to `~/.claude/settings.json` as a diff and
    writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
    `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
@@ -160,14 +160,14 @@ The steps it runs can also be run one by one:
    move to the Home Dock on the first run and page keys go. The Home, Claude, Mac and Music pages
    are rewritten on every run (the Dock is kept), so edit them after the last run.
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
-   **Allow Access over VPN** in the Mac panel and enter the shown address on the iPad under
+   **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
    **Remote Access**.
 
 ## Usage
 
-- **Edit pages:** **Open Configuration…** in the Mac panel opens
+- **Edit pages:** Settings → **General** → config.json → **Open…** opens
   `~/Library/Application Support/deckOS/config.json`. Save, then **Reload** (⌘R). If the file is
-  invalid, the panel says why and the last good configuration keeps running. Format and every
+  invalid, the panel and Settings say why and the last good configuration keeps running. Format and every
   action type: [docs/config.md](docs/config.md); a full example:
   [docs/examples/phonebox-config.json](docs/examples/phonebox-config.json).
 - **Pages:** swipe left and right, or long-press the page dots for the overview.
