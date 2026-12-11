@@ -19,7 +19,11 @@ struct MediaPartFramesKey: PreferenceKey {
 /// goes to that button (`part`).
 struct SmartStackView<Content: View>: View {
     let stack: SmartStack
-    let enabled: (String) -> Bool
+    /// Whether a press on the whole tile goes out: a key or plain tile that may run. Cards
+    /// (Now Playing, clock, calendar, weather) take no body press, as outside a stack.
+    let pressable: (String) -> Bool
+    /// Whether the tile's card buttons work (Now Playing: connected and controls allowed).
+    let partsEnabled: (String) -> Bool
     @ViewBuilder let content: (String) -> Content
     @ObservedObject var controller: RemoteController
     let key: SmartStacks.StackKey
@@ -32,6 +36,8 @@ struct SmartStackView<Content: View>: View {
     @State private var holdTimer: Task<Void, Never>?
     @State private var partFrames: [MediaPart: CGRect] = [:]
     @State private var translation = CGSize.zero
+    /// Where the current touch began, to tell a new touch from one SwiftUI dropped without `onEnded`.
+    @State private var startLocation: CGPoint?
 
     private static var uptime: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -63,7 +69,7 @@ struct SmartStackView<Content: View>: View {
         .accessibilityAction(named: "Önceki kutucuk") { controller.turnStack(key, -1) }
         .accessibilityAction {
             // VoiceOver double-tap: a full press on the tile in front.
-            guard enabled(stack.front) else { return }
+            guard pressable(stack.front) else { return }
             let now = Self.uptime
             controller.stackPress(key, stack.front, .down, t: now)
             controller.stackPress(key, stack.front, .up, t: now)
@@ -88,6 +94,10 @@ struct SmartStackView<Content: View>: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
                 let now = Self.uptime
+                if touch != nil, startLocation != g.startLocation {
+                    // The last touch was cancelled by the system without `onEnded`: close it first.
+                    finish(cancel: true)
+                }
                 if touch == nil {
                     begin(at: g.startLocation, now: now)
                 } else {
@@ -104,6 +114,7 @@ struct SmartStackView<Content: View>: View {
 
     private func begin(at point: CGPoint, now: Double) {
         touch = StackTouch(start: now)
+        startLocation = point
         let part = partFrames.first { $0.value.insetBy(dx: -6, dy: -6).contains(point) }?.key
         target = (stack.front, part)
         controller.stackTouch(true)
@@ -119,11 +130,11 @@ struct SmartStackView<Content: View>: View {
         for output in outputs {
             switch output {
             case .down(let t):
-                guard let target, target.id == stack.front, enabled(target.id) else { continue }
+                guard let target, target.id == stack.front else { continue }
                 if let part = target.part {
                     // A card button is one `down` with its `part`; no `up` follows (protocol.md 6.1).
-                    controller.stackPart(key, target.id, part, t: t)
-                } else {
+                    if partsEnabled(target.id) { controller.stackPart(key, target.id, part, t: t) }
+                } else if pressable(target.id) {
                     controller.stackPress(key, target.id, .down, t: t)
                     held = target.id
                 }
@@ -159,6 +170,7 @@ struct SmartStackView<Content: View>: View {
         held = nil
         touch = nil
         target = nil
+        startLocation = nil
         controller.stackTouch(false)
     }
 }

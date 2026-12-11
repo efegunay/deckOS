@@ -189,3 +189,21 @@ final class SmartStackTests: XCTestCase {
         XCTAssertEqual(d.end(dx: 0, dy: 40, now: 0.2), [], "ended once")
     }
 }
+
+/// Review follow-up: two rising edges inside the touch grace.
+final class SmartStackGraceOrderTests: XCTestCase {
+    func testEarlierMemberWinsWhenTwoRiseDuringTheGrace() {
+        var s = SmartStack(members: ["a", "b", "c"], raised: [])
+        s.touched(now: 0)
+        s.update(raised: ["b"], now: 1)
+        s.update(raised: ["b", "c"], now: 2)
+        XCTAssertTrue(s.tick(now: 15))
+        XCTAssertEqual(s.front, "b")
+        var t = SmartStack(members: ["a", "b", "c"], raised: [])
+        t.touched(now: 0)
+        t.update(raised: ["c"], now: 1)
+        t.update(raised: ["b", "c"], now: 2)
+        XCTAssertTrue(t.tick(now: 15))
+        XCTAssertEqual(t.front, "b")
+    }
+}

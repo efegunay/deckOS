@@ -733,7 +733,14 @@ struct DeckGrid: View {
                     Group {
                         if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
                             SmartStackView(stack: stack,
-                                           enabled: { controller.connected && (view.states[$0]?.enabled ?? false) },
+                                           pressable: { id in
+                                               let s = view.states[id]
+                                               return controller.connected && s?.enabled == true && s?.media == nil
+                                                   && s?.clock == nil && s?.calendar == nil && s?.weather == nil
+                                           },
+                                           partsEnabled: { id in
+                                               controller.connected && view.states[id]?.media?.controls != false
+                                           },
                                            content: { id in
                                                if let member = page.controls.first(where: { $0.controlID == id }) {
                                                    controlView(member, view)

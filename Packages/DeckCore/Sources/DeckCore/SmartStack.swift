@@ -71,6 +71,10 @@ public struct SmartStack: Equatable, Sendable {
             front = rising
             return changed
         }
+        // Two edges within the grace: the earlier member in config order wins, as at start.
+        if let p = pending, (members.firstIndex(of: p.id) ?? .max) < (members.firstIndex(of: rising) ?? .max) {
+            return false
+        }
         pending = (rising, lastTouch + Self.touchGrace)
         return false
     }
@@ -154,7 +158,7 @@ public struct SmartStacks: Equatable, Sendable {
     public init() {}
 
     /// A new view from the connection. A snapshot (new epoch or layout, or the revision starting
-    /// again) puts every stack's raised or first tile in front; a patch only applies rising
+    /// again at 1: patches and `page.show` always raise it, protocol.md 7.2) puts every stack's raised or first tile in front; a patch only applies rising
     /// edges. Returns true if any front changed.
     @discardableResult
     public mutating func update(_ view: RemoteViewState, now: Double) -> Bool {
