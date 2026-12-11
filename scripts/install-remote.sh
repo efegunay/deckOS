@@ -74,7 +74,15 @@ fi
 [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "No team ID in project.yml (DEVELOPMENT_TEAM) or DECKOS_TEAM."
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# Xcode resolves DeckCore's packages again and rewrites Packages/DeckCore/Package.resolved; that
+# is build noise, so put it back if it was clean, or the next --update or release sees a dirty tree.
+resolved="Packages/DeckCore/Package.resolved"
+resolved_was_clean=0
+git diff --quiet -- "$resolved" 2> /dev/null && resolved_was_clean=1
+restore_resolved() {
+    [ "$resolved_was_clean" -eq 0 ] || git checkout -q -- "$resolved" 2> /dev/null || true
+}
+trap 'rm -rf "$work"; restore_resolved' EXIT
 log="$work/build.log"
 
 # Find the iPad or iPhone: devicectl's JSON, read with plutil (no Python needed).

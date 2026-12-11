@@ -40,9 +40,7 @@ feed="$(awk '/^ *DECKOS_UPDATE_FEED:/{print $2; exit}' project.yml)"
 REPO="$(sed -nE 's#^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/latest/download/appcast\.xml$#\1#p' \
     <<< "$feed")"
 [ -n "$REPO" ] || die "DECKOS_UPDATE_FEED in project.yml is not a GitHub latest-release appcast URL."
-# Xcode adds new UI strings to the String Catalogs while it builds (SWIFT_EMIT_LOC_STRINGS), so
-# an earlier install-host.sh or setup.sh run leaves them changed; that is not a source change.
-dirty="$(git status --porcelain | grep -v -E '^ M Apps/[A-Za-z]+/Localizable\.xcstrings$' || true)"
+dirty="$(git status --porcelain)"
 [ -z "$dirty" ] || die "The tree is not clean; commit or stash first:
 $dirty"
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || die "Release from main (git switch main)."
