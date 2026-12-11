@@ -184,6 +184,18 @@ struct PageThumbnail: View {
                 card.fill(LinearGradient(colors: [Color(red: 0.22, green: 0.45, blue: 0.78),
                                                   Color(red: 0.38, green: 0.6, blue: 0.86)],
                                          startPoint: .top, endPoint: .bottom))
+            } else if let bars = state?.bars {
+                // `mac.topApps`: short bars like Screen Time's list (protocol.md 7.6).
+                card.fill(DeckStyle.surface).overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: cell * 0.06) {
+                        ForEach(Array(bars.prefix(3).enumerated()), id: \.offset) { _, bar in
+                            Capsule().fill(Color.blue)
+                                .frame(width: cell * (0.12 + 0.6 * CGFloat(min(max(bar.value, 0), 1))),
+                                       height: max(1.5, cell * 0.05))
+                        }
+                    }
+                    .padding(cell * 0.14)
+                }
             } else if state?.subtitle != nil || state?.calendar != nil {
                 card.fill(DeckStyle.surface).overlay(alignment: .bottom) {
                     if state?.series != nil {
