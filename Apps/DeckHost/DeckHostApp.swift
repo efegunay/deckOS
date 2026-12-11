@@ -48,6 +48,14 @@ final class HostController: ObservableObject {
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
     @Published var displayNames: [String] = []
+    /// The page editor's display choices: shown name and the value saved in `display`.
+    @Published var displayChoices: [(String, String)] = []
+
+    static func cut(_ s: String, bytes: Int) -> String {
+        var out = ""
+        for ch in s where out.utf8.count + String(ch).utf8.count <= bytes { out.append(ch) }
+        return out
+    }
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in Settings.
     @Published var claudeBridgeNote: String?
     /// Whether Claude Code has the deckOS settings and scripts (SetupAssistant.swift); nil until checked.
@@ -87,6 +95,15 @@ final class HostController: ObservableObject {
     @Published var canCheckForUpdates = false
     /// The Settings window's tab, set before the window is opened from the panel.
     @Published var settingsTab = SettingsTab.general
+    /// The running config, for the page editor (PageEditorView.swift); why its last edit was
+    /// refused; and the configs before its edits, for Undo.
+    @Published var editorConfig: HostConfig?
+    @Published var pageEditError: String?
+    @Published var canUndoPageEdit = false
+    /// Each editor save as (before, after). Undo works only while the running config is the
+    /// last `after`, and a change made elsewhere (a Settings switch, a hand edit) clears the
+    /// list, so Undo never takes back anything but the editor's own changes.
+    private var pageUndo: [(before: HostConfig, after: HostConfig)] = []
 
     /// A missing permission or a config error: the menu bar icon shows a warning.
     var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
@@ -238,6 +255,7 @@ final class HostController: ObservableObject {
         server.replaceConfig(config)
         updatePermissions()
         updateRemoteAccess()
+        updateAutoPages()
     }
 
     // MARK: Weather (security.md 5.7)
@@ -268,6 +286,7 @@ final class HostController: ObservableObject {
         updatePermissions()
         updateRemoteAccess()
         updateWeather()
+        updateAutoPages()
     }
 
     func updateWeather() {
@@ -318,8 +337,80 @@ final class HostController: ObservableObject {
         updateAutoPages()
     }
 
+    // MARK: Page editor (config.md "Page Editor")
+
+    /// A change from the page editor, saved at once and sent to every connected device. Saved
+    /// like the automatic page rules: the file is read again, and nothing is written if it is
+    /// not the config that is running (edited by hand and not reloaded) or does not load.
+    /// The first save of a run backs up the file first.
+    func editPages(_ edit: PageEdit) {
+        commitPages { try $0.applying(edit, grid: HostStore.grid) }
+    }
+
+    func undoPageEdit() {
+        guard let previous = pageUndo.last?.before else { return }
+        guard server?.core.config == pageUndo.last?.after else {
+            pageUndo.removeAll()
+            canUndoPageEdit = false
+            pageEditError = "Undo is not available after a change made outside the editor."
+            return
+        }
+        commitPages(undo: true) { _ in previous }
+    }
+
+    private func commitPages(undo: Bool = false, _ change: (HostConfig) throws -> HostConfig) {
+        guard let server else { return }
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            pageEditError = "Could not read config.json: \(HostStore.describe(error))"
+            return
+        }
+        guard loaded == server.core.config else {
+            pageEditError = "config.json was changed outside the editor. Reload first."
+            return
+        }
+        let next: HostConfig
+        do {
+            next = try change(loaded)
+        } catch let error as PageEditError {
+            pageEditError = error.message
+            return
+        } catch {
+            pageEditError = "Could not make the change."
+            return
+        }
+        guard next != loaded else {
+            pageEditError = nil
+            return
+        }
+        do {
+            try HostStore.backUpConfigOnce()
+            try HostStore.saveConfig(next)
+        } catch {
+            pageEditError = "Could not save: \(error.localizedDescription)"
+            return
+        }
+        if undo {
+            pageUndo.removeLast()
+        } else {
+            if let last = pageUndo.last, last.after != loaded { pageUndo.removeAll() }
+            pageUndo.append((loaded, next))
+            if pageUndo.count > 50 { pageUndo.removeFirst() }
+        }
+        canUndoPageEdit = !pageUndo.isEmpty
+        pageEditError = nil
+        configError = nil
+        server.replaceConfig(next)
+        updatePermissions()
+        updateRemoteAccess()
+        updateAutoPages()
+    }
+
     func updateAutoPages() {
         let config = server?.core.config
+        editorConfig = config
         autoPageRules = config?.autoPages ?? []
         autoPageTargets = config?.pages ?? []
         idleHomeMinutes = config?.settings.idleHomeMinutes ?? AutoPages.defaultIdleHomeMinutes
@@ -372,6 +463,7 @@ final class HostController: ObservableObject {
         updatePermissions()
         updateRemoteAccess()
         updateClaudeApprovals()
+        updateAutoPages()
     }
 
     /// "May answer Claude permission prompts" for one device (devices.json, security.md 5.5).
@@ -520,6 +612,11 @@ final class HostController: ObservableObject {
             updatePermissions()
         case .desktopChanged:
             displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+            // `display` matches part of a name, or `builtin` (config.md "Open app"); names past
+            // the field's 64 bytes are cut on a character boundary.
+            displayChoices = server?.displays.map { d in
+                d.isBuiltin ? ("Mac Display", "builtin") : (d.name, Self.cut(d.name, bytes: 64))
+            } ?? []
         case .tokenReceiverChanged:
             tokenReceiverError = server?.tokenReceiverFailure
         case .claudePermissionsChanged:
@@ -633,6 +730,7 @@ struct HostPanel: View {
                 openWindow(id: "pair")
                 NSApp.activate(ignoringOtherApps: true)
             }
+            MenuRow(title: "Edit Pages…") { showSettings(controller, tab: .pages, open: openSettings) }
             MenuRow(title: "Settings…", shortcut: "⌘,") { showSettings(controller, open: openSettings) }
                 .keyboardShortcut(",")
             MenuRow(title: "Reload", shortcut: "⌘R") { controller.reloadConfig() }
