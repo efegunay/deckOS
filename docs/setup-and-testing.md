@@ -97,6 +97,10 @@ Connect the iPad and unlock it:
   `~/deckOS/scripts/testflight.sh --update`; 5 to 15 minutes later the iPad gets the update in TestFlight.
   The pairing stays when a TestFlight build replaces the cable install.
 
+iPhone: the same app. Connect the iPhone by cable, unlock it, then
+`~/deckOS/scripts/install-remote.sh --iphone` (only iPhones are looked for; with more than one,
+`DECKOS_DEVICE=<id>`). Pair it like the iPad (1.5); the Mac lists it as one more device.
+
 ### 1.4 Mixr (per-app audio)
 
 Mixr is a separate app ([efegunay/mixr](https://github.com/efegunay/mixr)): it is the sole owner of audio.
@@ -554,6 +558,18 @@ check **Can Reply to Claude** under the iPad in the Devices list. Add to a page 
 6. A session opened with plain `claude` is not a candidate. Turn the switch off: the keys say "Off on the Mac" and cannot be pressed.
    Uncheck the iPad: pressing gives an error. While connected over VPN: pressing gives an error.
 7. Quit DeckHost, open it after 10 s. Expected: the sessions reconnect within ~5 s.
+
+### 2.18 iPhone
+
+1. Install with `install-remote.sh --iphone` (1.3) and pair. Expected: the Mac lists the iPhone; the iPad
+   stays connected.
+2. Portrait, **Home**: the clock full width on top, the Smart Stack below on the left with four Dock keys
+   beside it, the fifth Dock key under the stack. Nothing overlaps; all fits without scrolling.
+3. Portrait, **Mac**: CPU and Memory side by side, Top CPU full width below, GPU and Network at the bottom.
+   **Claude** and **Music** (card full width, volume fader below) also fit.
+4. Press a key and hold a fader in portrait: the same action as the same control on the iPad.
+5. Turn the iPhone sideways (desk mode). Expected: the iPad's 5 × 3 grid, smaller; swipe and dots work.
+6. A permission prompt: the card fits the width; Deny and Allow work.
 
 ## 3. Troubleshooting
 
