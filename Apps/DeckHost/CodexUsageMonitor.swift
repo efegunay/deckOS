@@ -30,6 +30,10 @@ final class CodexUsageMonitor {
     /// Wait before the next start after the app-server quit or never answered; doubles to 10 min.
     private var backoff: TimeInterval = 30
     private var lastStatus: CodexStatus?
+    /// This app-server answered at least once (limits or a read error).
+    private var answered = false
+    /// Read errors in a row; good limits stay shown until the third (security.md 5.11).
+    private var readFailures = 0
 
     static let pollInterval: TimeInterval = 120
     static let initTimeout: TimeInterval = 20
@@ -68,6 +72,8 @@ final class CodexUsageMonitor {
         p.standardError = FileHandle.nullDevice
         stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
+            // End of file: stop the handler, or it keeps firing with empty data.
+            if chunk.isEmpty { handle.readabilityHandler = nil }
             DispatchQueue.main.async { self?.received(chunk, from: p) }
         }
         p.terminationHandler = { [weak self] ended in
@@ -87,6 +93,7 @@ final class CodexUsageMonitor {
         input = stdin.fileHandleForWriting
         buffer = CodexLineBuffer()
         ready = false
+        answered = false
         write(CodexAppServer.initializeLine)
         let t = Timer(timeInterval: Self.initTimeout, repeats: false) { [weak self] _ in
             guard let self, !self.ready else { return }
@@ -116,8 +123,14 @@ final class CodexUsageMonitor {
                 p.terminate()
             case .limits(let limits):
                 backoff = 30
+                answered = true
+                readFailures = 0
                 publish(.limits(limits))
             case .readFailed:
+                answered = true
+                readFailures += 1
+                // One failed read (e.g. a network blip inside Codex) keeps good limits on screen.
+                if case .limits = lastStatus, readFailures < 3 { continue }
                 publish(.unavailable)
             case .ignored:
                 continue
@@ -137,8 +150,11 @@ final class CodexUsageMonitor {
 
     private func ended(_ p: Process) {
         guard p === process else { return }
+        let hadAnswer = answered
         clear()
         guard enabled else { return }
+        // Quit before any answer (e.g. a CLI without `app-server`): say so instead of waiting.
+        if !hadAnswer { publish(.failed) }
         log.info("codex app-server ended (\(p.terminationStatus)); restarting in \(Int(self.backoff)) s")
         scheduleRestart(after: backoff)
         backoff = min(backoff * 2, Self.maxBackoff)

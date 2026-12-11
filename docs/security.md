@@ -645,10 +645,13 @@ Claude'unkiler gibi gösterir.
   okunmaz. `CodexAppServer.parse` yalnızca `primary`/`secondary` pencerelerinin `usedPercent`
   (0-100'e sıkıştırılır), `windowDurationMins` (1 dk-31 gün, dışı atılır) ve `resetsAt`
   (pozitif Unix saniyesi) alanlarını alır; plan, kredi, e-posta gibi alanlar çözülmez bile. Tip
-  tutmayan pencere atılır. Sahte bir çıktı yalnızca ekrandaki sayıyı bozar.
+  tutmayan pencere atılır; `resetsAt` yoksa (API'de isteğe bağlı) pencere kalır, kutucuk yalnızca
+  yüzdeyi gösterir, sıfırlanma ve tempo göstermez. Sahte bir çıktı yalnızca ekrandaki sayıyı bozar.
 - Okuma hata dönerse (çoğunlukla Codex'e ChatGPT ile değil API anahtarıyla girilmiştir) kutucuk
-  "Limit okunamadı" yazar; Codex bulunamazsa "Codex bulunamadı" yazar ve DeckHost 10 dakikada bir
-  yeniden bakar.
+  "Limit okunamadı" yazar; daha önce limit okunduysa bu yazı üst üste üçüncü hatada çıkar, o
+  zamana kadar son limitler kalır. Codex bulunamazsa "Codex bulunamadı" yazar ve DeckHost 10
+  dakikada bir yeniden bakar. App-server hiç cevap vermeden çıkarsa (ör. `app-server`'ı olmayan
+  eski bir Codex CLI) "Codex başlamadı" yazar.
 - iPad'e yalnızca yüzde, sıfırlanma zamanı ve tempo gider. VPN üzerinden de gider; Claude
   limitleri gibi gizli sayılmaz.
 

@@ -203,7 +203,8 @@ final class HostServer {
     }
 
     static func hasCodexTile(_ config: HostConfig) -> Bool {
-        config.pages.contains { $0.controls.contains { $0.show == .codexFiveHour || $0.show == .codexSevenDay } }
+        let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay]
+        return config.pages.contains { $0.controls.contains { $0.show.map(codexTiles.contains) == true } }
     }
 
     static func hasCalendarTile(_ config: HostConfig) -> Bool {

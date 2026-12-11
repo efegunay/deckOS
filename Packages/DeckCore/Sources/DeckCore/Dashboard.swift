@@ -383,13 +383,20 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: "Codex bulunamadı\nMac'e Codex CLI kur")
         case .unavailable:
             return ControlState(title: title, subtitle: "Limit okunamadı\nCodex'te ChatGPT ile giriş yap")
+        case .failed:
+            return ControlState(title: title, subtitle: "Codex başlamadı\nCodex CLI'ı güncelle")
         case .limits(let limits):
             guard let w = long ? limits.long : limits.short else {
                 return ControlState(title: title, subtitle: "Bu hesapta yok")
             }
+            guard let resetsAt = w.resetsAt else {
+                // No reset time from Codex: the share only, no pace (security.md 5.11).
+                return ControlState(title: title, value: w.usedPercent / 100,
+                                    subtitle: "%\(Int(w.usedPercent.rounded()))")
+            }
             // Like Claude's: a window whose reset time passed shows as reset (protocol.md 7.6).
-            guard w.resetsAt > now else { return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı") }
-            return limitState(title: title, usedPercent: w.usedPercent, resetsAt: w.resetsAt,
+            guard resetsAt > now else { return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı") }
+            return limitState(title: title, usedPercent: w.usedPercent, resetsAt: resetsAt,
                               window: w.length(long: long))
         }
     }

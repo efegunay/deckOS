@@ -522,8 +522,9 @@ anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Hos
 yeniler (değişmeyen alan gönderilmez).
 
 Codex kutucukları ayrıca Codex bulunamazsa `Codex bulunamadı` / `Mac'e Codex CLI kur`, okuma hata
-verirse `Limit okunamadı` / `Codex'te ChatGPT ile giriş yap`, hesapta o pencere yoksa `Bu hesapta
-yok` yazar (security.md 5.11).
+verirse `Limit okunamadı` / `Codex'te ChatGPT ile giriş yap`, app-server cevap vermeden çıkarsa
+`Codex başlamadı` / `Codex CLI'ı güncelle`, hesapta o pencere yoksa `Bu hesapta yok` yazar; Codex
+sıfırlanma zamanı vermezse yalnızca yüzde yazar, tempo yoktur (security.md 5.11).
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
 oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekleniyor", sonra

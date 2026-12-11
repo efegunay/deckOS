@@ -10,12 +10,12 @@ import Foundation
 public struct CodexRateWindow: Equatable, Sendable {
     /// 0...100.
     public var usedPercent: Double
-    /// Unix seconds.
-    public var resetsAt: Double
+    /// Unix seconds; nil when Codex did not say (the tile then shows no reset time or pace).
+    public var resetsAt: Double?
     /// Window length in minutes (`windowDurationMins`); nil when Codex did not say.
     public var windowMinutes: Int?
 
-    public init(usedPercent: Double, resetsAt: Double, windowMinutes: Int? = nil) {
+    public init(usedPercent: Double, resetsAt: Double?, windowMinutes: Int? = nil) {
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
         self.windowMinutes = windowMinutes
@@ -59,6 +59,8 @@ public enum CodexStatus: Equatable, Sendable {
     /// The app-server answered the read with an error: usually not signed in with ChatGPT
     /// (API key sign-in has no ChatGPT limits).
     case unavailable
+    /// The app-server quit or never answered `initialize` (e.g. a Codex CLI too old for it).
+    case failed
 }
 
 /// The app-server conversation (security.md 5.11). DeckHost writes only these fixed lines; no
@@ -154,13 +156,15 @@ public enum CodexAppServer {
     static let maxWindowMinutes = 31 * 24 * 60
 
     private static func window(_ w: RawWindow?) -> CodexRateWindow? {
-        guard let used = w?.usedPercent?.value, used.isFinite,
-              let reset = w?.resetsAt?.value, reset.isFinite, reset > 0, reset < 1e11 else { return nil }
+        guard let used = w?.usedPercent?.value, used.isFinite else { return nil }
+        // `resetsAt` is optional in the API: a missing or bad value keeps the window, without it.
+        var reset: Double?
+        if let r = w?.resetsAt?.value, r.isFinite, r > 0, r < 1e11 { reset = r.rounded() }
         var minutes: Int?
         if let m = w?.windowDurationMins?.value, m.isFinite, m >= 1, m <= Double(maxWindowMinutes) {
             minutes = Int(m)
         }
-        return CodexRateWindow(usedPercent: min(max(used, 0), 100), resetsAt: reset.rounded(),
+        return CodexRateWindow(usedPercent: min(max(used, 0), 100), resetsAt: reset,
                                windowMinutes: minutes)
     }
 

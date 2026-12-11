@@ -73,7 +73,9 @@ final class CodexTests: XCTestCase {
         XCTAssertNil(l.short?.windowMinutes)  // over 31 days: dropped, primary stays short
         XCTAssertNil(l.long)                   // wrong type: window dropped
         let neg = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":-4,"resetsAt":-1}}}}"#
-        XCTAssertEqual(parse(neg), .readFailed(id: 2))
+        XCTAssertEqual(parse(neg), .limits(CodexLimits(short: CodexRateWindow(usedPercent: 0, resetsAt: nil))))
+        let noUse = #"{"id":2,"result":{"rateLimits":{"primary":{"resetsAt":100}}}}"#
+        XCTAssertEqual(parse(noUse), .readFailed(id: 2))
         let huge = Data(#"{"id":2,"result":{"pad":""#.utf8) + Data(repeating: 0x61, count: CodexAppServer.maxLineBytes)
             + Data(#""}}"#.utf8)
         XCTAssertEqual(CodexAppServer.parse(huge), .ignored)
@@ -157,5 +159,28 @@ final class CodexTests: XCTestCase {
         """
         let config = try JSONDecoder().decode(HostConfig.self, from: Data(json.utf8))
         XCTAssertEqual(config.pages[0].controls.map(\.show), [.codexFiveHour, .codexSevenDay])
+    }
+}
+
+// Review follow-ups: optional `resetsAt`, the "did not start" state.
+final class CodexFollowUpTests: XCTestCase {
+    func testWindowWithoutResetTimeIsKept() {
+        let s = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":40,"windowDurationMins":300}}}}"#
+        guard case .limits(let l) = CodexAppServer.parse(Data(s.utf8)) else { return XCTFail("no limits") }
+        XCTAssertEqual(l.short, CodexRateWindow(usedPercent: 40, resetsAt: nil, windowMinutes: 300))
+        var d = DashboardState(now: 1_000)
+        d.codex = .limits(l)
+        let tile = d.state(for: .codexFiveHour, title: nil, overVPN: false, pairedDevices: 0)
+        XCTAssertEqual(tile.subtitle, "%40")
+        XCTAssertEqual(tile.value, 0.4)
+        XCTAssertNil(tile.mark)
+        XCTAssertNil(tile.note)
+    }
+
+    func testFailedStartTile() {
+        var d = DashboardState(now: 1_000)
+        d.codex = .failed
+        XCTAssertEqual(d.state(for: .codexSevenDay, title: nil, overVPN: false, pairedDevices: 0).subtitle,
+                       "Codex başlamadı\nCodex CLI'ı güncelle")
     }
 }
