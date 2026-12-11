@@ -486,7 +486,7 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
   komutuyla güncelle
 - **Pano'da "Veri bekleniyor":** Köprü ayarı `~/.claude/settings.json`'da mı (1.6), `claude` yeniden
   başlatıldı mı? Limitler yalnızca Pro/Max'te ve bir oturumun ilk yanıtından sonra gelir
-- **Panelde "config.json yüklenmedi":** Nedeni satırda yazar; **Yapılandırmayı aç…** ile düzelt, **Yeniden yükle**.
+- **Panelde "config.json yüklenmedi":** Nedeni satırda yazar; satırdaki **Düzenle…** ile düzelt, **Yeniden yükle**.
   Eski yapılandırma çalışmayı sürdürür
 - **Panelde "Claude izin soruları kapalı: …":** Soket kurulamadı (`run/` klasörü ya da yol uzunluğu); nedeni
   satırda. Terminal soruyu eskisi gibi sorar
