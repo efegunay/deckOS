@@ -583,7 +583,7 @@ struct ContentView: View {
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
                 .accessibilityHidden(true)
-            Text("Mac'te deckOS menüsünden “Yeni cihaz eşleştir”i seç ve kodu okut.")
+            Text("Mac'te deckOS menüsünden “Cihaz eşleştir…”i seç ve kodu okut.")
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)

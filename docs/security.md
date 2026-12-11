@@ -167,7 +167,7 @@ değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (p
 
 ### 4.2 Eşleştirme
 
-1. Kullanıcı Mac'te "Yeni cihaz eşleştir"i seçer. Host eşleştirme kipine girer: 120 s, tek
+1. Kullanıcı Mac'te "Cihaz eşleştir…"i seçer. Host eşleştirme kipine girer: 120 s, tek
    kullanımlık, 32 bayt rastgele sır `s` üretir. Kip açık değilken `pair.*` mesajları
    `pairing_closed` ile reddedilir.
 2. Mac ekranında QR gösterilir:
@@ -280,8 +280,9 @@ halkasını sınırlar. Eylem tiplerine göre:
 Pano kutucukları (protocol.md 7.6) iPad'e yeni bir yönde veri götürür: Mac'ten iPad'e gösterim
 verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `input`'tur.
 
-- Claude Code verisi, Claude Code'un belgeli status line arayüzünden gelir. DeckHost'un menüsündeki
-  "Claude Code köprüsünü kur…" `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
+- Claude Code verisi, Claude Code'un belgeli status line arayüzünden gelir. DeckHost panelinde
+  "Claude Code köprüsü" satırındaki "Kur…"
+  `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
   betiğini (0700) yazar ve `statusLine` ayarını panoya kopyalar. `~/.claude/settings.json`'ı
   DeckHost değiştirmez; kullanıcı ekler.
 - Betik Claude Code'un stdin'e verdiği JSON'u yorumlamadan, en fazla 64 KiB,
@@ -337,9 +338,9 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 
 ### 5.4 Claude Code oturum listesi (hook'lar)
 
-`claude.sessionList` kutucuğu Claude Code'un belgeli hook'larını kullanır. DeckHost'un menüsündeki
-"Claude Code köprüsünü kur…" `deckos-claude-hook` betiğini de (0700, köprünün yanında) yazar ve
-`hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost değiştirmez.
+`claude.sessionList` kutucuğu Claude Code'un belgeli hook'larını kullanır. DeckHost panelinde
+"Claude Code köprüsü" satırındaki "Kur…" `deckos-claude-hook` betiğini de (0700, köprünün yanında)
+yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost değiştirmez.
 
 - Olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
   `Stop`, `SessionEnd`. Her biri betiği **komut hook'u** olarak çalıştırır (3 sn zaman aşımı).

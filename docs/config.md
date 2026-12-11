@@ -6,7 +6,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 - Yer: `~/Library/Application Support/deckOS/config.json` (dosya `0600`, klasör `0700`,
   security.md 6).
 - İlk açılışta örnek bir yerleşim yazılır. Dosya yoksa yeniden yazılır; silmek örneği geri getirir.
-- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı düzenle…" (JSON için varsayılan
+- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı aç…" (JSON için varsayılan
   düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
   yoksa JSON bozulur). Kaydettikten
   sonra "Yapılandırmayı yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
@@ -192,7 +192,7 @@ hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi d
   "stack": "sag", "show": "weather" }
 ```
 
-**Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu
+**Claude Code bağlantısı:** DeckHost panelinde "Claude Code köprüsü" satırındaki "Kur…"a bas. Panoya şu
 satırlar kopyalanır; `~/.claude/settings.json`'daki en dış `{ }` içine ekle (zaten bir `env`
 bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
 
