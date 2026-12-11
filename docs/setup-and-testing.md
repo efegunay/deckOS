@@ -518,7 +518,7 @@ no touch for 15 s.
    - **Devices**: Paired Devices (each with **Remove…**), **Pair Device…**, Remote Access, Displays (names,
      the Mac Display "(builtin)"). When **Allow Access over VPN** is turned on, below it "Remote address:
      100.x.y.z" and "Scripts are off on remote connections."
-   - **Pages**: the page list and **Open config.json**, then the Automatic Pages rules.
+   - **Pages**: the page editor (2.20); **Edit Rules…** opens the Automatic Pages rules.
    - **Claude**: Claude Code Bridge ("Connected" / "Not connected"), the permission prompt and reply
      switches, Can Reply to Claude.
    - **Integrations**: Weather, OBS, Pushed Values.
@@ -609,7 +609,7 @@ turn on the iPad under **Can Reply to Claude**. Add to a page in `config.json`,
 
 ### 2.19 Own layouts per screen
 
-Until the Mac editor exists, add a layout by hand. In `config.json`, on the **Deck** page (any page with
+The page editor (2.20) writes these layouts; to test the remotes alone, add one by hand. In `config.json`, on the **Deck** page (any page with
 at least three keys), add after `controls` (use your own control IDs):
 
 ```json
@@ -630,6 +630,30 @@ at least three keys), add after `controls` (use your own control IDs):
 5. iPad portrait. Expected: a 3 × 5 grid, key 1 big (3 × 2) on top, the rest below. iPad landscape: as
    before. A narrow iPad window (Split View): the four-column reflow, as before.
 6. Remove `layouts`, **Reload**. Expected: everything as before on every screen.
+
+### 2.20 Page editor (Mac)
+
+1. Menu bar → **Edit Pages…**. Expected: Settings opens on **Pages**: pages left, the first page in an
+   iPad-shaped grid, "No key selected" right. `~/Library/Application Support/deckOS/backups/` has no new file yet.
+2. Click **+** on an empty place. Expected: a "New Key" appears there and on the iPad at once; a backup
+   `config-<date>-<time>.json` appears (one per DeckHost run).
+3. Right side: title "Calculator", Action **Open App** > **Choose App…** > Calculator. Expected: the app's
+   icon on the key; pressing it on the iPad opens Calculator.
+4. Action **Keyboard Shortcut** > click the box > press ⌘N. Expected: "⌘N"; with Finder in front the iPad
+   key opens a new Finder window. Escape while recording leaves the old shortcut. (Shortcuts macOS
+   keeps for itself, such as ⇧⌘4, may not reach the box; type them in config.json.)
+5. Drag the key onto another 1 × 1 key. Expected: they swap, on the iPad too. Drag onto a bigger key:
+   "That place is taken."
+6. **Undo** twice. Expected: the previous state, on the iPad too.
+7. Layout **iPhone Portrait**: "Automatic…", the grid dimmed. Drag a key to another place. Expected:
+   "Customized…", the iPhone shows a fixed grid with the key there (2.19); the iPad does not change.
+   **Hide on iPhone Portrait** on another key: it moves to the "Hidden" row and disappears on the iPhone
+   only. **Reset to Automatic**: the scrolling column again.
+8. Action **System** > **Shut Down**: "Ask on the Mac before running" turns on by itself.
+9. **+** page, rename it "Test" (Return), move it up, add a **Go to Page** key to it on another page, then
+   **−** on "Test". Expected: "The key “…” goes to this page. Change it first."
+10. Change a key title in config.json by hand, save, do not reload; move a key in the editor. Expected: "config.json was
+    changed outside the editor. Reload first." and nothing written.
 
 ## 3. Troubleshooting
 
