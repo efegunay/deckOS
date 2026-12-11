@@ -363,22 +363,32 @@ yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost
   hooks belgesi, "Run hooks in the background"). Async hook karar veremez; betik zaten hiçbir
   şey yazdırmaz. Zaman aşımı async hook'ta uygulanmaz, süreyi `curl -m 2` sınırlar. Araç çağrısı
   başına çalışmayan olaylar senkron kalır ki sıraları bozulmasın; `PermissionRequest` (5.5)
-  senkrondur ve değişmez. Async bir araç olayı ardından gelen `Stop` ya da izin `Notification`'ından
-  sonra varabilir: oturum `running` dışına çıktıktan sonraki 1 sn içinde gelen `PreToolUse`/
-  `PostToolUse` durumu geri çevirmez, `SessionEnd`'den sonraki 1 sn içinde gelen de oturumu geri
-  getirmez (`ClaudeSessionTracker.lateToolEventWindow`). İzin verildikten 1 sn içinde biten bir
-  araç oturumu sonraki olaya kadar "bekliyor"da bırakabilir; Claude Code `permission_prompt`'u
-  istem birkaç saniye beklediğinde gönderdiği için bu nadirdir.
+  senkrondur ve değişmez. Async bir araç olayı ardından gelen `Stop`, izin `Notification`'ı ya da
+  `SessionEnd`'den sonra varabilir (süreç zamanlaması, curl'ün 2 sn'si). **Sıralama hook
+  zamanıyla:** betik ilk iş olarak `date +%s` alır ve `time` olarak gönderir; Claude Code bir
+  oturumun hook'larını sırayla çalıştırdığı için bu zaman üretim sırasını verir. DeckHost onu son
+  60 sn ile şimdi arasına sıkıştırır (güvenilmez). Bir araç olayı, oturumu `running` dışına alan
+  son araç-dışı olayın zamanından sonra değilse (aynı saniye de dahil) durumu geri çevirmez;
+  ne kadar geç gelirse gelsin. `SessionEnd` almış oturumu hiçbir zamanlı araç olayı geri
+  getirmez: kapanan oturum 2 saat (en fazla 64) hatırlanır, yalnızca senkron bir olay
+  (`SessionStart` ile devam, istem) onu yeniden açar. Gerçek yeni etkinlik takılmaz: istem ve
+  oturum başlangıcı senkrondur, `Stop`'tan sonraki saniyelerde çalışan araç olayları da durumu
+  `running` yapar. İzin verildikten sonra aynı saniye içinde biten araç oturumu sonraki olaya
+  kadar "bekliyor"da bırakabilir; Claude Code `permission_prompt`'u istem birkaç saniye
+  beklediğinde gönderdiği için bu nadirdir. `time` göndermeyen eski betikte eski kural geçerli:
+  `running` dışına çıktıktan ya da `SessionEnd`'den sonraki 1 sn içinde gelen araç olayı yok
+  sayılır (`ClaudeSessionTracker.lateToolEventWindow`); yeni kural için panelde "Kur…" betiği
+  yeniden yazar (`settings.json` değişmez).
 - **HTTP hook değil, komut hook'u:** Claude Code bir HTTP hook'un 2xx JSON yanıtını hook kararı
   olarak okur (ör. `PreToolUse`'ta `permissionDecision: "allow"` izin sorusunu atlar). 4318'i
   DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) tutabilir. Bu
   yüzden hook girdisi doğrudan gönderilmez: betik Mac'te `plutil` ile yalnızca dört alanı alır ve
-  yalnızca onları `curl` ile `127.0.0.1:4318/v1/claude/hooks`'a yollar; yanıtı atar, hiçbir şey
+  yalnızca onları (ve hook zamanını) `curl` ile `127.0.0.1:4318/v1/claude/hooks`'a yollar; yanıtı atar, hiçbir şey
   yazdırmaz, her zaman 0 ile çıkar. Böylece portu kim tutarsa tutsun istem, komut, araç verisi
   görmez ve Claude Code'a karar döndüremez.
 - Gönderilen alanlar: `session_id` (yalnızca harf, rakam, `-`; değilse hiçbir şey gönderilmez),
   `hook_event_name` (yalnızca harf), `notification_type` (yalnızca `a-z` ve `_`), `cwd`'nin **son
-  bileşeni** (kontrol karakterleri, `"` ve `\` atılır). Portu tutan sahte bir dinleyici en çok
+  bileşeni** (kontrol karakterleri, `"` ve `\` atılır); `time`, hook'un çalıştığı an (tam saniye, yalnızca rakam). Portu tutan sahte bir dinleyici en çok
   oturum kimliklerini ve klasör adlarını görür.
 - DeckHost tarafında aynı dinleyici ve sınırlar (5.3; aynı anda en fazla 16 bağlantı). Gövde
   güvenilmez girdidir: `ClaudeHookEvent` aynı kuralları yeniden uygular, klasör adını en fazla 32

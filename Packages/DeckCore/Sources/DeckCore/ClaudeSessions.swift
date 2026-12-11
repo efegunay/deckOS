@@ -23,14 +23,20 @@ public struct ClaudeHookEvent: Equatable, Sendable {
     public var folder: String?
     /// `notification_type` of a Notification hook.
     public var notificationType: String?
+    /// When the hook script started (Unix seconds, whole), i.e. when Claude Code ran the hook;
+    /// nil from a script installed before this field (security.md 5.4). Untrusted: the tracker
+    /// clamps it to the last minute.
+    public var time: Double?
 
     public static let maxFolderLength = 32
 
-    public init(sessionID: String, kind: Kind, folder: String? = nil, notificationType: String? = nil) {
+    public init(sessionID: String, kind: Kind, folder: String? = nil, notificationType: String? = nil,
+                time: Double? = nil) {
         self.sessionID = sessionID
         self.kind = kind
         self.folder = folder
         self.notificationType = notificationType
+        self.time = time
     }
 
     /// Nil for a body that is not JSON, has no valid session id, or an event we do not use.
@@ -45,7 +51,8 @@ public struct ClaudeHookEvent: Equatable, Sendable {
             return clean(last)
         }
         let type = raw.notification_type?.value.flatMap { $0.count <= 64 ? $0 : nil }
-        return ClaudeHookEvent(sessionID: id, kind: kind, folder: folder, notificationType: type)
+        let time = raw.time?.value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        return ClaudeHookEvent(sessionID: id, kind: kind, folder: folder, notificationType: type, time: time)
     }
 
     /// Same rule as the statusline bridge's file names: [A-Za-z0-9-], 1...64.
@@ -70,6 +77,7 @@ private struct RawHook: Decodable {
     var hook_event_name: Lossy<String>?
     var cwd: Lossy<String>?
     var notification_type: Lossy<String>?
+    var time: Lossy<Double>?
 }
 
 /// What a session is doing, as the hooks tell it.
@@ -103,32 +111,56 @@ public struct ClaudeSessionInfo: Equatable, Sendable {
 public struct ClaudeSessionTracker: Equatable, Sendable {
     public static let maxSessions = 32
     public static let staleAfter: Double = 2 * 3_600
-    /// `PreToolUse`/`PostToolUse` hooks run async (security.md 5.4), so one can arrive just after
-    /// the `Stop` or permission `Notification` that followed it. Within this window after a
-    /// session left `running`, such a late event does not move it back.
+    /// `PreToolUse`/`PostToolUse` hooks run async (security.md 5.4), so one can arrive after the
+    /// `Stop`, permission `Notification` or `SessionEnd` that followed it. Events with a hook
+    /// `time` are ordered by it (below). Without one (a script from before that field), a tool
+    /// event within this window after a session left `running` or ended is taken as late.
     public static let lateToolEventWindow: Double = 1
+    /// A hook `time` is trusted at most this far back (curl in the script stops after 2 s).
+    public static let maxHookDelay: Double = 60
+    /// Ended sessions remembered so a late tool event cannot bring them back.
+    public static let maxEnded = 2 * maxSessions
 
     public private(set) var sessions: [String: ClaudeSessionInfo] = [:]
     /// True once any hook arrived, so the tile can tell "no data yet" from "no sessions".
     public private(set) var hasData = false
-    /// When each recently ended session got its `SessionEnd`, so a late async tool event does
-    /// not bring it back (security.md 5.4). Entries older than `lateToolEventWindow` are dropped.
-    private var ended: [String: Double] = [:]
+    /// Ended sessions (security.md 5.4): when DeckHost got the `SessionEnd`, and whether it
+    /// carried a hook `time`. Kept for `staleAfter`, at most `maxEnded`.
+    private var ended: [String: Ended] = [:]
+    /// Hook `time` (clamped) of the non-tool event that last set each session's status, so a
+    /// tool event that Claude Code ran before it is known to be late, however late it arrives.
+    private var statusHookTime: [String: Double] = [:]
+
+    private struct Ended: Equatable, Sendable { var at: Double; var timed: Bool }
 
     public init() {}
 
     public mutating func apply(_ e: ClaudeHookEvent, at now: Double) {
         hasData = true
         prune(now: now)
-        ended = ended.filter { now >= $0.value && now - $0.value < Self.lateToolEventWindow }
+        ended = ended.filter { now >= $0.value.at && now - $0.value.at <= Self.staleAfter }
         let toolEvent = e.kind == .preToolUse || e.kind == .postToolUse
+        // Claude Code runs every hook of a session in order; only the async tool hooks can reach
+        // DeckHost out of order. The hook's own time orders them (whole seconds: a tool event in
+        // the same second as the Stop/Notification counts as before it).
+        let hookTime = e.time.map { min(max($0, now - Self.maxHookDelay), now) }
         if e.kind == .sessionEnd {
             sessions[e.sessionID] = nil
-            if ended.count < Self.maxSessions { ended[e.sessionID] = now }
+            statusHookTime[e.sessionID] = nil
+            if ended[e.sessionID] == nil, ended.count >= Self.maxEnded,
+               let oldest = ended.min(by: { $0.value.at < $1.value.at })?.key {
+                ended[oldest] = nil
+            }
+            ended[e.sessionID] = Ended(at: now, timed: hookTime != nil)
             return
         }
-        if ended[e.sessionID] != nil {
-            if toolEvent { return }
+        if let end = ended[e.sessionID] {
+            if toolEvent {
+                // A session that ended gets new events only after a SessionStart (resume) or a
+                // prompt, both synchronous. With hook times no tool event brings it back; with
+                // an old script only within the window, as before.
+                if end.timed || hookTime != nil || now - end.at < Self.lateToolEventWindow { return }
+            }
             ended[e.sessionID] = nil
         }
         let new: ClaudeSessionStatus?
@@ -145,17 +177,25 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         case .sessionEnd: new = nil
         }
         if var s = sessions[e.sessionID] {
-            let late = toolEvent && s.status != .running
-                && now >= s.since && now - s.since < Self.lateToolEventWindow
+            var late = false
+            if toolEvent, s.status != .running {
+                if let hookTime, let boundary = statusHookTime[e.sessionID] {
+                    late = hookTime <= boundary
+                } else {
+                    late = now >= s.since && now - s.since < Self.lateToolEventWindow
+                }
+            }
             if let new, new != s.status, !late {
                 s.status = new
                 s.since = now
+                if !toolEvent { statusHookTime[e.sessionID] = hookTime }
             }
             if let folder = e.folder { s.folder = folder }
             s.lastSeen = now
             sessions[e.sessionID] = s
         } else {
             guard sessions.count < Self.maxSessions else { return }
+            if !toolEvent { statusHookTime[e.sessionID] = hookTime }
             sessions[e.sessionID] = ClaudeSessionInfo(sessionID: e.sessionID, folder: e.folder,
                                                       status: new ?? .idle, since: now, lastSeen: now,
                                                       started: now)
@@ -177,6 +217,7 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
 
     public mutating func prune(now: Double) {
         sessions = sessions.filter { now - $0.value.lastSeen <= Self.staleAfter }
+        statusHookTime = statusHookTime.filter { sessions[$0.key] != nil }
     }
 
     /// Waiting first, then running, then idle; within each, the longest in that state first.
