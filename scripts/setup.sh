@@ -382,8 +382,9 @@ if [ "$ipad" -eq 1 ]; then
         else
             why="no iPad on a cable"
         fi
-        skipped+=("iPad not updated ($why): connect yours by cable and run this again, or set
-     DECKOS_DEVICE=<identifier from the list above>.")
+        skipped+=("iPad not updated ($why): connect yours by cable and run this again, set
+     DECKOS_DEVICE=<identifier from the list above>, or install deckOS from TestFlight
+     (scripts/testflight.sh, docs/release.md 5).")
         echo "   $why and no DECKOS_DEVICE; skipped."
     else
         echo "   Installing on $target"

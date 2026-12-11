@@ -91,10 +91,15 @@ targets:
         NSLocalNetworkUsageDescription: deckOS finds and connects to your Mac on the local network.
         NSBonjourServices: [_deckos._tcp]
         NSCameraUsageDescription: deckOS scans the pairing QR code shown on your Mac.
+        # TestFlight (docs/release.md 5): deckOS uses only standard encryption (TLS-style session
+        # with CryptoKit, Keychain), which is exempt; saying so skips the export question per build.
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.remote
         PRODUCT_NAME: DeckRemote
+        # App Store Connect rejects an upload without an icon (Assets.xcassets/AppIcon).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
     scheme: {}

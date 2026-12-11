@@ -107,7 +107,7 @@ Fixed replies have their own setup on the **Allow Replies to Claude** row
 | | |
 |---|---|
 | Mac | macOS 14.2 or later, Xcode 16+ signed in to a paid Apple Developer team, XcodeGen (`brew install xcodegen`), a Developer ID Application certificate and a `notarytool` profile |
-| iPad | iPadOS 17 or later, Developer Mode on, connected by cable or on the same Wi-Fi for install |
+| iPad | iPadOS 17 or later; for a cable install Developer Mode on, or the TestFlight app instead |
 | Network | Mac and iPad on the same local network; Tailscale on both for remote access |
 | Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, OBS Studio |
 
@@ -142,7 +142,9 @@ The steps it runs can also be run one by one:
    the macOS permissions.
 2. **iPad:** connect and unlock the iPad, then `~/deckOS/scripts/install-remote.sh [--update]`.
    It signs with the paid team (the app runs for a year), installs and opens DeckRemote. Allow
-   **Local Network** (and **Camera** for pairing) when asked.
+   **Local Network** (and **Camera** for pairing) when asked. Without a cable:
+   `~/deckOS/scripts/testflight.sh --update` uploads a build to TestFlight and the iPad installs
+   and updates deckOS from the TestFlight app (one-time setup: [docs/release.md](docs/release.md) 5).
 3. **Mixr (optional):** `curl -fsSL https://raw.githubusercontent.com/efegunay/mixr/main/scripts/install.sh | bash`,
    then allow audio capture in its menu.
 4. **Pair:** on the Mac, **Pair Device…** shows a QR code. On the iPad, **Scan Code**, check that

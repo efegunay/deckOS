@@ -92,6 +92,10 @@ Connect the iPad and unlock it:
 - If the install is rejected as "installed with another team", delete deckOS on the iPad and run the script again
   ([release.md](release.md) 4). If there is more than one iPad: `DECKOS_DEVICE=<id> ~/deckOS/scripts/install-remote.sh`.
 - On first launch the iPad asks for **Local Network** (and **Camera** when pairing) permission: **Allow**.
+- Without a cable: TestFlight. Once: the app record and a tester group in App Store Connect and the
+  TestFlight app on the iPad ([release.md](release.md) 5). Then on the Mac
+  `~/deckOS/scripts/testflight.sh --update`; 5 to 15 minutes later the iPad gets the update in TestFlight.
+  The pairing stays when a TestFlight build replaces the cable install.
 
 iPhone: the same app. Connect the iPhone by cable, unlock it, then
 `~/deckOS/scripts/install-remote.sh --iphone` (only iPhones are looked for; with more than one,
