@@ -107,6 +107,9 @@ final class HostController: ObservableObject {
             updateWeather()
             updateAutoPages()
             updateLoginItem()
+            // Opened outside launchd while "Girişte aç" is on: let launchd's copy take over
+            // once this one has launched (security.md 14.1).
+            DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() }
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -363,8 +366,6 @@ final class HostController: ObservableObject {
     /// Read again whenever the panel opens: the user can change it in System Settings.
     func updateLoginItem() {
         loginItem = LoginItem.state
-        // Approved in System Settings while this copy ran: let launchd's copy take over.
-        if loginItem == .on { DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() } }
     }
 
     func setLoginItem(_ on: Bool) {

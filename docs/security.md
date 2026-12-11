@@ -1159,12 +1159,15 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   ve kapalı kalır. Root, yeni yetki ya da yeni izin yoktur; Keychain anahtarı ve eşleşmeler aynı
   imzalı ikili dosyada kaldığı için değişmez. Önceki `SMAppService.mainApp` kaydı bir kez agent'a
   taşınır.
-- Tek kopya: kurulu kopya açılırken başka bir DeckHost hâlâ çalışıyorsa 5 s bekler; çalışmaya
-  devam ederse agent kopyası launchd sonra yeniden denesin diye 75 ile, diğerleri 0 ile çıkar.
-  Agent açıkken Finder'dan ya da kurulum betiğinden açılan kopya agent'ı başlatır
-  (`/bin/launchctl kickstart gui/<uid>/com.efegunay.deckos.host.agent`, sabit argümanlar, kabuk
-  yok, K3) ve çıkar; böylece çalışan kopya hep launchd'nin izlediği kopyadır. Xcode'dan çalışan
-  kopya bu kurallara girmez.
+- Tek kopya: kurulu kopya açılırken başka bir DeckHost hâlâ çalışıyorsa en çok 5 s bekler,
+  çalışmaya devam ederse 0 ile çıkar (agent kopyası da; launchd döngüye girmez). Agent açıkken
+  launchd dışında açılan kopya (anahtar yeni açıldı ya da ⌘Q sonrası Finder'dan açıldı), açıldıktan
+  sonra launchd'nin kopyası çalışıyorsa ya da `/bin/launchctl kickstart
+  gui/<uid>/com.efegunay.deckos.host.agent` onu başlatırsa çıkar; başlatamazsa kalır (DeckHost
+  hiç kaybolmaz, yalnızca o oturum korumasızdır). `launchctl` sabit argümanlarla, kabuksuz
+  çalışır (K3). Anahtar kapatılınca agent kopyası önce Launch Services ile yeni bir düz kopya açar,
+  sonra kaydı siler. Sistem Ayarları'ndan sonradan onaylanan agent, düz kopya çalışırken açılırsa
+  çıkar; koruma bir sonraki açılışta başlar. Xcode'dan çalışan kopya bu kurallara girmez.
 - `DECKOS_LAUNCH_AGENT` ortam değişkeni yalnızca hangi kopyanın kalacağını seçer; yetki vermez.
 - Donma (ana kuyruk takılır ama süreç yaşar) yeniden başlatılmaz; bunun için ayrı bir izleyici
   gerekir. Bilinen donma kaynağı pencere taşıma bölüm 5.1'de sınırlandı.

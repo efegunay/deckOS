@@ -1,5 +1,4 @@
 import Foundation
-import os
 import ServiceManagement
 
 /// "Open at login" for DeckHost itself, as a per-user launch agent (`SMAppService.agent`,
@@ -41,24 +40,16 @@ enum LoginItem {
             if on {
                 try agent.register()
                 try? SMAppService.mainApp.unregister()
-                // The caller then hands over (HostController.updateLoginItem): the agent starts
-                // (RunAtLoad) and waits for this copy to leave.
+                // The agent starts (RunAtLoad) and waits for this copy to leave.
+                HostLaunch.handOverToAgentIfNeeded()
             } else {
                 try? SMAppService.mainApp.unregister()
-                guard HostLaunch.isAgent else {
-                    try agent.unregister()
-                    return nil
-                }
-                // Removing the job stops this copy: start a plain one first; it waits for us.
-                HostLaunch.openNewInstance { opened in
-                    do {
-                        try agent.unregister()
-                    } catch {
-                        Logger(subsystem: "com.efegunay.deckos.host", category: "launch")
-                            .error("agent unregister failed: \(error.localizedDescription, privacy: .public)")
-                    }
-                    if opened { HostLaunch.handOver() }
-                }
+                guard agent.status != .notRegistered, agent.status != .notFound else { return nil }
+                // Removing the job stops this copy: start a plain one first. It waits for this
+                // copy; if the unregister fails, this copy stays and the new one leaves.
+                if HostLaunch.isAgent { HostLaunch.openNewInstance() }
+                try agent.unregister()
+                if HostLaunch.isAgent { HostLaunch.handOver() }
             }
             return nil
         } catch {
@@ -73,8 +64,7 @@ enum LoginItem {
             try agent.register()
             try SMAppService.mainApp.unregister()
         } catch {
-            Logger(subsystem: "com.efegunay.deckos.host", category: "launch")
-                .error("login item migration failed: \(error.localizedDescription, privacy: .public)")
+            // Stays on mainApp (opens at login, no restart); the switch still shows "on".
         }
     }
 

@@ -52,7 +52,7 @@ enum WindowMover {
     private static func move(pid: pid_t, to target: DisplayInfo, displays: [DisplayInfo]) -> Outcome {
         let deadline = Date().addingTimeInterval(budget)
         let app = element(AXUIElementCreateApplication(pid))
-        let found = windows(of: app)
+        let found = windows(of: app, until: deadline)
         guard !found.isEmpty else { return .noWindow }
         var moved = false
         for window in found {
@@ -77,12 +77,14 @@ enum WindowMover {
         return element
     }
 
-    private static func windows(of app: AXUIElement) -> [AXUIElement] {
+    /// Windows checked after `deadline` are left out, so finding them stays inside the budget.
+    private static func windows(of app: AXUIElement, until deadline: Date) -> [AXUIElement] {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
               let list = value as? [AXUIElement] else { return [] }
         return list.map(element).filter { w in
-            string(w, kAXSubroleAttribute) == (kAXStandardWindowSubrole as String)
+            Date() < deadline
+                && string(w, kAXSubroleAttribute) == (kAXStandardWindowSubrole as String)
                 && bool(w, kAXMinimizedAttribute) != true
                 && bool(w, "AXFullScreen") != true
         }
