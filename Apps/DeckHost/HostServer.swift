@@ -65,6 +65,8 @@ final class HostServer {
     private let weather = WeatherMonitor()
     /// CPU, GPU, memory and network for `mac.*` tiles (security.md 5.8).
     private let system = SystemMonitor()
+    /// Per-app CPU for the `mac.topApps` tile (security.md 5.8 "İstisna, `mac.topApps`").
+    private let topApps = TopAppsMonitor()
     /// Next events for the calendar tile (security.md 5.9).
     private let calendar = CalendarMonitor()
     /// Key symbols this macOS could not draw; not tried again.
@@ -168,6 +170,15 @@ final class HostServer {
         }
         system.enabled = Self.hasSystemTile(core.config)
         system.start()
+        topApps.onSample = { [weak self] apps in
+            guard let self else { return }
+            self.core.dashboard.topApps = apps
+            // Bars show the apps' own icons (protocol.md 7.4): render the new ones first.
+            self.loadIcons()
+            self.broadcastStates()
+        }
+        topApps.enabled = Self.hasTopAppsTile(core.config)
+        topApps.start()
         calendar.onChange = { [weak self] events in
             guard let self else { return }
             self.core.dashboard.calendarAllowed = events != nil
@@ -187,6 +198,10 @@ final class HostServer {
 
     static func hasSystemTile(_ config: HostConfig) -> Bool {
         config.pages.contains { $0.controls.contains { $0.show?.isSystemStat == true } }
+    }
+
+    static func hasTopAppsTile(_ config: HostConfig) -> Bool {
+        config.pages.contains { $0.controls.contains { $0.show == .macTopApps } }
     }
 
     private func configureWeather(_ config: HostConfig) {
@@ -258,6 +273,7 @@ final class HostServer {
         configureWeather(config)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
+        topApps.enabled = Self.hasTopAppsTile(config)
         calendar.enabled = Self.hasCalendarTile(config)
         loadIcons()
         broadcastChange(previous: previous)
