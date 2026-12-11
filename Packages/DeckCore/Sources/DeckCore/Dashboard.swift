@@ -32,6 +32,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case clock = "clock"
     /// The regular apps that used the most CPU in the last minute (security.md 5.8, `mac.topApps`).
     case macTopApps = "mac.topApps"
+    /// Codex: share of the shorter usage limit window (normally 5 hours) used (security.md 5.11).
+    case codexFiveHour = "codex.fiveHour"
+    /// Codex: share of the longer usage limit window (normally weekly) used (security.md 5.11).
+    case codexSevenDay = "codex.sevenDay"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -54,6 +58,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .calendarNext: return "Takvim"
         case .clock: return "Saat"
         case .macTopApps: return "En çok CPU"
+        case .codexFiveHour: return "Codex 5 saat"
+        case .codexSevenDay: return "Codex haftalık"
         }
     }
 }
@@ -253,6 +259,8 @@ public struct DashboardState: Equatable, Sendable {
     public var calendarAllowed = true
     /// Apps using the most CPU over the last 60 s; nil until sampled (security.md 5.8).
     public var topApps: [TopAppUsage]?
+    /// Nil until DeckHost has asked Codex (security.md 5.11).
+    public var codex: CodexStatus?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -284,16 +292,7 @@ public struct DashboardState: Equatable, Sendable {
                 return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
             }
             let window = source == .claudeFiveHour ? Self.fiveHourWindow : Self.sevenDayWindow
-            let pace = Self.pace(usedPercent: w.usedPercent, resetsAt: w.resetsAt, window: window, now: now)
-            var note: String?
-            if w.usedPercent >= 100 {
-                note = "Doldu"
-            } else if let pace {
-                note = pace.fullAt.map { "Bu hızla \(whenText($0, now: now)) civarı dolar" } ?? "Bu hızla yeter"
-            }
-            return ControlState(title: title, value: w.usedPercent / 100,
-                                subtitle: "%\(Int(w.usedPercent.rounded()))\n\(resetText(w.resetsAt, now: now))",
-                                mark: pace?.mark, note: note)
+            return limitState(title: title, usedPercent: w.usedPercent, resetsAt: w.resetsAt, window: window)
         case .claudeSessions:
             guard let claude, claude.activeSessions > 0 else {
                 return ControlState(title: title, subtitle: "Aktif oturum yok")
@@ -356,6 +355,42 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
         case .macTopApps:
             return TopAppsTracker.state(apps: topApps, title: title, iconHash: appIcon)
+        case .codexFiveHour, .codexSevenDay:
+            return codexState(long: source == .codexSevenDay, title: title)
+        }
+    }
+
+    /// A usage limit tile: share used, reset time and the pace notch and forecast (protocol.md 7.6).
+    func limitState(title: String, usedPercent: Double, resetsAt: Double, window: Double) -> ControlState {
+        let pace = Self.pace(usedPercent: usedPercent, resetsAt: resetsAt, window: window, now: now)
+        var note: String?
+        if usedPercent >= 100 {
+            note = "Doldu"
+        } else if let pace {
+            note = pace.fullAt.map { "Bu hızla \(whenText($0, now: now)) civarı dolar" } ?? "Bu hızla yeter"
+        }
+        return ControlState(title: title, value: usedPercent / 100,
+                            subtitle: "%\(Int(usedPercent.rounded()))\n\(resetText(resetsAt, now: now))",
+                            mark: pace?.mark, note: note)
+    }
+
+    /// `codex.fiveHour` / `codex.sevenDay` (protocol.md 7.6, security.md 5.11).
+    func codexState(long: Bool, title: String) -> ControlState {
+        switch codex {
+        case nil:
+            return ControlState(title: title, subtitle: "Veri bekleniyor")
+        case .notInstalled:
+            return ControlState(title: title, subtitle: "Codex bulunamadı\nMac'e Codex CLI kur")
+        case .unavailable:
+            return ControlState(title: title, subtitle: "Limit okunamadı\nCodex'te ChatGPT ile giriş yap")
+        case .limits(let limits):
+            guard let w = long ? limits.long : limits.short else {
+                return ControlState(title: title, subtitle: "Bu hesapta yok")
+            }
+            // Like Claude's: a window whose reset time passed shows as reset (protocol.md 7.6).
+            guard w.resetsAt > now else { return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı") }
+            return limitState(title: title, usedPercent: w.usedPercent, resetsAt: w.resetsAt,
+                              window: w.length(long: long))
         }
     }
 

@@ -497,6 +497,8 @@ basma) 15 sn geçmeden yükselen kenar gelirse remote 15 sn dolunca döner, o s�
 |---|---|---|---|
 | `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay; `mark` + `note` aşağıda |
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
+| `codex.fiveHour` | Codex 5 saat | `claude.fiveHour` biçimi; Codex'in kısa penceresi (1 günden kısa) | kullanılan pay; `mark` + `note`, pencere uzunluğu Codex'in bildirdiği |
+| `codex.sevenDay` | Codex haftalık | aynı biçim; uzun pencere (1 gün ya da daha uzun) | kullanılan pay; `mark` + `note` |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
 | `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
 | `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
@@ -518,6 +520,10 @@ Bu sıfırlanmadan önceyse `note` = `Bu hızla 18:40 civarı dolar` (bir günde
 değilse `Bu hızla yeter`; `%100`'de `Doldu`. Pencerenin ilk %5'inde ya da `%1`'in altında tahmin
 anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Host bu kutucukları yeni veri gelmese de dakikada bir
 yeniler (değişmeyen alan gönderilmez).
+
+Codex kutucukları ayrıca Codex bulunamazsa `Codex bulunamadı` / `Mac'e Codex CLI kur`, okuma hata
+verirse `Limit okunamadı` / `Codex'te ChatGPT ile giriş yap`, hesapta o pencere yoksa `Bu hesapta
+yok` yazar (security.md 5.11).
 
 Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
 oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekleniyor", sonra
