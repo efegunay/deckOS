@@ -31,6 +31,8 @@ OLD_IDS = {"pano", "muzikTam"}
 MEDIA_ID = "media"
 # Home's bottom row: the Dock (docs/config.md "Phonebox layout").
 DOCK_ROW = 2
+# The tiles earlier versions of this script put in Home's row 2, before the Dock.
+PRE_DOCK_IDS = {"anaCPU", "anaGPU", "anaBellek", "anaAg", "anaClaude5"}
 
 
 def tile(cid, col, row, show, cs=1, rs=1, stack=None):
@@ -141,8 +143,8 @@ def arrange(config):
         pid = page.get("pageID")
         if pid == "ana" and isinstance(page.get("controls"), list):
             row2 = [c for c in page["controls"] if isinstance(c, dict) and c.get("row") == DOCK_ROW]
-            # Tiles in row 2 = the layout before the Dock: fill the Dock from Deck this time.
-            if not any("show" in c for c in row2):
+            # This script's own pre-Dock tiles in row 2: fill the Dock from Deck this time.
+            if not any(c.get("controlID") in PRE_DOCK_IDS for c in row2):
                 dock = [c for c in row2 if is_dock_key(c, DOCK_ROW)]
                 for c in row2:
                     if not is_dock_key(c, DOCK_ROW):
