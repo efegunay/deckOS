@@ -6,10 +6,10 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 - Yer: `~/Library/Application Support/deckOS/config.json` (dosya `0600`, klasör `0700`,
   security.md 6).
 - İlk açılışta örnek bir yerleşim yazılır. Dosya yoksa yeniden yazılır; silmek örneği geri getirir.
-- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı düzenle…" (JSON için varsayılan
+- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı aç…" (JSON için varsayılan
   düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
   yoksa JSON bozulur). Kaydettikten
-  sonra "Yapılandırmayı yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
+  sonra "Yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
 - Dosya okunamaz ya da geçersizse dosyaya dokunulmaz, menüde nedeni yazar ve çalışan yapılandırma
   korunur (açılışta ise örnek yerleşim kullanılır).
 - Görsel düzenleyici sonraki aşamalarda gelecek.
@@ -35,6 +35,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 | `title` | Tuşta görünen yazı. |
 | `action` | Aşağıdaki eylemlerden biri. Yoksa tuş boş ve devre dışıdır. |
 | `enabled` | İsteğe bağlı, varsayılan `true`. |
+| `vpn` | İsteğe bağlı, yalnızca `push` kutucuğunda: `"hide"` ise VPN'den bağlı iPad yalnızca başlığı görür (security.md 5.11). |
 | `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. |
 
 `pages` birden çok sayfa tutabilir; iPad önce ilk sayfayı gösterir. Sayfalar arasında sayfa
@@ -48,9 +49,10 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 | `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
 | `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
 | `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
+| `obsPort` | `4455` | OBS WebSocket portu, 1024-65535 (yalnızca `127.0.0.1`, security.md 5.12). İçe aktarmada korunur. |
 | `idleHomeMinutes` | `5` | Bu kadar dakika dokunulmayan iPad ilk sayfaya döner. `0` kapatır, en fazla 240. Bir otomatik sayfa kuralı geçerliyken dönülmez. |
 
-İçe aktarılan bir yapılandırmada bu dört ayar her zaman kapalı gelir (K4).
+İçe aktarılan bir yapılandırmada `allowScripts`, `allowVPN`, `allowScriptsOverVPN` ve `claudeApprovals` her zaman kapalı gelir (K4).
 
 ## Sayfalar (Aşama 5)
 
@@ -173,6 +175,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `clock` | Kilit ekranı saati: tarih, büyük saat (iPad'in kendi saati) ve tarihin yanında kısa durum özeti: Claude 5 saatlik kullanım, bekleyen izin ya da oturum, çalan şarkı (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` önerilir |
 | `mac.topApps` | Son 1 dakikada en çok işlemci kullanan en fazla 5 uygulama, ikonları ve yüzdeleriyle (Ekran Süresi gibi). Yalnızca Dock'ta görünen uygulamalar sayılır, arka plan süreçleri değil (security.md 5.8). `rowSpan: 2` önerilir |
 | `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
+| `push` | Mac'teki bir betiğin `127.0.0.1:4318`'e ittiği değer; ad `"push": "<ad>"` alanında (aşağıda, Ev ve stüdyo araçları) |
 
 **Akıllı yığın:** aynı hücreye birden çok kutucuk koymak için onlara aynı `stack` adını ver ve
 hepsine aynı `col`, `row`, `colSpan`, `rowSpan`'ı yaz. iPad bir tanesini gösterir; yukarı / aşağı
@@ -192,7 +195,7 @@ hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi d
   "stack": "sag", "show": "weather" }
 ```
 
-**Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu
+**Claude Code bağlantısı:** DeckHost panelinde "Claude Code köprüsü" satırındaki "Kur…"a bas. Panoya şu
 satırlar kopyalanır; `~/.claude/settings.json`'daki en dış `{ }` içine ekle (zaten bir `env`
 bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
 
@@ -230,6 +233,34 @@ ver, terminaldeki görünüm aynı kalır, ör.
   yanıtından sonra gelir; değer hesabın tamamına aittir (bulutta çalışan oturumlar dahil), ama
   yalnızca Mac'te bir Claude Code oturumu istek attığında tazelenir.
 - Status line, Claude Code'un terminal (CLI) özelliğidir.
+
+### Phonebox düzeni
+
+Pano sayfalarını phonebox sırasına dizmek için Mac Terminal'de, repo klasöründe:
+
+```sh
+python3 scripts/pano-layout.py            # önce görmek için: --dry-run
+```
+
+Sonra menü çubuğunda deckOS → "Yeniden yükle" (⌘R). Sayfa sırası şöyle olur:
+
+| Sayfa | İçerik |
+|---|---|
+| Ana | Kilit ekranı saati (3 × 2), sağda akıllı yığın (Şimdi Çalıyor, Claude oturumları, hava, takvim), altta CPU, GPU, bellek, ağ ve Claude 5 saatlik |
+| Claude | 5 saatlik, haftalık, oturum/bağlam halkaları; token/dk; oturum listesi; bağlantı |
+| Durum | CPU, GPU, bellek, ağ grafikleri; En çok CPU; takvim ve hava |
+| Müzik | Tam sayfa Şimdi Çalıyor |
+| Deck | Senin tuş sayfan (`main`, yoksa dinamik olmayan ilk sayfa); tuşlar, Mixr kontrolleri ve kısayollar olduğu gibi kalır |
+| … | Diğer kendi sayfaların, sonra Uygulamalar ve Ses (dinamik) |
+
+- Komut önce dosyanın yanına `config.json.yedek-<tarih>` yedeğini yazar (0600). Geri almak için
+  yedeği `config.json` adıyla geri kopyala ve yeniden yükle.
+- Test adımlarının eklediği geçici sayfalar (`pageID`'si `Test` ile biten, `muzikTam`) ve eski
+  `pano` sayfası silinir; bu sayfalara giden sayfa tuşları ve `autoPages` kuralları da. Ayarlar
+  ve diğer alanlar korunur.
+- Yeniden çalıştırmak aynı sonucu verir (`ana`, `claude`, `durum`, `muzik` sayfaları yeniden
+  yazılır; bu sayfalarda elle yaptığın değişiklik kaybolur).
+- Örnek yerleşimden üretilmiş tam dosya: `docs/examples/phonebox-config.json`.
 
 ## Eylemler (Aşama 3)
 
@@ -373,6 +404,133 @@ cihaz da aynı tailnet'te olmalı). Port yönlendirme ya da internete açık por
   `settings.allowScriptsOverVPN` (betikler henüz zaten yok). Diğer eylemler çalışır.
 - Ayar kapatılınca VPN bağlantıları hemen kapanır. 48590 portu başka bir uygulamadaysa menü bunu
   yazar; yerel ağ yine çalışır, uzaktan erişim çalışmaz.
+
+## Ev ve stüdyo araçları (Aşama C)
+
+**Durum: tasarım.** Bu bölümdeki eylemler ayrı PR'larla gelir; her alt bölüm, kodu birleşince
+çalışır. O zamana kadar bu tipleri yazmak yapılandırmayı geçersiz kılar (menü hatayı yazar). Açık/kapalı olan şeyler (OBS sahnesi, kayıt, ışık) iPad'de tuşu
+vurgulu çizer.
+
+### İtilen değerler (`push` kutucuğu)
+
+Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.md 5.11):
+
+```json
+{ "controlID": "derleme", "kind": "key", "col": 0, "row": 1, "title": "Derleme",
+  "show": "push", "push": "derleme" }
+```
+
+```sh
+curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
+  -H @"$HOME/Library/Application Support/deckOS/push-auth" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Geçti","detail":"main · 2 dk","value":1,"tint":"green","ttl":3600}'
+```
+
+- `push`: ad, küçük harf, rakam ve `-`, en fazla 32 karakter. Yapılandırmada olmayan ada itilen
+  değer reddedilir (404).
+- Gövde alanları hepsi isteğe bağlı: `text` (büyük satır), `detail` (küçük satır), her biri en
+  fazla 48 karakter; `value` 0-1 gösterge; `tint` `green`, `blue`, `orange`, `pink`, `purple`;
+  `ttl` saniye (en fazla 1 gün), dolunca kutucuk "Veri yok" der; `ttl` yoksa değer bir sonraki
+  itmeye ya da DeckHost yeniden başlayana kadar kalır. `{}` değeri siler.
+- `push-auth` dosyası token'ı başlık satırı olarak tutar (`-H @dosya`, token komut satırında görünmez).
+  Menüde "İtme örneğini kopyala" bu örneği panoya koyar, "Token'ı yenile" yenisini yazar. Yalnızca
+  bu Mac'ten (`127.0.0.1`) çalışır.
+
+### OBS Studio
+
+OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirle; deckOS menüsünde
+"OBS parolasını gir…" ile aynı parolayı gir (Keychain'de durur). OBS bu Mac'te çalışmalı.
+
+```json
+{ "controlID": "sahne-kamera", "kind": "key", "col": 0, "row": 0, "title": "Kamera",
+  "action": { "type": "obs.scene", "scene": "Kamera" } },
+{ "controlID": "kayit", "kind": "key", "col": 1, "row": 0, "title": "Kayıt",
+  "action": { "type": "obs.record" } },
+{ "controlID": "mikrofon", "kind": "key", "col": 2, "row": 0, "title": "Mikrofon",
+  "action": { "type": "obs.input.mute", "input": "Mic/Aux" } }
+```
+
+| `type` | Alanlar | Ne yapar | Vurgulu |
+|---|---|---|---|
+| `obs.scene` | `scene` | Program sahnesini değiştirir | Sahne geçerliyken |
+| `obs.record` | - | Kaydı başlatır / durdurur | Kayıt sürerken |
+| `obs.recordPause` | - | Kaydı duraklatır / sürdürür | Duraklatılmışken |
+| `obs.stream` | - | Yayını başlatır / durdurur | Yayındayken |
+| `obs.virtualCam` | - | Sanal kamerayı açar / kapatır | Açıkken |
+| `obs.input.mute` | `input` | Ses girişini sessize alır / açar | Sessizken |
+
+- `settings.obsPort`: OBS WebSocket portu, varsayılan 4455. Sahne ve giriş adları 1-256 bayt.
+- OBS'te kimlik doğrulama kapalıysa da bağlanır, menü uyarır.
+- OBS kapalıyken tuşlar "OBS kapalı", parola yanlışsa "Parola" yazar.
+- Yayını yanlışlıkla durdurmamak için tuşa `"confirmOnMac": true` ekleyebilirsin.
+
+### MIDI
+
+deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton…) giriş olarak seç.
+
+```json
+{ "controlID": "kayit-arm", "kind": "key", "col": 0, "row": 2, "title": "Arm",
+  "action": { "type": "midi.note", "channel": 1, "note": 60 } },
+{ "controlID": "filtre", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Filtre",
+  "action": { "type": "midi.cc", "channel": 1, "controller": 74 } }
+```
+
+| `type` | Alanlar | Kontrol | Ne yapar |
+|---|---|---|---|
+| `midi.note` | `channel` 1-16, `note` 0-127, `velocity`? 1-127 (100) | `key` | Basınca nota açılır, bırakınca kapanır |
+| `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | Fader 0-127 gönderir; döner her adımda `step` (yoksa 1/127) kadar değiştirir; tuş `value`'yu gönderir, `toggle: true` ise 127 ile 0 arasında geçer (vurgulu = 127) |
+| `midi.program` | `channel`, `program` 0-127 | `key` | Program değiştirir |
+
+### OSC
+
+```json
+{ "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Sahne 1",
+  "action": { "type": "osc.send", "host": "127.0.0.1", "port": 8000,
+              "address": "/cue/1/go", "args": [] } },
+{ "controlID": "osc-fader", "kind": "fader", "col": 3, "row": 0, "rowSpan": 3, "title": "Master",
+  "action": { "type": "osc.send", "host": "192.168.1.20", "port": 7000,
+              "address": "/master/level", "min": 0, "max": 1 } }
+```
+
+- `host`: yalnızca IP adresi (ad değil); bu Mac (`127.0.0.1`, `::1`) ya da ev ağındaki bir adres
+  (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `169.254.x.x`, IPv6 ULA `fd…`). İnternet ve VPN
+  (Tailscale) adresleri yapılandırmayı geçersiz kılar (security.md 5.13). `port` 1024-65535.
+- `address`: `/` ile başlar, yalnızca yazdırılabilir ASCII, boşluk ve `#*,?[]{}` içermez, en fazla
+  128 karakter.
+- `args`: tuşa basınca gönderilen en fazla 8 sabit değer, ör. `[1, 0.5, "go", true]` (tamsayı,
+  ondalık, metin, bool; metin en fazla 128 bayt, kontrol karakteri yok). Fader ve döner bunlara ek olarak `min`-`max` (varsayılan 0-1) aralığında tek bir
+  ondalık sayı gönderir; döner her adımda `step` (yoksa 0,02) kadar değiştirir.
+- `toggle: true` (yalnızca tuş): her basışta sonuna `true` / `false` ekleyip geçer (vurgulu = `true`).
+
+### HomeKit (Ev)
+
+Ev aksesuarları DeckHome yardımcısıyla çalışır (security.md 5.14); `scripts/install-home.sh` (HomeKit PR'ıyla gelecek) kurar,
+ilk açılışta Ev izni sorar. Aksesuar ve sahne adları Ev uygulamasındakiyle aynı yazılır.
+
+```json
+{ "controlID": "salon", "kind": "key", "col": 0, "row": 0, "title": "Salon",
+  "action": { "type": "home.toggle", "accessory": "Tavan lambası", "room": "Salon" } },
+{ "controlID": "salon-parlaklik", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Parlaklık",
+  "action": { "type": "home.brightness", "accessory": "Tavan lambası", "room": "Salon" } },
+{ "controlID": "aksam", "kind": "key", "col": 1, "row": 0, "title": "Akşam",
+  "action": { "type": "home.scene", "scene": "Akşam" } }
+```
+
+| `type` | Alanlar | Kontrol | Ne yapar |
+|---|---|---|---|
+| `home.toggle` | `accessory`, `room`?, `service`? | `key` | Işığı, prizi, anahtarı ya da fanı açar / kapatır (vurgulu = açık) |
+| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Işık parlaklığı; tuş `step` kadar (ör. `0.1`) değiştirir, `step` yoksa bir şey yapmaz |
+| `home.scene` | `scene` | `key` | Ev sahnesini çalıştırır |
+
+- Kilitler, garaj kapısı, perde/kapı motorları, alarm ve kameralar deckOS'ta yoktur; bunlara
+  dokunan sahneler de çalışmaz (güvenlik, security.md 5.14).
+- Aynı adda iki aksesuar varsa `room` ekle; yine birden çoksa tuş "Bulunamadı" yazar.
+- Bir aksesuarda birden çok hizmet varsa (ışıklı tavan fanı, çok prizli uzatma) `service` ile hizmet
+  adını yaz (Ev'de görünen ad, ör. `"Işık"`); yazmazsan ilk uygun hizmet kullanılır.
+- Yalnızca Ev uygulamasındaki birincil ev görünür. Adlar 1-64 karakter.
+- DeckHome kapalıysa tuşlar "Ev kapalı" yazar. Yalnızca sahne çalıştırmak istiyorsan Kestirmeler
+  (`shortcuts.run`) de çalışır, ama durum göstermez.
 
 ## Bu aşamada çalışmayanlar
 
