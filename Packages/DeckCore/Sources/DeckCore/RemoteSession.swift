@@ -66,6 +66,8 @@ public final class RemoteSession {
     public private(set) var hostSupportsPrompts = false
     /// The host declared `pageRequest.v1`: swipe and page dots work (protocol.md 7.3).
     public private(set) var hostSupportsPageRequest = false
+    /// The host declared `pagePin.v1`: the iPad may pin its page (protocol.md 7.3 "Sabitleme").
+    public private(set) var hostSupportsPagePin = false
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -149,6 +151,8 @@ public final class RemoteSession {
     /// only to a host that declared `pageRequest.v1`; the host decides. Never queued (6.5).
     public func requestPage(_ body: PageRequestBody) -> [RemoteOutput] {
         guard isAuthenticated, !isClosed, hostSupportsPageRequest, body.isWellFormed else { return [] }
+        // An older host would answer `bad_message` to a pin (its body has no `pin`).
+        guard body.pin == nil || hostSupportsPagePin else { return [] }
         return [send(.pageRequest(body), id: takeID())]
     }
 
@@ -231,6 +235,7 @@ public final class RemoteSession {
         helloDone = true
         hostSupportsPrompts = body.capabilities.contains(ClaudePermission.capability)
         hostSupportsPageRequest = body.capabilities.contains(PageRequest.capability)
+        hostSupportsPagePin = hostSupportsPageRequest && body.capabilities.contains(PageRequest.pinCapability)
         return []
     }
 

@@ -355,6 +355,8 @@ public final class HostConnection {
     /// The page a rule moved this connection to, and the page it showed before.
     private var autoShown: String?
     private var pageBeforeAuto: String?
+    /// The iPad pinned its page (`page.request { "pin": true }`, protocol.md 7.3 "Sabitleme").
+    public private(set) var pinned = false
     /// Menu targets and "Daha ›" groups of dynamic pages (protocol.md 7.5).
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
@@ -480,6 +482,8 @@ public final class HostConnection {
     /// Page rules and idle return (config.md `autoPages`, `idleHomeMinutes`; protocol.md 7.3).
     /// A connection touched in the last `touchGrace` seconds is left alone until it is quiet.
     private func autoPage(now: Double) -> [HostOutput] {
+        // The iPad asked to stay where it is (7.3 "Sabitleme"): no rule, no idle return.
+        guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
         let target = core.autoPageTarget
@@ -593,7 +597,8 @@ public final class HostConnection {
         phase = .awaitingAuth
         remoteCapabilities = Set(body.capabilities)
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
-                              capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability])
+                              capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability,
+                                             PageRequest.pinCapability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -762,6 +767,14 @@ public final class HostConnection {
     private func pageRequest(_ body: PageRequestBody, id: Int?, now: Double) -> [HostOutput] {
         guard body.isWellFormed else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
         lastTouch = now
+        if let pin = body.pin {
+            // "Stay on this page" (7.3 "Sabitleme"): no page changes now; automatic moves stop
+            // or resume. A rule that holds when the pin is lifted moves the iPad once it is quiet.
+            pinned = pin
+            autoShown = nil
+            pageBeforeAuto = nil
+            return []
+        }
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
         // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Geri" (7.5).
