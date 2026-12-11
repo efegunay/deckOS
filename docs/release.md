@@ -63,7 +63,7 @@ günden kısaysa ücretsiz hesap profili sayar ve durur), kurar ve açar. Sonrak
 
 iPad'deki deckOS daha önce başka bir takımla (ücretsiz hesap) kurulduysa kurulum reddedilir:
 iPad'de deckOS'u sil, betiği yeniden çalıştır ve bir kez yeniden eşleştir (2. bölümdeki 2. ve 3. adımlar).
-Birden fazla iPad erişilebilirse betik adlarını ve kimliklerini listeler; birini seç:
+Birden fazla iPad erişilebilirse kabloyla bağlı olanı seçer; yoksa adlarını ve kimliklerini listeler:
 `DECKOS_DEVICE=<kimlik> ./scripts/install-remote.sh` (ad da olur ama iPad adındaki kesme işareti
 çoğu zaman ’ karakteridir).
 

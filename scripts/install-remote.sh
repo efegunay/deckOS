@@ -9,7 +9,7 @@
 # Needs a Mac with Xcode 16+ signed in to the team's account (Xcode > Settings > Accounts),
 # XcodeGen (brew install xcodegen) and the iPad connected by cable or on the same network,
 # paired with this Mac once (Xcode > Window > Devices and Simulators) with Developer Mode on.
-# Pick an iPad with DECKOS_DEVICE=<name or identifier> when more than one is connected.
+# With more than one iPad in reach the one on the cable is used, or DECKOS_DEVICE=<identifier>.
 # Signing: Apple Development with the team in project.yml (override with DECKOS_TEAM). The
 # iPad's pairing (device key, pinned fingerprint) is in its Keychain under the team's access
 # group, so updates of the same team keep it (security.md 6).
@@ -78,6 +78,7 @@ xcrun devicectl list devices --json-output "$work/devices.json" > /dev/null 2>&1
 field() { plutil -extract "result.devices.$1.$2" raw -o - "$work/devices.json" 2> /dev/null || true; }
 count="$(plutil -extract result.devices raw -o - "$work/devices.json" 2> /dev/null || echo 0)"
 device=""; udid=""; name=""; found=0; seen=""
+wired=0; wired_device=""; wired_udid=""; wired_name=""
 for ((i = 0; i < count; i++)); do
     [ "$(field "$i" hardwareProperties.deviceType)" = "iPad" ] || continue
     [ "$(field "$i" hardwareProperties.reality)" = "physical" ] || continue
@@ -94,10 +95,18 @@ for ((i = 0; i < count; i++)); do
     seen="$seen
   $this_name ($this_id)"
     device="$this_id"; udid="$(field "$i" hardwareProperties.udid)"; name="$this_name"
+    if [ "$(field "$i" connectionProperties.transportType)" = "wired" ]; then
+        wired=$((wired + 1)); wired_device="$device"; wired_udid="$udid"; wired_name="$name"
+    fi
 done
+# Other iPads of the family can be reachable over Wi-Fi: the one on the cable wins.
+if [ "$found" -gt 1 ] && [ "$wired" -eq 1 ]; then
+    found=1; device="$wired_device"; udid="$wired_udid"; name="$wired_name"
+fi
 [ "$found" -gt 0 ] || die "No reachable iPad found${DECKOS_DEVICE:+ named '$DECKOS_DEVICE'}. Connect it
   (cable or same Wi-Fi), unlock it and check Xcode > Window > Devices and Simulators."
-[ "$found" -eq 1 ] || die "More than one iPad found; run again with DECKOS_DEVICE=<identifier>:$seen"
+[ "$found" -eq 1 ] || die "More than one iPad found; connect yours by cable or run again with
+  DECKOS_DEVICE=<identifier>:$seen"
 [ -n "$udid" ] || die "devicectl gave no UDID for $name."
 say "iPad: $name"
 
