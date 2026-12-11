@@ -1289,6 +1289,15 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   not in the repo. Steps: [release.md](release.md). `scripts/install-remote.sh` installs DeckRemote:
   it signs with the team's development profile, and does not install if the profile's team is
   different or if it expires in less than 30 days (free account).
+- TestFlight (2026-12-11): `scripts/testflight.sh` archives DeckRemote, exports it with App Store
+  Connect signing (Apple Distribution, made by Xcode) and uploads it. Builds are marked internal
+  testing only (`testFlightInternalTestingOnly`): only team members in App Store Connect can install
+  them, with no public link. It runs only on the Mac, in the user's session, with the Xcode account
+  or an App Store Connect API key passed to `xcodebuild` by path; the key is never in the repo, in
+  CI secrets or on the CI runner (the `deckci` user has no signing identity). The build keeps the
+  bundle ID and team, so the iPad's Keychain items (device key, pinned fingerprint, section 6) stay.
+  `ITSAppUsesNonExemptEncryption` is false: DeckRemote uses only the system's standard
+  cryptography.
 - "Ask for confirmation on Mac" (K8): off by default, on only for irreversible system actions.
 - Script actions do not run on remote access by default (section 9).
 - Claude Code permission from the iPad (section 5.5): the design is approved; the command text is
