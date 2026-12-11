@@ -9,6 +9,49 @@ the "Expected" result, note the step number and a screenshot, then move on to th
 
 ## 1. Setup
 
+### 1.0 One command (recommended)
+
+After the one-time requirements in 1.1:
+
+```sh
+git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/setup.sh
+~/deckOS/scripts/setup.sh --dry-run   # preview: prints every step, changes nothing
+~/deckOS/scripts/setup.sh --update    # later: update everything, keep pages and permissions
+```
+
+`scripts/setup.sh` runs sections 1.2 to 1.4, 1.6 and the Dashboard layout in order. Each step
+checks first, so a second run only updates what changed (and lays out the pages again without
+`--update`):
+
+1. Pulls the clone to the latest `main` (the tree must be clean) and runs the pulled script.
+2. DeckHost: `install-host.sh`. If the installed copy is signed another way, it asks before running
+   again with `--new-identity` (the iPad then pairs once again).
+3. On a first install (or with `--reset-permissions`) resets DeckHost's macOS permissions
+   (`tccutil reset All com.efegunay.deckos.host`), so stale switches of older Xcode builds do not
+   stay. Updates keep the permissions.
+4. Mixr: downloads and runs Mixr's `install.sh` (installs or updates).
+5. `--restore-config FILE` puts your own `config.json` backup back (the current file is kept as
+   `config.json.backup-<time>`). Otherwise `scripts/pano-layout.py` lays out the Dashboard pages
+   (not with `--update` or `--restore-config`, unless `--layout`). DeckHost is then restarted to
+   load the file (as **Reload**).
+6. Claude Code: `DeckHost --install-claude-bridge` writes the three bridge scripts (as **Set Up…**
+   does), then `scripts/claude-settings.py` shows the change to `~/.claude/settings.json` as a diff
+   and asks. It adds only the deckOS entries: a `statusLine` command of your own is kept and run by
+   the bridge, `env` keys you set to another value are left alone (and reported), deckOS hooks
+   replace older deckOS hooks, your own hooks stay. A backup `settings.json.deckos-backup-<time>`
+   is written first. Then, again after asking, it registers the `deckos` channel (`claude mcp add`)
+   and adds the `claude-deck` alias to `~/.zshrc` ("Allow Replies to Claude").
+7. iPad: `install-remote.sh` only on the iPad in `DECKOS_DEVICE`, or on the only iPad on a cable.
+   iPads that are only on Wi-Fi (for example the family's) are listed but never chosen. To pin
+   yours: `export DECKOS_DEVICE=<identifier>` in `~/.zshrc` (the identifier is in the list it prints).
+8. Prints what only a person can do: macOS permission dialogs, **Allow Access** in Mixr, pairing
+   (1.5; after a new signature first **Forget This Mac** on the iPad), the per-iPad Claude switches
+   (1.6 step 4) and restarting Claude Code.
+
+Other options: `--yes` (no questions; changes are still printed), `--no-mixr`, `--no-ipad`,
+`--no-claude`, `--skip-notarize`, `--new-identity`; `--help` lists them. The sections below are the
+same steps by hand.
+
 ### 1.1 Requirements
 
 - A Mac with macOS 14.2+, Xcode 16+ (App Store; open it once so it finishes installing), XcodeGen

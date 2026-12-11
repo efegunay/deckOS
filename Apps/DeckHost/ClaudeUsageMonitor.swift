@@ -189,6 +189,11 @@ enum ClaudeBridge {
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hookScriptURL.path)
         try Data(ClaudePermission.hookScript.utf8).write(to: permissionScriptURL, options: .atomic)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: permissionScriptURL.path)
+        return settings
+    }
+
+    /// The `statusLine`, `env` and `hooks` settings to paste inside the outermost `{ }`.
+    static var settings: String {
         let env = telemetryEnv.map { "    \"\($0.0)\": \"\($0.1)\"" }.joined(separator: ",\n")
         return """
         "statusLine": { "type": "command", "command": "'\(scriptURL.path)'" },
@@ -197,5 +202,25 @@ enum ClaudeBridge {
         },
         \(hooksJSON)
         """
+    }
+
+    // MARK: Command line (scripts/setup.sh)
+
+    /// `DeckHost --install-claude-bridge` writes the scripts like "Set Up…";
+    /// `--claude-bridge-settings` writes nothing. Both print the settings as one JSON object for
+    /// scripts/claude-settings.py to merge into `~/.claude/settings.json` after the user agrees
+    /// (security.md 5.2). DeckHost itself still never edits that file.
+    static let installArgument = "--install-claude-bridge"
+    static let settingsArgument = "--claude-bridge-settings"
+
+    static func runCommandLine(_ argument: String) -> Never {
+        do {
+            let text = argument == installArgument ? try install() : settings
+            print("{\n" + text + "\n}")
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("Could not write the bridge: \(error.localizedDescription)\n".utf8))
+            exit(1)
+        }
     }
 }
