@@ -116,10 +116,15 @@ enum ClaudeBridge {
     /// The hook command (security.md 5.4). A command hook, not an HTTP hook: whatever listens on
     /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
     /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
-    /// them, prints nothing and always exits 0. Raw string: no Swift escapes inside.
+    /// them (and the time the hook ran), prints nothing and always exits 0. Raw string: no Swift
+    /// escapes inside.
     static let hookScript = #"""
     #!/bin/sh
     # deckOS: Claude Code hook -> DeckHost session list (security.md 5.4). Prints nothing.
+    # When Claude Code ran the hook, taken first: async tool hooks can reach DeckHost late,
+    # and DeckHost orders them by this time.
+    t=$(/bin/date +%s)
+    case "$t" in ''|*[!0-9]*) t=0 ;; esac
     body=$(head -c 1048576)
     cat >/dev/null  # drain anything past 1 MiB so Claude Code never sees a broken pipe
     get() { printf '%s' "$body" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null; }
@@ -135,8 +140,8 @@ enum ClaudeBridge {
     # Folder name only; control characters, quotes and backslashes dropped (no JSON escaping
     # needed). DeckHost cuts it to 32 characters.
     folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')
-    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s"}' \
-      "$sid" "$ev" "$nt" "$folder")
+    json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s","time":%s}' \
+      "$sid" "$ev" "$nt" "$folder" "$t")
     /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' \
       --data-binary "$json" http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
     exit 0
