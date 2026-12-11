@@ -480,6 +480,8 @@ OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirl
 
 ### MIDI
 
+**Durum: çalışıyor.**
+
 deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton…) giriş olarak seç.
 
 ```json
@@ -495,7 +497,15 @@ deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton�
 | `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | Fader 0-127 gönderir; döner her adımda `step` (yoksa 1/127) kadar değiştirir; tuş `value`'yu gönderir, `toggle: true` ise 127 ile 0 arasında geçer (vurgulu = 127) |
 | `midi.program` | `channel`, `program` 0-127 | `key` | Program değiştirir |
 
+- `midi.cc` tuşunda `step` (-1...1, 127 ile çarpılır) da verilebilir: her basış değeri o kadar
+  değiştirir. `value`, `toggle` ve `step` yoksa tuş bir şey göndermez.
+- `midi.note` tuşu `"confirmOnMac": true` alamaz (nota, Mac'te "Çalıştır"ı beklerken tuş bırakılırsa
+  kapanmazdı); yapılandırma geçersiz olur.
+- Bağlantı koparsa, tuş iptal edilirse ya da yapılandırma değişirse basılı nota kapatılır.
+
 ### OSC
+
+**Durum: çalışıyor.**
 
 ```json
 { "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Sahne 1",
