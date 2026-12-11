@@ -560,27 +560,34 @@ struct ContentView: View {
             if let code = controller.pairingCode {
                 pairingCodeView(code)
             } else if controller.record != nil {
-                VStack(spacing: DeckStyle.isPhone ? 8 : 14) {
+                VStack(spacing: DeckStyle.isPhone ? 8 : 16) {
+                    // iPad: the pages as a tab bar at the top, like iPadOS 18 apps (HIG: Tab
+                    // bars). A tab only asks the Mac for the page (page.request, protocol.md 7.3).
+                    if !DeckStyle.isPhone, let layout = controller.view?.layout {
+                        PageTabBar(layout: layout,
+                                   onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) })
+                    }
                     // The iPhone in portrait has the page title inside its scrolling column, but
                     // keeps this bar (and Settings) while there is no page or no connection.
                     if !phonePortrait || controller.view == nil || !controller.connected {
-                        DeckTopBar(controller: controller) { showingSettings = true }
+                        DeckTopBar(controller: controller, large: !DeckStyle.isPhone,
+                                   onSettings: { showingSettings = true }, onOverview: openOverview)
                     }
-                    DeckGrid(controller: controller) { showingSettings = true }
+                    DeckGrid(controller: controller, onSettings: { showingSettings = true },
+                             onOverview: openOverview)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    if let layout = controller.view?.layout {
+                    // iPhone: Home Screen page dots under the deck; the iPad has its tab bar.
+                    if DeckStyle.isPhone, let layout = controller.view?.layout {
                         PageDots(layout: layout,
                                  onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) },
-                                 onOverview: {
-                                     withAnimation(.easeOut(duration: 0.2)) { showingOverview = true }
-                                 })
+                                 onOverview: openOverview)
                     }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
                 .simultaneousGesture(pageSwipe)
-                .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 28)
+                .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
                 .padding(.top, DeckStyle.isPhone ? 0 : 6)
                 .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
                 if showingOverview {
@@ -628,6 +635,11 @@ struct ContentView: View {
             }
             .ignoresSafeArea()
         }
+    }
+
+    /// All pages at once (`PageOverview`), from the "…" menu or a long press on the dots.
+    private func openOverview() {
+        withAnimation(.easeOut(duration: 0.2)) { showingOverview = true }
     }
 
     /// Left swipe = next page, right swipe = previous, like the Home Screen. Starts off keys and
@@ -708,49 +720,140 @@ struct ContentView: View {
     }
 }
 
-/// A slim bar under the system status bar: the page name and the Mac with its connection state on
-/// the left, the settings button on the right. No large title, so the deck reads like the Home
-/// Screen; the page name stays the screen's header for VoiceOver.
+/// The page header outside the iPhone's portrait column: on the iPad a large title like a
+/// navigation bar's, on an iPhone in landscape one inline line to keep the height for the deck.
+/// The Mac with its connection state sits under (or after) the title, the "…" menu on the right.
+/// The page name stays the screen's header for VoiceOver.
 struct DeckTopBar: View {
     @ObservedObject var controller: RemoteController
+    /// Large title (iPad); inline otherwise.
+    var large = false
     let onSettings: () -> Void
+    var onOverview: () -> Void = {}
 
     var body: some View {
         let layout = controller.view?.layout
-        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title }
-        HStack(spacing: 12) {
-            if let title, !title.isEmpty {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(DeckStyle.text)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Text("·").foregroundStyle(DeckStyle.secondaryText).accessibilityHidden(true)
-            }
-            StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
-                       connected: controller.connected)
-            Spacer(minLength: 8)
-            if controller.pagePinAvailable && controller.connected {
-                // Stay on this page: the Mac's automatic pages and idle return stop (7.3).
-                Button { controller.setPagePinned(!controller.pagePinned) } label: {
-                    Image(systemName: controller.pagePinned ? "pin.fill" : "pin")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
-                        .frame(width: 44, height: 44)
+        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        let status = StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
+                                connected: controller.connected, pinned: controller.pagePinned)
+        Group {
+            if large {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !title.isEmpty {
+                            Text(title)
+                                .font(.largeTitle.weight(.bold))
+                                .foregroundStyle(DeckStyle.text)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        status
+                    }
+                    Spacer(minLength: 8)
+                    DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
                 }
-                .accessibilityLabel("Stay on This Page")
-                .accessibilityValue(controller.pagePinned ? "On" : "Off")
-                .accessibilityHint("The Mac does not move the iPad to another page by itself")
+            } else {
+                HStack(spacing: 10) {
+                    if !title.isEmpty {
+                        Text(title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(DeckStyle.text)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    status
+                    Spacer(minLength: 8)
+                    DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
+                }
             }
-            Button(action: onSettings) {
-                Image(systemName: "gearshape.fill")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(DeckStyle.secondaryText)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Settings")
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// The one "…" button of every page header, like a navigation bar's More menu (HIG: Menus):
+/// stay on this page, all pages, Settings. Replaces the separate pin and gear buttons.
+struct DeckMenuButton: View {
+    @ObservedObject var controller: RemoteController
+    let onSettings: () -> Void
+    let onOverview: () -> Void
+
+    var body: some View {
+        Menu {
+            if controller.pagePinAvailable && controller.connected {
+                // Stay on this page: the Mac's automatic pages and idle return stop (7.3).
+                Toggle(isOn: Binding(get: { controller.pagePinned },
+                                     set: { controller.setPagePinned($0) })) {
+                    Label("Stay on This Page", systemImage: "pin")
+                }
+            }
+            if controller.connected, controller.view != nil {
+                Button(action: onOverview) {
+                    Label("All Pages", systemImage: "square.grid.2x2")
+                }
+            }
+            Divider()
+            Button(action: onSettings) {
+                Label("Settings", systemImage: "gearshape")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(DeckStyle.text)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color(uiColor: .tertiarySystemFill)))
+                // HIG: at least a 44 × 44 pt target.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("More")
+    }
+}
+
+/// iPad: the pages as a floating tab bar at the top centre, like iPadOS 18 (HIG: Tab bars). The
+/// current page is highlighted; a tap asks the Mac for that page (`page.request`, protocol.md
+/// 7.3), which decides and answers with `page.show`. Menu pages have no tab (7.5). Too many tabs
+/// for the width scroll sideways.
+struct PageTabBar: View {
+    let layout: DeckCore.Layout
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        let visible = layout.pages.filter { $0.hidden != true }
+        if visible.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                tabs(visible)
+                ScrollView(.horizontal) { tabs(visible) }
+                    .scrollIndicators(.hidden)
+            }
+            .frame(maxWidth: .infinity)
+            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+
+    private func tabs(_ pages: [PageLayout]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(pages, id: \.pageID) { p in
+                let selected = p.pageID == layout.currentPageID
+                Button { onSelect(p.pageID) } label: {
+                    Text(p.title.isEmpty ? "Page" : p.title)
+                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
+                        .lineLimit(1)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 36)
+                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(.regularMaterial, in: Capsule())
+        .padding(.top, 4)
     }
 }
 
@@ -759,6 +862,8 @@ struct StatusLine: View {
     let hostName: String
     let status: String
     let connected: Bool
+    /// The page is pinned (Stay on This Page): a small pin after the name.
+    var pinned = false
 
     private var failed: Bool { status == RemoteConnection.actionFailedStatus }
 
@@ -776,6 +881,12 @@ struct StatusLine: View {
                 .accessibilityHidden(true)
             Text(hostName)
                 .lineLimit(1)
+            if pinned && connected {
+                Image(systemName: "pin.fill")
+                    .font(.caption)
+                    .foregroundStyle(DeckStyle.accent)
+                    .accessibilityLabel("Stays on this page")
+            }
             if !status.isEmpty {
                 Text("· \(status)")
                     .foregroundStyle(failed ? DeckStyle.danger : DeckStyle.secondaryText)
@@ -795,6 +906,8 @@ struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
     /// Opens Settings from the iPhone's page header (portrait has no top bar).
     var onSettings: () -> Void = {}
+    /// Opens all pages at once, from the header's "…" menu.
+    var onOverview: () -> Void = {}
     /// A page with its own layout for this screen and orientation is drawn from it (protocol.md
     /// 7.1 "Layout variants"). Otherwise an iPhone in portrait draws the page as a scrolling column
     /// (`PhoneLayout`); a narrow iPad window (compact width, regular height) reflows it into four
@@ -892,11 +1005,12 @@ struct DeckGrid: View {
                                       compact: custom == nil && narrowPad, custom: custom)
             let spacing = DeckStyle.keySpacing
             let cols = CGFloat(placement.columns), rows = CGFloat(placement.rows)
-            // Fill the screen, but keep keys from getting much wider or taller than square.
+            // Fill the screen like a widget grid, so no band of empty space is left; only an
+            // extreme shape is capped (a key far wider or taller than square reads as a bar).
             let fitW = (geo.size.width - spacing * (cols - 1)) / cols
             let fitH = (geo.size.height - spacing * (rows - 1)) / rows
-            let cellW = max(1, min(fitW, fitH * 1.3))
-            let cellH = max(1, min(fitH, cellW * 1.15))
+            let cellW = max(1, min(fitW, fitH * 1.8))
+            let cellH = max(1, min(fitH, cellW * 1.6))
             ZStack(alignment: .topLeading) {
                 // A control the reflow could not place (a broken layout) is left out, not overlapped.
                 ForEach(drawn.filter { placement.slot($0) != nil }, id: \.controlID) { control in
@@ -951,7 +1065,7 @@ struct DeckGrid: View {
     private func phoneGrid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
         VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
             if controller.connected {
-                PhoneHeader(controller: controller, onSettings: onSettings)
+                PhoneHeader(controller: controller, onSettings: onSettings, onOverview: onOverview)
             }
             grid(view, page, forced: .phonePortrait)
         }
@@ -982,7 +1096,7 @@ struct DeckGrid: View {
             VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
                 // Disconnected, the top bar above takes over (its gear stays tappable).
                 if controller.connected {
-                    PhoneHeader(controller: controller, onSettings: onSettings)
+                    PhoneHeader(controller: controller, onSettings: onSettings, onOverview: onOverview)
                 }
                 ForEach(blocks, id: \.id) { block in
                     phoneBlock(block, byID, view, page, stackOf)
@@ -1132,10 +1246,11 @@ enum PhoneMetrics {
 }
 
 /// The iPhone page's header, like a large navigation title: the page name, the Mac with its
-/// connection state under it, and the pin and Settings buttons on the right.
+/// connection state under it, and the "…" menu on the right.
 struct PhoneHeader: View {
     @ObservedObject var controller: RemoteController
     let onSettings: () -> Void
+    var onOverview: () -> Void = {}
 
     var body: some View {
         let layout = controller.view?.layout
@@ -1149,28 +1264,11 @@ struct PhoneHeader: View {
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
-                           connected: controller.connected)
+                           connected: controller.connected, pinned: controller.pagePinned)
             }
             Spacer(minLength: 8)
-            if controller.pagePinAvailable && controller.connected {
-                // Stay on this page: the Mac's automatic pages and idle return stop (7.3).
-                Button { controller.setPagePinned(!controller.pagePinned) } label: {
-                    Image(systemName: controller.pagePinned ? "pin.fill" : "pin")
-                        .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Stay on This Page")
-                .accessibilityValue(controller.pagePinned ? "On" : "Off")
-                .accessibilityHint("The Mac does not move the iPad to another page by itself")
-            }
-            Button(action: onSettings) {
-                Image(systemName: "gearshape.fill")
-                    .foregroundStyle(DeckStyle.secondaryText)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Settings")
+            DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
         }
-        .font(.body.weight(.medium))
         .padding(.top, 4)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }

@@ -2,7 +2,7 @@ import DeckCore
 import SwiftUI
 import UIKit
 
-/// The iPadOS look (Apple HIG), dark like StandBy by default, light on request: a soft wallpaper,
+/// The iPadOS look (Apple HIG), dark by default, light on request: the system background,
 /// widget surfaces without borders or glows, system colours, SF Pro text styles that follow
 /// Dynamic Type. Display only: the remote still never knows what a control does (security.md K1).
 enum DeckStyle {
@@ -23,40 +23,19 @@ enum DeckStyle {
     /// Smaller on the iPhone, where keys are about half as wide as on the iPad.
     static let keyRadius: CGFloat = isPhone ? 18 : 24
     /// Gap between keys: tighter on the iPhone's smaller screen.
-    static let keySpacing: CGFloat = isPhone ? 10 : 16
+    static let keySpacing: CGFloat = isPhone ? 12 : 20
     /// Running on an iPhone (portrait reflow, tighter margins; protocol.md 7.1 "Compact remotes").
     static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 }
 
-/// The deck's background: a soft wallpaper of three colour glows, like an iPadOS wallpaper. Dark
-/// by default; pale in light mode, so the system colours of widgets keep their contrast (HIG:
-/// Dark Mode).
+/// The deck's background: the system grouped background, black in dark mode and light grey in
+/// light mode, so widgets (#1C1C1E / white) stand off it like on the Home Screen (HIG: Dark Mode,
+/// Materials). No glows: an app page, not a wallpaper.
 struct Wallpaper: View {
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        ZStack {
-            if scheme == .dark {
-                Color(red: 0.024, green: 0.027, blue: 0.05)
-                glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
-                glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
-                glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
-            } else {
-                Color(red: 0.93, green: 0.94, blue: 0.97)
-                glow(Color(red: 0.8, green: 0.87, blue: 1), at: UnitPoint(x: 0.15, y: 0.1))
-                glow(Color(red: 0.89, green: 0.85, blue: 0.98), at: UnitPoint(x: 0.9, y: 0.2))
-                glow(Color(red: 0.96, green: 0.85, blue: 0.93), at: UnitPoint(x: 0.6, y: 1.1))
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func glow(_ color: Color, at point: UnitPoint) -> some View {
-        GeometryReader { geo in
-            RadialGradient(colors: [color, color.opacity(0)], center: point, startRadius: 0,
-                           endRadius: max(geo.size.width, geo.size.height) * 0.6)
-        }
+        Color(uiColor: .systemGroupedBackground)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
