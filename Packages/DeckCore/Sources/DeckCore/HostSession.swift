@@ -688,7 +688,14 @@ public final class HostConnection {
         }
     }
 
-    /// The transport closed. Pressed keys are cancelled (K7); returns their control IDs.
+    /// True while this connection holds `controlID` down. DeckHost ends a shared held output
+    /// (a MIDI note) only when no other connection still holds that key (K7).
+    public func isPressing(_ controlID: String) -> Bool {
+        isAuthenticated && pressed.contains(controlID)
+    }
+
+    /// The transport closed. Pressed keys are cancelled (K7); returns their control IDs. A
+    /// connection the host already closed has nothing left: its keys were released then.
     @discardableResult
     public func transportClosed() -> [String] {
         let cancelled = Array(pressed)
@@ -1132,9 +1139,13 @@ public final class HostConnection {
         return send(.snapshot(snapshot))
     }
 
+    /// Every way the host ends a connection (heartbeat timeout, device removed, protocol
+    /// violation, bad frame) comes here; closing twice does nothing. Keys still held are
+    /// released first, like a `cancel`, so a held MIDI note gets its note-off (K7, security.md
+    /// 5.13) even when the transport has not dropped yet.
     private func close() -> [HostOutput] {
         if phase == .closed { return [] }
-        var out: [HostOutput] = []
+        var out: [HostOutput] = pressed.sorted().map { .releaseAction(controlID: $0) }
         if case .pairing(let id) = phase {
             core.rejectPairing(deviceID: id)
             out.append(.pairingAbandoned(deviceID: id))

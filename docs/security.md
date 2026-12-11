@@ -125,6 +125,10 @@ Remote bağlantı yokken girdileri biriktirmez; yeniden bağlanınca eski basmal
 Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular. Bitiren olaylar (`up`,
 `cancel`, fader `end`) ne hız sınırıyla ne de yerleşim revizyonu kontrolüyle atılır; yerleşim
 değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (protocol.md 6.4).
+Bağlantıyı host kapattığında da (heartbeat zaman aşımı, cihazın kaldırılması, protokol ihlali,
+bozuk ya da fazla büyük çerçeve) aynısı olur: basılı tuşlar kapanıştan önce bırakılır, tutulan
+MIDI notası note-off alır (5.13). Kapanış tek yoldan geçer ve tekrar kapanış bir şey yapmaz;
+aynı tuşu başka bir bağlantı hâlâ basılı tutuyorsa onun notası kapanmaz.
 
 ### K8. Eylem sınırları
 
