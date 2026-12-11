@@ -313,7 +313,9 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 - Oturum detayı için (5.4) DeckHost ayrıca oturum başına üç birikimli toplam tutar (giriş +
   önbellek yazma, önbellekten okuma, çıkış; her biri en fazla 10¹²). Yalnızca oturum listesinde
   (`ClaudeSessionTracker`, en fazla 32) olan oturumlar için tutulur ve oturumla birlikte silinir;
-  10 dakikalık pencereden bağımsızdır. Yalnızca bellektedir: DeckHost yeniden başlarsa sıfırdan
+  10 dakikalık pencereden ve 256 serilik sınırdan bağımsızdır: birikimli seriler için oturumun
+  kendi son değerini ayrıca tutar, böylece silinen bir seri sonraki noktayı sıfır saydırmaz.
+  Yalnızca bellektedir: DeckHost yeniden başlarsa sıfırdan
   sayar. iPad'e oturum kimliği değil, yalnızca bu üç sayı gider.
 - Zaman damgaları kullanılmaz: tokenler geliş anına yazılır, gönderen geçmişe ya da geleceğe
   veri koyamaz. Son 10 dakikadan eskisi ve 4096'dan fazla kayıt atılır.

@@ -475,7 +475,11 @@ hepsi `key`'dir, bir yığında 2-6 kontrol olur ve yığının alanıyla kısme
 kontrol olmaz (host yapılandırmayı yüklerken bunu denetler, config.md). Remote yığından bir
 kutucuğu çizer, sağ kenarda dikey sayfa noktaları gösterir; dikey kaydırma yığında önceki /
 sonraki kutucuğa geçer. Geçiş yalnızca iPad'dedir, Mac'e mesaj gitmez ve sayfa kaydırması
-sayılmaz. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
+sayılmaz. Kaydırma bir basışı tetiklememeli: yığındaki kutucukta remote `down`'ı dokunuşta değil,
+dokunuş sınıflanınca gönderir. Parmak 10 pt'den az hareketle kalkarsa `down` ve hemen `up`
+(dokunma); 0,3 sn 10 pt'den az hareketle basılı kalırsa `down`, kalkınca `up` (basılı tutma);
+0,3 sn dolmadan 10 pt'den fazla hareket ederse kaydırmadır ve hiçbir girdi gitmez. Bu gecikme
+yalnızca yığındaki kutucuklar içindir. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
 (6.4, K7).
 
 Hangi kutucuk önde: `raise: true` olanlardan yapılandırmada ilk sıradaki; hiçbiri yoksa yığının
