@@ -149,10 +149,10 @@ The steps it runs can also be run one by one:
    then allow audio capture in its menu.
 4. **Pair:** on the Mac, **Pair Device…** shows a QR code. On the iPad, **Scan Code**, check that
    both screens show the same 6 digits, then **Add** on the Mac.
-5. **Claude Code (optional):** in the Mac panel, press **Set Up…** on the **Claude Code Bridge**
-   row. DeckHost writes its helper scripts and copies a `statusLine`, `env` and `hooks` block to the
-   clipboard; paste it into `~/.claude/settings.json` (DeckHost never edits that file; `setup.sh`
-   does it with `scripts/claude-settings.py` after asking) and restart Claude Code. Permission
+5. **Claude Code (optional):** the setup window's **Claude Code** step (also **Set Up…** on the
+   panel's **Claude Code Bridge** row) shows the change to `~/.claude/settings.json` as a diff and
+   writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
+   `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
 6. **Dashboard pages:** `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]` writes the
    Home, Claude, Mac, Music and Deck pages into `config.json` (backup first), then **Reload**

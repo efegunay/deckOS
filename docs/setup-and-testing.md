@@ -70,7 +70,10 @@ git clone https://github.com/efegunay/deckOS.git ~/deckOS
 ```
 
 - The script installs `/Applications/DeckHost.app` and opens it; the deckOS icon appears in the menu bar.
-  No window opens.
+  On the first launch with no paired device the **Set Up deckOS** window opens: Permissions
+  (Accessibility, Automation, Calendars, each with its live state and an **Allow…** button), Claude Code
+  (1.6), Pair iPad (1.5) and Open at Login. Every step can be skipped; open the window again with
+  **Setup Assistant…** in the menu.
 - Migrating from an old Apple Development install (`--new-identity`, pair again once):
   [release.md](release.md) 2. Check: `spctl --assess -vv /Applications/DeckHost.app` →
   `source=Notarized Developer ID`.
@@ -120,29 +123,34 @@ curl -fsSL https://raw.githubusercontent.com/efegunay/mixr/main/scripts/install.
 
 ### 1.5 Pair
 
-1. On the Mac, deckOS icon > **Pair Device…**: a window with a QR code (2 minutes, single use).
-2. On the iPad, **Scan Code**, scan the QR.
+1. On the Mac, the setup window's **Pair iPad** step, or deckOS icon > **Pair Device…**: a QR code
+   (2 minutes, single use).
+2. On the iPad, an unpaired deckOS opens the camera by itself (once per launch; later **Scan Code**). Scan the QR.
 3. The same 6-digit code appears on both screens. If they match, **Add** on the Mac.
 4. Expected: on the Mac "“iPad name” paired.", a green dot at the top of the panel and "1 iPad connected"; on the iPad
    the page name at the top, a green dot and the Mac's name, and the keys of the "Home" page below.
 
 If macOS says "DeckHost wants to use the key" on first launch, choose **Always Allow**. The Accessibility,
-Automation and Calendar permissions are asked for the first time the related key is used (section 2 says where).
+Automation and Calendar permissions are asked in the setup window, or the first time the related key is
+used (section 2 says where).
 
 ### 1.6 Connect Claude Code
 
 The Claude tiles on the Dashboard (limits, tokens, sessions, permission card) connect in a single step:
 
-1. In the Mac panel, press **Set Up…** on the **Claude Code Bridge** row. DeckHost writes three scripts
-   under `~/Library/Application Support/deckOS/bin/` (`deckos-claude-bridge`,
-   `deckos-claude-hook`, `deckos-claude-permission`, all `-rwx------`) and copies the `statusLine`, `env` and
-   `hooks` settings to the clipboard. The row says "Settings copied to the clipboard: add them to ~/.claude/settings.json."
-2. Open `~/.claude/settings.json` (back it up) and paste the clipboard contents inside the outermost `{ }`. DeckHost does not write to this
-   file itself. If you already have an `env` or `hooks` block, add the lines to those; do not
-   write a second block. If you already have a `statusLine` command, pass it as an argument after the bridge:
-   `"command": "'…/deckos-claude-bridge' '~/.claude/statusline.sh'"`.
-3. Restart Claude Code (`env` applies only to new sessions). If the scripts change
-   (after an update), press **Set Up…** again.
+1. In the setup window's **Claude Code** step (or **Set Up…** on the panel's **Claude Code Bridge** row,
+   which opens that step) the change to `~/.claude/settings.json` is shown as a diff: the bridge as
+   `statusLine` (your own status line command is kept as its argument), the missing `env` keys and the
+   deckOS hooks. Your other settings and hooks stay.
+2. Press **Add to settings.json**. DeckHost writes three scripts under
+   `~/Library/Application Support/deckOS/bin/` (`deckos-claude-bridge`, `deckos-claude-hook`,
+   `deckos-claude-permission`, all `-rwx------`), backs the file up to
+   `~/.claude/settings.json.deckos-backup-<date>` and writes it. Expected: "Claude Code is connected"; the
+   panel row says "Connected". The rules are the same as `scripts/setup.sh` (`scripts/claude-settings.py`).
+   - To edit the file yourself instead: **Copy Settings Instead** writes the scripts and copies the settings;
+     paste them inside the outermost `{ }` (add to an existing `env` or `hooks` block, never a second one).
+3. Restart Claude Code (`env` applies only to new sessions). If the scripts change (after an update), the
+   step says "Not connected yet" and **Install Scripts** writes them again.
 4. For the permission card (optional, off by default): in the panel, under the iPad in the Devices list, check
    **Can Reply to Claude** and turn on the **Send Claude Permission Prompts to
    iPad** switch. The hook asks the iPad only in the `default` and `acceptEdits` permission modes.
@@ -502,7 +510,8 @@ no touch for 15 s.
 
 1. Menu bar icon. Expected: "deckOS" and "N iPad connected" (otherwise "Listening"/"No paired devices");
    groups: Devices, Remote Access, Displays (names, the Mac Display "(builtin)"), Weather, Claude Code
-   Bridge, Open at Login; at the bottom **Open Configuration…**, **Reload ⌘R**, **Quit deckOS ⌘Q**.
+   Bridge ("Connected" / "Not connected"), Open at Login; at the bottom **Setup Assistant…**, **Open
+   Configuration…**, **Reload ⌘R**, **Quit deckOS ⌘Q**.
    When the VPN switch is turned on, below it "Remote address: 100.x.y.z" and "Scripts are off for remote connections."
 2. Break config.json (delete a comma), **Reload**. Expected: in the panel "config.json was not loaded", the reason
    and **Edit…**; the iPad continues with the old configuration.
@@ -518,6 +527,24 @@ no touch for 15 s.
      no longer reopens (open it from Finder).
 4. `~/deckOS/scripts/install-host.sh --update`. Expected: it builds, signs, notarizes, quits DeckHost,
    installs and opens it; the iPad drops for a few seconds and reconnects on its own; the pairing and permissions stay.
+
+### 2.15a Setup window (first run)
+
+1. Show it as on a new Mac: `defaults delete com.efegunay.deckos.host setupAssistantShown`, remove the
+   paired iPads in the panel, quit and open deckOS. Expected: **Set Up deckOS** opens by itself (only while
+   nothing is paired and only the first time; **Setup Assistant…** in the menu opens it any time).
+2. **Permissions**: each row shows a green check or a button. Turn Accessibility on in System Settings while
+   the window is open. Expected: its check turns green within a second. **Allow…** on Automation shows the
+   macOS prompt once; denied, the row turns orange with **Open Settings…**.
+3. **Claude Code**: with an existing `~/.claude/settings.json`, the diff shows only deckOS lines (and your
+   status line command moved behind the bridge). **Add to settings.json**. Expected: "Done. Backup: …",
+   the backup file exists, `python3 -m json.tool ~/.claude/settings.json` works, your other settings are
+   unchanged. **Check Again**: "Claude Code is connected". Edit the file in between showing and pressing:
+   "settings.json changed since it was shown" and nothing written.
+4. **Pair iPad**: a QR right away; an unpaired iPad opens the camera by itself. Pair. Closing the window
+   while the QR shows ends the code.
+5. **Finish**: Open at Login on, **Done**. Expected: the window closes, deckOS restarts once, Login Items lists
+   DeckHost.
 
 ### 2.16 Remote access (VPN)
 

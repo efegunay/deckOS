@@ -312,11 +312,17 @@ Dashboard tiles (protocol.md 7.6) carry data to the iPad in a new direction: dis
 Mac to the iPad. There is no new message from the remote to the Mac (K1); tapping a tile is a
 normal `input`.
 
-- Claude Code data comes from Claude Code's documented status line interface. In the DeckHost
-  panel, "Set Up…" on the "Claude Code Bridge" row writes the script
-  `~/Library/Application Support/deckOS/bin/deckos-claude-bridge` (0700) and copies the
-  `statusLine` setting to the clipboard. DeckHost does not change `~/.claude/settings.json`; the
-  user adds it.
+- Claude Code data comes from Claude Code's documented status line interface. The DeckHost setup
+  window's "Claude Code" step (also "Set Up…" on the panel's "Claude Code Bridge" row) shows the
+  change to `~/.claude/settings.json` as a diff. Only when the user presses "Add to settings.json"
+  does DeckHost write the script `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
+  (0700) and the settings, with the same rules as `scripts/claude-settings.py` below (DeckCore
+  `ClaudeSettings`, tested against that script's output): a 0600 backup first, never over an older
+  backup; only if the file still has the text that was shown; at most 1 MiB, UTF-8, a regular file
+  (a symlink is followed and kept); the file's mode kept; written through a temporary file and
+  `rename`. Nothing from the network reaches this step (K1): it runs only from the Mac's own window.
+  "Copy Settings Instead" writes the script and copies the settings to the clipboard for the user to
+  add by hand.
 - `scripts/setup.sh` may add it instead, only after the user agrees: `DeckHost
   --install-claude-bridge` writes the same scripts and prints the same settings (it opens no menu
   and listens on nothing), and `scripts/claude-settings.py` shows the change as a diff, asks y/N on
@@ -382,10 +388,9 @@ second, separate listener; it has nothing to do with deckOS's network listener (
 
 ### 5.4 Claude Code session list (hooks)
 
-The `claude.sessionList` tile uses Claude Code's documented hooks. In the DeckHost panel, "Set
-Up…" on the "Claude Code Bridge" row also writes the `deckos-claude-hook` script (0700, next to the
-bridge) and copies the `hooks` block to the clipboard; DeckHost does not change
-`~/.claude/settings.json`.
+The `claude.sessionList` tile uses Claude Code's documented hooks. The same setup step (5.2) also
+writes the `deckos-claude-hook` script (0700, next to the bridge) and adds the `hooks` block to
+`~/.claude/settings.json` (or copies it to the clipboard).
 
 - Events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
   `Stop`, `SessionEnd`. Each runs the script as a **command hook** (3 s timeout for the
@@ -681,7 +686,9 @@ permission.
 The `calendar.next` tile (protocol.md 7.6) shows the next events from Calendar on the Mac.
 
 - DeckHost uses EventKit only while a `calendar.next` tile exists; it asks for the permission
-  (`full access`, the only level needed in macOS 14 even for reading only) at that moment. For the
+  (`full access`, the only level needed in macOS 14 even for reading only) at that moment, or
+  earlier when the user presses "Allow…" in the setup window (section 10; nothing is read until a
+  tile exists). For the
   hardened runtime there is the `com.apple.security.personal-information.calendars` entitlement. It
   only reads and writes nothing; it reads every 5 minutes and when Calendar changes.
 - From events, only the title (control and line separator characters are dropped, at most 60
@@ -1180,9 +1187,14 @@ Added in Phase 5; the setting on the Mac is off by default:
 | Local Network (macOS 15+) | Listening and Bonjour; sending to an OSC target on the home network (section 5.13) | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
 | Accessibility | Sending shortcut and media key events, moving a window to another display (section 5.1) | TCC; if the setting is missing, the key shows a "Permission needed" badge |
 | Automation (Apple Events) | AppleScript; play/pause in Music and Spotify (section 5.1), per target app | `NSAppleEventsUsageDescription` and the hardened runtime entitlement `com.apple.security.automation.apple-events` |
+| Calendars | Calendar tile (section 5.9), read only | `NSCalendarsFullAccessUsageDescription`, entitlement `com.apple.security.personal-information.calendars` |
 | Keychain | Host key | Its own items; no extra entitlement |
 | Hardened runtime | Notarization and against code injection | On |
 | App Sandbox | Off | Sending events with Accessibility, arbitrary Apple Events and shell actions do not work with the sandbox. This makes K1-K8 more important. |
+
+The setup window (first launch with no paired device, or "Setup Assistant…" in the menu) shows each
+permission's live state and asks for it only when the user presses its button. Automation is checked
+against loginwindow with `AEDeterminePermissionToAutomateTarget` (asking only on the button).
 
 DeckHost does not ask for audio capture permission; audio is in Mixr.
 

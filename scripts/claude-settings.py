@@ -11,6 +11,9 @@ into the settings file. Everything else in the file is kept (security.md 5.2):
 - hooks: deckOS hook entries (commands under deckOS/bin/) are replaced by the new ones; your own
   hooks are kept as they are.
 
+DeckHost's setup window applies the same rules (DeckCore ClaudeSettings.swift, whose tests use this
+script's output): change both together.
+
 The change is shown as a diff first and written only after a "y" (or with --yes). A backup is
 written next to the file first. Running it again with the same input changes nothing.
 

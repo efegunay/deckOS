@@ -519,6 +519,8 @@ final class RemoteController: ObservableObject {
 struct ContentView: View {
     @ObservedObject var controller: RemoteController
     @State private var scanning = false
+    /// The camera opened once by itself for an unpaired app (first run); later only by the button.
+    @State private var autoScanned = false
     @State private var pasted = ""
     @State private var showingSettings = false
     /// Last touch anywhere on the deck, for the night clock.
@@ -645,7 +647,8 @@ struct ContentView: View {
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
                 .accessibilityHidden(true)
-            Text("On the Mac, choose “Pair Device…” in the deckOS menu and scan the code.")
+            Text("Scan the code that deckOS shows on the Mac: in the setup window, or under “Pair Device…” "
+                 + "in the deckOS menu.")
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)
@@ -669,6 +672,13 @@ struct ContentView: View {
                     .disabled(pasted.isEmpty)
             }
             .frame(maxWidth: 520)
+        }
+        // Not paired: go straight to the camera once, so the first run needs no extra tap.
+        .onAppear {
+            guard !autoScanned, controller.pairingCode == nil,
+                  UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+            autoScanned = true
+            scanning = true
         }
     }
 }

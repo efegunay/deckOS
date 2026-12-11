@@ -209,7 +209,7 @@ enum ClaudeBridge {
     /// `DeckHost --install-claude-bridge` writes the scripts like "Set Up…";
     /// `--claude-bridge-settings` writes nothing. Both print the settings as one JSON object for
     /// scripts/claude-settings.py to merge into `~/.claude/settings.json` after the user agrees
-    /// (security.md 5.2). DeckHost itself still never edits that file.
+    /// (security.md 5.2). The setup window (SetupAssistant.swift) writes it only on the user's button.
     static let installArgument = "--install-claude-bridge"
     static let settingsArgument = "--claude-bridge-settings"
 
