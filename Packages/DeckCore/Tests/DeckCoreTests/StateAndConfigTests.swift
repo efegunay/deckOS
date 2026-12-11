@@ -80,8 +80,8 @@ final class StateAndConfigTests: XCTestCase {
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
-            .claudeReply(text: "Devam et"), .claudeTarget,
-            .obs(.scene("Kamera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),
+            .claudeReply(text: "Continue"), .claudeTarget,
+            .obs(.scene("Camera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),
             .obs(.inputMute("Mic/Aux")),
             .midi(.note(channel: 1, note: 60, velocity: 100)),
             .midi(.cc(channel: 2, controller: 7, value: nil, toggle: false, step: 0.05)),
@@ -105,14 +105,14 @@ final class StateAndConfigTests: XCTestCase {
 
     private func sampleConfig() -> HostConfig {
         HostConfig(pages: [
-            PageConfig(pageID: "p1", title: "Ana", controls: [
+            PageConfig(pageID: "p1", title: "Home", controls: [
                 ControlConfig(controlID: "k1", kind: .key, col: 0, row: 0, title: "Spotify",
                               action: .openApp(bundleID: "com.spotify.client")),
                 ControlConfig(controlID: "f1", kind: .fader, col: 4, row: 0, rowSpan: 3,
                               action: .mixrAppVolume(appID: "com.spotify.client", step: nil)),
                 ControlConfig(controlID: "k2", kind: .key, col: 1, row: 0, action: .page(.go(pageID: "p2"))),
             ]),
-            PageConfig(pageID: "p2", title: "Ev", controls: [
+            PageConfig(pageID: "p2", title: "House", controls: [
                 ControlConfig(controlID: "k3", kind: .key, col: 0, row: 0, action: .page(.back)),
             ]),
         ])

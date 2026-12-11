@@ -16,7 +16,7 @@ final class OBSTests: XCTestCase {
     func testConfigDecodesAndRoundTrips() throws {
         let json = """
         {"schemaVersion":1,"settings":{"obsPort":4460},"pages":[{"pageID":"p","title":"P","controls":[
-          {"controlID":"a","kind":"key","col":0,"row":0,"action":{"type":"obs.scene","scene":"Kamera"}},
+          {"controlID":"a","kind":"key","col":0,"row":0,"action":{"type":"obs.scene","scene":"Camera"}},
           {"controlID":"b","kind":"key","col":1,"row":0,"action":{"type":"obs.record"}},
           {"controlID":"c","kind":"key","col":2,"row":0,"action":{"type":"obs.recordPause"}},
           {"controlID":"d","kind":"key","col":3,"row":0,"action":{"type":"obs.stream"}},
@@ -25,7 +25,7 @@ final class OBSTests: XCTestCase {
         """
         let config = try HostConfig.decode(Data(json.utf8))
         XCTAssertNoThrow(try config.validate(grid: grid))
-        XCTAssertEqual(config.obsActions, [.scene("Kamera"), .record, .recordPause, .stream, .virtualCam,
+        XCTAssertEqual(config.obsActions, [.scene("Camera"), .record, .recordPause, .stream, .virtualCam,
                                            .inputMute("Mic/Aux")])
         XCTAssertEqual(config.settings.effectiveOBSPort, 4460)
         XCTAssertEqual(try HostConfig.decode(config.encoded()), config)
@@ -58,12 +58,12 @@ final class OBSTests: XCTestCase {
         XCTAssertNil(OBSProtocol.request("CallVendorRequest", id: "1"))
         XCTAssertNil(OBSProtocol.request("SetInputSettings", id: "1"))
         let data = try XCTUnwrap(OBSProtocol.request("SetCurrentProgramScene", id: "x",
-                                                     data: ["sceneName": "Kamera \"1\""]))
+                                                     data: ["sceneName": "Camera \"1\""]))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["op"] as? Int, 6)
         let d = try XCTUnwrap(object["d"] as? [String: Any])
         XCTAssertEqual(d["requestType"] as? String, "SetCurrentProgramScene")
-        XCTAssertEqual((d["requestData"] as? [String: String])?["sceneName"], "Kamera \"1\"")
+        XCTAssertEqual((d["requestData"] as? [String: String])?["sceneName"], "Camera \"1\"")
         for action in [OBSAction.scene("a"), .record, .recordPause, .stream, .virtualCam, .inputMute("m")] {
             XCTAssertTrue(OBSProtocol.allowedRequests.contains(OBSProtocol.request(for: action).type))
         }
@@ -93,8 +93,8 @@ final class OBSTests: XCTestCase {
                        .hello(rpcVersion: 1, challenge: "c", salt: "s"))
         XCTAssertEqual(parse(#"{"op":0,"d":{"rpcVersion":1}}"#), .hello(rpcVersion: 1, challenge: nil, salt: nil))
         XCTAssertEqual(parse(#"{"op":2,"d":{"negotiatedRpcVersion":1}}"#), .identified)
-        XCTAssertEqual(parse(#"{"op":5,"d":{"eventType":"CurrentProgramSceneChanged","eventIntent":4,"eventData":{"sceneName":"Kamera","sceneUuid":"u"}}}"#),
-                       .event(.programScene("Kamera")))
+        XCTAssertEqual(parse(#"{"op":5,"d":{"eventType":"CurrentProgramSceneChanged","eventIntent":4,"eventData":{"sceneName":"Camera","sceneUuid":"u"}}}"#),
+                       .event(.programScene("Camera")))
         XCTAssertEqual(parse(#"{"op":5,"d":{"eventType":"RecordStateChanged","eventData":{"outputActive":true,"outputState":"OBS_WEBSOCKET_OUTPUT_PAUSED"}}}"#),
                        .event(.record(active: true, paused: true)))
         XCTAssertEqual(parse(#"{"op":5,"d":{"eventType":"InputMuteStateChanged","eventData":{"inputName":"Mic","inputMuted":true}}}"#),
@@ -115,56 +115,56 @@ final class OBSTests: XCTestCase {
         var s = OBSState()
         s.connection = .connected
         s.mutedInputs["Mic"] = false
-        s.apply(.programScene("Kamera"))
+        s.apply(.programScene("Camera"))
         s.apply(.record(active: true, paused: nil))
         s.apply(.inputMute(name: "Mic", muted: true))
         s.apply(.inputMute(name: "Other", muted: true))
         XCTAssertNil(s.mutedInputs["Other"], "only inputs the config names are kept")
-        XCTAssertEqual(s.display(for: .scene("Kamera")).active, true)
-        XCTAssertEqual(s.display(for: .scene("Kamera")).badge, "Canlı")
-        XCTAssertEqual(s.display(for: .scene("Oyun")).active, false)
-        XCTAssertEqual(s.display(for: .record).badge, "Kayıtta")
+        XCTAssertEqual(s.display(for: .scene("Camera")).active, true)
+        XCTAssertEqual(s.display(for: .scene("Camera")).badge, "Live")
+        XCTAssertEqual(s.display(for: .scene("Game")).active, false)
+        XCTAssertEqual(s.display(for: .record).badge, "Recording")
         XCTAssertEqual(s.display(for: .recordPause).available, true)
         XCTAssertEqual(s.display(for: .inputMute("Mic")).active, true)
         s.apply(.record(active: true, paused: true))
-        XCTAssertEqual(s.display(for: .record).badge, "Duraklatıldı")
+        XCTAssertEqual(s.display(for: .record).badge, "Paused")
         s.apply(.record(active: false, paused: nil))
         XCTAssertFalse(s.recordPaused)
         XCTAssertEqual(s.display(for: .recordPause).available, false, "nothing to pause")
         s.apply(response: "GetStreamStatus", data: OBSResponseData(outputActive: true))
-        XCTAssertEqual(s.display(for: .stream).badge, "Yayında")
+        XCTAssertEqual(s.display(for: .stream).badge, "Streaming")
         s.apply(response: "GetInputMute", data: OBSResponseData(inputMuted: false), input: "Mic")
         XCTAssertEqual(s.display(for: .inputMute("Mic")).active, false)
 
         s.connection = .closed
         XCTAssertEqual(s.display(for: .record).available, false)
-        XCTAssertEqual(s.display(for: .record).badge, "OBS kapalı")
+        XCTAssertEqual(s.display(for: .record).badge, "OBS off")
         s.connection = .badPassword
-        XCTAssertEqual(s.display(for: .stream).badge, "Parola")
+        XCTAssertEqual(s.display(for: .stream).badge, "Password")
     }
 
     func testHostCoreShowsActiveAndBadge() throws {
         let config = HostConfig(pages: [PageConfig(pageID: "p", title: "P", controls: [
-            ControlConfig(controlID: "rec", kind: .key, col: 0, row: 0, title: "Kayıt", action: .obs(.record)),
-            ControlConfig(controlID: "cam", kind: .key, col: 1, row: 0, title: "Kamera",
-                          action: .obs(.scene("Kamera"))),
+            ControlConfig(controlID: "rec", kind: .key, col: 0, row: 0, title: "Record", action: .obs(.record)),
+            ControlConfig(controlID: "cam", kind: .key, col: 1, row: 0, title: "Camera",
+                          action: .obs(.scene("Camera"))),
         ])])
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config, grid: grid,
                             app: AppInfo(name: "DeckHost", version: "0", build: "0"),
                             supportedActions: HostCore.obsActions)
         var states = core.controlStates()
         XCTAssertEqual(states["rec"]?.enabled, false)
-        XCTAssertEqual(states["rec"]?.badge, "OBS kapalı")
+        XCTAssertEqual(states["rec"]?.badge, "OBS off")
         XCTAssertNil(states["rec"]?.active)
         var obs = OBSState()
         obs.connection = .connected
         obs.apply(.record(active: true, paused: false))
-        obs.apply(.programScene("Oyun"))
+        obs.apply(.programScene("Game"))
         core.obs = obs
         states = core.controlStates()
         XCTAssertEqual(states["rec"]?.enabled, true)
         XCTAssertEqual(states["rec"]?.active, true)
-        XCTAssertEqual(states["rec"]?.badge, "Kayıtta")
+        XCTAssertEqual(states["rec"]?.badge, "Recording")
         XCTAssertNil(states["cam"]?.active)
         XCTAssertEqual(states["cam"]?.enabled, true)
     }

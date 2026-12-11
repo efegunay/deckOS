@@ -4,7 +4,7 @@ import SwiftUI
 /// The calendar tile (protocol.md 7.6 `calendar`), drawn like the iPadOS Calendar "Up Next"
 /// widget: red weekday, big day number, then the next events with a calendar-colour bar.
 /// Display only: a calendar tile has no action (K1). Over VPN the host already replaced
-/// the titles with "Etkinlik" (security.md 5.9).
+/// the titles with "Event" (security.md 5.9).
 struct CalendarCardView: View {
     let calendar: CalendarCard
     let connected: Bool
@@ -61,7 +61,7 @@ struct CalendarCardView: View {
 
     @ViewBuilder private var events: some View {
         if calendar.items.isEmpty {
-            Text("Yaklaşan etkinlik yok")
+            Text("No upcoming events")
                 .font(.subheadline)
                 .foregroundStyle(DeckStyle.secondaryText)
         } else {
@@ -82,7 +82,7 @@ struct CalendarCardView: View {
                 Text(item.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DeckStyle.text)
-                Text(item.day == "Bugün" ? item.time : "\(item.day) · \(item.time)")
+                Text(item.day == "Today" ? item.time : "\(item.day) · \(item.time)")
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
             }

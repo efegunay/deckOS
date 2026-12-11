@@ -10,13 +10,13 @@ public enum MixrAPI {
     /// Reconnect interval while Mixr is not running (protocol.md 9.1).
     public static let retrySeconds: Double = 5
     /// Badge on Mixr controls while Mixr is not running (protocol.md 9.1).
-    public static let offBadge = "Mixr kapalı"
+    public static let offBadge = "Mixr off"
     /// Badge on app controls whose app is not playing audio (protocol.md 9.2).
-    public static let notPlayingBadge = "Çalmıyor"
+    public static let notPlayingBadge = "Not playing"
     /// Badge on mute controls while muted.
-    public static let mutedBadge = "Sessiz"
+    public static let mutedBadge = "Muted"
     /// Badge on a push-to-talk key while the microphone is open.
-    public static let talkingBadge = "Açık"
+    public static let talkingBadge = "On"
     /// Push-to-talk lease DeckHost asks for, and how often it renews it while the key is held
     /// (protocol.md 9.2 `holdSeconds`). Mixr mutes again if renewals stop (security.md 8).
     public static let talkLeaseSeconds = 3.0

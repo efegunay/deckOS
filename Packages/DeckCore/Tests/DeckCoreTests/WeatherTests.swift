@@ -26,16 +26,16 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(card.city, "İstanbul")
         XCTAssertEqual(card.temperature, 9)
         XCTAssertEqual(card.symbol, .partlyCloudyNight)
-        XCTAssertEqual(card.condition, "Parçalı bulutlu")
+        XCTAssertEqual(card.condition, "Partly cloudy")
         XCTAssertEqual(card.high, 12)
         XCTAssertEqual(card.low, 6)
-        XCTAssertEqual(card.hours.map(\.label), ["Şimdi", "23", "00", "02", "03", "04"], "null hour skipped")
+        XCTAssertEqual(card.hours.map(\.label), ["Now", "23", "00", "02", "03", "04"], "null hour skipped")
         XCTAssertEqual(card.hours[1].temperature, 9)
         XCTAssertEqual(card.hours.count, WeatherCard.maxHours)
         XCTAssertEqual(card.days.count, 7)
-        XCTAssertEqual(card.days.map(\.label), ["Bugün", "Cum", "Cmt", "Paz", "Pzt", "Sal", "Çar"])
+        XCTAssertEqual(card.days.map(\.label), ["Today", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"])
         XCTAssertEqual(card.days[2].symbol, .rain)
-        XCTAssertEqual(card.subtitle, "9° · Parçalı bulutlu\nİstanbul · Y:12° D:6°")
+        XCTAssertEqual(card.subtitle, "9° · Partly cloudy\nİstanbul · H:12° L:6°")
     }
 
     func testParseRejectsGarbage() {
@@ -62,8 +62,8 @@ final class WeatherTests: XCTestCase {
                   "weather_code":[0,0,0]}}
         """
         let card = OpenMeteo.parseForecast(Data(json.utf8), city: "X")
-        XCTAssertEqual(card?.hours.map(\.label), ["Şimdi", "19"], "no offset given: UTC")
-        XCTAssertEqual(card?.days.map(\.label), ["Bugün", "Per"], "day 0 is Bugün whatever its time")
+        XCTAssertEqual(card?.hours.map(\.label), ["Now", "19"], "no offset given: UTC")
+        XCTAssertEqual(card?.days.map(\.label), ["Today", "Thu"], "day 0 is Today whatever its time")
     }
 
     func testHighAndLowAreTodaysOnly() {
@@ -75,7 +75,7 @@ final class WeatherTests: XCTestCase {
         let card = OpenMeteo.parseForecast(Data(json.utf8), city: "X")
         XCTAssertEqual(card?.high, 4, "tomorrow's high is not shown as today's")
         XCTAssertEqual(card?.low, 4)
-        XCTAssertEqual(card?.days.map(\.label), ["Cum"])
+        XCTAssertEqual(card?.days.map(\.label), ["Fri"])
     }
 
     func testSymbolsAreAFixedTable() {
@@ -89,7 +89,7 @@ final class WeatherTests: XCTestCase {
     }
 
     func testParsePlace() {
-        let json = #"{"results":[{"name":"İstanbul","latitude":41.01384,"longitude":28.94966,"country":"Türkiye"}]}"#
+        let json = #"{"results":[{"name":"İstanbul","latitude":41.01384,"longitude":28.94966,"country":"Turkey"}]}"#
         XCTAssertEqual(OpenMeteo.parsePlace(Data(json.utf8)),
                        OpenMeteo.Place(name: "İstanbul", latitude: 41.01384, longitude: 28.94966))
         XCTAssertNil(OpenMeteo.parsePlace(Data(#"{"generationtime_ms":0.5}"#.utf8)), "city not found")
@@ -129,21 +129,21 @@ final class WeatherTests: XCTestCase {
 
     func testTileStateAndPatch() throws {
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: HostConfig(pages: [
-            PageConfig(pageID: "pano", title: "Pano", controls: [
+            PageConfig(pageID: "pano", title: "Dashboard", controls: [
                 ControlConfig(controlID: "hava", kind: .key, col: 0, row: 0, colSpan: 2, rowSpan: 2, show: .weather),
             ]),
         ]), grid: grid, app: AppInfo(name: "DeckHost", version: "0", build: "0"))
-        XCTAssertEqual(core.controlStates()["hava"]?.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(core.controlStates()["hava"]?.subtitle, "Waiting for data")
         XCTAssertNil(core.controlStates()["hava"]?.weather)
         let card = try XCTUnwrap(OpenMeteo.parseForecast(forecastJSON(), city: "İstanbul"))
         core.dashboard.weather = card
         let s = core.controlStates()["hava"]
-        XCTAssertEqual(s?.title, "Hava")
+        XCTAssertEqual(s?.title, "Weather")
         XCTAssertEqual(s?.weather, card)
         XCTAssertEqual(s?.subtitle, card.subtitle)
         XCTAssertEqual(s?.enabled, false)
-        let patch = ControlStatePatch(diff: ControlState(title: "Hava"), s!)
+        let patch = ControlStatePatch(diff: ControlState(title: "Weather"), s!)
         let back = try JSONDecoder().decode(ControlStatePatch.self, from: JSONEncoder().encode(patch))
-        XCTAssertEqual(ControlState(title: "Hava").applying(back).weather, card)
+        XCTAssertEqual(ControlState(title: "Weather").applying(back).weather, card)
     }
 }

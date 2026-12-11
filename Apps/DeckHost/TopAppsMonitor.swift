@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 /// Samples per-app CPU every 5 s while a `mac.topApps` tile exists (protocol.md 7.6, security.md
-/// 5.8 "İstisna, `mac.topApps`"). Public libproc calls only, on the user's own processes:
+/// 5.8 "Exception, `mac.topApps`"). Public libproc calls only, on the user's own processes:
 /// `proc_listallpids`, `proc_pid_rusage` (`RUSAGE_INFO_V2`) and `proc_pidpath`. Other users'
 /// processes cannot be read and are skipped. Paths are matched to the regular apps' bundles here,
 /// in memory; only names, shares and icons go on.

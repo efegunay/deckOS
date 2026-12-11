@@ -68,8 +68,8 @@ extension MixrTests {
 
     private func talkCore() -> HostCore {
         let config = HostConfig(pages: [PageConfig(pageID: "p1", title: "Main", controls: [
-            ControlConfig(controlID: "talk", kind: .key, col: 0, row: 0, title: "Konuş", action: .mixrInputTalk),
-            ControlConfig(controlID: "mic", kind: .key, col: 1, row: 0, title: "Mikrofon", action: .mixrInputMute),
+            ControlConfig(controlID: "talk", kind: .key, col: 0, row: 0, title: "Talk", action: .mixrInputTalk),
+            ControlConfig(controlID: "mic", kind: .key, col: 1, row: 0, title: "Microphone", action: .mixrInputMute),
         ])])
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config, grid: grid,
                             app: app, supportedActions: HostCore.mixrActions)

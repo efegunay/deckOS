@@ -8,7 +8,7 @@ final class RemoteAccessAndPagesTests: XCTestCase {
 
     func pagesCore() -> HostCore {
         let config = HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
+            PageConfig(pageID: "main", title: "Home", controls: [
                 ControlConfig(controlID: "toMedia", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "media"))),
                 ControlConfig(controlID: "next", kind: .key, col: 1, row: 0, action: .page(.next)),
                 ControlConfig(controlID: "prev", kind: .key, col: 2, row: 0, action: .page(.previous)),
@@ -16,12 +16,12 @@ final class RemoteAccessAndPagesTests: XCTestCase {
                               action: .openApp(bundleID: "com.apple.calculator")),
                 ControlConfig(controlID: "script", kind: .key, col: 4, row: 0, action: .shell(command: "true")),
             ]),
-            PageConfig(pageID: "media", title: "Medya", controls: [
+            PageConfig(pageID: "media", title: "Media", controls: [
                 ControlConfig(controlID: "back", kind: .key, col: 0, row: 0, action: .page(.back)),
                 ControlConfig(controlID: "play", kind: .key, col: 1, row: 0, action: .mediaKey(.playPause)),
                 ControlConfig(controlID: "toHome", kind: .key, col: 2, row: 0, action: .page(.go(pageID: "home"))),
             ]),
-            PageConfig(pageID: "home", title: "Ev", controls: [
+            PageConfig(pageID: "home", title: "House", controls: [
                 ControlConfig(controlID: "homeBack", kind: .key, col: 0, row: 0, action: .page(.back)),
             ]),
         ])
@@ -127,7 +127,7 @@ final class RemoteAccessAndPagesTests: XCTestCase {
         // A new snapshot (config reload) keeps the page.
         let previous = core.config
         var config = core.config
-        config.pages[0].controls[3].title = "Hesap"
+        config.pages[0].controls[3].title = "Account"
         core.replaceConfig(config)
         _ = deliver([], hostA, remoteA)
         let r = hostA.hostChanged(previous: previous)

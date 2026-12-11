@@ -14,7 +14,7 @@ final class ClockTileTests: XCTestCase {
 
     func playing(_ title: String) -> NowPlayingTracker {
         var t = NowPlayingTracker()
-        _ = t.update(NowPlayingSample(app: .music, status: .playing, title: title, artist: "Liman"), now: now)
+        _ = t.update(NowPlayingSample(app: .music, status: .playing, title: title, artist: "Harbor"), now: now)
         return t
     }
 
@@ -22,8 +22,8 @@ final class ClockTileTests: XCTestCase {
         let d = DashboardState(now: now)
         XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: true).summary, [])
         let s = d.state(for: .clock, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.title, "Saat")
-        XCTAssertEqual(s.subtitle, "Saat")
+        XCTAssertEqual(s.title, "Clock")
+        XCTAssertEqual(s.subtitle, "Clock")
         XCTAssertEqual(s.clock, ClockCard(summary: []))
     }
 
@@ -31,15 +31,15 @@ final class ClockTileTests: XCTestCase {
         var d = DashboardState(claude: usage(used: 34, resetsIn: 4 * 3_600), now: now,
                                sessions: [ClaudeSessionInfo(sessionID: "a", folder: "x", status: .waiting,
                                                             since: now, lastSeen: now)])
-        d.nowPlaying = playing("Gece Yarısı")
+        d.nowPlaying = playing("Midnight")
         let s = d.state(for: .clock, title: nil, overVPN: false, pairedDevices: 1, promptsShown: 0,
                         readsNowPlaying: true)
         XCTAssertEqual(s.clock?.summary, [
-            SummaryItem(symbol: SummarySymbol.claude, text: "%34", tone: SummaryTone.warning),
-            SummaryItem(symbol: SummarySymbol.waiting, text: "1 oturum bekliyor", tone: SummaryTone.critical),
-            SummaryItem(symbol: SummarySymbol.music, text: "Gece Yarısı"),
+            SummaryItem(symbol: SummarySymbol.claude, text: "34%", tone: SummaryTone.warning),
+            SummaryItem(symbol: SummarySymbol.waiting, text: "1 session waiting", tone: SummaryTone.critical),
+            SummaryItem(symbol: SummarySymbol.music, text: "Midnight"),
         ])
-        XCTAssertEqual(s.subtitle, "Saat\n%34 · 1 oturum bekliyor · Gece Yarısı")
+        XCTAssertEqual(s.subtitle, "Clock\n34% · 1 session waiting · Midnight")
     }
 
     func testClaudeToneFollowsPace() {
@@ -52,7 +52,7 @@ final class ClockTileTests: XCTestCase {
                        SummaryTone.warning)
         let full = DashboardState(claude: usage(used: 100, resetsIn: 4 * 3_600), now: now)
         XCTAssertEqual(full.clockCard(promptsShown: 0, readsNowPlaying: false).summary.first,
-                       SummaryItem(symbol: SummarySymbol.claude, text: "%100", tone: SummaryTone.warning))
+                       SummaryItem(symbol: SummarySymbol.claude, text: "100%", tone: SummaryTone.warning))
     }
 
     func testPromptsWinOverWaitingSessions() {
@@ -61,17 +61,17 @@ final class ClockTileTests: XCTestCase {
             ClaudeSessionInfo(sessionID: "b", folder: nil, status: .waiting, since: now, lastSeen: now),
         ])
         XCTAssertEqual(d.clockCard(promptsShown: 1, readsNowPlaying: false).summary,
-                       [SummaryItem(symbol: SummarySymbol.waiting, text: "1 izin bekliyor", tone: SummaryTone.critical)])
-        XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: false).summary.first?.text, "2 oturum bekliyor")
+                       [SummaryItem(symbol: SummarySymbol.waiting, text: "1 waiting for permission", tone: SummaryTone.critical)])
+        XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: false).summary.first?.text, "2 sessions waiting")
     }
 
     func testSongOnlyWhenANowPlayingTileReadsIt() {
         var d = DashboardState(now: now)
-        d.nowPlaying = playing("Gece Yarısı")
+        d.nowPlaying = playing("Midnight")
         XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: false).summary, [])
         XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: true).summary.count, 1)
         var paused = NowPlayingTracker()
-        _ = paused.update(NowPlayingSample(app: .music, status: .paused, title: "Gece Yarısı"), now: now)
+        _ = paused.update(NowPlayingSample(app: .music, status: .paused, title: "Midnight"), now: now)
         d.nowPlaying = paused
         XCTAssertEqual(d.clockCard(promptsShown: 0, readsNowPlaying: true).summary, [], "paused: no song")
     }
@@ -91,7 +91,7 @@ final class ClockTileTests: XCTestCase {
     }
 
     func testPatchCarriesAndDeletesClock() throws {
-        let card = ClockCard(summary: [SummaryItem(symbol: SummarySymbol.claude, text: "%5")])
+        let card = ClockCard(summary: [SummaryItem(symbol: SummarySymbol.claude, text: "5%")])
         let patch = ControlStatePatch(diff: ControlState(), ControlState(clock: card))
         XCTAssertEqual(patch.clock, .set(card))
         let data = try JSONEncoder().encode(ControlStatePatch(diff: ControlState(clock: card), ControlState()))
@@ -162,7 +162,7 @@ final class ClockTileSessionTests: XCTestCase {
         let core = makeCore()
         let host = connect(core, paired(core))
         let p = open(core)
-        let waiting = ClockCard(summary: [SummaryItem(symbol: SummarySymbol.waiting, text: "1 izin bekliyor",
+        let waiting = ClockCard(summary: [SummaryItem(symbol: SummarySymbol.waiting, text: "1 waiting for permission",
                                                       tone: SummaryTone.critical)])
         XCTAssertEqual(clockPatches(host.showPrompt(p, now: 0)), [.set(waiting)])
         XCTAssertEqual(clockPatches(host.clearPrompt(p.promptID, reason: .cancelled)), [.set(ClockCard(summary: []))])

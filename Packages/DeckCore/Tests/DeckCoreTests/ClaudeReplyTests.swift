@@ -10,7 +10,7 @@ final class ClaudeReplyTests: XCTestCase {
     // MARK: Text rule
 
     func testTextRuleAllowsVisibleTurkishText() {
-        XCTAssertTrue(ClaudeReplyText.isValid("Devam et"))
+        XCTAssertTrue(ClaudeReplyText.isValid("Continue"))
         XCTAssertTrue(ClaudeReplyText.isValid("Testleri çalıştır, sonra commit at!"))
         XCTAssertTrue(ClaudeReplyText.isValid("Şimdi: README'yi güncelle.\nSonra PR aç (#12) → bitti ✓"))
         XCTAssertTrue(ClaudeReplyText.isValid(String(repeating: "a", count: 500)))
@@ -40,7 +40,7 @@ final class ClaudeReplyTests: XCTestCase {
     // MARK: Config
 
     func testActionCodingValidationAndImport() throws {
-        for action in [Action.claudeReply(text: "Devam et"), .claudeTarget] {
+        for action in [Action.claudeReply(text: "Continue"), .claudeTarget] {
             let data = try JSONEncoder().encode(action)
             XCTAssertEqual(try JSONDecoder().decode(Action.self, from: data), action)
             XCTAssertTrue(action.isClaudeChannel)
@@ -48,8 +48,8 @@ final class ClaudeReplyTests: XCTestCase {
             XCTAssertNotNil(KeySymbols.symbol(for: action))
             XCTAssertTrue(KeySymbols.all.contains(KeySymbols.symbol(for: action)!))
         }
-        let decoded = try JSONDecoder().decode(Action.self, from: Data(#"{"type":"claude.reply","text":"Devam et"}"#.utf8))
-        XCTAssertEqual(decoded, .claudeReply(text: "Devam et"))
+        let decoded = try JSONDecoder().decode(Action.self, from: Data(#"{"type":"claude.reply","text":"Continue"}"#.utf8))
+        XCTAssertEqual(decoded, .claudeReply(text: "Continue"))
         XCTAssertFalse(Action.claudeReply(text: "x\u{200B}").hasValidFields)
         XCTAssertTrue(Action.claudeReply(text: "x").hasValidFields)
 
@@ -112,7 +112,7 @@ final class ClaudeReplyTests: XCTestCase {
         XCTAssertEqual(r.target?.id, 1)
         XCTAssertEqual(ClaudeChannel(id: 9, claudePID: 1, cwd: "/a/b\u{7}c").folder, "bc")
         XCTAssertNil(ClaudeChannel(id: 9, claudePID: 1, cwd: "/").folder)
-        XCTAssertEqual(r.label(ClaudeChannel(id: 9, claudePID: 9, cwd: nil)), "→ Adsız oturum")
+        XCTAssertEqual(r.label(ClaudeChannel(id: 9, claudePID: 9, cwd: nil)), "→ Untitled session")
     }
 
     func testRegistryLimitAndRate() {
@@ -130,9 +130,9 @@ final class ClaudeReplyTests: XCTestCase {
 
     func makeConfig() -> HostConfig {
         HostConfig(pages: [PageConfig(pageID: "p1", title: "Main", controls: [
-            ControlConfig(controlID: "reply", kind: .key, col: 0, row: 0, title: "Devam",
-                          action: .claudeReply(text: "Devam et")),
-            ControlConfig(controlID: "target", kind: .key, col: 1, row: 0, title: "Hedef", action: .claudeTarget),
+            ControlConfig(controlID: "reply", kind: .key, col: 0, row: 0, title: "Continue",
+                          action: .claudeReply(text: "Continue")),
+            ControlConfig(controlID: "target", kind: .key, col: 1, row: 0, title: "Target", action: .claudeTarget),
         ])])
     }
 
@@ -210,18 +210,18 @@ final class ClaudeReplyTests: XCTestCase {
     func testKeyStatesFollowSettingAndTarget() {
         let core = makeCore(replies: false)
         _ = core.claudeChannels.add(ClaudeChannel(id: 1, claudePID: 10, cwd: "/u/deckOS"))
-        XCTAssertEqual(core.controlStates()["reply"]?.subtitle, "Mac'te kapalı")
+        XCTAssertEqual(core.controlStates()["reply"]?.subtitle, "Off on the Mac")
         XCTAssertEqual(core.controlStates()["reply"]?.enabled, false)
         var config = core.config
         config.settings.claudeReplies = true
         core.replaceConfig(config)
         let reply = core.controlStates()["reply"]!
         XCTAssertEqual(reply.subtitle, "→ deckOS")
-        XCTAssertEqual(reply.note, "Claude meşgulse tur bitince okur")
+        XCTAssertEqual(reply.note, "If Claude is busy, it reads this when the turn ends")
         XCTAssertEqual(reply.enabled, true)
-        XCTAssertEqual(core.controlStates()["target"]?.subtitle, "→ deckOS\n1 oturum")
+        XCTAssertEqual(core.controlStates()["target"]?.subtitle, "→ deckOS\n1 session")
         core.claudeChannels.remove(id: 1)
-        XCTAssertEqual(core.controlStates()["reply"]?.subtitle, "Açık oturum yok")
+        XCTAssertEqual(core.controlStates()["reply"]?.subtitle, "No open session")
         XCTAssertEqual(core.controlStates()["reply"]?.enabled, false)
         // The same for a VPN connection: per-device gates act on the press (protocol.md 8).
         XCTAssertEqual(core.controlStates(overVPN: true), core.controlStates())
@@ -233,7 +233,7 @@ final class ClaudeReplyTests: XCTestCase {
         let link = connect(core, paired(core))
         let out = link.tap("reply", now: 1)
         XCTAssertEqual(replies(out).map(\.0), [1])
-        XCTAssertEqual(replies(out).map(\.1), ["Devam et"])
+        XCTAssertEqual(replies(out).map(\.1), ["Continue"])
         // A newer session connects; this iPad has not been told yet.
         _ = core.claudeChannels.add(ClaudeChannel(id: 2, claudePID: 20, cwd: "/u/mixr"))
         let stale = link.tap("reply", now: 10)
@@ -284,17 +284,17 @@ final class ClaudeReplyTests: XCTestCase {
     // MARK: Helper lines
 
     func testFramesBothWays() throws {
-        let frame = try XCTUnwrap(ClaudeChannelProtocol.frame(text: "Devam et"))
+        let frame = try XCTUnwrap(ClaudeChannelProtocol.frame(text: "Continue"))
         XCTAssertEqual(frame.last, 0x0A)
-        XCTAssertEqual(ClaudeChannelProtocol.text(fromFrame: frame.dropLast()), "Devam et")
+        XCTAssertEqual(ClaudeChannelProtocol.text(fromFrame: frame.dropLast()), "Continue")
         XCTAssertNil(ClaudeChannelProtocol.frame(text: "x\u{200B}"))
         XCTAssertNil(ClaudeChannelProtocol.text(fromFrame: Data(#"{"text":"x​"}"#.utf8)))
         XCTAssertNil(ClaudeChannelProtocol.text(fromFrame: Data(#"{"text":"x","meta":{}}"#.utf8)))
         XCTAssertNil(ClaudeChannelProtocol.text(fromFrame: Data("nope".utf8)))
-        let note = try XCTUnwrap(ClaudeChannelProtocol.channelNotification(text: "Devam et"))
+        let note = try XCTUnwrap(ClaudeChannelProtocol.channelNotification(text: "Continue"))
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: note) as? [String: Any])
         XCTAssertEqual(obj["method"] as? String, "notifications/claude/channel")
-        XCTAssertEqual(obj["params"] as? [String: String], ["content": "Devam et"])
+        XCTAssertEqual(obj["params"] as? [String: String], ["content": "Continue"])
     }
 
     func testMCPInitializeDeclaresOnlyTheChannel() throws {

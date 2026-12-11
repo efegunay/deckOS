@@ -6,7 +6,7 @@ final class DynamicPagesTests: XCTestCase {
     let grid = Grid(columns: 5, rows: 3)
     let remoteApp = AppInfo(name: "DeckRemote", version: "0.1.0", build: "1")
     let safari = RunningApp(pid: 101, bundleID: "com.apple.Safari", name: "Safari")
-    let music = RunningApp(pid: 102, bundleID: "com.apple.Music", name: "Müzik")
+    let music = RunningApp(pid: 102, bundleID: "com.apple.Music", name: "Music")
     let finder = RunningApp(pid: 103, bundleID: "com.apple.finder", name: "Finder")
     let chrome = RunningApp(pid: 104, bundleID: "com.google.Chrome", name: "Chrome")
     let lg = DisplayInfo(id: 1, name: "LG HDR 4K", isBuiltin: false, frame: Rect(x: 0, y: 25, width: 2560, height: 1415))
@@ -15,12 +15,12 @@ final class DynamicPagesTests: XCTestCase {
 
     func config() -> HostConfig {
         HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
+            PageConfig(pageID: "main", title: "Home", controls: [
                 ControlConfig(controlID: "toApps", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "apps"))),
                 ControlConfig(controlID: "toAudio", kind: .key, col: 1, row: 0, action: .page(.go(pageID: "audio"))),
             ]),
-            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
-            PageConfig(pageID: "audio", title: "Ses", controls: [], dynamic: .audio),
+            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
+            PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
         ])
     }
 
@@ -84,7 +84,7 @@ final class DynamicPagesTests: XCTestCase {
     // MARK: Config and layout
 
     func testDynamicPagesDecodeWithoutControlsAndValidate() throws {
-        let json = #"{"schemaVersion":1,"pages":[{"pageID":"apps","title":"Uygulamalar","dynamic":"apps"}]}"#
+        let json = #"{"schemaVersion":1,"pages":[{"pageID":"apps","title":"Apps","dynamic":"apps"}]}"#
         let config = try HostConfig.decode(Data(json.utf8))
         XCTAssertEqual(config.pages[0].dynamic, .apps)
         XCTAssertEqual(config.pages[0].controls, [])
@@ -185,12 +185,12 @@ final class DynamicPagesTests: XCTestCase {
         XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.appMenuPageID)
         XCTAssertEqual(state(remote, .appMenuTitle)?.title, "Safari")
         XCTAssertEqual(state(remote, .appMenuDisplay(0))?.title, "→ LG HDR 4K")
-        XCTAssertEqual(state(remote, .appMenuDisplay(1))?.title, "→ Mac ekranı")
+        XCTAssertEqual(state(remote, .appMenuDisplay(1))?.title, "→ Mac Display")
         XCTAssertEqual(state(remote, .appMenuDisplay(2))?.hidden, true)
 
         // The list changes while the menu is open: Safari's slot now holds another app, but the
         // menu still acts on Safari (security.md 5.1).
-        core.desktop.apps = [chrome, music, finder, RunningApp(pid: 200, bundleID: "com.apple.Notes", name: "Notlar")]
+        core.desktop.apps = [chrome, music, finder, RunningApp(pid: 200, bundleID: "com.apple.Notes", name: "Notes")]
         deliverPatch(host, remote)
         XCTAssertEqual(state(remote, .appMenuTitle)?.title, "Safari")
         XCTAssertEqual(state(remote, .appMenuTitle)?.badge, DynamicText.gone)
@@ -272,8 +272,8 @@ final class DynamicPagesTests: XCTestCase {
 
     func mixr(_ apps: [MixrApp]) -> MixrState {
         MixrState(connected: true, apps: apps,
-                  output: MixrOutput(name: "Hoparlör", volume: 0.5, muted: false, canSetVolume: true, canMute: true),
-                  devices: [MixrDevice(uid: "spk", name: "Hoparlör"), MixrDevice(uid: "hp", name: "Kulaklık")])
+                  output: MixrOutput(name: "Speakers", volume: 0.5, muted: false, canSetVolume: true, canMute: true),
+                  devices: [MixrDevice(uid: "spk", name: "Speakers"), MixrDevice(uid: "hp", name: "Headphones")])
     }
 
     func testAudioColumnsFollowMixrAndStoppedAppsStayWhileOpen() {
@@ -283,12 +283,12 @@ final class DynamicPagesTests: XCTestCase {
         let (host, remote) = connected(core)
         // Music was open before Chrome played: it got the first column (sticky slots) and is
         // listed for play/pause although it does not play.
-        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Müzik")
+        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Music")
         XCTAssertEqual(state(remote, .audioVolume(0))?.enabled, false)
         XCTAssertEqual(state(remote, .audioVolume(0))?.badge, MixrAPI.notPlayingBadge)
         XCTAssertEqual(state(remote, .audioVolume(1))?.title, "Chrome")
         XCTAssertEqual(state(remote, .audioVolume(1))?.value, 0.8)
-        XCTAssertEqual(state(remote, .audioMenu(1))?.title, "Kulaklık")
+        XCTAssertEqual(state(remote, .audioMenu(1))?.title, "Headphones")
         XCTAssertEqual(state(remote, .audioVolume(2))?.hidden, true)
         XCTAssertEqual(state(remote, .audioMaster)?.value, 0.5)
 
@@ -301,12 +301,12 @@ final class DynamicPagesTests: XCTestCase {
         core.desktop.apps.removeAll { $0.pid == chrome.pid }
         deliverPatch(host, remote)
         XCTAssertEqual(state(remote, .audioVolume(1))?.hidden, true)
-        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Müzik")
+        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Music")
     }
 
     func testAudioFaderMuteAndOutputMenu() {
         let core = makeCore()
-        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Müzik", bundleID: "com.apple.Music",
+        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Music", bundleID: "com.apple.Music",
                                   volume: 0.3, muted: false)])
         let (host, remote) = connected(core)
         tap("toAudio", host, remote)
@@ -324,11 +324,11 @@ final class DynamicPagesTests: XCTestCase {
 
         tap(DynamicSlot.audioMenu(0).controlID, host, remote)
         XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.audioMenuPageID)
-        XCTAssertEqual(state(remote, .audioMenuTitle)?.title, "Müzik")
+        XCTAssertEqual(state(remote, .audioMenuTitle)?.title, "Music")
         XCTAssertEqual(state(remote, .audioMenuPlayPause)?.badge, DynamicText.playing)
         XCTAssertEqual(state(remote, .audioMenuDevice(0))?.title, DynamicText.systemOutput)
         XCTAssertEqual(state(remote, .audioMenuDevice(0))?.badge, DynamicText.selected)
-        XCTAssertEqual(state(remote, .audioMenuDevice(2))?.title, "Kulaklık")
+        XCTAssertEqual(state(remote, .audioMenuDevice(2))?.title, "Headphones")
         XCTAssertEqual(state(remote, .audioMenuDevice(3))?.hidden, true)
 
         let play = tap(DynamicSlot.audioMenuPlayPause.controlID, host, remote)
@@ -363,7 +363,7 @@ final class DynamicPagesTests: XCTestCase {
     func testMixrOffDisablesAudioControls() {
         let core = makeCore()
         let (_, remote) = connected(core)
-        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Müzik")
+        XCTAssertEqual(state(remote, .audioVolume(0))?.title, "Music")
         XCTAssertEqual(state(remote, .audioVolume(0))?.badge, MixrAPI.offBadge)
         XCTAssertEqual(state(remote, .audioMaster)?.enabled, false)
     }

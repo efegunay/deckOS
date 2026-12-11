@@ -31,7 +31,7 @@ struct TileView: View {
     let enabled: Bool
     /// The iPad is connected; a disconnected deck dims everything.
     let connected: Bool
-    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Dokunuş").
+    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Tap").
     var tap = false
     /// `down`, with the touch's start time when it was sent late.
     let onDown: (Double?) -> Void
@@ -150,7 +150,7 @@ struct TileView: View {
             Spacer(minLength: 0)
             ZStack {
                 UsageRing(value: value, mark: mark, color: color, lineWidth: max(8, diameter * 0.11))
-                Text(inside ? lines.main : "%\(Int((min(max(value, 0), 1) * 100).rounded()))")
+                Text(inside ? lines.main : "\(Int((min(max(value, 0), 1) * 100).rounded()))%")
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.text)
@@ -259,7 +259,7 @@ struct TileView: View {
                 if i > 0 { Divider().padding(.leading, 44) }
                 if row.info != nil, let onRowInfo {
                     InfoRowButton(row: row) { onRowInfo(row) }
-                        // A smart stack routes its classified taps by these frames (7.6 "Yığın").
+                        // A smart stack routes its classified taps by these frames (7.6 "Stack").
                         .anchorPreference(key: InfoRowFramesKey.self, value: .bounds) {
                             [i: InfoRowAnchor(bounds: $0, row: row)]
                         }
@@ -342,7 +342,7 @@ private struct InfoRowButton: View {
             )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Oturum ayrıntılarını gösterir")
+            .accessibilityHint("Shows session details")
             .accessibilityAction { action() }
     }
 

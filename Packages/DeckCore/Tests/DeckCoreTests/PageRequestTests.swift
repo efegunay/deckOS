@@ -43,7 +43,7 @@ extension DynamicPagesTests {
         XCTAssertEqual(pageShows(swipe(.next, host, remote).sent), [], "no wrap at the last page")
         XCTAssertEqual(pageShows(swipe(.previous, host, remote).sent), ["apps"])
         XCTAssertEqual(remote.view?.layout.currentPageID, "apps")
-        // "‹ Geri" still works after a swipe: history has the swiped pages.
+        // "‹ Back" still works after a swipe: history has the swiped pages.
         tap(DynamicSlot.appsBack.controlID, host, remote)
         XCTAssertEqual(remote.view?.layout.currentPageID, "audio")
     }
@@ -93,7 +93,7 @@ extension DynamicPagesTests {
 
     func testNoPageChangeWhileAFaderIsDragged() {
         let core = makeCore()
-        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Müzik", bundleID: "com.apple.Music",
+        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Music", bundleID: "com.apple.Music",
                                   volume: 0.3, muted: false)])
         let (host, remote) = connected(core)
         tap("toAudio", host, remote)

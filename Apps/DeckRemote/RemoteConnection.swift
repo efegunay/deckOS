@@ -56,8 +56,8 @@ final class RemoteConnection {
     /// the iPad, T3); from `pinHintAfter` on the status says what to do if the Mac's key changed.
     private var pinRejections = 0
     private static let pinHintAfter = 3
-    static let pinHint = "Bulunan Mac'in kimliği eşleşmiyor. Mac'e yeni sürüm kurduysan Ayarlar'dan "
-        + "\"Bu Mac'i unut\" ve yeniden eşleştir."
+    static let pinHint = "The Mac found does not match its pinned identity. If you installed a new version on the "
+        + "Mac, open Settings, tap \"Forget This Mac\" and pair again."
     /// Bonjour gets this long before the VPN address is tried.
     private static let bonjourHeadStart = 2.0
 
@@ -87,7 +87,7 @@ final class RemoteConnection {
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
-    static let actionFailedStatus = "Eylem Mac'te çalışmadı"
+    static let actionFailedStatus = "Action did not run on Mac"
 
     func start() {
         stopped = false
@@ -107,10 +107,10 @@ final class RemoteConnection {
     }
 
     /// - Parameter t: when the touch began, if not now (a stacked tile sends `down` late,
-    ///   protocol.md 7.6 "Yığın").
+    ///   protocol.md 7.6 "Stack").
     func press(controlID: String, event: KeyEvent, part: MediaPart? = nil, t: Double? = nil) {
         perform(session?.press(controlID: controlID, event: event, t: t ?? Self.now, part: part) ?? [])
-        // A press after silence checks the line at once (protocol.md 5.3 "Basışta yoklama").
+        // A press after silence checks the line at once (protocol.md 5.3 "Probe on press").
         if event == .down { perform(session?.probe(now: Self.now) ?? []) }
     }
 
@@ -148,7 +148,7 @@ final class RemoteConnection {
             triedLastEndpoint = true
             return connect(to: last, timeout: Self.lastEndpointTimeout)
         }
-        onEvent(.status(showPinHint ? Self.pinHint : "Mac aranıyor…"))
+        onEvent(.status(showPinHint ? Self.pinHint : "Looking for Mac…"))
         browser?.cancel()
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: DeckProtocol.bonjourServiceType, domain: nil),
                           using: .tcp)
@@ -178,7 +178,7 @@ final class RemoteConnection {
     private func connect(to endpoint: NWEndpoint, timeout: Int = connectTimeout) {
         browser?.cancel()
         browser = nil
-        onEvent(.status(showPinHint ? Self.pinHint : "Bağlanılıyor…"))
+        onEvent(.status(showPinHint ? Self.pinHint : "Connecting…"))
         pinRejected = false
         let c = NWConnection(to: endpoint, using: parameters(timeout: timeout))
         nw = c
@@ -240,7 +240,7 @@ final class RemoteConnection {
                               now: Self.now)
         session = s
         retryDelay = 0.5
-        onEvent(.status("Doğrulanıyor…"))
+        onEvent(.status("Verifying…"))
         perform(s.start())
         receive(c)
     }
@@ -290,7 +290,7 @@ final class RemoteConnection {
                     Self.lastEndpoints[target.hostID] = endpoint
                 }
                 triedLastEndpoint = false
-                onEvent(.status("Bağlı"))
+                onEvent(.status("Connected"))
             case .view(let v):
                 onEvent(.view(v))
             case .icon(let hash, let png):
@@ -312,12 +312,12 @@ final class RemoteConnection {
     private func fail(_ reason: RemoteFailure) {
         let message: String?
         switch reason {
-        case .authFailed: message = "Mac bu iPad'i tanımıyor. Yeniden eşleştir."
-        case .pairingRejected: message = "Eşleştirme reddedildi."
-        case .pairingClosed: message = "Mac'te eşleştirme kapalı ya da kodun süresi doldu."
-        case .hostMismatch: message = "Bulunan Mac eşleşilen Mac değil."
+        case .authFailed: message = "The Mac does not know this iPad. Pair again."
+        case .pairingRejected: message = "Pairing was denied."
+        case .pairingClosed: message = "Pairing is off on the Mac, or the code expired."
+        case .hostMismatch: message = "The Mac found is not the paired Mac."
         case .versionUnsupported(let hostIsOlder):
-            message = hostIsOlder ? "Mac'teki deckOS'u güncelle." : "iPad'deki deckOS'u güncelle."
+            message = hostIsOlder ? "Update deckOS on the Mac." : "Update deckOS on the iPad."
         case .busy, .protocolError, .timeout: message = nil   // retry
         }
         if let message {

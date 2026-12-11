@@ -12,10 +12,10 @@ final class NowPlayingTests: XCTestCase {
     // MARK: Reading the script output
 
     func testParsePlayingTrack() {
-        let s = NowPlayingSample.parse(app: .music, output: line("playing", "Gece Yarısı", "Liman", "Albüm",
+        let s = NowPlayingSample.parse(app: .music, output: line("playing", "Midnight", "Harbor", "Album",
                                                                   "214500", "160250"))
-        XCTAssertEqual(s, NowPlayingSample(app: .music, status: .playing, title: "Gece Yarısı", artist: "Liman",
-                                           album: "Albüm", duration: 214.5, position: 160.25))
+        XCTAssertEqual(s, NowPlayingSample(app: .music, status: .playing, title: "Midnight", artist: "Harbor",
+                                           album: "Album", duration: 214.5, position: 160.25))
     }
 
     func testParseStateOnlyAndOff() {
@@ -190,21 +190,21 @@ final class NowPlayingTests: XCTestCase {
     }
 
     func testMediaPatchCodingAndDiff() throws {
-        let old = ControlState(title: "Şimdi Çalıyor", media: .idle)
+        let old = ControlState(title: "Now Playing", media: .idle)
         let card = NowPlaying(title: "A", artist: "X", duration: 200, position: 10, playing: true, artworkHash: "h")
-        let new = ControlState(title: "Şimdi Çalıyor", media: card)
+        let new = ControlState(title: "Now Playing", media: card)
         let patch = ControlStatePatch(diff: old, new)
         XCTAssertEqual(patch.media, .set(card))
         let back = try JSONDecoder().decode(ControlStatePatch.self, from: JSONEncoder().encode(patch))
         XCTAssertEqual(old.applying(back), new)
-        XCTAssertEqual(ControlStatePatch(diff: new, ControlState(title: "Şimdi Çalıyor")).media, .delete)
+        XCTAssertEqual(ControlStatePatch(diff: new, ControlState(title: "Now Playing")).media, .delete)
     }
 
     // MARK: Host: tile state and card buttons
 
     func core() -> HostCore {
         HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: HostConfig(pages: [
-            PageConfig(pageID: "pano", title: "Pano", controls: [
+            PageConfig(pageID: "pano", title: "Dashboard", controls: [
                 ControlConfig(controlID: "np", kind: .key, col: 0, row: 0, colSpan: 2, rowSpan: 2,
                               show: .mediaNowPlaying),
                 ControlConfig(controlID: "other", kind: .key, col: 2, row: 0, show: .deckosConnection),
@@ -215,9 +215,9 @@ final class NowPlayingTests: XCTestCase {
     func testTileStateIdleThenPlaying() {
         let core = core()
         let idle = core.controlStates()["np"]
-        XCTAssertEqual(idle?.title, "Şimdi Çalıyor")
+        XCTAssertEqual(idle?.title, "Now Playing")
         XCTAssertEqual(idle?.media, .idle)
-        XCTAssertEqual(idle?.subtitle, "Çalan yok\nMüzik ya da Spotify")
+        XCTAssertEqual(idle?.subtitle, "Nothing playing\nMusic or Spotify")
         XCTAssertNil(idle?.value)
         XCTAssertTrue(core.appsMissingIcons.isSuperset(of: ["com.apple.Music", "com.spotify.client"]))
 

@@ -304,14 +304,14 @@ extension DashboardState {
     /// `claude.offMac` (protocol.md 7.6, security.md 5.17).
     func offMacState(title: String) -> ControlState {
         guard let e = offMac.estimate(now: now, timeZone: timeZone, tokensPerDollar: localTokensPerDollar()) else {
-            return ControlState(title: title, subtitle: "Veri bekleniyor")
+            return ControlState(title: title, subtitle: "Waiting for data")
         }
-        let percents = "Bugün %\(Int(e.todayPercent.rounded())) · pencere %\(Int(e.windowPercent.rounded()))"
+        let percents = "Today \(Int(e.todayPercent.rounded()))% · window \(Int(e.windowPercent.rounded()))%"
         guard let usd = e.todayUSD else {
-            return ControlState(title: title, subtitle: "\(percents)\nKalibrasyon bekleniyor")
+            return ControlState(title: title, subtitle: "\(percents)\nWaiting for calibration")
         }
         var first = "~" + Self.dollars(usd)
-        if let tokens = e.todayTokens { first += " · ~\(Self.count(tokens)) token" }
+        if let tokens = e.todayTokens { first += " · ~\(Self.count(tokens)) tokens" }
         return ControlState(title: title, subtitle: "\(first)\n\(percents)")
     }
 }

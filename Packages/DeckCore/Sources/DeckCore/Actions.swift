@@ -131,7 +131,7 @@ public enum Action: Equatable, Sendable {
     }
 
     /// The action runs once on `down` and nothing happens on `up`, so the remote may wait to
-    /// tell a tap from a swipe (protocol.md 6.1 "Dokunuş", `ControlLayout.tap`). A held action
+    /// tell a tap from a swipe (protocol.md 6.1 "Tap", `ControlLayout.tap`). A held action
     /// (one that stops on `up`) must return false here.
     public var runsOnce: Bool {
         switch kind {

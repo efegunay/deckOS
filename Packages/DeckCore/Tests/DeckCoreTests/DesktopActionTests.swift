@@ -26,7 +26,7 @@ final class DesktopActionTests: XCTestCase {
         XCTAssertFalse(Action.openApp(bundleID: String(repeating: "a", count: 256)).hasValidFields)
 
         XCTAssertTrue(Action.appleShortcut(name: "Işıkları kapat").hasValidFields)
-        XCTAssertTrue(Action.appleShortcut(name: "Salon - film modu").hasValidFields)
+        XCTAssertTrue(Action.appleShortcut(name: "Living room - movie mode").hasValidFields)
         XCTAssertFalse(Action.appleShortcut(name: "").hasValidFields)
         XCTAssertFalse(Action.appleShortcut(name: "--input-path").hasValidFields)
         XCTAssertFalse(Action.appleShortcut(name: "-i").hasValidFields)

@@ -56,19 +56,19 @@ final class ClaudePermissionServer {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
         } catch {
-            return fail("Soket klasörü oluşturulamadı.")
+            return fail("Could not create the socket folder.")
         }
         // The folder must be a real folder of this user (not a link), and 0700.
         var info = stat()
         guard lstat(dir, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR, info.st_uid == getuid() else {
-            return fail("Soket klasörü bu kullanıcıya ait değil.")
+            return fail("The socket folder does not belong to this user.")
         }
         _ = chmod(dir, 0o700)
 
         // Stale socket rule (security.md 5.5, 8).
         let state: ClaudePermission.SocketPathState
         if lstat(path, &info) != 0 {
-            guard errno == ENOENT else { return fail("Soket yolu okunamadı.") }
+            guard errno == ENOENT else { return fail("Could not read the socket path.") }
             state = .missing
         } else if (info.st_mode & S_IFMT) != S_IFSOCK {
             state = .notSocket
@@ -81,17 +81,17 @@ final class ClaudePermissionServer {
             return fail(reason)
         case .removeStaleThenCreate:
             log.notice("removing a stale Claude permission socket")
-            guard unlink(path) == 0 else { return fail("Eski soket silinemedi.") }
+            guard unlink(path) == 0 else { return fail("Could not delete the old socket.") }
         case .create:
             break
         }
 
         let s = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard s >= 0 else { return fail("Soket açılamadı.") }
+        guard s >= 0 else { return fail("Could not open the socket.") }
         _ = fcntl(s, F_SETFD, FD_CLOEXEC)
         guard var address = Self.socketAddress(path) else {
             Darwin.close(s)
-            return fail("Soket yolu çok uzun (104 bayt sınırı).")
+            return fail("Socket path too long (104-byte limit).")
         }
         // 0600 from the start: no moment in which another user could connect.
         let oldMask = umask(0o177)
@@ -103,7 +103,7 @@ final class ClaudePermissionServer {
         umask(oldMask)
         guard bound == 0, chmod(path, 0o600) == 0, Darwin.listen(s, 8) == 0 else {
             Darwin.close(s)
-            return fail("Soket açılamadı.")
+            return fail("Could not open the socket.")
         }
         _ = fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK)
         listenFD = s
@@ -142,7 +142,7 @@ final class ClaudePermissionServer {
 
     private func fail(_ reason: String) {
         log.error("Claude permission socket off: \(reason, privacy: .public)")
-        failure = "Claude izin soruları kapalı: \(reason)"
+        failure = "Claude permission prompts are off: \(reason)"
         onFailureChange()
     }
 

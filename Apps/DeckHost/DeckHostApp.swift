@@ -20,11 +20,11 @@ struct DeckHostApp: App {
                 .accessibilityLabel("deckOS")
         }
         .menuBarExtraStyle(.window)
-        Window("Cihaz eşleştir", id: "pair") {
+        Window("Pair Device", id: "pair") {
             PairingView(controller: controller)
         }
         .windowResizability(.contentSize)
-        Window("Otomatik sayfalar", id: "autoPages") {
+        Window("Automatic Pages", id: "autoPages") {
             AutoPagesView(controller: controller)
         }
         .windowResizability(.contentSize)
@@ -32,7 +32,7 @@ struct DeckHostApp: App {
 }
 
 final class HostController: ObservableObject {
-    @Published var status = "Başlatılıyor…"
+    @Published var status = "Starting…"
     @Published var devices: [PairedDevice] = []
     @Published var invite: PairingInvite?
     /// The VPN address put in the QR (`a`, protocol.md 10), if VPN access is on.
@@ -73,7 +73,7 @@ final class HostController: ObservableObject {
     @Published var claudeChannelCount = 0
     @Published var claudeChannelNote: String?
     /// Automatic page rules and the idle return as the running config has them (config.md
-    /// "Otomatik sayfa"), the pages they may show, and why the last edit was refused.
+    /// "Automatic Pages"), the pages they may show, and why the last edit was refused.
     @Published var autoPageRules: [AutoPageRule] = []
     @Published var autoPageTargets: [PageConfig] = []
     @Published var idleHomeMinutes = AutoPages.defaultIdleHomeMinutes
@@ -99,7 +99,7 @@ final class HostController: ObservableObject {
             server.onEvent = { [weak self] in self?.handle($0) }
             self.server = server
             devices = core.registry.devices
-            status = devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı"
+            status = devices.isEmpty ? "No paired devices" : "Off"
             server.start()
             updatePermissions()
             updateRemoteAccess()
@@ -107,13 +107,13 @@ final class HostController: ObservableObject {
             updateWeather()
             updateAutoPages()
             updateLoginItem()
-            // Opened outside launchd while "Girişte aç" is on: let launchd's copy take over
+            // Opened outside launchd while "Open at Login" is on: let launchd's copy take over
             // once this one has launched (security.md 14.1).
             DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() }
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
-            status = "Host anahtarı hazırlanamadı: \(error)"
+            status = "Could not prepare the host key: \(error)"
         }
     }
 
@@ -203,7 +203,7 @@ final class HostController: ObservableObject {
         do {
             try HostStore.saveConfig(config)
         } catch {
-            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            configError = "Could not save the setting: \(error.localizedDescription)"
             return updateRemoteAccess()
         }
         server.replaceConfig(config)
@@ -232,7 +232,7 @@ final class HostController: ObservableObject {
         do {
             try HostStore.saveConfig(config)
         } catch {
-            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            configError = "Could not save the setting: \(error.localizedDescription)"
             return updateWeather()
         }
         server.replaceConfig(config)
@@ -247,9 +247,9 @@ final class HostController: ObservableObject {
         obsStatus = server?.obsStatus
     }
 
-    // MARK: Automatic pages (config.md "Otomatik sayfa", protocol.md 7.3)
+    // MARK: Automatic pages (config.md "Automatic Pages", protocol.md 7.3)
 
-    /// A change from the "Otomatik sayfalar" window. Saved in `config.json` the same way as the
+    /// A change from the "Automatic Pages" window. Saved in `config.json` the same way as the
     /// VPN switch: the file is read again and only `autoPages` / `idleHomeMinutes` change, so a
     /// file that does not load is never overwritten. If the file's rules are not the ones the
     /// window shows (edited by hand, not reloaded), nothing is written.
@@ -261,12 +261,12 @@ final class HostController: ObservableObject {
             loaded = try HostStore.readConfigFile()
         } catch {
             configError = HostStore.describe(error)
-            autoPageError = "config.json okunamadı: \(HostStore.describe(error))"
+            autoPageError = "Could not read config.json: \(HostStore.describe(error))"
             return updateAutoPages()
         }
         configError = nil
         guard loaded.autoPages == autoPageRules else {
-            autoPageError = "config.json elle değişmiş; önce Yeniden yükle."
+            autoPageError = "config.json was edited by hand; Reload first."
             return updateAutoPages()
         }
         let config: HostConfig
@@ -279,7 +279,7 @@ final class HostController: ObservableObject {
         do {
             try HostStore.saveConfig(config)
         } catch {
-            autoPageError = "Kaydedilemedi: \(error.localizedDescription)"
+            autoPageError = "Could not save: \(error.localizedDescription)"
             return updateAutoPages()
         }
         autoPageError = nil
@@ -298,11 +298,11 @@ final class HostController: ObservableObject {
 
     private static func describe(_ error: AutoPageEditError?) -> String {
         switch error {
-        case .tooManyRules?: return "En fazla \(AutoPages.maxRules) kural olabilir."
-        case .unknownPage(let page)?: return "Sayfa bulunamadı: \(page)"
-        case .badApp?: return "Uygulama seç ya da paket kimliği yaz (ör. us.zoom.xos)."
-        case .duplicate?: return "Bu koşul için zaten bir kural var."
-        case .badIndex?, .badMinutes?, nil: return "Değişiklik yapılamadı."
+        case .tooManyRules?: return "At most \(AutoPages.maxRules) rules are allowed."
+        case .unknownPage(let page)?: return "Page not found: \(page)"
+        case .badApp?: return "Choose an app or enter a bundle ID (e.g. us.zoom.xos)."
+        case .duplicate?: return "There is already a rule for this condition."
+        case .badIndex?, .badMinutes?, nil: return "Could not make the change."
         }
     }
 
@@ -336,7 +336,7 @@ final class HostController: ObservableObject {
         do {
             try HostStore.saveConfig(config)
         } catch {
-            configError = "Ayar kaydedilemedi: \(error.localizedDescription)"
+            configError = "Could not save the setting: \(error.localizedDescription)"
             return updateClaudeApprovals()
         }
         server.replaceConfig(config)
@@ -384,31 +384,31 @@ final class HostController: ObservableObject {
     /// Copies a `curl` example for push tiles; `renew` writes a new token first (security.md 5.11).
     func copyPushExample(renew: Bool = false) {
         guard let example = server?.pushExample(renew: renew) else {
-            pushNote = "Token dosyası yazılamadı."
+            pushNote = "Could not write the token file."
             return
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(example, forType: .string)
-        pushNote = renew ? "Yeni token yazıldı, örnek panoda. Eski token artık çalışmaz."
-            : "curl örneği panoda. Token: ~/Library/Application Support/deckOS/push-auth"
+        pushNote = renew ? "New token written, example on the clipboard. The old token no longer works."
+            : "curl example on the clipboard. Token: ~/Library/Application Support/deckOS/push-auth"
     }
 
     /// Asks for the OBS WebSocket password in a secure field and stores it in the Keychain
     /// (security.md 5.12). An empty answer deletes it.
     func askOBSPassword() {
         let alert = NSAlert()
-        alert.messageText = "OBS WebSocket parolası"
-        alert.informativeText = "OBS → Araçlar → WebSocket Sunucu Ayarları'ndaki parola. Keychain'de saklanır; "
-            + "güçlü bir parola kullan."
+        alert.messageText = "OBS WebSocket Password"
+        alert.informativeText = "The password in OBS → Tools → WebSocket Server Settings. Stored in the Keychain; "
+            + "use a strong password."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         alert.accessoryView = field
-        alert.addButton(withTitle: "Kaydet")
-        alert.addButton(withTitle: "Vazgeç")
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard OBSPassword.save(field.stringValue) else {
-            obsStatus = "Parola Keychain'e yazılamadı"
+            obsStatus = "Could not save the password to the Keychain"
             return
         }
         server?.obsPasswordChanged()
@@ -428,9 +428,9 @@ final class HostController: ObservableObject {
             let setting = try ClaudeBridge.install()
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(setting, forType: .string)
-            claudeBridgeNote = "Ayar panoya kopyalandı: ~/.claude/settings.json içine ekle."
+            claudeBridgeNote = "Setting copied to the clipboard: add it to ~/.claude/settings.json."
         } catch {
-            claudeBridgeNote = "Köprü yazılamadı: \(error.localizedDescription)"
+            claudeBridgeNote = "Could not write the bridge: \(error.localizedDescription)"
         }
     }
 
@@ -443,7 +443,7 @@ final class HostController: ObservableObject {
             + "alias claude-deck='claude --dangerously-load-development-channels server:deckos'\n"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines, forType: .string)
-        let note = "Komutlar panoya kopyalandı: Terminal'de çalıştır, alias'ı ~/.zshrc'ye ekle."
+        let note = "Commands copied to the clipboard: run them in Terminal and add the alias to ~/.zshrc."
         claudeChannelNote = note
         // The note gives way to the live state (sessions, errors) after a while.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
@@ -471,7 +471,7 @@ final class HostController: ObservableObject {
         case .devicesChanged: devices = server?.core.registry.devices ?? []
         case .connectionsChanged: connectedIDs = server?.connectedDeviceIDs ?? []
         case .listening(let on):
-            status = on ? "Dinleniyor" : (devices.isEmpty ? "Eşleşmiş cihaz yok" : "Kapalı")
+            status = on ? "Listening" : (devices.isEmpty ? "No paired devices" : "Off")
         case .pairingClosed:
             // The 120 s window ended: hide the QR so an expired code is not shown.
             invite = nil
@@ -548,14 +548,14 @@ struct HostPanel: View {
 
     private var statusText: String {
         let n = controller.connectedIDs.count
-        return n > 0 ? "\(n) iPad bağlı" : controller.status
+        return n > 0 ? "\(n) iPad\(n == 1 ? "" : "s") connected" : controller.status
     }
 
     @ViewBuilder private var warnings: some View {
         if let error = controller.configError {
             PanelRow(symbol: "exclamationmark.triangle.fill", tint: .red,
-                     title: "config.json yüklenmedi", subtitle: error) {
-                Button("Düzenle…") { controller.editConfig() }
+                     title: "config.json Not Loaded", subtitle: error) {
+                Button("Edit…") { controller.editConfig() }
             }
             .modifier(Grouped())
         }
@@ -564,16 +564,16 @@ struct HostPanel: View {
                 .modifier(Grouped())
         }
         if controller.missingPermissions.contains(.accessibility) {
-            PanelRow(symbol: "hand.raised.fill", tint: .orange, title: "Erişilebilirlik izni gerekli",
-                     subtitle: "Kısayol, medya tuşları, ekran kilidi ve pencere taşıma için.") {
-                Button("İzin ver…") { controller.requestAccessibility() }
+            PanelRow(symbol: "hand.raised.fill", tint: .orange, title: "Accessibility Permission Needed",
+                     subtitle: "For shortcuts, media keys, screen lock and moving windows.") {
+                Button("Allow…") { controller.requestAccessibility() }
             }
             .modifier(Grouped())
         }
         if controller.missingPermissions.contains(.automation) {
-            PanelRow(symbol: "gearshape.2.fill", tint: .orange, title: "Otomasyon izni",
-                     subtitle: "Kapat, yeniden başlat ve oturumu kapat ilk kullanımda ister.") {
-                Button("Ayarları aç…") { controller.openAutomationSettings() }
+            PanelRow(symbol: "gearshape.2.fill", tint: .orange, title: "Automation Permission",
+                     subtitle: "Shut Down, Restart and Log Out ask for it on first use.") {
+                Button("Open Settings…") { controller.openAutomationSettings() }
             }
             .modifier(Grouped())
         }
@@ -581,10 +581,10 @@ struct HostPanel: View {
 
     private var devicesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Cihazlar")
+            SectionTitle("Devices")
             VStack(spacing: 0) {
                 if controller.devices.isEmpty {
-                    PanelRow(symbol: "ipad", tint: .gray, title: "Eşleşmiş cihaz yok")
+                    PanelRow(symbol: "ipad", tint: .gray, title: "No paired devices")
                 }
                 ForEach(Array(controller.devices.enumerated()), id: \.element.deviceID) { i, device in
                     if i > 0 { Divider().padding(.leading, 36) }
@@ -594,7 +594,7 @@ struct HostPanel: View {
             .modifier(Grouped())
             HStack {
                 Spacer()
-                Button("Cihaz eşleştir…") {
+                Button("Pair Device…") {
                     controller.startPairing()
                     openWindow(id: "pair")
                     NSApp.activate(ignoringOtherApps: true)
@@ -607,10 +607,10 @@ struct HostPanel: View {
         let connected = controller.connectedIDs.contains(device.deviceID)
         if confirmRemove == device.deviceID {
             HStack(spacing: 8) {
-                Text("“\(device.name)” kaldırılsın mı?").lineLimit(1)
+                Text("Remove “\(device.name)”?").lineLimit(1)
                 Spacer()
-                Button("Vazgeç") { confirmRemove = nil }
-                Button("Kaldır", role: .destructive) {
+                Button("Cancel") { confirmRemove = nil }
+                Button("Remove", role: .destructive) {
                     confirmRemove = nil
                     controller.remove(device)
                 }
@@ -619,7 +619,7 @@ struct HostPanel: View {
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 PanelRow(symbol: "ipad", tint: connected ? .blue : .gray, title: device.name,
-                         subtitle: connected ? "Bağlı" : lastSeen(device)) {
+                         subtitle: connected ? "Connected" : lastSeen(device)) {
                     Button {
                         confirmRemove = device.deviceID
                     } label: {
@@ -627,12 +627,12 @@ struct HostPanel: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Bu cihazı kaldır")
-                    .accessibilityLabel("\(device.name) kaldır")
+                    .help("Remove this device")
+                    .accessibilityLabel("Remove \(device.name)")
                 }
                 // Per device, off for a new device (security.md 5.5, 5.16): a second paired iPad
                 // (e.g. a family member's) cannot approve commands or send replies unless marked.
-                Toggle("Claude'a cevap verebilir", isOn: Binding(
+                Toggle("Can Reply to Claude", isOn: Binding(
                     get: { device.claudeApprovals }, set: { controller.setClaudeApprovals(device, $0) }))
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
@@ -644,19 +644,19 @@ struct HostPanel: View {
     }
 
     private func lastSeen(_ device: PairedDevice) -> String {
-        guard let date = device.lastSeen else { return "Hiç bağlanmadı" }
+        guard let date = device.lastSeen else { return "Never connected" }
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "tr_TR")
+        f.locale = Locale(identifier: "en_US")
         f.unitsStyle = .short
         return f.localizedString(for: date, relativeTo: Date())
     }
 
     private var remoteAccessSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Uzaktan erişim")
-            PanelRow(symbol: "network", tint: .blue, title: "VPN üzerinden erişime izin ver",
+            SectionTitle("Remote Access")
+            PanelRow(symbol: "network", tint: .blue, title: "Allow Access over VPN",
                      subtitle: vpnNote) {
-                Toggle("VPN üzerinden erişime izin ver", isOn: Binding(
+                Toggle("Allow Access over VPN", isOn: Binding(
                     get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -668,21 +668,21 @@ struct HostPanel: View {
 
     /// What the VPN row says under its title (security.md 9).
     private var vpnNote: String {
-        guard controller.allowVPN else { return "Kapalı" }
-        let scripts = "Uzaktan bağlantılarda betikler kapalı."
+        guard controller.allowVPN else { return "Off" }
+        let scripts = "Scripts are off on remote connections."
         if controller.fixedPortUnavailable {
-            return "Port \(String(DeckProtocol.port)) kullanımda; uzaktan erişim çalışmaz. \(scripts)"
+            return "Port \(String(DeckProtocol.port)) is in use; remote access does not work. \(scripts)"
         }
-        if let address = controller.vpnAddress { return "Uzak adres: \(address). \(scripts)" }
-        return "Tailscale adresi bulunamadı. Tailscale açık mı? \(scripts)"
+        if let address = controller.vpnAddress { return "Remote address: \(address). \(scripts)" }
+        return "No Tailscale address found. Is Tailscale on? \(scripts)"
     }
 
     private var displaysSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Ekranlar")
+            SectionTitle("Displays")
             // Names to use in `app.open` `display` (config.md).
             PanelRow(symbol: "display", tint: .gray,
-                     title: controller.displayNames.isEmpty ? "Ekran yok"
+                     title: controller.displayNames.isEmpty ? "No displays"
                          : controller.displayNames.joined(separator: ", "))
                 .textSelection(.enabled)
                 .modifier(Grouped())
@@ -695,22 +695,22 @@ struct HostPanel: View {
             SectionTitle("OBS")
             PanelRow(symbol: "video.fill", tint: .purple, title: "OBS WebSocket",
                      subtitle: controller.obsStatus) {
-                Button("OBS parolasını gir…") { controller.askOBSPassword() }
+                Button("Enter OBS Password…") { controller.askOBSPassword() }
             }
             .modifier(Grouped())
         }
     }
 
-    /// Automatic page rules (config.md "Otomatik sayfa"): edited in their own window.
+    /// Automatic page rules (config.md "Automatic Pages"): edited in their own window.
     private var autoPagesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Otomatik sayfalar")
+            SectionTitle("Automatic Pages")
             PanelRow(symbol: "rectangle.stack.fill", tint: .blue,
-                     title: controller.autoPageRules.isEmpty ? "Kural yok"
-                         : "\(controller.autoPageRules.count) kural",
-                     subtitle: controller.idleHomeMinutes == 0 ? "İlk sayfaya dönüş kapalı"
-                         : "\(controller.idleHomeMinutes) dk dokunulmazsa ilk sayfa") {
-                Button("Düzenle…") {
+                     title: controller.autoPageRules.isEmpty ? "No rules"
+                         : "\(controller.autoPageRules.count) rule\(controller.autoPageRules.count == 1 ? "" : "s")",
+                     subtitle: controller.idleHomeMinutes == 0 ? "Return to first page is off"
+                         : "First page after \(controller.idleHomeMinutes) min untouched") {
+                Button("Edit…") {
                     controller.updateAutoPages()
                     openWindow(id: "autoPages")
                     NSApp.activate(ignoringOtherApps: true)
@@ -723,36 +723,36 @@ struct HostPanel: View {
     /// The weather tile's city (security.md 5.7): typed here, sent only to Open-Meteo.
     private var weatherSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Hava durumu")
-            PanelRow(symbol: "cloud.sun.fill", tint: .blue, title: "Şehir",
-                     subtitle: controller.weatherError ?? "Open-Meteo'dan, 30 dakikada bir") {
+            SectionTitle("Weather")
+            PanelRow(symbol: "cloud.sun.fill", tint: .blue, title: "City",
+                     subtitle: controller.weatherError ?? "From Open-Meteo, every 30 minutes") {
                 CityField(city: controller.weatherCity) { controller.setWeatherCity($0) }
             }
             .modifier(Grouped())
         }
     }
 
-    /// Pano tiles read Claude Code's status line through this bridge (protocol.md 7.6).
+    /// Dashboard tiles read Claude Code's status line through this bridge (protocol.md 7.6).
     private var claudeSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code köprüsü",
+            PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code Bridge",
                      subtitle: controller.claudeBridgeNote) {
-                Button("Kur…") { controller.installClaudeBridge() }
+                Button("Set Up…") { controller.installClaudeBridge() }
             }
             // Push tiles (security.md 5.11): local scripts only, token in push-auth.
-            PanelRow(symbol: "arrow.down.to.line", tint: .purple, title: "İtilen değerler",
-                     subtitle: controller.pushNote ?? "Betikler 127.0.0.1:4318'e değer iter") {
-                Menu("Örnek") {
-                    Button("İtme örneğini kopyala") { controller.copyPushExample() }
-                    Button("Token'ı yenile") { controller.copyPushExample(renew: true) }
+            PanelRow(symbol: "arrow.down.to.line", tint: .purple, title: "Pushed Values",
+                     subtitle: controller.pushNote ?? "Scripts push values to 127.0.0.1:4318") {
+                Menu("Example") {
+                    Button("Copy Push Example") { controller.copyPushExample() }
+                    Button("Renew Token") { controller.copyPushExample(renew: true) }
                 }
                 .fixedSize()
             }
             // security.md 5.5: off by default; only devices marked in the list above get prompts,
             // never over VPN. Any error leaves the question in the terminal.
             PanelRow(symbol: "checkmark.shield.fill", tint: .orange,
-                     title: "Claude izin sorularını iPad'e gönder", subtitle: claudeApprovalsNote) {
-                Toggle("Claude izin sorularını iPad'e gönder", isOn: Binding(
+                     title: "Send Claude Permission Prompts to iPad", subtitle: claudeApprovalsNote) {
+                Toggle("Send Claude Permission Prompts to iPad", isOn: Binding(
                     get: { controller.claudeApprovals }, set: { controller.setClaudeApprovals($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -761,9 +761,9 @@ struct HostPanel: View {
             // security.md 5.16: off by default; fixed texts from config.json, marked devices only,
             // never over VPN; sessions must start with `claude-deck`.
             PanelRow(symbol: "text.bubble.fill", tint: .orange,
-                     title: "Claude'a cevaplara izin ver", subtitle: claudeRepliesNote) {
-                Button("Kur…") { controller.copyClaudeChannelSetup() }
-                Toggle("Claude'a cevaplara izin ver", isOn: Binding(
+                     title: "Allow Replies to Claude", subtitle: claudeRepliesNote) {
+                Button("Set Up…") { controller.copyClaudeChannelSetup() }
+                Toggle("Allow Replies to Claude", isOn: Binding(
                     get: { controller.claudeReplies }, set: { controller.setClaudeReplies($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -776,35 +776,37 @@ struct HostPanel: View {
     /// What the replies row says under its title (security.md 5.16).
     private var claudeRepliesNote: String {
         if let note = controller.claudeChannelNote { return note }
-        guard controller.claudeReplies else { return "Kapalı" }
+        guard controller.claudeReplies else { return "Off" }
         if let error = controller.claudeChannelError { return error }
         if !controller.devices.contains(where: \.claudeApprovals) {
-            return "Hiçbir cihaz işaretli değil; Cihazlar listesinde işaretle."
+            return "No device is marked; mark one in the Devices list."
         }
         switch controller.claudeChannelCount {
-        case 0: return "Açık oturum yok: Claude Code'u claude-deck ile başlat. VPN'de kapalı."
-        default: return "\(controller.claudeChannelCount) oturum bağlı. VPN'de kapalı."
+        case 0: return "No open session: start Claude Code with claude-deck. Off over VPN."
+        default:
+            let n = controller.claudeChannelCount
+            return "\(n) session\(n == 1 ? "" : "s") connected. Off over VPN."
         }
     }
 
     /// What the approvals row says under its title (security.md 5.5).
     private var claudeApprovalsNote: String {
-        guard controller.claudeApprovals else { return "Kapalı" }
+        guard controller.claudeApprovals else { return "Off" }
         if let error = controller.claudePermissionError { return error }
-        let rule = "Bash ve WebFetch onaylanabilir; dosya araçları yalnızca reddedilir. VPN'de kapalı."
+        let rule = "Bash and WebFetch can be approved; file tools can only be denied. Off over VPN."
         if !controller.devices.contains(where: \.claudeApprovals) {
-            return "Hiçbir cihaz işaretli değil; Cihazlar listesinde işaretle. " + rule
+            return "No device is marked; mark one in the Devices list. " + rule
         }
         return rule
     }
 
     /// "Open at login" (LoginItem.swift). Disabled for a copy outside an Applications folder.
     private var generalSection: some View {
-        PanelRow(symbol: "power", tint: .green, title: "Girişte aç", subtitle: loginItemNote) {
+        PanelRow(symbol: "power", tint: .green, title: "Open at Login", subtitle: loginItemNote) {
             if controller.loginItem == .needsApproval {
-                Button("Ayarlar…") { controller.openLoginItemSettings() }
+                Button("Settings…") { controller.openLoginItemSettings() }
             } else {
-                Toggle("Girişte aç", isOn: Binding(
+                Toggle("Open at Login", isOn: Binding(
                     get: { controller.loginItem == .on }, set: { controller.setLoginItem($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -818,19 +820,19 @@ struct HostPanel: View {
     private var loginItemNote: String? {
         if let error = controller.loginItemError { return error }
         switch controller.loginItem {
-        case .on: return "Girişte ve çökerse deckOS kendiliğinden açılır."
+        case .on: return "deckOS opens by itself at login and after a crash."
         case .off: return nil
-        case .needsApproval: return "Sistem Ayarları → Genel → Giriş Öğeleri'nde DeckHost'u aç."
-        case .notInstalled: return "Yalnızca kurulu kopyada: scripts/install-host.sh ile kur."
+        case .needsApproval: return "Turn on DeckHost in System Settings → General → Login Items."
+        case .notInstalled: return "Installed copy only: install with scripts/install-host.sh."
         }
     }
 
     private var footer: some View {
         VStack(spacing: 0) {
-            MenuRow(title: "Yapılandırmayı aç…") { controller.editConfig() }
-            MenuRow(title: "Yeniden yükle", shortcut: "⌘R") { controller.reloadConfig() }
+            MenuRow(title: "Open Configuration…") { controller.editConfig() }
+            MenuRow(title: "Reload", shortcut: "⌘R") { controller.reloadConfig() }
                 .keyboardShortcut("r")
-            MenuRow(title: "deckOS’tan çık", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
+            MenuRow(title: "Quit deckOS", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
     }
@@ -943,26 +945,26 @@ struct PairingView: View {
     var body: some View {
         VStack(spacing: 16) {
             if let p = controller.pending {
-                Text("“\(p.deviceName)” eklensin mi?").font(.title2)
-                Text("iPad'deki kod bununla aynı olmalı:")
+                Text("Add “\(p.deviceName)”?").font(.title2)
+                Text("The code on the iPad must match this one:")
                 Text("\(String(p.sas.prefix(3))) \(String(p.sas.suffix(3)))")
                     .font(.system(size: 40, weight: .semibold, design: .monospaced))
                 HStack {
-                    Button("Reddet") { controller.answer(accept: false) }
-                    Button("Ekle") { controller.answer(accept: true) }.keyboardShortcut(.defaultAction)
+                    Button("Deny") { controller.answer(accept: false) }
+                    Button("Add") { controller.answer(accept: true) }.keyboardShortcut(.defaultAction)
                 }
             } else if let invite = controller.invite {
-                Text("iPad'de deckOS ile bu kodu okut").font(.title2)
+                Text("Scan this code with deckOS on the iPad").font(.title2)
                 if let image = qrImage(invite.uri(address: controller.inviteAddress)) {
                     Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
                 }
-                Text("Kod 2 dakika geçerli ve tek kullanımlık.").foregroundStyle(.secondary)
-                Button("İptal") { controller.stopPairing() }
+                Text("The code is valid for 2 minutes and works once.").foregroundStyle(.secondary)
+                Button("Cancel") { controller.stopPairing() }
             } else if let name = controller.pairedName {
-                Text("“\(name)” eşleşti.").font(.title2)
+                Text("“\(name)” is paired.").font(.title2)
             } else {
-                Text("Eşleştirme kapalı.")
-                Button("Yeni kod oluştur") { controller.startPairing() }
+                Text("Pairing is off.")
+                Button("New Code") { controller.startPairing() }
             }
         }
         .padding(24)
@@ -992,7 +994,7 @@ private struct CityField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Şehir", text: $text)
+        TextField("City", text: $text)
             .textFieldStyle(.roundedBorder)
             .controlSize(.small)
             .frame(width: 120)

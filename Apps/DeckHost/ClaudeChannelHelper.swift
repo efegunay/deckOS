@@ -142,7 +142,7 @@ enum DeckHostMain {
         if CommandLine.arguments.dropFirst().first == ClaudeChannelHelper.argument {
             ClaudeChannelHelper.run()
         }
-        // One DeckHost, and launchd's copy when "Girişte aç" is on (security.md 14.1).
+        // One DeckHost, and launchd's copy when "Open at Login" is on (security.md 14.1).
         HostLaunch.prepare()
         DeckHostApp.main()
     }

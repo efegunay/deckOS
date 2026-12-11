@@ -4,7 +4,7 @@ import os
 
 /// One running DeckHost, and launchd restarts it after a crash (security.md 14.1).
 ///
-/// With "Girişte aç" on, DeckHost runs as a per-user launch agent (`LoginItem`, plist in
+/// With "Open at Login" on, DeckHost runs as a per-user launch agent (`LoginItem`, plist in
 /// Contents/Library/LaunchAgents): `KeepAlive` with `SuccessfulExit` false starts it again after
 /// a crash or a kill, and a normal quit (menu, ⌘Q, SIGTERM) exits 0 so it stays closed. Only an
 /// installed copy takes part; a build run from Xcode starts as it always did.

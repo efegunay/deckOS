@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Night clock (Pano item 5): between 22:00 and 07:00, after 2 minutes without a touch, the
+/// Night clock (Dashboard item 5): between 22:00 and 07:00, after 2 minutes without a touch, the
 /// deck gives way to a dim clock like the Lock Screen / StandBy night view. A tap wakes the
 /// deck and is not passed to the key below. Display only, nothing is sent to the Mac (K1).
 /// The Mac still changes pages under it (protocol.md 7.3); a Claude prompt card hides it.
@@ -48,7 +48,7 @@ struct NightClockOverlay: View {
         .contentShape(Rectangle())
         .onTapGesture { lastTouch = Date() }
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Deck'i göstermek için dokun")
+        .accessibilityHint("Tap to show the deck")
     }
 
     /// A fixed small offset per minute, within ±16 points.

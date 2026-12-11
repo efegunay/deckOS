@@ -5,7 +5,7 @@ import Foundation
 // a key (K1). DeckHost runs itself as the channel's stdio MCP server (`--claude-channel`) and
 // the host picks the target session among the connected helpers.
 
-/// The reply text rule (security.md 5.16 "Metin kuralı"): checked when the config loads and
+/// The reply text rule (security.md 5.16 "Text rule"): checked when the config loads and
 /// again in the helper. Nothing invisible can ride along with a visible reply.
 public enum ClaudeReplyText {
     public static let maxScalars = 500
@@ -61,7 +61,7 @@ public struct ClaudeChannel: Equatable, Sendable {
     }
 }
 
-/// The connected helpers and the chosen target (security.md 5.16 "Hedef oturum").
+/// The connected helpers and the chosen target (security.md 5.16 "The target session is chosen on the host").
 public struct ClaudeChannelRegistry: Equatable, Sendable {
     public static let maxChannels = 16
     /// One reply per session per 3 s.
@@ -118,7 +118,7 @@ public struct ClaudeChannelRegistry: Equatable, Sendable {
 
     /// `→ deckOS`, or `→ deckOS (2)` for the second candidate with the same folder name.
     public func label(_ channel: ClaudeChannel) -> String {
-        let name = channel.folder ?? "Adsız oturum"
+        let name = channel.folder ?? "Untitled session"
         let same = candidates.filter { $0.folder == channel.folder }
         guard let n = same.firstIndex(where: { $0.id == channel.id }), n > 0 else { return "→ \(name)" }
         return "→ \(name) (\(n + 1))"

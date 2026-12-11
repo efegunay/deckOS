@@ -1,6 +1,6 @@
 import Foundation
 
-// The `mac.topApps` tile (protocol.md 7.6, security.md 5.8 "İstisna, `mac.topApps`"): the regular
+// The `mac.topApps` tile (protocol.md 7.6, security.md 5.8 "Exception, `mac.topApps`"): the regular
 // apps that used the most CPU over the last 60 s, like Screen Time's "Most used". DeckHost reads
 // per-process CPU time with public libproc calls; this file attributes it to apps, averages it
 // and builds the tile. Paths and process ids stay on the Mac: the iPad gets a name, a share and
@@ -215,10 +215,10 @@ public struct TopAppsTracker: Equatable, Sendable {
     /// Share in tenths of a percent, rounded: 0.0714 → 71.
     static func tenths(_ share: Double) -> Int { Int((share * 1000).rounded()) }
 
-    /// "%7,1": one decimal, Turkish comma (protocol.md 7.6).
+    /// "7.1%": one decimal, decimal point (protocol.md 7.6).
     public static func percent(_ share: Double) -> String {
         let t = tenths(min(max(share, 0), 1))
-        return "%\(t / 10),\(t % 10)"
+        return "\(t / 10).\(t % 10)%"
     }
 
     /// Printable characters only, trimmed, at most `TileBar.maxLabel`.
@@ -227,7 +227,7 @@ public struct TopAppsTracker: Equatable, Sendable {
             !CharacterSet.controlCharacters.contains($0)
         }))
         let trimmed = printable.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? "Adsız uygulama" : String(trimmed.prefix(TileBar.maxLabel))
+        return trimmed.isEmpty ? "Untitled app" : String(trimmed.prefix(TileBar.maxLabel))
     }
 
     // MARK: Tile
@@ -236,14 +236,14 @@ public struct TopAppsTracker: Equatable, Sendable {
     /// - Parameter iconHash: the icon of a bundle ID, if DeckHost has rendered it (7.4).
     public static func state(apps: [TopAppUsage]?, title: String,
                              iconHash: (String) -> String? = { _ in nil }) -> ControlState {
-        guard let apps else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+        guard let apps else { return ControlState(title: title, subtitle: "Waiting for data") }
         let bars = apps.prefix(maxApps).map { app in
             TileBar(label: app.name, value: Double(tenths(app.share)) / 1000, text: percent(app.share),
                     iconHash: app.bundleID.flatMap(iconHash))
         }
         // An older remote draws `subtitle`: the first two apps (protocol.md 7.6).
         let lines = bars.prefix(2).map { "\($0.label) \($0.text)" }
-        return ControlState(title: title, subtitle: lines.isEmpty ? "CPU kullanan uygulama yok"
+        return ControlState(title: title, subtitle: lines.isEmpty ? "No apps using CPU"
                                                                   : lines.joined(separator: "\n"),
                             bars: Array(bars))
     }

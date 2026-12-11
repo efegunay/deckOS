@@ -37,15 +37,15 @@ final class SystemStatsTests: XCTestCase {
 
     func testTiles() {
         var s = SystemStats()
-        XCTAssertEqual(s.state(for: .macCPU, title: "CPU"), ControlState(title: "CPU", subtitle: "Veri bekleniyor"))
-        XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "Veri bekleniyor", "not asked yet")
+        XCTAssertEqual(s.state(for: .macCPU, title: "CPU"), ControlState(title: "CPU", subtitle: "Waiting for data"))
+        XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "Waiting for data", "not asked yet")
         s.gpuNotReported()
-        XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "Veri yok\nBu Mac GPU kullanımı bildirmiyor")
+        XCTAssertEqual(s.state(for: .macGPU, title: "GPU").subtitle, "No data\nThis Mac does not report GPU usage")
         s.addCPU(busy: 0.1, user: 0.06, system: 0.04)
         XCTAssertNil(s.state(for: .macCPU, title: "CPU").series, "one point is no chart")
         s.addCPU(busy: 0.14, user: 0.09, system: 0.05)
         let cpu = s.state(for: .macCPU, title: "CPU")
-        XCTAssertEqual(cpu.subtitle, "%14\nKullanıcı %9 · Sistem %5")
+        XCTAssertEqual(cpu.subtitle, "14%\nUser 9% · System 5%")
         XCTAssertEqual(cpu.series, [0.1, 0.14])
         XCTAssertEqual(cpu.tint, .green)
 
@@ -56,28 +56,28 @@ final class SystemStatsTests: XCTestCase {
         let gib = 1_073_741_824.0
         s.addMemory(used: 16 * gib, total: 64 * gib)
         s.addMemory(used: 21.2 * gib, total: 64 * gib)
-        let mem = s.state(for: .macMemory, title: "Bellek")
-        XCTAssertEqual(mem.subtitle, "21,2 GB\n64,0 GB içinden", "binary GB like Activity Monitor")
+        let mem = s.state(for: .macMemory, title: "Memory")
+        XCTAssertEqual(mem.subtitle, "21.2 GB\nof 64.0 GB", "binary GB like Activity Monitor")
         XCTAssertEqual(mem.series, [0.25, 0.331])
         XCTAssertEqual(mem.tint, .blue)
 
         s.addNetwork(down: 4_000_000, up: 1_000)
         s.addNetwork(down: 7_900_000, up: 245_000)
-        let net = s.state(for: .macNetwork, title: "Ağ")
-        XCTAssertEqual(net.subtitle, "↓ 7,9 MB/s\n↑ 245 KB/s")
+        let net = s.state(for: .macNetwork, title: "Network")
+        XCTAssertEqual(net.subtitle, "↓ 7.9 MB/s\n↑ 245 KB/s")
         XCTAssertEqual(net.series?.last, 1, "scaled to the window's peak")
     }
 
     func testFormats() {
         XCTAssertEqual(SystemStats.rate(850), "850 B/s")
-        XCTAssertEqual(SystemStats.rate(1_200_000_000), "1,2 GB/s")
+        XCTAssertEqual(SystemStats.rate(1_200_000_000), "1.2 GB/s")
         XCTAssertEqual(SystemStats.memory(128 * 1_073_741_824), "128 GB")
     }
 
     func testTintCodingAndHostTile() throws {
         XCTAssertEqual(try JSONDecoder().decode([TileTint].self, from: Data(#"["blue","neon"]"#.utf8)), [.blue, .orange])
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: HostConfig(pages: [
-            PageConfig(pageID: "pano", title: "Pano", controls: [
+            PageConfig(pageID: "pano", title: "Dashboard", controls: [
                 ControlConfig(controlID: "cpu", kind: .key, col: 0, row: 0, show: .macCPU),
             ]),
         ]), grid: Grid(columns: 5, rows: 3), app: AppInfo(name: "DeckHost", version: "0", build: "0"))

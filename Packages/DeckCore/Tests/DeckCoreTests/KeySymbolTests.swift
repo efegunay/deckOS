@@ -43,13 +43,13 @@ final class KeySymbolTests: XCTestCase {
 
     func testConfigAndDynamicKeysCarryTheirSymbolOnceRendered() {
         let config = HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
-                ControlConfig(controlID: "lock", kind: .key, col: 0, row: 0, title: "Kilit",
+            PageConfig(pageID: "main", title: "Home", controls: [
+                ControlConfig(controlID: "lock", kind: .key, col: 0, row: 0, title: "Lock",
                               action: .system(.lockScreen)),
                 ControlConfig(controlID: "safari", kind: .key, col: 1, row: 0, title: "Safari",
                               action: .openApp(bundleID: "com.apple.Safari")),
             ]),
-            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
+            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
         ])
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config,
                             grid: Grid(columns: 5, rows: 3),
@@ -69,8 +69,8 @@ final class KeySymbolTests: XCTestCase {
 
     func testMixrMuteKeyShowsMutedSymbolWhileMuted() {
         let config = HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
-                ControlConfig(controlID: "mute", kind: .key, col: 0, row: 0, title: "Müzik sessiz",
+            PageConfig(pageID: "main", title: "Home", controls: [
+                ControlConfig(controlID: "mute", kind: .key, col: 0, row: 0, title: "Mute music",
                               action: .mixrAppMute(appID: "m")),
             ]),
         ])

@@ -101,7 +101,7 @@ final class SecurityRuleTests: XCTestCase {
 
     // K1, K2: the layout and states a remote receives carry no action data.
     func testLayoutSentToRemoteHasNoActions() throws {
-        let config = HostConfig(pages: [PageConfig(pageID: "p", title: "Ana", controls: [
+        let config = HostConfig(pages: [PageConfig(pageID: "p", title: "Home", controls: [
             ControlConfig(controlID: "s", kind: .key, col: 0, row: 0,
                           action: .shell(command: "say secret-command")),
             ControlConfig(controlID: "a", kind: .key, col: 1, row: 0,
@@ -119,7 +119,7 @@ final class SecurityRuleTests: XCTestCase {
 
     // K4, T8: imported script actions start disabled; global switches are reset.
     func testImportedScriptActionsAreDisabled() {
-        let config = HostConfig(pages: [PageConfig(pageID: "p", title: "Ana", controls: [
+        let config = HostConfig(pages: [PageConfig(pageID: "p", title: "Home", controls: [
             ControlConfig(controlID: "s", kind: .key, col: 0, row: 0, action: .shell(command: "echo hi")),
             ControlConfig(controlID: "a", kind: .key, col: 1, row: 0, action: .appleScript(source: "beep")),
             ControlConfig(controlID: "o", kind: .key, col: 2, row: 0, action: .openApp(bundleID: "com.apple.Music")),

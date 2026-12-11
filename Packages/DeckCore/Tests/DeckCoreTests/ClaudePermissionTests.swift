@@ -352,7 +352,7 @@ final class ClaudePermissionTests: XCTestCase {
         XCTAssertEqual(ClaudePermission.allowOutput,
                        #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#)
         XCTAssertEqual(ClaudePermission.denyOutput,
-                       #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"iPad'den reddedildi"}}}"#)
+                       #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied from iPad"}}}"#)
         for (text, behavior) in [(ClaudePermission.allowOutput, "allow"), (ClaudePermission.denyOutput, "deny")] {
             let o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
             let h = try XCTUnwrap(o["hookSpecificOutput"] as? [String: Any])
@@ -397,7 +397,7 @@ final class ClaudePermissionTests: XCTestCase {
         XCTAssertFalse(ClaudePermission.fitsSunPath(String(repeating: "a", count: 104)))
         XCTAssertFalse(ClaudePermission.fitsSunPath(""))
         XCTAssertEqual(ClaudePermission.socketSetup(path: String(repeating: "a", count: 104), state: .missing),
-                       .refuse("Soket yolu çok uzun (104 bayt sınırı)."))
+                       .refuse("Socket path too long (104-byte limit)."))
     }
 
     func testStaleSocketRule() {
@@ -431,7 +431,7 @@ final class ClaudePermissionTests: XCTestCase {
         let old = #"{"schemaVersion":1,"devices":[{"deviceID":"a","name":"iPad","publicKey":"k","pairedAt":"2026-01-01T00:00:00Z"}]}"#
         var registry = try DeviceRegistry.decode(Data(old.utf8))
         XCTAssertEqual(registry.devices.first?.claudeApprovals, false)
-        registry.add(PairedDevice(deviceID: "b", name: "Aile", publicKey: "k2", pairedAt: Date(timeIntervalSince1970: 0)))
+        registry.add(PairedDevice(deviceID: "b", name: "Family", publicKey: "k2", pairedAt: Date(timeIntervalSince1970: 0)))
         registry.setClaudeApprovals(id: "a", true)
         XCTAssertEqual(registry.device(id: "a")?.claudeApprovals, true)
         XCTAssertEqual(registry.device(id: "b")?.claudeApprovals, false)
@@ -571,9 +571,9 @@ final class ClaudePermissionTests: XCTestCase {
     }
 
     func testReasonTexts() {
-        XCTAssertEqual(PromptReason.file.message, "Dosya değişikliği: Mac'te onayla")
-        XCTAssertEqual(PromptReason.url.message, "Adres doğrulanamadı: Mac'te onayla")
-        XCTAssertEqual(PromptReason.long.message, "Uzun metin: Mac'te onayla")
-        XCTAssertEqual(PromptReason.characters.message, "Özel karakter: Mac'te onayla")
+        XCTAssertEqual(PromptReason.file.message, "File change: approve on Mac")
+        XCTAssertEqual(PromptReason.url.message, "Address could not be verified: approve on Mac")
+        XCTAssertEqual(PromptReason.long.message, "Long text: approve on Mac")
+        XCTAssertEqual(PromptReason.characters.message, "Special characters: approve on Mac")
     }
 }

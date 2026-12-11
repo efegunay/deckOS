@@ -123,20 +123,20 @@ public struct SystemStats: Equatable, Sendable {
         switch source {
         case .macCPU:
             guard let last = cpu.last else { return waiting(title) }
-            let detail = [cpuUser.map { "Kullanıcı \(Self.percent($0))" },
-                          cpuSystem.map { "Sistem \(Self.percent($0))" }].compactMap { $0 }
+            let detail = [cpuUser.map { "User \(Self.percent($0))" },
+                          cpuSystem.map { "System \(Self.percent($0))" }].compactMap { $0 }
             return ControlState(title: title, subtitle: Self.percent(last) + "\n" + detail.joined(separator: " · "),
                                 series: chartable(cpu), tint: .green)
         case .macGPU:
             guard let last = gpu.last else {
                 guard gpuMissing else { return waiting(title) }
-                return ControlState(title: title, subtitle: "Veri yok\nBu Mac GPU kullanımı bildirmiyor")
+                return ControlState(title: title, subtitle: "No data\nThis Mac does not report GPU usage")
             }
-            return ControlState(title: title, subtitle: Self.percent(last) + "\nKullanım",
+            return ControlState(title: title, subtitle: Self.percent(last) + "\nUsage",
                                 series: chartable(gpu), tint: .green)
         case .macMemory:
             guard let last = memoryUsed.last, let total = memoryTotal else { return waiting(title) }
-            return ControlState(title: title, subtitle: "\(Self.memory(last))\n\(Self.memory(total)) içinden",
+            return ControlState(title: title, subtitle: "\(Self.memory(last))\nof \(Self.memory(total))",
                                 series: chartable(memoryUsed.map { $0 / total }), tint: .blue)
         case .macNetwork:
             guard let d = down.last, let u = up.last else { return waiting(title) }
@@ -150,7 +150,7 @@ public struct SystemStats: Equatable, Sendable {
     }
 
     private func waiting(_ title: String) -> ControlState {
-        ControlState(title: title, subtitle: "Veri bekleniyor")
+        ControlState(title: title, subtitle: "Waiting for data")
     }
 
     /// A chart needs two points; values rounded to 3 decimals so tiny changes stay small.
@@ -159,20 +159,20 @@ public struct SystemStats: Equatable, Sendable {
         return values.map { (min(max($0, 0), 1) * 1000).rounded() / 1000 }
     }
 
-    /// "%14".
-    static func percent(_ share: Double) -> String { "%\(Int((share * 100).rounded()))" }
+    /// "14%".
+    static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
 
-    /// "21,2 GB": binary gigabytes, as Activity Monitor shows memory (a 64 GiB Mac reads
-    /// "64,0 GB"); Turkish comma.
+    /// "21.2 GB": binary gigabytes, as Activity Monitor shows memory (a 64 GiB Mac reads
+    /// "64.0 GB"); decimal point.
     static func memory(_ bytes: Double) -> String {
         let gb = bytes / 1_073_741_824
         let text = gb >= 100 ? String(Int(gb.rounded())) : String(format: "%.1f", gb)
-        return text.replacingOccurrences(of: ".", with: ",") + " GB"
+        return text + " GB"
     }
 
-    /// "850 B/s", "245 KB/s", "7,9 MB/s", "1,2 GB/s".
+    /// "850 B/s", "245 KB/s", "7.9 MB/s", "1.2 GB/s".
     static func rate(_ bytesPerSecond: Double) -> String {
-        func one(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+        func one(_ v: Double) -> String { String(format: "%.1f", v) }
         let v = max(bytesPerSecond, 0)
         if v < 1_000 { return "\(Int(v.rounded())) B/s" }
         if v < 1_000_000 { return "\(Int((v / 1_000).rounded())) KB/s" }

@@ -43,7 +43,7 @@ public struct NowPlaying: Codable, Equatable, Sendable {
     }
 
     /// The card when nothing plays (protocol.md 7.6 table).
-    public static let idle = NowPlaying(title: "Çalan yok", artist: "Müzik ya da Spotify", playing: false,
+    public static let idle = NowPlaying(title: "Nothing playing", artist: "Music or Spotify", playing: false,
                                         controls: false)
 
     /// Where the track is at `time` (Unix seconds, the remote's clock). A clock behind the

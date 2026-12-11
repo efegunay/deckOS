@@ -2,7 +2,7 @@ import DeckCore
 import SwiftUI
 
 /// Where each tappable session row is, so a stacked tile can route a classified tap to it
-/// (protocol.md 7.6 "Yığın"), like `MediaPartFramesKey` for Now Playing buttons.
+/// (protocol.md 7.6 "Stack"), like `MediaPartFramesKey` for Now Playing buttons.
 struct InfoRowFramesKey: PreferenceKey {
     static let defaultValue: [Int: InfoRowAnchor] = [:]
     static func reduce(value: inout [Int: InfoRowAnchor], nextValue: () -> [Int: InfoRowAnchor]) {
@@ -39,7 +39,7 @@ struct SessionDetailItem: Identifiable {
 
 /// Detail of one Claude Code session, opened by a tap on its row on a `claude.sessionList` tile
 /// (protocol.md 7.6 `TileRow.info`). Only shows what the row carries; nothing goes to the Mac
-/// (K1). Times come from the Mac's clock and read relative to the iPad's ("3 sa önce").
+/// (K1). Times come from the Mac's clock and read relative to the iPad's ("3h ago").
 struct SessionDetailSheet: View {
     let item: SessionDetailItem
     @Environment(\.dismiss) private var dismiss
@@ -52,17 +52,17 @@ struct SessionDetailSheet: View {
                 let now = context.date.timeIntervalSince1970
                 List {
                     Section {
-                        LabeledContent("Durum") {
+                        LabeledContent("Status") {
                             HStack(spacing: 6) {
                                 Circle().fill(statusColor).frame(width: 9, height: 9)
                                 Text(verbatim: statusText)
                             }
                         }
                         if let started = info.started {
-                            LabeledContent("Başladı", value: Self.ago(started, now: now))
+                            LabeledContent("Started", value: Self.ago(started, now: now))
                         }
                         if let active = info.active {
-                            LabeledContent("Son etkinlik", value: Self.ago(active, now: now))
+                            LabeledContent("Last activity", value: Self.ago(active, now: now))
                         }
                     }
                     if info.model != nil || info.context != nil || info.cost != nil {
@@ -71,7 +71,7 @@ struct SessionDetailSheet: View {
                                 LabeledContent("Model") { Text(verbatim: model) }
                             }
                             if let context = info.context {
-                                LabeledContent("Bağlam") {
+                                LabeledContent("Context") {
                                     HStack(spacing: 10) {
                                         Gauge(value: context) { EmptyView() }
                                             .gaugeStyle(.accessoryLinearCapacity)
@@ -83,24 +83,24 @@ struct SessionDetailSheet: View {
                                 }
                             }
                             if let cost = info.cost {
-                                LabeledContent("Tahmini maliyet", value: Self.dollars(cost))
+                                LabeledContent("Estimated cost", value: Self.dollars(cost))
                             }
                         } footer: {
                             if info.cost != nil {
-                                Text("Claude Code'un liste fiyatıyla hesapladığı tutar.")
+                                Text("The amount Claude Code computes at list price.")
                             }
                         }
                     }
                     if info.tokensIn != nil || info.tokensCached != nil || info.tokensOut != nil {
                         Section {
-                            if let v = info.tokensIn { LabeledContent("Giriş", value: Self.tokens(v)) }
-                            if let v = info.tokensCached { LabeledContent("Önbellek", value: Self.tokens(v)) }
-                            if let v = info.tokensOut { LabeledContent("Çıkış", value: Self.tokens(v)) }
+                            if let v = info.tokensIn { LabeledContent("Input", value: Self.tokens(v)) }
+                            if let v = info.tokensCached { LabeledContent("Cache", value: Self.tokens(v)) }
+                            if let v = info.tokensOut { LabeledContent("Output", value: Self.tokens(v)) }
                         } header: {
-                            Text("Token")
+                            Text("Tokens")
                         } footer: {
-                            Text("DeckHost bu oturumu ilk gördüğünden beri. Giriş, önbelleğe "
-                                 + "yazılanları da sayar.")
+                            Text("Since DeckHost first saw this session. Input also counts "
+                                 + "what was written to the cache.")
                         }
                     }
                 }
@@ -110,7 +110,7 @@ struct SessionDetailSheet: View {
             .navigationTitle(Text(verbatim: item.row.label))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Bitti") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -118,9 +118,9 @@ struct SessionDetailSheet: View {
 
     private var statusText: String {
         let word = switch item.row.status {
-        case "waiting": "Bekliyor"
-        case "running": "Çalışıyor"
-        default: "Boşta"
+        case "waiting": "Waiting"
+        case "running": "Running"
+        default: "Idle"
         }
         return item.row.detail.map { "\(word) · \($0)" } ?? word
     }
@@ -133,28 +133,28 @@ struct SessionDetailSheet: View {
         }
     }
 
-    /// "az önce", "12 dk önce", "3 sa önce", "2 g önce". A Mac clock a little ahead of the iPad
-    /// reads "az önce".
+    /// "just now", "12 min ago", "3h ago", "2d ago". A Mac clock a little ahead of the iPad
+    /// reads "just now".
     static func ago(_ time: Double, now: Double) -> String {
         let minutes = Int(max(now - time, 0) / 60)
-        if minutes < 1 { return "az önce" }
-        if minutes < 60 { return "\(minutes) dk önce" }
-        if minutes < 24 * 60 { return "\(minutes / 60) sa önce" }
-        return "\(minutes / (24 * 60)) g önce"
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes) min ago" }
+        if minutes < 24 * 60 { return "\(minutes / 60)h ago" }
+        return "\(minutes / (24 * 60))d ago"
     }
 
-    /// "%41".
+    /// "41%".
     static func percent(_ value: Double) -> String {
-        "%\(Int((min(max(value, 0), 1) * 100).rounded()))"
+        "\(Int((min(max(value, 0), 1) * 100).rounded()))%"
     }
 
-    /// "$3,46" (Turkish decimal comma, like the tiles).
+    /// "$3.46" (like the tiles).
     static func dollars(_ value: Double) -> String {
-        "$" + String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
+        "$" + String(format: "%.2f", value)
     }
 
-    /// "30.000" (Turkish grouping).
+    /// "30,000" (English grouping).
     static func tokens(_ value: Double) -> String {
-        Int64(value.rounded()).formatted(.number.locale(Locale(identifier: "tr_TR")))
+        Int64(value.rounded()).formatted(.number.locale(Locale(identifier: "en_US")))
     }
 }

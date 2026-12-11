@@ -52,14 +52,14 @@ struct WeatherCardView: View {
 
     // MARK: Sizes
 
-    /// One row: symbol, "9° · Parçalı bulutlu", "İstanbul · Y:12° D:6°".
+    /// One row: symbol, "9° · Partly cloudy", "Istanbul · H:12° L:6°".
     private var compact: some View {
         HStack(spacing: 12) {
             symbol(weather.symbol, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(weather.temperature)° · \(weather.condition)")
                     .font(.headline)
-                Text("\(weather.city) · Y:\(weather.high)° D:\(weather.low)°")
+                Text("\(weather.city) · H:\(weather.high)° L:\(weather.low)°")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -80,7 +80,7 @@ struct WeatherCardView: View {
             VStack(alignment: .trailing, spacing: 2) {
                 symbol(weather.symbol, size: 22)
                 Text(weather.condition).font(.subheadline.weight(.semibold))
-                Text("Y:\(weather.high)° D:\(weather.low)°").font(.subheadline.weight(.semibold))
+                Text("H:\(weather.high)° L:\(weather.low)°").font(.subheadline.weight(.semibold))
             }
         }
         .foregroundStyle(.white)

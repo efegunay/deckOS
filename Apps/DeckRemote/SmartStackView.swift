@@ -9,7 +9,7 @@ struct MediaPartFramesKey: PreferenceKey {
     }
 }
 
-/// A smart stack (protocol.md 7.6 "Yığın"), like the iPadOS Smart Stack: one tile at a time,
+/// A smart stack (protocol.md 7.6 "Stack"), like the iPadOS Smart Stack: one tile at a time,
 /// vertical dots on the right edge, a vertical swipe shows the next or previous tile.
 ///
 /// The tile itself takes no touches here. One gesture classifies each touch (`StackTouch`) so
@@ -79,8 +79,8 @@ struct SmartStackView<Content: View>: View {
         .gesture(classifier)
         .onDisappear { finish(cancel: true) }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Sonraki kutucuk") { controller.turnStack(key, 1) }
-        .accessibilityAction(named: "Önceki kutucuk") { controller.turnStack(key, -1) }
+        .accessibilityAction(named: "Next tile") { controller.turnStack(key, 1) }
+        .accessibilityAction(named: "Previous tile") { controller.turnStack(key, -1) }
         .accessibilityAction {
             // VoiceOver double-tap: a full press on the tile in front.
             guard pressable(stack.front) else { return }

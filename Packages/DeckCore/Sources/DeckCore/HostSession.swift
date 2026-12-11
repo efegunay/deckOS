@@ -85,7 +85,7 @@ public final class HostCore {
     public static let builtInActions: Set<Action.Kind> = [.page]
 
     /// Badge text on a control that waits for a macOS permission (security.md 10).
-    public static let permissionBadge = "İzin gerekli"
+    public static let permissionBadge = "Permission needed"
 
     public init(hostID: String, registry: DeviceRegistry, config: HostConfig, grid: Grid,
                 app: AppInfo, supportedActions: Set<Action.Kind> = [.openApp],
@@ -296,7 +296,7 @@ public final class HostCore {
                     state.value = push.value
                     state.tint = push.tint
                 }
-                // Only two fixed cases lift a stacked tile to the front (protocol.md 7.6 "Yığın").
+                // Only two fixed cases lift a stacked tile to the front (protocol.md 7.6 "Stack").
                 if control.stack != nil, dashboard.raises(source) { state.raise = true }
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
                 if state.media != nil, let app = dashboard.nowPlaying.app {
@@ -308,23 +308,23 @@ public final class HostCore {
         return states
     }
 
-    /// A Claude reply or target key shows where a reply goes (security.md 5.16 "Gördüğün hedefe
-    /// gider"). The same for every connection (protocol.md 8).
+    /// A Claude reply or target key shows where a reply goes (security.md 5.16 "It goes to the
+    /// target you see"). The same for every connection (protocol.md 8).
     func claudeKeyState(_ state: inout ControlState, _ action: Action) {
         guard config.settings.claudeReplies else {
-            state.subtitle = "Mac'te kapalı"
+            state.subtitle = "Off on the Mac"
             return
         }
         guard let target = claudeChannels.target else {
-            state.subtitle = "Açık oturum yok"
+            state.subtitle = "No open session"
             return
         }
         let label = claudeChannels.label(target)
         if action.kind == .claudeTarget {
-            state.subtitle = label + "\n\(claudeChannels.candidates.count) oturum"
+            state.subtitle = label + "\n\(claudeChannels.candidates.count) session\(claudeChannels.candidates.count == 1 ? "" : "s")"
         } else {
             state.subtitle = label
-            state.note = "Claude meşgulse tur bitince okur"
+            state.note = "If Claude is busy, it reads this when the turn ends"
         }
     }
 
@@ -447,9 +447,9 @@ public final class HostConnection {
     /// The page a rule moved this connection to, and the page it showed before.
     private var autoShown: String?
     private var pageBeforeAuto: String?
-    /// The iPad pinned its page (`page.request { "pin": true }`, protocol.md 7.3 "Sabitleme").
+    /// The iPad pinned its page (`page.request { "pin": true }`, protocol.md 7.3 "Pinning").
     public private(set) var pinned = false
-    /// Menu targets and "Daha ›" groups of dynamic pages (protocol.md 7.5).
+    /// Menu targets and "More ›" groups of dynamic pages (protocol.md 7.5).
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
     private var dragBinding: [String: String] = [:]
@@ -574,7 +574,7 @@ public final class HostConnection {
     /// Page rules and idle return (config.md `autoPages`, `idleHomeMinutes`; protocol.md 7.3).
     /// A connection touched in the last `touchGrace` seconds is left alone until it is quiet.
     private func autoPage(now: Double) -> [HostOutput] {
-        // The iPad asked to stay where it is (7.3 "Sabitleme"): no rule, no idle return.
+        // The iPad asked to stay where it is (7.3 "Pinning"): no rule, no idle return.
         guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
@@ -891,7 +891,7 @@ public final class HostConnection {
         guard body.isWellFormed else { return [send(.error(ErrorBody(code: .badMessage)), re: id)] }
         lastTouch = now
         if let pin = body.pin {
-            // "Stay on this page" (7.3 "Sabitleme"): no page changes now; automatic moves stop
+            // "Stay on this page" (7.3 "Pinning"): no page changes now; automatic moves stop
             // or resume. A rule that holds when the pin is lifted moves the iPad once it is quiet.
             // Only a real change forgets the rule state; a repeated pin keeps the way back.
             guard pin != pinned else { return [] }
@@ -902,7 +902,7 @@ public final class HostConnection {
         }
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
-        // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Geri" (7.5).
+        // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Back" (7.5).
         guard let i = visible.firstIndex(of: shownPageID) else { return [] }
         let destination: String?
         if let direction = body.direction {

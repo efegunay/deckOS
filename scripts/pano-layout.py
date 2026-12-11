@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Puts the iPad pages of config.json in the phonebox order (docs/config.md "Phonebox düzeni").
+"""Puts the iPad pages of config.json in the phonebox order (docs/config.md "Phonebox layout").
 
-Pages after the run: Ana, Claude, Durum, Müzik, Deck, the user's other pages, then the dynamic
-Uygulamalar / Ses pages. Deck is the user's own key page ("main"); its keys, Mixr controls and
+Pages after the run: Home, Claude, Status, Music, Deck, the user's other pages, then the dynamic
+Apps / Audio pages. Deck is the user's own key page ("main"); its keys, Mixr controls and
 shortcuts are kept as they are. Temporary test pages (pageID ending in "Test", "muzikTam") and
 the old "pano" page are removed, together with page keys and autoPages rules that pointed to
 them. Settings and unknown fields are kept. A backup is written next to the file first.
 
 Usage: python3 scripts/pano-layout.py [--dry-run] [path/to/config.json]
-Then: deckOS menu -> Yeniden yükle (⌘R). Running it again gives the same result.
+Then: deckOS menu -> Reload (⌘R). Running it again gives the same result.
 Only the layout file is touched; the iPad never sees it (security.md K2).
 """
 import json
@@ -22,7 +22,7 @@ DEFAULT_PATH = "~/Library/Application Support/deckOS/config.json"
 
 # pageIDs this script owns; a rerun replaces them.
 PANO_IDS = ["ana", "claude", "durum", "muzik"]
-# Pages that earlier test steps added (pano/test-sirasi-*.md) or that the Pano pages replace.
+# Pages that earlier test steps added (pano/test-sirasi-*.md) or that the Dashboard pages replace.
 OLD_IDS = {"pano", "muzikTam"}
 
 
@@ -38,13 +38,13 @@ def tile(cid, col, row, show, cs=1, rs=1, stack=None):
 
 
 def stacked(cid, show):
-    # Smart stack on Ana: same slot for every member (docs/config.md "Akıllı yığın").
+    # Smart Stack on Home: same slot for every member (docs/config.md "Smart Stack").
     return tile(cid, 3, 0, show, cs=2, rs=2, stack="anaYigin")
 
 
-# The 5 x 3 grid of each Pano page, drawn after the phonebox screens (tasarim/9-*.png).
+# The 5 x 3 grid of each Dashboard page, drawn after the phonebox screens (tasarim/9-*.png).
 PANO_PAGES = [
-    {"pageID": "ana", "title": "Ana", "controls": [
+    {"pageID": "ana", "title": "Home", "controls": [
         tile("anaSaat", 0, 0, "clock", cs=3, rs=2),
         stacked("anaMuzik", "media.nowPlaying"),
         stacked("anaOturumlar", "claude.sessionList"),
@@ -64,7 +64,7 @@ PANO_PAGES = [
         tile("claudeOturumlar", 0, 1, "claude.sessionList", cs=3, rs=2),
         tile("claudeBaglanti", 3, 2, "deckos.connection", cs=2),
     ]},
-    {"pageID": "durum", "title": "Durum", "controls": [
+    {"pageID": "durum", "title": "Status", "controls": [
         tile("durumCPU", 0, 0, "mac.cpu", cs=2),
         tile("durumGPU", 2, 0, "mac.gpu", cs=2),
         tile("durumBellek", 0, 1, "mac.memory", cs=2),
@@ -73,7 +73,7 @@ PANO_PAGES = [
         tile("durumTakvim", 0, 2, "calendar.next", cs=2),
         tile("durumHava", 2, 2, "weather", cs=2),
     ]},
-    {"pageID": "muzik", "title": "Müzik", "controls": [
+    {"pageID": "muzik", "title": "Music", "controls": [
         tile("muzikKart", 0, 0, "media.nowPlaying", cs=5, rs=3),
     ]},
 ]
@@ -95,18 +95,18 @@ def arrange(config):
     """Returns (new config, report lines). Raises ValueError when the file cannot be arranged."""
     pages = config.get("pages")
     if not isinstance(pages, list) or not pages:
-        raise ValueError("config.json'da sayfa yok")
+        raise ValueError("config.json has no pages")
     report = []
     rest = []
     for page in pages:
         if not isinstance(page, dict):
-            raise ValueError("sayfa bir JSON nesnesi değil")
+            raise ValueError("a page is not a JSON object")
         pid = page.get("pageID")
         if pid in PANO_IDS:
-            report.append("yeniden yazıldı: %s (%s)" % (pid, page.get("title", "")))
+            report.append("rewritten: %s (%s)" % (pid, page.get("title", "")))
             continue  # replaced below
         if is_temporary(page):
-            report.append("kaldırıldı: %s (%s)" % (pid, page.get("title", "")))
+            report.append("removed: %s (%s)" % (pid, page.get("title", "")))
             continue
         rest.append(page)
 
@@ -119,7 +119,7 @@ def arrange(config):
         for c in controls:
             target = page_target(c)
             if target is not None and target not in kept_ids:
-                report.append("kaldırıldı: %s tuşu (%s sayfasına gidiyordu)" % (c.get("controlID"), target))
+                report.append("removed: key %s (went to page %s)" % (c.get("controlID"), target))
                 continue
             keep.append(c)
         # A stack left with one member would make the host refuse the file (SmartStack rules).
@@ -142,7 +142,7 @@ def arrange(config):
     for page in PANO_PAGES:
         for c in page["controls"]:
             if c["controlID"] in used:
-                raise ValueError("controlID zaten kullanılıyor: %s" % c["controlID"])
+                raise ValueError("controlID already in use: %s" % c["controlID"])
 
     new_pages = json.loads(json.dumps(PANO_PAGES))  # fresh copies
     new_pages += ([deck] if deck is not None else []) + others + dynamic
@@ -152,10 +152,10 @@ def arrange(config):
     if isinstance(rules, list):
         keep = [r for r in rules if not isinstance(r, dict) or r.get("page") in kept_ids]
         if len(keep) != len(rules):
-            report.append("kaldırıldı: %d otomatik sayfa kuralı" % (len(rules) - len(keep)))
+            report.append("removed: %d automatic page rule(s)" % (len(rules) - len(keep)))
         config["autoPages"] = keep
 
-    report.append("sıra: " + ", ".join(p.get("title", p.get("pageID", "?")) for p in new_pages))
+    report.append("order: " + ", ".join(p.get("title", p.get("pageID", "?")) for p in new_pages))
     return config, report
 
 
@@ -163,28 +163,28 @@ def main(argv):
     dry = "--dry-run" in argv
     args = [a for a in argv if a != "--dry-run"]
     if len(args) > 1 or any(a.startswith("-") for a in args):
-        print("Kullanım: python3 scripts/pano-layout.py [--dry-run] [config.json]", file=sys.stderr)
+        print("Usage: python3 scripts/pano-layout.py [--dry-run] [config.json]", file=sys.stderr)
         return 2
     path = os.path.expanduser(args[0] if args else DEFAULT_PATH)
     try:
         with open(path, encoding="utf-8") as f:
             config = json.load(f)
         if not isinstance(config, dict):
-            raise ValueError("config.json bir JSON nesnesi değil")
+            raise ValueError("config.json is not a JSON object")
         config, report = arrange(config)
     except (OSError, ValueError, TypeError, AttributeError) as e:
-        print("Hata, dosyaya dokunulmadı: %s" % e, file=sys.stderr)
+        print("Error, file not touched: %s" % e, file=sys.stderr)
         return 1
     for line in report:
         print(line)
     if dry:
-        print("(--dry-run: dosya değişmedi)")
+        print("(--dry-run: file not changed)")
         return 0
-    backup = "%s.yedek-%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
+    backup = "%s.backup-%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
     n = 1
     while os.path.exists(backup):  # never overwrite an earlier backup
         n += 1
-        backup = "%s.yedek-%s-%d" % (path, time.strftime("%Y%m%d-%H%M%S"), n)
+        backup = "%s.backup-%s-%d" % (path, time.strftime("%Y%m%d-%H%M%S"), n)
     shutil.copy2(path, backup)
     os.chmod(backup, 0o600)
     path = os.path.realpath(path)  # keep a symlinked config.json a symlink
@@ -199,8 +199,8 @@ def main(argv):
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    print("yedek: %s" % backup)
-    print("tamam. Menü çubuğunda deckOS -> Yeniden yükle (⌘R).")
+    print("backup: %s" % backup)
+    print("done. In the menu bar: deckOS -> Reload (⌘R).")
     return 0
 
 

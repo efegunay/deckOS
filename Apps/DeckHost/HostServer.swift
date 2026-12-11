@@ -75,7 +75,7 @@ final class HostServer {
     private let weather = WeatherMonitor()
     /// CPU, GPU, memory and network for `mac.*` tiles (security.md 5.8).
     private let system = SystemMonitor()
-    /// Per-app CPU for the `mac.topApps` tile (security.md 5.8 "İstisna, `mac.topApps`").
+    /// Per-app CPU for the `mac.topApps` tile (security.md 5.8 "Exception, `mac.topApps`").
     private let topApps = TopAppsMonitor()
     /// Next events for the calendar tile (security.md 5.9).
     private let calendar = CalendarMonitor()
@@ -314,12 +314,12 @@ final class HostServer {
     func pushExample(renew: Bool = false) -> String? {
         guard let token = HostStore.pushToken(renew: renew) else { return nil }
         tokens.pushToken = token
-        let name = core.config.pushNames.sorted().first ?? "ornek"
+        let name = core.config.pushNames.sorted().first ?? "example"
         return """
             curl -s -X POST http://127.0.0.1:\(OTLPReceiver.port)\(PushEndpoint.pathPrefix)\(name) \\
               -H @"$HOME/Library/Application Support/deckOS/push-auth" \\
               -H 'Content-Type: application/json' \\
-              -d '{"text":"Geçti","detail":"main","value":1,"tint":"green","ttl":3600}'
+              -d '{"text":"Passed","detail":"main","value":1,"tint":"green","ttl":3600}'
             """
     }
 
@@ -402,10 +402,11 @@ final class HostServer {
     var obsStatus: String? {
         guard !core.config.obsActions.isEmpty else { return nil }
         switch obs.state.connection {
-        case .closed: return "OBS kapalı ya da WebSocket sunucusu kapalı (Araçlar → WebSocket Sunucu Ayarları)"
-        case .badPassword: return "Parola yanlış ya da girilmedi"
+        case .closed: return "OBS is closed or its WebSocket server is off (Tools → WebSocket Server Settings)"
+        case .badPassword: return "Wrong password, or none entered"
         case .connected:
-            return obs.authenticationOff ? "Bağlı. Uyarı: OBS'te parola kapalı, açman önerilir" : "Bağlı"
+            return obs.authenticationOff
+                ? "Connected. Warning: the OBS password is off; turning it on is recommended" : "Connected"
         }
     }
 
@@ -946,7 +947,7 @@ final class ConnectionDriver {
                 }
                 // "Confirm on Mac" (K8): sent only after "Run"; a changed key or a lost device
                 // mark in the meantime sends nothing (protocol.md 6.4, security.md 5.16).
-                ConfirmPrompt.ask(title: control.title ?? "Claude'a cevap") { [weak self] ok in
+                ConfirmPrompt.ask(title: control.title ?? "Reply to Claude") { [weak self] ok in
                     guard let self, ok, let session = self.session, session.canReplyToClaude,
                           self.core.config.control(id: controlID)?.action == control.action else { return }
                     self.sendReply(channelID, text, controlID, inputID)
