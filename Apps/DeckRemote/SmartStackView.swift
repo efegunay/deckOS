@@ -130,7 +130,9 @@ struct SmartStackView<Content: View>: View {
         touch = StackTouch(start: now)
         startLocation = point
         let part = partFrames.first { $0.value.insetBy(dx: -6, dy: -6).contains(point) }?.key
-        let row = part == nil ? rowFrames.values.first(where: { $0.frame.contains(point) })?.row : nil
+        // A tile with an action takes its press instead; the host sends `info` only without one.
+        let row = part == nil && !pressable(stack.front)
+            ? rowFrames.values.first(where: { $0.frame.contains(point) })?.row : nil
         target = (stack.front, part, row)
         rowDown = false
         controller.stackTouch(true)

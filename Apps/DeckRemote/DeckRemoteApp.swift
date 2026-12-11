@@ -822,7 +822,8 @@ struct DeckGrid: View {
                          onDown: { controller.press(control.controlID, .down) },
                          onUp: { controller.press(control.controlID, .up) },
                          onCancel: { controller.press(control.controlID, .cancel) },
-                         onRowInfo: showDetail)
+                         // Rows open the detail only on a tile without an action (7.6 `TileRow.info`).
+                         onRowInfo: enabled ? nil : showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
                         enabled: enabled,

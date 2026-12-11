@@ -324,6 +324,8 @@ private struct InfoRowButton: View {
     let row: TileRow
     let action: () -> Void
     @GestureState private var pressed = false
+    /// The finger went past the slop at some point: a swipe, even if it came back.
+    @State private var moved = false
 
     var body: some View {
         TileRowView(row: row, tappable: true)
@@ -334,7 +336,11 @@ private struct InfoRowButton: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($pressed) { g, state, _ in state = Self.isTap(g.translation) }
-                    .onEnded { g in if Self.isTap(g.translation) { action() } }
+                    .onChanged { g in if !Self.isTap(g.translation) { moved = true } }
+                    .onEnded { g in
+                        if !moved, Self.isTap(g.translation) { action() }
+                        moved = false
+                    }
             )
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
