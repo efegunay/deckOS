@@ -130,7 +130,9 @@ if [ "${DECKOS_SETUP_PULLED:-}" != "$root" ]; then
     else
         say "Updating $root to the latest main"
         if [ -n "$(git -C "$root" status --porcelain)" ]; then
-            die "$root has uncommitted changes; commit or stash them, then run this again."
+            msg="$root has uncommitted changes; commit or stash them, then run this again."
+            [ "$dry" -eq 1 ] || die "$msg"
+            warn "$msg"
         fi
         run git -C "$root" fetch --quiet origin main
         run git -C "$root" switch --quiet main
