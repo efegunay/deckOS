@@ -580,7 +580,7 @@ struct HostPanel: View {
             SectionTitle("OBS")
             PanelRow(symbol: "video.fill", tint: .purple, title: "OBS WebSocket",
                      subtitle: controller.obsStatus) {
-                Button("Parola…") { controller.askOBSPassword() }
+                Button("OBS parolasını gir…") { controller.askOBSPassword() }
             }
             .modifier(Grouped())
         }

@@ -81,7 +81,11 @@ final class OBSClient: NSObject, URLSessionWebSocketDelegate {
             disconnect(retry: false)
             set(.closed)
         } else if task == nil || portChanged {
-            if portChanged { disconnect(retry: false) }
+            if portChanged {
+                // Another port may be another OBS: try again even after a refused password.
+                disconnect(retry: false)
+                set(.closed)
+            }
             if state.connection != .badPassword { connect() }
         } else if identified {
             requestStatus()
@@ -103,6 +107,10 @@ final class OBSClient: NSObject, URLSessionWebSocketDelegate {
         guard let data = OBSProtocol.request(r.type, id: id, data: r.data),
               let text = String(data: data, encoding: .utf8) else { return completion(false) }
         pending[id] = completion
+        // OBS answers at once; no answer in 5 s reports `action_failed`.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            self?.pending.removeValue(forKey: id)?(false)
+        }
         task.send(.string(text)) { [weak self] error in
             guard error != nil else { return }
             DispatchQueue.main.async { self?.pending.removeValue(forKey: id)?(false) }
@@ -144,7 +152,13 @@ final class OBSClient: NSObject, URLSessionWebSocketDelegate {
                 guard let self, t === self.task else { return }
                 switch result {
                 case .failure:
-                    self.closed(code: t.closeCode.rawValue)
+                    if t.closeCode != .invalid { return self.closed(code: t.closeCode.rawValue) }
+                    // The close code may come a moment later through `didCloseWith` (4009, wrong
+                    // password: no retry, security.md 5.12); decide then, or after 1 s.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                        guard let self, t === self.task else { return }
+                        self.closed(code: t.closeCode.rawValue)
+                    }
                 case .success(let message):
                     let data: Data
                     switch message {
