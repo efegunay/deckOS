@@ -222,6 +222,8 @@ public final class HostCore {
                 state.tint = tile.tint
                 state.calendar = tile.calendar
                 state.clock = tile.clock
+                // Only two fixed cases lift a stacked tile to the front (protocol.md 7.6 "Yığın").
+                if control.stack != nil, dashboard.raises(source) { state.raise = true }
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
                 if state.media != nil, let app = dashboard.nowPlaying.app {
                     state.media?.appIconHash = icons.iconHash(bundleID: app.bundleID)

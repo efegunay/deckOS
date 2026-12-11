@@ -130,6 +130,8 @@ enum HostStore {
         case ConfigError.reservedID(let id): return "deckos. ile başlayan kimlikler ayrılmış: \(id)"
         case ConfigError.gridTooSmallForDynamicPage: return "Dinamik sayfa için ızgara çok küçük"
         case ConfigError.dashboardNeedsKey(let id): return "show yalnızca key kontrollerinde olabilir: \(id)"
+        case ConfigError.invalidStack(let page, let stack):
+            return "Yığın kurallara uymuyor (\(page) sayfası, \(stack)): 2-6 key, aynı hücre, başka kontrol girmez"
         case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
         default: return error.localizedDescription
         }

@@ -84,7 +84,7 @@ struct PageOverview: View {
             onClose()
         } label: {
             VStack(spacing: 10) {
-                PageThumbnail(page: page, view: view, icons: controller.icons)
+                PageThumbnail(page: page, view: view, icons: controller.icons, stacks: controller.stacks)
                     .aspectRatio(aspect, contentMode: .fit)
                     .clipShape(shape)
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
@@ -120,6 +120,7 @@ struct PageThumbnail: View {
     let page: PageLayout
     let view: RemoteViewState
     let icons: [String: UIImage]
+    var stacks = SmartStacks()
 
     var body: some View {
         GeometryReader { geo in
@@ -131,7 +132,12 @@ struct PageThumbnail: View {
             let cellH = max(1, (geo.size.height - 2 * pad - spacing * (rows - 1)) / rows)
             ZStack(alignment: .topLeading) {
                 Wallpaper()
-                let shown = page.controls.filter { view.states[$0.controlID]?.hidden != true }
+                // Of a smart stack, only the tile in front (protocol.md 7.6 "Yığın").
+                let behind = Set(stacks.stacks.filter { $0.key.pageID == page.pageID }.values
+                    .flatMap { s in s.members.filter { $0 != s.front } })
+                let shown = page.controls.filter {
+                    view.states[$0.controlID]?.hidden != true && !behind.contains($0.controlID)
+                }
                 ForEach(shown, id: \.controlID) { c in
                     shape(c, state: view.states[c.controlID], cell: min(cellW, cellH))
                         .frame(width: cellW * CGFloat(c.colSpan) + spacing * CGFloat(c.colSpan - 1),

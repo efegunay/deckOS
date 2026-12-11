@@ -327,6 +327,16 @@ public struct DashboardState: Equatable, Sendable {
         }
     }
 
+    /// Whether a stacked tile of this source asks to come to the front (protocol.md 7.6):
+    /// a Claude session waits for you, or music plays.
+    public func raises(_ source: DashboardSource) -> Bool {
+        switch source {
+        case .claudeSessionList: return sessions?.contains { $0.status == .waiting } ?? false
+        case .mediaNowPlaying: return nowPlaying.shown?.playing == true
+        default: return false
+        }
+    }
+
     /// "<1 dk", "12 dk", "1 sa 5 dk", "3 g" for a non-negative number of seconds.
     static func duration(_ seconds: Double) -> String {
         let minutes = Int(max(seconds, 0) / 60)

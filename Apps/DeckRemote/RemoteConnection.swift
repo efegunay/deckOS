@@ -86,8 +86,10 @@ final class RemoteConnection {
         session = nil
     }
 
-    func press(controlID: String, event: KeyEvent, part: MediaPart? = nil) {
-        perform(session?.press(controlID: controlID, event: event, t: Self.now, part: part) ?? [])
+    /// - Parameter t: when the touch began, if not now (a stacked tile sends `down` late,
+    ///   protocol.md 7.6 "Yığın").
+    func press(controlID: String, event: KeyEvent, part: MediaPart? = nil, t: Double? = nil) {
+        perform(session?.press(controlID: controlID, event: event, t: t ?? Self.now, part: part) ?? [])
     }
 
     func fader(controlID: String, phase: FaderPhase, value: Double) {
