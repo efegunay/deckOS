@@ -47,7 +47,7 @@ iPad'i bağla, kilidini aç:
 
 - Takımla imzalar, profil bitişini denetler (ücretli hesapta 1 yıl), kurar ve açar.
 - Kurulum "başka takımla kurulmuş" diye reddedilirse iPad'de deckOS'u sil, betiği yeniden çalıştır
-  ([release.md](release.md) 4). Birden fazla iPad varsa `DECKOS_DEVICE=<kimlik> ./scripts/...`.
+  ([release.md](release.md) 4). Birden fazla iPad varsa `DECKOS_DEVICE=<kimlik> ~/deckOS/scripts/install-remote.sh`.
 - İlk açılışta iPad **Yerel Ağ** (ve eşleştirirken **Kamera**) izni sorar: **İzin Ver**.
 
 ### 1.4 Mixr (uygulama başına ses)
@@ -165,13 +165,13 @@ iPad kendiliğinden sayfa değiştirirse diğer denemeler karışır:
 
 ### 2.1 Eşleştirme ve bağlantı
 
-1. Mac'te **Cihaz eşleştir…**, QR'ı 2 dakikadan sonra okut. Beklenen: iPad "Mac'te eşleştirme kapalı
+1. Mac'te **Cihaz eşleştir…**, QR'ın fotoğrafını çek; 2 dakika bekle (Mac QR'ı gizler) ve fotoğrafı okut. Beklenen: iPad "Mac'te eşleştirme kapalı
    ya da kodun süresi doldu." der. Kodlar çıkınca Mac'te **Reddet**: iPad "Eşleştirme reddedildi."
 2. Panelde iPad satırındaki ⓧ > **Vazgeç**. Beklenen: satır "“…” kaldırılsın mı?" der, hiçbir şey silinmez.
 3. iPad'i ana ekrana at. Beklenen: panelde "Bağlı" yerine "1 dk önce" gibi bir zaman, menü çubuğu simgesi
    boş ızgara. Geri dön: birkaç sn'de yeniden bağlanır. Mac'te **deckOS’tan çık**, yeniden aç:
    iPad "Mac'e bağlanılamıyor"/"Mac aranıyor…" der, Mac açılınca yeşil nokta döner.
-4. (Yıkıcı, sonda) iPad'de **Bu Mac'i unut** ya da Mac'te ⓧ > **Kaldır**. Beklenen: iPad "Mac bu iPad'i
+4. (Yıkıcı, sonda) iPad'de **Bu Mac'i unut** > **Unut** ya da Mac'te ⓧ > **Kaldır**. Beklenen: iPad "Mac bu iPad'i
    tanımıyor. Yeniden eşleştir." der; yeniden eşleştir.
 
 ### 2.2 iPad görünümü, ayarlar, sesler
@@ -235,9 +235,10 @@ Müzik'te bir şarkı çalarken **Medya** sayfasında:
 
 ### 2.6 Mixr
 
-Mixr açık (1.4), Müzik'te şarkı çalıyor. `config.json`'a [config.md](config.md) "Mixr eylemleri"
-örneğinden Müzik sessiz tuşu, Müzik fader'ı ve sistem sesi döneri ekle (fader 3 satır
-yüksekliğindeyse o sütunu boş bırak), **Yeniden yükle**.
+Mixr açık (1.4), Müzik'te şarkı çalıyor. `config.json`'a yeni bir `mixr` sayfası ekle ve
+[config.md](config.md) "Mixr eylemleri" örneğindeki Müzik sessiz tuşu, Müzik fader'ı ve sistem sesi
+döneri oraya koy (Ana sayfaya koyma: hücreler oradaki tuşlarla çakışır ve yapılandırma bunu reddetmez),
+sayfaya giden bir tuş ekle, **Yeniden yükle**.
 
 1. Fader'ı sürükle. Beklenen: yalnızca Müzik'in sesi değişir; Mixr menüsündeki kaydırıcı da kayar;
    bırakınca değer geri zıplamaz.
@@ -304,7 +305,7 @@ yüksekliğindeyse o sütunu boş bırak), **Yeniden yükle**.
    Oturumlar kapanınca limitler kalır, 10 dk sonra "Aktif oturum yok".
 4. Tempo çentiği (5 saat ve haftalık). Beklenen: göstergenin üstünde ince beyaz çentik (pencerenin geçen
    kısmı), altında "Bu hızla yeter" (gri) ya da "Bu hızla HH:MM civarı dolar" (kırmızı; gösterge çentiği
-   geçmişse kırmızı). Pencere yeni başladıysa (ilk 15 dk) ya da kullanım %1'in altındaysa çentik yok.
+   geçmişse kırmızı). Pencere yeni başladıysa (ilk %5: 5 saatlikte 15 dk, haftalıkta ~8 saat) ya da kullanım %1'in altındaysa çentik yok.
 5. Token/dk: `lsof -nP -iTCP:4318 -sTCP:LISTEN` yalnızca `127.0.0.1:4318` göstermeli (`*:4318` olmamalı).
    Claude'da birkaç soru sor. Beklenen: ~15 sn içinde büyük sayı (ör. "13,8 bin"), altında "çıktı … ·
    önbellek …", grafik yükselir; bir dk boşta kalınca sayı 0'a iner. Dış istekler reddedilir:
@@ -473,9 +474,8 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
 - **iPad "Mac aranıyor…"da kalır:** Aynı Wi-Fi mi (misafir ağlar cihazları ayırır)? iPad'de Ayarlar >
   Gizlilik ve Güvenlik > Yerel Ağ > deckOS açık mı? Panelde "Dinleniyor" ya da "N iPad bağlı" mı?
 - **"Bulunan Mac'in kimliği eşleşmiyor…":** Mac'in anahtarı değişti (yeni imza, silinmiş anahtar) ya da
-  başka bir cihaz Mac gibi davranıyor. Mac'e yeni sürüm kurduysan iPad'de Ayarlar > **Bu Mac'i unut**,
-  Mac'te **Cihaz eşleştir…**; Mac panelinden eski iPad kaydını kaldır
-- **"Mac bu iPad'i tanımıyor":** iPad Mac'ten kaldırılmış: **Bu Mac'i unut**, yeniden eşleştir
+  başka bir cihaz Mac gibi davranıyor. Mac'e yeni sürüm kurduysan yeniden eşleştir (aşağıda)
+- **"Mac bu iPad'i tanımıyor":** iPad Mac'ten kaldırılmış: yeniden eşleştir (aşağıda)
 - **"Bulunan Mac eşleşilen Mac değil":** Ağda aynı adlı başka bir deckOS var; doğru Mac'in açık olduğundan
   emin ol, gerekirse unutup eşleştir
 - **Tuşlar "İzin gerekli":** Sistem Ayarları > Gizlilik ve Güvenlik > Erişilebilirlik'te DeckHost'u aç; hâlâ
@@ -486,7 +486,7 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
   komutuyla güncelle
 - **Pano'da "Veri bekleniyor":** Köprü ayarı `~/.claude/settings.json`'da mı (1.6), `claude` yeniden
   başlatıldı mı? Limitler yalnızca Pro/Max'te ve bir oturumun ilk yanıtından sonra gelir
-- **Panelde "config.json yüklenmedi":** Nedeni satırda yazar; **Düzenle…** ile düzelt, **Yeniden yükle**.
+- **Panelde "config.json yüklenmedi":** Nedeni satırda yazar; **Yapılandırmayı aç…** ile düzelt, **Yeniden yükle**.
   Eski yapılandırma çalışmayı sürdürür
 - **Panelde "Claude izin soruları kapalı: …":** Soket kurulamadı (`run/` klasörü ya da yol uzunluğu); nedeni
   satırda. Terminal soruyu eskisi gibi sorar
@@ -499,7 +499,6 @@ Günlükler (Konsol'da ya da Terminal'de):
 log stream --predicate 'subsystem == "com.efegunay.deckos.host"' --level info
 ```
 
-Claude izin kartı için kategoriyi daralt: `AND category == "claude-permission"`. Yeniden eşleştirmenin
-tam yolu: iPad'de **Bu Mac'i unut**, Mac'te **Cihaz eşleştir…**, sonra Mac panelinden eski kaydı kaldır.
-Host kimliğini tamamen silmek (yalnızca gerekirse; tüm iPad'ler yeniden eşleşir) için
-[release.md](release.md) notlarına bak.
+Claude izin kartı için kategoriyi daralt: `AND category == "claude-permission"`. Yeniden eşleştirme:
+iPad'de Ayarlar > **Bu Mac'i unut** > **Unut**, Mac'te **Cihaz eşleştir…** ile QR'ı okut, sonra Mac
+panelinden eski iPad kaydını kaldır.

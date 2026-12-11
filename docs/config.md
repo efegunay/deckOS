@@ -9,7 +9,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 - Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı aç…" (JSON için varsayılan
   düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
   yoksa JSON bozulur). Kaydettikten
-  sonra "Yapılandırmayı yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
+  sonra "Yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
 - Dosya okunamaz ya da geçersizse dosyaya dokunulmaz, menüde nedeni yazar ve çalışan yapılandırma
   korunur (açılışta ise örnek yerleşim kullanılır).
 - Görsel düzenleyici sonraki aşamalarda gelecek.
