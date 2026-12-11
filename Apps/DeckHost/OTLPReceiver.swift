@@ -112,7 +112,10 @@ final class OTLPReceiver {
             return 200
         }
         guard let points = OTLPTokenUsage.parse(r.body) else { return 400 }
-        tracker.record(points, at: Date().timeIntervalSince1970)
+        let now = Date().timeIntervalSince1970
+        tracker.record(points, at: now)
+        // Per-session totals for the session detail, only for listed sessions (security.md 5.4).
+        sessions.record(points, at: now)
         publish()
         return 200
     }
