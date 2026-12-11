@@ -205,6 +205,9 @@ public final class HostCore {
         // Push-to-talk opens the microphone while held, before any Mac prompt could answer, so
         // a talk key that asks for confirmation never runs (security.md K8, protocol.md 9.4).
         if action == .mixrInputTalk, control.confirmOnMac { return false }
+        // Faders and rotaries have no Mac prompt; one that asks for it never runs (K8). The
+        // config check refuses it at load; this keeps a control built in code safe too.
+        if control.kind != .key, control.confirmOnMac { return false }
         let supported = supportedActions.contains(action.kind) || Self.builtInActions.contains(action.kind)
         guard supported, !action.isScript, !needsPermission(control) else {
             return false

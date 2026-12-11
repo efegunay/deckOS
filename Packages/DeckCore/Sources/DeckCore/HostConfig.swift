@@ -311,7 +311,10 @@ extension HostConfig {
                     // A held note cannot wait for "Run" on the Mac: its `up` may come first
                     // and the note would never end (K7, security.md 5.13).
                     // `toggle` is for keys only (config.md "MIDI", "OSC").
+                    // "Confirm on Mac" is for keys only: a fader or rotary sends values while it
+                    // moves, with no prompt per change, so it would skip the confirmation (K8).
                     guard action.hasValidFields, !(control.confirmOnMac && !action.runsOnce),
+                          !(control.confirmOnMac && control.kind != .key),
                           control.kind == .key || !action.togglesOnKey else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
