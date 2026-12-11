@@ -51,6 +51,8 @@ final class HostServer {
     private let mixr = MixrClient()
     /// OBS Studio over obs-websocket on 127.0.0.1 (security.md 5.12).
     private let obs = OBSClient()
+    /// MIDI through a virtual source, OSC over UDP to configured addresses (security.md 5.13).
+    private let outputs = OutputSender()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
@@ -86,6 +88,20 @@ final class HostServer {
         runner.mixr = mixr
         runner.obs = obs
         runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
+        runner.output = { [weak self] controlID, event in
+            guard let self else { return false }
+            let messages = self.core.outputMessages(controlID: controlID, event: event)
+            let ok = self.outputs.send(messages)
+            if !messages.isEmpty { self.broadcastStates() }
+            return ok
+        }
+        runner.releaseOutput = { [weak self] controlID in
+            guard let self else { return }
+            let messages = self.core.releaseOutput(controlID: controlID)
+            guard !messages.isEmpty else { return }
+            _ = self.outputs.send(messages)
+            self.broadcastStates()
+        }
     }
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -371,6 +387,9 @@ final class HostServer {
         configureWeather(config)
         configurePush(config)
         obs.configure(actions: config.obsActions, port: config.settings.effectiveOBSPort)
+        // Notes of removed controls end; UDP flows to addresses no longer used close.
+        _ = outputs.send(core.pruneOutputs())
+        outputs.keepOSC(targets: Self.oscTargets(config))
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)
@@ -387,6 +406,14 @@ final class HostServer {
             }
         }
         syncClaudePrompts()
+    }
+
+    /// `host|port` of every `osc.send` key in the config.
+    static func oscTargets(_ config: HostConfig) -> Set<String> {
+        Set(config.pages.flatMap(\.controls).compactMap { control in
+            guard case .osc(let o)? = control.action else { return nil }
+            return "\(o.host)|\(o.port)"
+        })
     }
 
     // MARK: Remote access (security.md 9)
@@ -670,7 +697,7 @@ final class HostServer {
             onEvent(.connectionsChanged)
         case .promptAnswered(let id, let answer, let deviceID):
             claudeAnswered(id, answer, deviceID: deviceID)
-        case .send, .close, .runAction, .runInput, .runDynamic:
+        case .send, .close, .runAction, .runInput, .runDynamic, .releaseAction:
             break   // handled by the driver
         }
     }
@@ -834,6 +861,8 @@ final class ConnectionDriver {
                     self.log.error("dynamic action failed")
                     self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
                 }
+            case .releaseAction(let controlID):
+                runner.release(controlID: controlID)
             case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
@@ -889,9 +918,10 @@ final class ConnectionDriver {
         closed = true
         if let session {
             if case .pairing(let id) = session.phase { onEvent(.pairingAbandoned(deviceID: id)) }
-            // Pressed keys get `cancel` (K7). Every action fires on `down` and a fader's value
-            // is applied as it moves, so there is nothing to undo.
-            _ = session.transportClosed()
+            // Pressed keys get `cancel` (K7). Actions fire on `down` and a fader's value is
+            // applied as it moves; only a held note has something to end.
+            // A held MIDI note ends too (security.md 5.13).
+            for controlID in session.transportClosed().sorted() { runner.release(controlID: controlID) }
         }
         onClose()
     }
