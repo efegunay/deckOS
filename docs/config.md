@@ -83,6 +83,14 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 Mac'te bir şey olunca iPad'i bir sayfaya götüren kurallar. Kurallar yalnızca bu dosyadadır;
 iPad yalnızca kaydırma ve sayfa noktalarıyla sayfa isteyebilir (protocol.md 7.3, K1).
 
+Kuralları elle yazmak gerekmez: Mac panelinde **Otomatik sayfalar → Düzenle…** penceresi kural
+ekler, siler, sırasını değiştirir ve `settings.idleHomeMinutes`'ı seçer. Her değişiklik dosyaya
+hemen yazılır ve yeniden yüklemeden geçerli olur. Menü anahtarlarında olduğu gibi dosya düzenli
+biçimde yeniden yazılır: bilinmeyen alanlar ve okunurken atlanan bozuk kurallar düşer; yüklenemeyen
+dosyaya ya da elle değiştirilip yeniden yüklenmemiş kurallara yazılmaz (önce Yeniden yükle). Pencere aynı koşul için ikinci kuralı (yalnızca ilki çalışırdı),
+dosyada olmayan sayfayı ve paket kimliği gibi görünmeyen `app`'i reddeder. `app.front` için çalışan
+uygulamalardan seçilir ya da paket kimliği yazılır; dosyaya yalnızca paket kimliği gider.
+
 ```json
 "autoPages": [
   { "when": "claude.waiting", "page": "claude" },

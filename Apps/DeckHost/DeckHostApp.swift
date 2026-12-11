@@ -3,8 +3,9 @@ import CoreImage.CIFilterBuiltins
 import DeckCore
 import SwiftUI
 
-/// Mac host: menu bar item, pairing window and device list. Settings UI comes later; the
-/// configuration is `config.json` (docs/config.md), edited by hand and reloaded from the menu.
+/// Mac host: menu bar item, pairing window, device list and the automatic page rules window.
+/// The rest of the configuration is `config.json` (docs/config.md), edited by hand and reloaded
+/// from the menu.
 @main
 struct DeckHostApp: App {
     @StateObject private var controller = HostController()
@@ -21,6 +22,10 @@ struct DeckHostApp: App {
         .menuBarExtraStyle(.window)
         Window("Cihaz eşleştir", id: "pair") {
             PairingView(controller: controller)
+        }
+        .windowResizability(.contentSize)
+        Window("Otomatik sayfalar", id: "autoPages") {
+            AutoPagesView(controller: controller)
         }
         .windowResizability(.contentSize)
     }
@@ -59,6 +64,12 @@ final class HostController: ObservableObject {
     /// security.md 5.5) and why the hook's socket is not open, if it is not.
     @Published var claudeApprovals = false
     @Published var claudePermissionError: String?
+    /// Automatic page rules and the idle return as the running config has them (config.md
+    /// "Otomatik sayfa"), the pages they may show, and why the last edit was refused.
+    @Published var autoPageRules: [AutoPageRule] = []
+    @Published var autoPageTargets: [PageConfig] = []
+    @Published var idleHomeMinutes = AutoPages.defaultIdleHomeMinutes
+    @Published var autoPageError: String?
     /// "Open at login" (LoginItem.swift) and why the last change failed.
     @Published var loginItem = LoginItem.State.off
     @Published var loginItemError: String?
@@ -86,6 +97,7 @@ final class HostController: ObservableObject {
             updateRemoteAccess()
             updateClaudeApprovals()
             updateWeather()
+            updateAutoPages()
             updateLoginItem()
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
@@ -154,6 +166,7 @@ final class HostController: ObservableObject {
         updateRemoteAccess()
         updateClaudeApprovals()
         updateWeather()
+        updateAutoPages()
     }
 
     // MARK: Remote access (security.md 9)
@@ -217,6 +230,65 @@ final class HostController: ObservableObject {
     func updateWeather() {
         weatherCity = OpenMeteo.city(server?.core.config.settings.weatherCity)
         weatherError = server?.weatherFailure
+    }
+
+    // MARK: Automatic pages (config.md "Otomatik sayfa", protocol.md 7.3)
+
+    /// A change from the "Otomatik sayfalar" window. Saved in `config.json` the same way as the
+    /// VPN switch: the file is read again and only `autoPages` / `idleHomeMinutes` change, so a
+    /// file that does not load is never overwritten. If the file's rules are not the ones the
+    /// window shows (edited by hand, not reloaded), nothing is written.
+    /// The rules the window showed must still be in the file at the same places.
+    func editAutoPages(_ edit: AutoPageEdit) {
+        guard let server else { return }
+        let loaded: HostConfig
+        do {
+            loaded = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
+            autoPageError = "config.json okunamadı: \(HostStore.describe(error))"
+            return updateAutoPages()
+        }
+        configError = nil
+        guard loaded.autoPages == autoPageRules else {
+            autoPageError = "config.json elle değişmiş; önce Yeniden yükle."
+            return updateAutoPages()
+        }
+        let config: HostConfig
+        do {
+            config = try loaded.applying(edit)
+        } catch {
+            autoPageError = Self.describe(error as? AutoPageEditError)
+            return updateAutoPages()
+        }
+        do {
+            try HostStore.saveConfig(config)
+        } catch {
+            autoPageError = "Kaydedilemedi: \(error.localizedDescription)"
+            return updateAutoPages()
+        }
+        autoPageError = nil
+        server.replaceConfig(config)
+        updatePermissions()
+        updateRemoteAccess()
+        updateAutoPages()
+    }
+
+    func updateAutoPages() {
+        let config = server?.core.config
+        autoPageRules = config?.autoPages ?? []
+        autoPageTargets = config?.pages ?? []
+        idleHomeMinutes = config?.settings.idleHomeMinutes ?? AutoPages.defaultIdleHomeMinutes
+    }
+
+    private static func describe(_ error: AutoPageEditError?) -> String {
+        switch error {
+        case .tooManyRules?: return "En fazla \(AutoPages.maxRules) kural olabilir."
+        case .unknownPage(let page)?: return "Sayfa bulunamadı: \(page)"
+        case .badApp?: return "Uygulama seç ya da paket kimliği yaz (ör. us.zoom.xos)."
+        case .duplicate?: return "Bu koşul için zaten bir kural var."
+        case .badIndex?, .badMinutes?, nil: return "Değişiklik yapılamadı."
+        }
     }
 
     // MARK: Claude Code permission prompts (security.md 5.5)
@@ -371,6 +443,7 @@ struct HostPanel: View {
             devicesSection
             remoteAccessSection
             displaysSection
+            autoPagesSection
             weatherSection
             claudeSection
             generalSection
@@ -544,6 +617,25 @@ struct HostPanel: View {
                          : controller.displayNames.joined(separator: ", "))
                 .textSelection(.enabled)
                 .modifier(Grouped())
+        }
+    }
+
+    /// Automatic page rules (config.md "Otomatik sayfa"): edited in their own window.
+    private var autoPagesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle("Otomatik sayfalar")
+            PanelRow(symbol: "rectangle.stack.fill", tint: .blue,
+                     title: controller.autoPageRules.isEmpty ? "Kural yok"
+                         : "\(controller.autoPageRules.count) kural",
+                     subtitle: controller.idleHomeMinutes == 0 ? "İlk sayfaya dönüş kapalı"
+                         : "\(controller.idleHomeMinutes) dk dokunulmazsa ilk sayfa") {
+                Button("Düzenle…") {
+                    controller.updateAutoPages()
+                    openWindow(id: "autoPages")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
+            .modifier(Grouped())
         }
     }
 
