@@ -64,11 +64,28 @@ final class RemoteController: ObservableObject {
     /// change is not an automatic page and plays no sound.
     private var awaitingFirstView = true
 
+    #if DEBUG
+    /// Showing `DemoDeck`'s sample pages: no connection is made.
+    private var demo = false
+
+    init() {
+        guard DemoDeck.requested, let body = DemoDeck.snapshot() else { return }
+        demo = true
+        record = PairingRecord(hostID: "demo", fingerprint: "", hostName: "Efe's MacBook Pro",
+                               deviceID: "demo", address: nil)
+        view = RemoteViewState(snapshot: body)
+        connected = true
+    }
+    #endif
+
     func resume() {
         if promptsCovered {
             promptsCovered = false
             prompts.uncovered(now: Self.uptime)
         }
+        #if DEBUG
+        if demo { return }
+        #endif
         guard connection == nil, let record else { return }
         do {
             guard let signer = try RemoteKeychain.deviceSigner(createIfMissing: false) else {
@@ -532,6 +549,10 @@ struct ContentView: View {
     /// All pages at once, from a long press on the page dots.
     @State private var showingOverview = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// An iPhone held upright: the page is a scrolling column with its own header.
+    private var phonePortrait: Bool { DeckStyle.isPhone && heightClass != .compact }
 
     var body: some View {
         ZStack {
@@ -540,8 +561,12 @@ struct ContentView: View {
                 pairingCodeView(code)
             } else if controller.record != nil {
                 VStack(spacing: DeckStyle.isPhone ? 8 : 14) {
-                    DeckTopBar(controller: controller) { showingSettings = true }
-                    DeckGrid(controller: controller)
+                    // The iPhone in portrait has the page title inside its scrolling column, but
+                    // keeps this bar (and Settings) while there is no page or no connection.
+                    if !phonePortrait || controller.view == nil || !controller.connected {
+                        DeckTopBar(controller: controller) { showingSettings = true }
+                    }
+                    DeckGrid(controller: controller) { showingSettings = true }
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     if let layout = controller.view?.layout {
@@ -555,7 +580,7 @@ struct ContentView: View {
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
                 .simultaneousGesture(pageSwipe)
-                .padding(.horizontal, DeckStyle.isPhone ? 12 : 28)
+                .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 28)
                 .padding(.top, DeckStyle.isPhone ? 0 : 6)
                 .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
                 if showingOverview {
@@ -768,9 +793,12 @@ struct StatusLine: View {
 /// knows what a key does (security.md K1).
 struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
-    /// Compact width with regular height (iPhone in portrait, a narrow iPad window): the page is
-    /// reflowed into four columns (protocol.md 7.1 "Compact remotes"). Everything else, an iPhone
-    /// in landscape (compact height) included, draws the Mac's grid as it is.
+    /// Opens Settings from the iPhone's page header (portrait has no top bar).
+    var onSettings: () -> Void = {}
+    /// An iPhone in portrait draws the page as a scrolling column (`PhoneLayout`); a narrow iPad
+    /// window (compact width, regular height) reflows it into four columns; everything else, an
+    /// iPhone in landscape (compact height) included, draws the Mac's grid as it is
+    /// (protocol.md 7.1 "Compact remotes").
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
@@ -779,7 +807,13 @@ struct DeckGrid: View {
     var body: some View {
         if let view = controller.view,
            let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
-            grid(view, page)
+            Group {
+                if DeckStyle.isPhone && heightClass != .compact {
+                    phoneColumn(view, page)
+                } else {
+                    grid(view, page)
+                }
+            }
                 .opacity(controller.connected ? 1 : 0.4)
                 .overlay {
                     // A touch on the grey deck is not lost in silence: the banner shakes and a
@@ -832,17 +866,15 @@ struct DeckGrid: View {
     private func grid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
         GeometryReader { geo in
             let stacks = controller.stacks
-            // A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
-            let stackOf: [String: SmartStacks.StackKey] = Dictionary(uniqueKeysWithValues:
-                stacks.stacks.filter { $0.key.pageID == page.pageID }
-                    .flatMap { key, stack in stack.members.map { ($0, key) } })
+            let stackOf = stackMap(page)
             // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
             let drawn = page.controls.filter { c in
                 view.states[c.controlID]?.hidden != true
                     && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
             }
             let placement = Placement(controls: drawn, grid: view.layout.grid,
-                                      compact: widthClass == .compact && heightClass != .compact)
+                                      compact: !DeckStyle.isPhone && widthClass == .compact
+                                          && heightClass != .compact)
             let spacing = DeckStyle.keySpacing
             let cols = CGFloat(placement.columns), rows = CGFloat(placement.rows)
             // Fill the screen, but keep keys from getting much wider or taller than square.
@@ -854,26 +886,11 @@ struct DeckGrid: View {
                 // A control the reflow could not place (a broken layout) is left out, not overlapped.
                 ForEach(drawn.filter { placement.slot($0) != nil }, id: \.controlID) { control in
                     let slot = placement.slot(control) ?? GridSlot(col: 0, row: 0)
-                    Group {
-                        if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
-                            SmartStackView(stack: stack,
-                                           pressable: { isPressable(view.states[$0]) },
-                                           partsEnabled: { partsEnabled(view.states[$0]) },
-                                           onRowInfo: showDetail,
-                                           content: { id in
-                                               if let member = page.controls.first(where: { $0.controlID == id }) {
-                                                   controlView(member, slot, view)
-                                               }
-                                           },
-                                           controller: controller, key: key)
-                        } else {
-                            controlView(control, slot, view)
-                        }
-                    }
-                    .frame(width: span(slot.colSpan, cellW, spacing),
-                           height: span(slot.rowSpan, cellH, spacing))
-                    .offset(x: CGFloat(slot.col) * (cellW + spacing),
-                            y: CGFloat(slot.row) * (cellH + spacing))
+                    drawnControl(control, slot, view, page, stackOf)
+                        .frame(width: span(slot.colSpan, cellW, spacing),
+                               height: span(slot.rowSpan, cellH, spacing))
+                        .offset(x: CGFloat(slot.col) * (cellW + spacing),
+                                y: CGFloat(slot.row) * (cellH + spacing))
                 }
             }
             .frame(width: span(Int(cols), cellW, spacing), height: span(Int(rows), cellH, spacing),
@@ -884,6 +901,108 @@ struct DeckGrid: View {
             .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    /// A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
+    private func stackMap(_ page: PageLayout) -> [String: SmartStacks.StackKey] {
+        Dictionary(uniqueKeysWithValues: controller.stacks.stacks.filter { $0.key.pageID == page.pageID }
+            .flatMap { key, stack in stack.members.map { ($0, key) } })
+    }
+
+    /// A control, or the smart stack it leads, at its place.
+    @ViewBuilder
+    private func drawnControl(_ control: ControlLayout, _ slot: GridSlot, _ view: RemoteViewState,
+                              _ page: PageLayout,
+                              _ stackOf: [String: SmartStacks.StackKey]) -> some View {
+        if let key = stackOf[control.controlID], let stack = controller.stacks.stacks[key] {
+            SmartStackView(stack: stack,
+                           pressable: { isPressable(view.states[$0]) },
+                           partsEnabled: { partsEnabled(view.states[$0]) },
+                           onRowInfo: showDetail,
+                           content: { id in
+                               if let member = page.controls.first(where: { $0.controlID == id }) {
+                                   controlView(member, slot, view)
+                               }
+                           },
+                           controller: controller, key: key)
+        } else {
+            controlView(control, slot, view)
+        }
+    }
+
+    /// The iPhone's portrait page, like the iOS Home Screen: a large title, then a scrolling
+    /// column of widget cards and rows of app-style icons (`PhoneLayout`, protocol.md 7.1).
+    private func phoneColumn(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+        let stackOf = stackMap(page)
+        let stacks = controller.stacks
+        // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
+        let drawn = page.controls.filter { c in
+            view.states[c.controlID]?.hidden != true
+                && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
+        }
+        let byID = Dictionary(drawn.map { ($0.controlID, $0) }, uniquingKeysWith: { a, _ in a })
+        let blocks = PhoneLayout.blocks(drawn.map { c in
+            let s = view.states[c.controlID]
+            let card = s?.media != nil || s?.clock != nil || s?.calendar != nil || s?.weather != nil
+            return PhoneLayout.Item(controlID: c.controlID, kind: c.kind,
+                                    slot: GridSlot(col: c.col, row: c.row, colSpan: c.colSpan, rowSpan: c.rowSpan),
+                                    isIcon: stackOf[c.controlID] == nil && !card && s?.subtitle == nil,
+                                    prefersFull: stackOf[c.controlID] != nil || card || s?.rows != nil)
+        })
+        return ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
+                // Disconnected, the top bar above takes over (its gear stays tappable).
+                if controller.connected {
+                    PhoneHeader(controller: controller, onSettings: onSettings)
+                }
+                ForEach(blocks, id: \.id) { block in
+                    phoneBlock(block, byID, view, page, stackOf)
+                }
+            }
+            .padding(.horizontal, PhoneMetrics.margin)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        // A new page starts at the top and fades in.
+        .id(page.pageID)
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    @ViewBuilder
+    private func phoneBlock(_ block: PhoneLayout.Block, _ byID: [String: ControlLayout],
+                            _ view: RemoteViewState, _ page: PageLayout,
+                            _ stackOf: [String: SmartStacks.StackKey]) -> some View {
+        switch block {
+        case .icons(let ids):
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
+                                     count: PhoneLayout.iconColumns),
+                      spacing: 14) {
+                ForEach(ids.compactMap { byID[$0] }, id: \.controlID) { control in
+                    // Every key in the scrolling column classifies its touch first (6.1 "Tap"):
+                    // a scroll that starts on it sends nothing, a hold still sends `down`.
+                    controlView(control, GridSlot(col: 0, row: 0), view, classify: true)
+                        .frame(height: PhoneMetrics.iconCell)
+                }
+            }
+            .padding(.vertical, 4)
+        case .card(let id, let rows):
+            if let control = byID[id] {
+                drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 4, rowSpan: rows), view, page, stackOf)
+                    .frame(height: PhoneMetrics.fullHeight(rows))
+            }
+        case .pair(let a, let b, let rows):
+            HStack(spacing: PhoneMetrics.gap) {
+                ForEach([a, b].compactMap { $0.flatMap { byID[$0] } }, id: \.controlID) { control in
+                    drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 2, rowSpan: rows), view, page, stackOf)
+                        .frame(maxWidth: .infinity)
+                }
+                // A lone half card keeps its half width.
+                if b == nil { Color.clear.frame(maxWidth: .infinity) }
+            }
+            .frame(height: PhoneMetrics.halfHeight(rows))
+        }
     }
 
     /// Opens a session row's detail on the iPad; nothing goes to the Mac (7.6 `TileRow.info`, K1).
@@ -906,7 +1025,7 @@ struct DeckGrid: View {
     /// One control as drawn in the grid (also the members of a smart stack).
     @ViewBuilder
     private func controlView(_ control: ControlLayout, _ slot: GridSlot,
-                             _ view: RemoteViewState) -> some View {
+                             _ view: RemoteViewState, classify: Bool = false) -> some View {
         let state = view.states[control.controlID]
         let enabled = controller.connected && (state?.enabled ?? false)
         let icon = state?.iconHash.flatMap { controller.icons[$0] }
@@ -945,7 +1064,7 @@ struct DeckGrid: View {
                          onRowInfo: enabled ? nil : showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                        enabled: enabled, tap: control.tap == true,
+                        enabled: enabled, tap: classify || control.tap == true,
                         onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
                         onCancel: { controller.press(control.controlID, .cancel) },
@@ -960,6 +1079,71 @@ struct DeckGrid: View {
                        enabled: enabled,
                        onTurn: { controller.rotary(control.controlID, $0) })
         }
+    }
+}
+
+/// Sizes of the iPhone's portrait column (`DeckGrid.phoneColumn`).
+enum PhoneMetrics {
+    static let margin: CGFloat = 16
+    static let gap: CGFloat = 12
+    /// An app-style key: the icon and one line of title.
+    static let iconCell: CGFloat = 84
+
+    /// A full-width card by height class (1...3).
+    static func fullHeight(_ rows: Int) -> CGFloat {
+        switch rows {
+        case ...1: return 116
+        case 2: return 196
+        default: return 320
+        }
+    }
+
+    /// Two cards side by side by height class (1...2).
+    static func halfHeight(_ rows: Int) -> CGFloat { rows <= 1 ? 112 : 172 }
+}
+
+/// The iPhone page's header, like a large navigation title: the page name, the Mac with its
+/// connection state under it, and the pin and Settings buttons on the right.
+struct PhoneHeader: View {
+    @ObservedObject var controller: RemoteController
+    let onSettings: () -> Void
+
+    var body: some View {
+        let layout = controller.view?.layout
+        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.isEmpty ? " " : title)
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
+                           connected: controller.connected)
+            }
+            Spacer(minLength: 8)
+            if controller.pagePinAvailable && controller.connected {
+                // Stay on this page: the Mac's automatic pages and idle return stop (7.3).
+                Button { controller.setPagePinned(!controller.pagePinned) } label: {
+                    Image(systemName: controller.pagePinned ? "pin.fill" : "pin")
+                        .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Stay on This Page")
+                .accessibilityValue(controller.pagePinned ? "On" : "Off")
+                .accessibilityHint("The Mac does not move the iPad to another page by itself")
+            }
+            Button(action: onSettings) {
+                Image(systemName: "gearshape.fill")
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Settings")
+        }
+        .font(.body.weight(.medium))
+        .padding(.top, 4)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 
