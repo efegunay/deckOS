@@ -258,6 +258,9 @@ sayfaya giden bir tuş ekle, **Yeniden yükle**.
    bağlı her ekran için **→ ekran adı** (Mac'in kendi ekranı "→ Mac ekranı"; kapağı kapatınca gizlenir).
 3. **→ ekran adı**'na bas, sonra bir başkasına. Beklenen: pencereler o ekrana gider, uygulama öne gelir,
    **iPad menüde kalır**. (Tam ekran pencere taşınmaz. İzin yoksa "İzin gerekli", 2.3.)
+   Donan uygulama: Terminal'de `kill -STOP <pid>` (pid: `pgrep -x TextEdit`), iPad'den o uygulamayı
+   başka ekrana taşı, hemen ardından başka tuşlara bas. Beklenen: diğer tuşlar gecikmeden çalışır,
+   taşıma ~2 sn içinde başarısız olur. Sonra `kill -CONT <pid>`.
 4. **Öne getir**. Beklenen: uygulama öne gelir, menü açık kalır. **‹ Geri**: listeye döner.
 5. TextEdit'e bir şey yaz (kaydetme), iPad'den **Kapat**. Beklenen: uygulama "kaydedilsin mi?" diye
    sorar (zorla kapanmaz); kaydedilecek şeyi olmayan uygulama kapanır ve iPad listeye döner.
@@ -453,9 +456,16 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
    VPN anahtarı açılınca altında "Uzak adres: 100.x.y.z" ve "Uzaktan bağlantılarda betikler kapalı."
 2. config.json'ı boz (virgül sil), **Yeniden yükle**. Beklenen: panelde "config.json yüklenmedi", neden
    ve **Düzenle…**; iPad eski yapılandırmayla sürer.
-3. **Girişte aç**. Beklenen: "Mac'e giriş yapınca deckOS kendiliğinden açılır."; Giriş Öğeleri'nde
-   DeckHost var; Mac yeniden başlayınca deckOS açılır, iPad bağlanır. Giriş Öğeleri'nden elle
-   kapatırsan **Ayarlar…** çıkar. (Yalnızca `/Applications`'taki kopyada.)
+3. **Girişte aç**. Beklenen: deckOS bir kez kapanıp açılır (menü simgesi 1-2 sn kaybolur), not
+   "Girişte ve çökerse deckOS kendiliğinden açılır."; Giriş Öğeleri'nde DeckHost var; Mac yeniden
+   başlayınca deckOS açılır, iPad bağlanır. Giriş Öğeleri'nden elle kapatırsan **Ayarlar…** çıkar.
+   (Yalnızca `/Applications`'taki kopyada.)
+   - Çökme: Terminal'de `pkill -KILL -x DeckHost`. Beklenen: ~10 sn içinde deckOS kendiliğinden
+     açılır, iPad yeniden bağlanır.
+   - **deckOS’tan çık ⌘Q**. Beklenen: kapalı kalır. Finder'dan açınca açılır; sonra yine
+     `pkill -KILL -x DeckHost` ile yeniden açıldığını gör.
+   - Anahtarı kapat. Beklenen: deckOS bir kez kapanıp açılır; `pkill -KILL -x DeckHost` sonrası
+     artık açılmaz (Finder'dan aç).
 4. `~/deckOS/scripts/install-host.sh --update`. Beklenen: derler, imzalar, notarize eder, DeckHost'u
    kapatıp kurar ve açar; iPad birkaç sn kopar, kendiliğinden bağlanır; eşleşme ve izinler kalır.
 

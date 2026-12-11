@@ -107,6 +107,9 @@ final class HostController: ObservableObject {
             updateWeather()
             updateAutoPages()
             updateLoginItem()
+            // Opened outside launchd while "Girişte aç" is on: let launchd's copy take over
+            // once this one has launched (security.md 14.1).
+            DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() }
             // Ask once at launch if a configured key needs it; the menu explains it later.
             if missingPermissions.contains(.accessibility) { Permissions.requestAccessibility() }
         } catch {
@@ -812,7 +815,7 @@ struct HostPanel: View {
     private var loginItemNote: String? {
         if let error = controller.loginItemError { return error }
         switch controller.loginItem {
-        case .on: return "Mac'e giriş yapınca deckOS kendiliğinden açılır."
+        case .on: return "Girişte ve çökerse deckOS kendiliğinden açılır."
         case .off: return nil
         case .needsApproval: return "Sistem Ayarları → Genel → Giriş Öğeleri'nde DeckHost'u aç."
         case .notInstalled: return "Yalnızca kurulu kopyada: scripts/install-host.sh ile kur."

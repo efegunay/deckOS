@@ -274,7 +274,11 @@ halkasını sınırlar. Eylem tiplerine göre:
   ve kayıp riskini uygulamanın kendi sorusu karşılar (K8).
 - Pencere taşıma Erişilebilirlik API'siyle (`AXUIElement` konum ve boyut) yalnızca hedef
   uygulamanın standart, küçültülmemiş pencerelerine uygulanır; tam ekran pencereler taşınmaz.
-  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır.
+  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır. Erişilebilirlik çağrıları
+  hedef uygulamanın cevabını bekler; donan bir uygulama ana kuyruğu, yani tüm tuşları
+  dondurmasın diye taşıma arka plandaki tek bir kuyrukta çalışır: her öğe en çok 0,5 s bekler
+  (`AXUIElementSetMessagingTimeout`), bir taşıma en çok 2 s sürer, biri sürerken gelen taşıma
+  sıraya girmez, `action_failed` alır (K8).
 - Oynat/duraklat yalnızca izin listesindeki uygulamalar (Müzik `com.apple.Music`, Spotify
   `com.spotify.client`) için, sabit `tell application id "<bundle ID>" to playpause` metniyle
   çalışır. Metin DeckCore'daki sabittir; ağdan gelen hiçbir değer içine girmez (K3). Tarayıcı ve
@@ -1193,3 +1197,25 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
 - iPad'den Claude'a sabit cevap (bölüm 5.16, Efe 2026-12-11): Claude Code channels üzerinden;
   cevaplar Mac'te tanımlı `claude.reply` eylemleri (K1 değişmez), serbest metin sonra ve ayrı
   tasarımla.
+
+### 14.1 Çökünce yeniden başlama (2026-12-11)
+
+- "Girişte aç" açıkken DeckHost kullanıcı başına bir launch agent olarak çalışır
+  (`SMAppService.agent`, plist uygulama paketinde `Contents/Library/LaunchAgents`): `RunAtLoad`,
+  `KeepAlive` = `SuccessfulExit: false`, `ThrottleInterval` 10 s, yalnızca Aqua oturumu. Çöken
+  ya da öldürülen DeckHost'u launchd yeniden açar; normal çıkış (menü, ⌘Q, SIGTERM) 0 ile çıkar
+  ve kapalı kalır. Root, yeni yetki ya da yeni izin yoktur; Keychain anahtarı ve eşleşmeler aynı
+  imzalı ikili dosyada kaldığı için değişmez. Önceki `SMAppService.mainApp` kaydı bir kez agent'a
+  taşınır.
+- Tek kopya: kurulu kopya açılırken başka bir DeckHost hâlâ çalışıyorsa en çok 5 s bekler,
+  çalışmaya devam ederse 0 ile çıkar (agent kopyası da; launchd döngüye girmez). Agent açıkken
+  launchd dışında açılan kopya (anahtar yeni açıldı ya da ⌘Q sonrası Finder'dan açıldı), açıldıktan
+  sonra launchd'nin kopyası çalışıyorsa ya da `/bin/launchctl kickstart
+  gui/<uid>/com.efegunay.deckos.host.agent` onu başlatırsa çıkar; başlatamazsa kalır (DeckHost
+  hiç kaybolmaz, yalnızca o oturum korumasızdır). `launchctl` sabit argümanlarla, kabuksuz
+  çalışır (K3). Anahtar kapatılınca agent kopyası önce Launch Services ile yeni bir düz kopya açar,
+  sonra kaydı siler. Sistem Ayarları'ndan sonradan onaylanan agent, düz kopya çalışırken açılırsa
+  çıkar; koruma bir sonraki açılışta başlar. Xcode'dan çalışan kopya bu kurallara girmez.
+- `DECKOS_LAUNCH_AGENT` ortam değişkeni yalnızca hangi kopyanın kalacağını seçer; yetki vermez.
+- Donma (ana kuyruk takılır ama süreç yaşar) yeniden başlatılmaz; bunun için ayrı bir izleyici
+  gerekir. Bilinen donma kaynağı pencere taşıma bölüm 5.1'de sınırlandı.

@@ -22,7 +22,15 @@ targets:
   DeckHost:
     type: application
     platform: macOS
-    sources: [Apps/DeckHost]
+    sources:
+      - path: Apps/DeckHost
+        excludes: ["LaunchAgents/**"]
+      # "Girişte aç" launch agent: restarts DeckHost after a crash (LoginItem.swift, security.md 14.1).
+      - path: Apps/DeckHost/LaunchAgents/com.efegunay.deckos.host.agent.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
     dependencies:
       - package: DeckCore
     info:

@@ -1,10 +1,12 @@
 import Foundation
 import ServiceManagement
 
-/// "Open at login" for DeckHost itself (`SMAppService.mainApp`, macOS 13+). macOS keeps the
-/// setting and shows it in System Settings > General > Login Items; DeckHost stores nothing.
-/// Only an installed copy (/Applications or ~/Applications, `scripts/install-host.sh`) may
-/// register: a build run from Xcode lives in DerivedData and would start that stale copy at login.
+/// "Open at login" for DeckHost itself, as a per-user launch agent (`SMAppService.agent`,
+/// macOS 13+) so launchd also starts it again after a crash (HostLaunch, security.md 14.1). macOS
+/// keeps the setting and shows it in System Settings > General > Login Items; DeckHost stores
+/// nothing. Only an installed copy (/Applications or ~/Applications, `scripts/install-host.sh`)
+/// may register: a build run from Xcode lives in DerivedData and would start that stale copy.
+/// Earlier builds used `SMAppService.mainApp`; `migrateFromMainApp` moves that choice over once.
 enum LoginItem {
     enum State: Equatable {
         case off
@@ -15,27 +17,54 @@ enum LoginItem {
         case notInstalled
     }
 
+    /// Label and file name of Contents/Library/LaunchAgents/<agentLabel>.plist (project.yml).
+    static let agentLabel = "com.efegunay.deckos.host.agent"
+    private static var agent: SMAppService { SMAppService.agent(plistName: "\(agentLabel).plist") }
+
     static var state: State {
         guard isInstalled else { return .notInstalled }
-        switch SMAppService.mainApp.status {
+        switch agent.status {
         case .enabled: return .on
         case .requiresApproval: return .needsApproval
-        default: return .off
+        default: return SMAppService.mainApp.status == .enabled ? .on : .off
         }
     }
 
-    /// Returns nil on success, or a short Turkish reason for the panel.
+    static var agentEnabled: Bool { isInstalled && agent.status == .enabled }
+
+    /// Returns nil on success, or a short Turkish reason for the panel. Turning it on or off
+    /// restarts DeckHost once, so the running copy is the one launchd watches (or not).
     static func set(_ on: Bool) -> String? {
         guard isInstalled else { return "Önce uygulamayı kur (scripts/install-host.sh)." }
         do {
             if on {
-                try SMAppService.mainApp.register()
+                try agent.register()
+                try? SMAppService.mainApp.unregister()
+                // The agent starts (RunAtLoad) and waits for this copy to leave.
+                HostLaunch.handOverToAgentIfNeeded()
             } else {
-                try SMAppService.mainApp.unregister()
+                try? SMAppService.mainApp.unregister()
+                guard agent.status != .notRegistered, agent.status != .notFound else { return nil }
+                // Removing the job stops this copy: start a plain one first. It waits for this
+                // copy; if the unregister fails, this copy stays and the new one leaves.
+                if HostLaunch.isAgent { HostLaunch.openNewInstance() }
+                try agent.unregister()
+                if HostLaunch.isAgent { HostLaunch.handOver() }
             }
             return nil
         } catch {
             return "Giriş öğesi değiştirilemedi: \(error.localizedDescription)"
+        }
+    }
+
+    /// An earlier build registered `SMAppService.mainApp`: register the agent instead, once.
+    static func migrateFromMainApp() {
+        guard isInstalled, SMAppService.mainApp.status == .enabled, agent.status != .enabled else { return }
+        do {
+            try agent.register()
+            try SMAppService.mainApp.unregister()
+        } catch {
+            // Stays on mainApp (opens at login, no restart); the switch still shows "on".
         }
     }
 

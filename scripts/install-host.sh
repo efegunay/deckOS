@@ -46,6 +46,8 @@ case "$INSTALL_DIR" in
 esac
 APP_NAME="DeckHost"
 BUNDLE_ID="com.efegunay.deckos.host"
+# "Girişte aç" launch agent (LoginItem.swift): launchd restarts DeckHost after a crash.
+AGENT_LABEL="com.efegunay.deckos.host.agent"
 NOTARY_PROFILE="${DECKOS_NOTARY_PROFILE:-deckos-notary}"
 
 [ "$(uname)" = "Darwin" ] || die "DeckHost is a macOS app; run this on a Mac."
@@ -163,6 +165,8 @@ xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$work/exp
     -exportPath "$work/export" -allowProvisioningUpdates > "$log" 2>&1 || build_failed "Signing"
 app="$work/export/$APP_NAME.app"
 [ -d "$app" ] || die "Export finished but $app is missing."
+[ -f "$app/Contents/Library/LaunchAgents/$AGENT_LABEL.plist" ] \
+    || die "The app has no launch agent plist (project.yml copyFiles; security.md 14.1)."
 
 # Never install a copy signed another way: it would not reach the host key (security.md 4.1).
 codesign --verify --strict --deep "$app" 2> /dev/null || die "The app's signature does not verify."
@@ -229,6 +233,7 @@ fi
 
 if pgrep -x "$APP_NAME" > /dev/null; then
     # A signal, not an Apple Event: "quit app" would make macOS ask for Automation permission.
+    # DeckHost exits 0 on SIGTERM, so launchd does not start the old copy again (security.md 14.1).
     say "Quitting the running $APP_NAME"
     pkill -TERM -x "$APP_NAME" 2> /dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x "$APP_NAME" > /dev/null || break; sleep 0.5; done
@@ -252,11 +257,17 @@ if [ "$moved" -eq 1 ]; then
 fi
 
 say "Opening $APP_NAME"
-open "$target"
+agent="gui/$(id -u)/$AGENT_LABEL"
+if launchctl print "$agent" > /dev/null 2>&1; then
+    # "Girişte aç" is on: start launchd's copy (-k replaces one launchd restarted after a kill).
+    launchctl kickstart -k "$agent" || open "$target"
+else
+    open "$target"
+fi
 cat << MSG
 
 DeckHost ($commit) is in the menu bar (the grid icon). Xcode can stay closed.
-- To start it at login: open the menu and turn on "Girişte aç".
+- To start it at login and again after a crash: open the menu and turn on "Girişte aç".
 - To update later: $root/scripts/install-host.sh --update
 MSG
 if [ "$moved" -eq 1 ]; then
