@@ -234,26 +234,23 @@ final class HostController: ObservableObject {
 
     /// A change from the "Otomatik sayfalar" window. Saved in `config.json` the same way as the
     /// VPN switch: the file is read again and only `autoPages` / `idleHomeMinutes` change, so a
-    /// file that does not load is never overwritten. `expected` is the rule the window showed at
-    /// `index`: if the file says otherwise (edited by hand, not reloaded), nothing is written.
-    func editAutoPages(_ edit: AutoPageEdit, expected: AutoPageRule? = nil) {
+    /// file that does not load is never overwritten. If the file's rules are not the ones the
+    /// window shows (edited by hand, not reloaded), nothing is written.
+    /// The rules the window showed must still be in the file at the same places.
+    func editAutoPages(_ edit: AutoPageEdit) {
         guard let server else { return }
         let loaded: HostConfig
         do {
             loaded = try HostStore.readConfigFile()
         } catch {
             configError = HostStore.describe(error)
+            autoPageError = "config.json okunamadı: \(HostStore.describe(error))"
             return updateAutoPages()
         }
         configError = nil
-        switch edit {
-        case .remove(let index), .move(let index, _):
-            guard loaded.autoPages.indices.contains(index), loaded.autoPages[index] == expected else {
-                autoPageError = "config.json elle değişmiş; önce Yeniden yükle."
-                return updateAutoPages()
-            }
-        case .add, .idleHome:
-            break
+        guard loaded.autoPages == autoPageRules else {
+            autoPageError = "config.json elle değişmiş; önce Yeniden yükle."
+            return updateAutoPages()
         }
         let config: HostConfig
         do {

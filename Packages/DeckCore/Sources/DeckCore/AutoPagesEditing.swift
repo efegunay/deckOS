@@ -72,7 +72,8 @@ extension AutoPages {
     /// Choices for "go back to the first page after" in the panel; 0 = off.
     public static let idleHomeChoices = [0, 1, 2, 5, 10, 15, 30, 60]
 
-    /// A plausible bundle ID (`com.example.App`): letters, digits, `.`, `-`, at least one dot,
+    /// A plausible bundle ID (`com.example.App`): letters, digits, `.`, `-`, `_` (a few real
+    /// apps use it), at least one dot,
     /// at most 255 bytes. Only compared with the frontmost app's ID, never run.
     public static func isBundleID(_ s: String) -> Bool {
         guard !s.isEmpty, s.utf8.count <= 255, s.contains("."), !s.hasPrefix("."), !s.hasSuffix(".") else {
@@ -80,7 +81,7 @@ extension AutoPages {
         }
         return s.unicodeScalars.allSatisfy {
             ("a"..."z").contains($0) || ("A"..."Z").contains($0) || ("0"..."9").contains($0)
-                || $0 == "." || $0 == "-"
+                || $0 == "." || $0 == "-" || $0 == "_"
         }
     }
 }

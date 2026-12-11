@@ -13,9 +13,9 @@ struct AutoPagesView: View {
     @State private var page = ""
     /// Bundle ID for `app.front`: picked from the running apps or typed.
     @State private var app = ""
-    @State private var runningApps: [RunningApp] = []
+    @State private var runningApps: [AppChoice] = []
 
-    struct RunningApp: Hashable {
+    struct AppChoice: Hashable {
         let name: String
         let bundleID: String
     }
@@ -77,7 +77,7 @@ struct AutoPagesView: View {
 
             Section("Boşta") {
                 Picker("İlk sayfaya dön", selection: Binding(
-                    get: { controller.idleHomeMinutes },
+                    get: { min(controller.idleHomeMinutes, AutoPages.maxIdleHomeMinutes) },
                     set: { controller.editAutoPages(.idleHome(minutes: $0)) })) {
                     ForEach(idleChoices, id: \.self) { m in
                         Text(m == 0 ? "Kapalı" : "\(m) dk dokunulmazsa").tag(m)
@@ -97,7 +97,7 @@ struct AutoPagesView: View {
 
     /// The fixed choices, plus the file's value if it was typed by hand.
     private var idleChoices: [Int] {
-        let current = controller.idleHomeMinutes
+        let current = min(controller.idleHomeMinutes, AutoPages.maxIdleHomeMinutes)
         return AutoPages.idleHomeChoices.contains(current)
             ? AutoPages.idleHomeChoices : (AutoPages.idleHomeChoices + [current]).sorted()
     }
@@ -111,17 +111,17 @@ struct AutoPagesView: View {
                 Text("→ " + pageTitle(rule.page)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { controller.editAutoPages(.move(index: i, by: -1), expected: rule) } label: {
+            Button { controller.editAutoPages(.move(index: i, by: -1)) } label: {
                 Image(systemName: "chevron.up")
             }
             .disabled(i == 0)
             .accessibilityLabel("Yukarı taşı")
-            Button { controller.editAutoPages(.move(index: i, by: 1), expected: rule) } label: {
+            Button { controller.editAutoPages(.move(index: i, by: 1)) } label: {
                 Image(systemName: "chevron.down")
             }
             .disabled(i == count - 1)
             .accessibilityLabel("Aşağı taşı")
-            Button(role: .destructive) { controller.editAutoPages(.remove(index: i), expected: rule) } label: {
+            Button(role: .destructive) { controller.editAutoPages(.remove(index: i)) } label: {
                 Image(systemName: "trash")
             }
             .accessibilityLabel("Sil")
@@ -151,13 +151,13 @@ struct AutoPagesView: View {
     }
 
     /// Apps with a Dock icon, by name; only their bundle IDs are stored.
-    private static func regularApps() -> [RunningApp] {
+    private static func regularApps() -> [AppChoice] {
         var seen = Set<String>()
         return NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> RunningApp? in
+            .compactMap { app -> AppChoice? in
                 guard let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
-                return RunningApp(name: app.localizedName ?? id, bundleID: id)
+                return AppChoice(name: app.localizedName ?? id, bundleID: id)
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }

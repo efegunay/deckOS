@@ -85,8 +85,9 @@ iPad yalnızca kaydırma ve sayfa noktalarıyla sayfa isteyebilir (protocol.md 7
 
 Kuralları elle yazmak gerekmez: Mac panelinde **Otomatik sayfalar → Düzenle…** penceresi kural
 ekler, siler, sırasını değiştirir ve `settings.idleHomeMinutes`'ı seçer. Her değişiklik dosyaya
-hemen yazılır (yalnızca `autoPages` ve `idleHomeMinutes` değişir; yüklenemeyen dosyaya yazılmaz)
-ve yeniden yüklemeden geçerli olur. Pencere aynı koşul için ikinci kuralı (yalnızca ilki çalışırdı),
+hemen yazılır ve yeniden yüklemeden geçerli olur. Menü anahtarlarında olduğu gibi dosya düzenli
+biçimde yeniden yazılır: bilinmeyen alanlar ve okunurken atlanan bozuk kurallar düşer; yüklenemeyen
+dosyaya ya da elle değiştirilip yeniden yüklenmemiş kurallara yazılmaz (önce Yeniden yükle). Pencere aynı koşul için ikinci kuralı (yalnızca ilki çalışırdı),
 dosyada olmayan sayfayı ve paket kimliği gibi görünmeyen `app`'i reddeder. `app.front` için çalışan
 uygulamalardan seçilir ya da paket kimliği yazılır; dosyaya yalnızca paket kimliği gider.
 
