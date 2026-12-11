@@ -75,3 +75,23 @@ Birden fazla iPad erişilebilirse kabloyla bağlı olanı seçer; yoksa adların
   çalışır; başkasına verilecek kopya için kullanma.
 - Giriş Keychain'indeki eski "deckOS host identity" anahtarı silinmez. İstersen Anahtar Zinciri
   Erişimi'nden elle silebilirsin; uygulama silmez (security.md 4.1).
+
+## CI runner (Mac)
+
+`Apps (macOS)` (deckOS) ve mixr'ın `CI` işi GitHub'ın ücretli macOS makinelerinde değil, bu
+Mac'te çalışır. Kurulum bir kerelik:
+
+```sh
+cd ~/deckOS && git switch main && git pull --ff-only
+gh auth login            # yoksa: brew install gh; token yapıştırmamak için
+./scripts/ci-runner.sh install
+```
+
+- İşler `deckci` adlı gizli, yönetici olmayan bir kullanıcıyla çalışır (LaunchDaemon). Giriş
+  Keychain'ine ve imza kimliklerine erişemez; CI imzasız derler. macOS'ta her kullanıcı diğer
+  ev klasörlerindeki açık dosyaları okuyabildiği için betik ev klasörünü kapatmayı önerir
+  (`chmod go-rwx ~`); "Y" de.
+- Her runner yalnızca kendi repo'suna bağlıdır; iş akışları fork PR'larını çalıştırmaz.
+- Mac kapalıyken ya da uyurken iş kuyrukta bekler. Acil durumda Actions > iş akışı >
+  Run workflow > runner `github` (ücretli dakika).
+- Durum: `./scripts/ci-runner.sh status`. Kaldırma: `./scripts/ci-runner.sh uninstall`.

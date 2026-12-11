@@ -1,5 +1,7 @@
 # Builds the Mac and iPad apps. macOS minutes are expensive, so this runs only when app files
 # change (project rule 12). DeckCore itself is covered by the Linux workflow.
+# Runs on Efe's Mac (self-hosted runner, scripts/ci-runner.sh) so it costs no Actions minutes.
+# If the Mac is off, the job waits in the queue; run it by hand with runner "github" instead.
 name: Apps (macOS)
 
 on:
@@ -9,6 +11,12 @@ on:
       - "project.yml"
       - ".github/workflows/apps-macos.yml"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Where to build (mac = Efe's Mac, github = paid hosted macOS runner)
+        type: choice
+        options: [mac, github]
+        default: mac
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,12 +27,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Never run code from a fork on the Mac.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ inputs.runner == 'github' && 'macos-15' || fromJSON('["self-hosted", "macOS", "ARM64", "efe-mac"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: command -v xcodegen || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
       - name: Build DeckHost (macOS)
