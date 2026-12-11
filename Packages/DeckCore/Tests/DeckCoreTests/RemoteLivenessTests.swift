@@ -95,7 +95,8 @@ extension HostSessionTests {
         // While the Mac asks "Add?" (up to 60 s) the host sends nothing; pongs keep it alive.
         let core = makeCore()
         let window = core.openPairing(now: 0)
-        let invite = PairingInvite(hostID: core.hostID, fingerprint: Base64URL.encode(Data(repeating: 1, count: 32)),
+        let fp = Base64URL.encode(Data(repeating: 1, count: 32))
+        let invite = PairingInvite(hostID: core.hostID, fingerprint: fp,
                                    secret: window.secret, expires: 2_000_000_000, hostName: "Mac")
         let cb = DeckCrypto.randomBytes(32)
         let host = HostConnection(core: core, channelBinding: cb, address: "10.0.0.2", now: 0)
@@ -109,5 +110,21 @@ extension HostSessionTests {
             _ = pump(host, remote, start: remote.tick(now: t), now: t)
             XCTAssertFalse(remote.isClosed, "t=\(t)")
         }
+    }
+}
+
+/// The card is covered while the app is inactive and back on return (protocol.md 7.7): Allow waits
+/// the 0.5 s again, so a stray tap cannot land on it (security.md 5.5).
+extension ClaudePermissionTests {
+    func testCardUncoveredRestartsAllowDelay() {
+        var q = PromptQueue()
+        XCTAssertTrue(q.show(body(), now: 10))
+        XCTAssertTrue(q.allowEnabled(now: 20))
+        q.uncovered(now: 30)
+        XCTAssertFalse(q.allowEnabled(now: 30.4))
+        XCTAssertTrue(q.allowEnabled(now: 30.5))
+        var empty = PromptQueue()
+        empty.uncovered(now: 1)
+        XCTAssertNil(empty.current)
     }
 }

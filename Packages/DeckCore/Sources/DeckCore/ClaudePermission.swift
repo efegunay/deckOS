@@ -611,6 +611,12 @@ public struct PromptQueue: Equatable, Sendable {
         items.removeAll()
     }
 
+    /// The card comes back on screen after it was covered (app inactive, protocol.md 7.7): Allow
+    /// waits the 0.5 s again, so a tap meant for something else cannot land on it (security.md 5.5).
+    public mutating func uncovered(now: Double) {
+        if current != nil { allowEnabledAt = now + ClaudePermission.allowDelay }
+    }
+
     /// True if "Allow" may be pressed now on the current card.
     public func allowEnabled(now: Double) -> Bool {
         guard let c = current, c.allowShown else { return false }

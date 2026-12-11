@@ -65,7 +65,10 @@ final class RemoteController: ObservableObject {
     private var awaitingFirstView = true
 
     func resume() {
-        promptsCovered = false
+        if promptsCovered {
+            promptsCovered = false
+            prompts.uncovered(now: Self.uptime)
+        }
         guard connection == nil, let record else { return }
         do {
             guard let signer = try RemoteKeychain.deviceSigner(createIfMissing: false) else {
@@ -150,7 +153,8 @@ final class RemoteController: ObservableObject {
         if event == .down {
             // The card blocks the deck: no new presses under it.
             guard prompts.current == nil else { return }
-            guard connected else { return missedPress() }
+            // A stacked tile's late `down` (t set) is not a new tap: no "not sent" sound for it.
+            guard connected else { return t == nil ? missedPress() : () }
             heldKeys.insert(controlID)
             lastTouchAt = Self.uptime
             lastControlAt = Self.uptime
@@ -393,7 +397,7 @@ final class RemoteController: ObservableObject {
     /// card closes at once; nothing is sent while disconnected (K7).
     func answerPrompt(allow: Bool) {
         let now = Self.uptime
-        guard let item = prompts.current else { return }
+        guard !promptsCovered, let item = prompts.current else { return }
         if allow { guard prompts.allowEnabled(now: now) else { return } }
         connection?.answerPrompt(promptID: item.body.promptID, allow: allow)
         prompts.remove(item.body.promptID, now: now)
@@ -780,7 +784,8 @@ struct DeckGrid: View {
                             .padding(.vertical, 10)
                             .background(.regularMaterial, in: Capsule())
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
-                            .keyframeAnimator(initialValue: 0.0, trigger: controller.missedPresses) { label, x in
+                            .keyframeAnimator(initialValue: 0.0,
+                                              trigger: controller.missedPresses) { label, x in
                                 label.offset(x: x)
                             } keyframes: { _ in
                                 KeyframeTrack {

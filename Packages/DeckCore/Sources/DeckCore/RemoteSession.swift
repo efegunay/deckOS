@@ -179,7 +179,9 @@ public final class RemoteSession {
     /// second, ping now and expect a frame within 4 s, so a dead connection is seen while the
     /// user waits for the key, not 10 s later. The press itself is never queued (K7).
     public func probe(now: Double) -> [RemoteOutput] {
-        guard isAuthenticated, !isClosed, probeDeadline == nil, now - lastReceived >= 1 else { return [] }
+        guard isAuthenticated, !isClosed, probeDeadline == nil, now - lastReceived >= 1 else {
+            return []
+        }
         probeDeadline = now + Limits.remoteProbeSeconds
         guard now - lastPing >= 1 else { return [] }
         lastPing = now
