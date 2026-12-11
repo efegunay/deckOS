@@ -150,15 +150,20 @@ enum ClaudeBridge {
         scriptURL.deletingLastPathComponent().appendingPathComponent("deckos-claude-permission")
     }
 
+    /// Per-tool-call events: they run in the background (`"async": true`) so Claude Code never
+    /// waits for the script on a tool call; the once-per-turn events stay in order (security.md 5.4).
+    static let asyncHookEvents: Set<String> = ["PreToolUse", "PostToolUse"]
+
     /// The `hooks` block for settings.json: every session-list event runs the hook script (3 s
-    /// timeout); `PermissionRequest` for the allow-listed tools runs the permission script with
-    /// a 70 s timeout and no `onFailure`, so a timeout or error leaves the terminal prompt
-    /// (security.md 5.5).
+    /// timeout; `PreToolUse`/`PostToolUse` async, bounded by curl's 2 s); `PermissionRequest`
+    /// for the allow-listed tools runs the permission script synchronously with a 70 s timeout
+    /// and no `onFailure`, so a timeout or error leaves the terminal prompt (security.md 5.5).
     static var hooksJSON: String {
         let command = "'\(hookScriptURL.path)'"
         var entries = hookEvents.map {
-            "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", "
-                + "\"command\": \"\(command)\", \"timeout\": 3 }] }]"
+            let mode = asyncHookEvents.contains($0) ? "\"async\": true" : "\"timeout\": 3"
+            return "    \"\($0)\": [{ \"hooks\": [{ \"type\": \"command\", "
+                + "\"command\": \"\(command)\", \(mode) }] }]"
         }
         entries.append("    \"PermissionRequest\": [{ \"matcher\": \"\(ClaudePermission.matcher)\", "
             + "\"hooks\": [{ \"type\": \"command\", \"command\": \"'\(permissionScriptURL.path)'\", "

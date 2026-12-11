@@ -221,8 +221,8 @@ bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
 "hooks": {
     "SessionStart": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "timeout": 3 }] }],
     "UserPromptSubmit": [ …aynısı… ],
-    "PreToolUse": [ …aynısı… ],
-    "PostToolUse": [ …aynısı… ],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "async": true }] }],
+    "PostToolUse": [ …PreToolUse'un aynısı (async)… ],
     "Notification": [ …aynısı… ],
     "Stop": [ …aynısı… ],
     "SessionEnd": [ …aynısı… ]
@@ -234,6 +234,10 @@ besler (menü tam metni kopyalar; zaten bir `hooks` bloğun varsa olayları ona 
 yeni başlatılan Claude Code oturumlarında geçerli olur. Token verisi DeckHost'un yalnızca bu
 Mac'ten erişilebilen `127.0.0.1:4318` adresine gider (security.md 5.3); başka bir
 OpenTelemetry toplayıcın zaten bu portu kullanıyorsa menü "kullanımda" yazar.
+
+`PreToolUse` ve `PostToolUse` her araç çağrısında çalıştığı için `"async": true` ile arka planda
+çalışır, Claude Code onları beklemez (security.md 5.4). Bloğu bu satırdan önceki bir sürümle
+kopyaladıysan bu iki satırı değiştir ya da "Kur…" ile bloğu yeniden kopyala.
 
 Zaten bir `statusLine` komutun varsa onu kaybetme: köprüden sonra tırnak içinde argüman olarak
 ver, terminaldeki görünüm aynı kalır, ör.

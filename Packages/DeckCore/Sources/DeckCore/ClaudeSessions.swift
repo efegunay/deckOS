@@ -103,6 +103,10 @@ public struct ClaudeSessionInfo: Equatable, Sendable {
 public struct ClaudeSessionTracker: Equatable, Sendable {
     public static let maxSessions = 32
     public static let staleAfter: Double = 2 * 3_600
+    /// `PreToolUse`/`PostToolUse` hooks run async (security.md 5.4), so one can arrive just after
+    /// the `Stop` or permission `Notification` that followed it. Within this window after a
+    /// session left `running`, such a late event does not move it back.
+    public static let lateToolEventWindow: Double = 1
 
     public private(set) var sessions: [String: ClaudeSessionInfo] = [:]
     /// True once any hook arrived, so the tile can tell "no data yet" from "no sessions".
@@ -131,7 +135,9 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         case .sessionEnd: new = nil
         }
         if var s = sessions[e.sessionID] {
-            if let new, new != s.status {
+            let late = (e.kind == .preToolUse || e.kind == .postToolUse) && s.status != .running
+                && now - s.since < Self.lateToolEventWindow
+            if let new, new != s.status, !late {
                 s.status = new
                 s.since = now
             }
