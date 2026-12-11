@@ -132,7 +132,7 @@ extension HostCore {
             return key(app.name, icon: app.bundleID, enabled: true, .openAppMenu(app))
         case .appsMore:
             return group(.apps, count: appSlots.groupCount(perGroup: DynamicLayout.appSlots(grid)))
-        case .appsBack, .appMenuBack, .audioBack, .audioMenuBack:
+        case .appMenuBack, .audioMenuBack:
             return key(DynamicText.back, symbol: KeySymbols.back, enabled: true, .back)
 
         case .appMenuTitle:

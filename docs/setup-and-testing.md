@@ -249,7 +249,7 @@ to the page, **Reload**.
 
 ### 2.7 Dynamic pages: Apps and Audio
 
-**Apps ›** (at most 13 apps, **More ›** for the rest):
+**Apps ›** (at most 14 apps, **More ›** for the rest):
 
 1. Open the page. Expected: every app open in the Dock is a key with its own icon. Open/close an app on the Mac:
    its key appears/disappears within 1 s, the others do not move.
@@ -272,7 +272,7 @@ to the page, **Reload**.
 **Audio ›** (Mixr running; play a song in Music, a video in the browser):
 
 1. Open the page. Expected: every app that is playing audio is a column (at most 4, **More ›**): app icon,
-   fader, **Mute**, output device key; at the far right the system output and **‹ Back**. The fader is like Control Center,
+   fader, **Mute**, output device key; at the far right the system output fader (two cells tall) and **More ›**; the page has no **‹ Back** (leave with the page dots or a swipe). The fader is like Control Center,
    filled from the bottom as much as the volume; the percentage and name are readable.
 2. Drag a fader. Expected: the fill follows the finger, only that app's volume changes.
 3. **Mute**. Expected: the app goes silent, the key becomes **Unmute**, the fader says "Muted".
