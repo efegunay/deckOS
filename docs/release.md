@@ -1,8 +1,8 @@
 # deckOS: signed installation
 
 DeckHost is signed with Developer ID and notarized; DeckRemote is signed with the same paid
-account (security.md 14). This document covers the one-time setup and the migration. The daily
-update is a single command: `~/deckOS/scripts/install-host.sh --update`.
+account and installed by cable (section 4) or from TestFlight (section 5), security.md 14. This
+document covers the one-time setup and the migration. The daily update is a single command: `~/deckOS/scripts/install-host.sh --update`.
 
 ## 1. One-time setup (Mac)
 
@@ -66,6 +66,50 @@ rejected: delete deckOS on the iPad, run the script again and pair once more (st
 If more than one iPad is reachable, it picks the one connected by cable; otherwise it lists their names and IDs:
 `DECKOS_DEVICE=<id> ./scripts/install-remote.sh` (a name works too, but the apostrophe in an iPad name
 is often the ’ character).
+
+## 5. iPad and iPhone via TestFlight (no cable)
+
+`scripts/testflight.sh` archives DeckRemote, signs it with the team's Apple Distribution
+certificate (Xcode makes it the first time) and uploads it to App Store Connect. The iPad installs
+and updates deckOS from the TestFlight app: no cable, no Developer Mode, no profile that ends
+after a year. Builds are marked for internal testing only, so they go only to members of the team
+in App Store Connect and need no beta review (security.md 14).
+
+One-time setup (Apple account, on the web):
+
+1. [App Store Connect](https://appstoreconnect.apple.com) > Apps > **+** > New App: platform iOS,
+   name `deckOS` (any free name works; it is not published), language English, bundle ID
+   `com.efegunay.deckos.remote`, SKU `deckos-remote`, access Full Access.
+2. In the app, TestFlight > Internal Testing > **+**: a group (for example `Me`), add yourself,
+   turn on automatic distribution so each new build goes to the group.
+3. On the iPad: install **TestFlight** from the App Store and sign in with the same Apple account.
+   The invite arrives by email; after the first build, the TestFlight app lists deckOS.
+
+Upload (on the Mac, from the clone; signing uses the account in Xcode > Settings > Accounts):
+
+```sh
+cd ~/deckOS && ./scripts/testflight.sh --update
+```
+
+The build number is the UTC time (`yymmdd.HHMM`), so each upload is higher than the last. After
+about 5 to 15 minutes of processing, TestFlight shows the build; with automatic updates on, the
+iPad installs it by itself. `--no-upload` only signs and writes the `.ipa` to `build/testflight/`
+(a check of the signing). The archive stays in Xcode > Organizer for crash logs.
+
+Optional, an App Store Connect API key instead of the Xcode account (for example on another Mac):
+Users and Access > Integrations > App Store Connect API > **+**, role Admin (Xcode's cloud
+signing needs it); download the `.p8` once to `~/.appstoreconnect/private_keys/` (`chmod 600`), then
+
+```sh
+DECKOS_ASC_KEY_ID=<key ID> DECKOS_ASC_ISSUER_ID=<issuer ID> ./scripts/testflight.sh
+```
+
+The key stays on the Mac: it is not in the repo, not in CI secrets and not on the CI runner.
+
+Pairing: the TestFlight build has the same bundle ID and team as the cable install, so it uses the
+same Keychain items and the pairing stays when it replaces the cable install. Going back from
+TestFlight to `install-remote.sh` works the same way. TestFlight builds expire after 90 days; a
+new upload before then (any `--update`) resets that.
 
 ## Notes
 
