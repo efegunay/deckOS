@@ -57,6 +57,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/OutputSender.swift` (CoreMIDI source, OSC UDP only to local addresses, held notes, security.md 5.13); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - `DeckCore/LayoutVariants.swift` (per-screen page layouts sent to remotes; display only, protocol.md 7.1, K1).
+- `DeckCore/PageEditing.swift`, `Apps/DeckHost/PageEditorView.swift`, `PageEditorInspector.swift`: the Mac page
+  editor writes config.json (validate, stale check, backup; no scripts or Claude replies, K2, K4; config.md "Page Editor").
 - `DeckCore/Dynamic.swift`, `DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`:
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
 - `DeckCore/Dashboard.swift`, `Apps/DeckHost/ClaudeUsageMonitor.swift` (untrusted status line files,

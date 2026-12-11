@@ -1100,6 +1100,7 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
 | Host private key | Mac Keychain (section 4.1) | Not synchronized; with the team signature (Developer ID, Xcode Run) the data protection Keychain, `keychain-access-groups` and `AfterFirstUnlockThisDeviceOnly`; in an unentitled build the login Keychain and an access list open only to DeckHost |
 | Device list | `~/Library/Application Support/deckOS/devices.json` | File `0600`, folder `0700`; public keys and the per-device "Can Reply to Claude" mark (sections 5.5, 5.16) |
 | Configuration | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` field |
+| Configuration backups (page editor) | `~/Library/Application Support/deckOS/backups/config-*.json` | Files `0600`, folder `0700`; the 10 newest are kept; made before the editor's first save of a run |
 | Device private key | iPad Secure Enclave | Non-exportable, `ThisDeviceOnly` |
 | Pinned fingerprint, `hostID`, address | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
 | Push token (section 5.11) | `~/Library/Application Support/deckOS/push-auth` (ready `Authorization` header line) | File `0600`, folder `0700`; only for scripts on this Mac |
