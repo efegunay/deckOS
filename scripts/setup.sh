@@ -129,6 +129,9 @@ if [ "${DECKOS_SETUP_PULLED:-}" != "$root" ]; then
         run git clone --quiet "$REPO_URL" "$root"
     else
         say "Updating $root to the latest main"
+        # Xcode rewrites Package.resolved on every build: put that build noise back before the check.
+        [ "$dry" -eq 1 ] \
+            || git -C "$root" checkout -q -- Packages/DeckCore/Package.resolved 2> /dev/null || true
         if [ -n "$(git -C "$root" status --porcelain)" ]; then
             msg="$root has uncommitted changes; commit or stash them, then run this again."
             [ "$dry" -eq 1 ] || die "$msg"

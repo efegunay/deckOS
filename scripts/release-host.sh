@@ -40,6 +40,8 @@ feed="$(awk '/^ *DECKOS_UPDATE_FEED:/{print $2; exit}' project.yml)"
 REPO="$(sed -nE 's#^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/latest/download/appcast\.xml$#\1#p' \
     <<< "$feed")"
 [ -n "$REPO" ] || die "DECKOS_UPDATE_FEED in project.yml is not a GitHub latest-release appcast URL."
+# Xcode rewrites Package.resolved on every build: put that build noise back before the check.
+git checkout -q -- Packages/DeckCore/Package.resolved 2> /dev/null || true
 dirty="$(git status --porcelain)"
 [ -z "$dirty" ] || die "The tree is not clean; commit or stash first:
 $dirty"
