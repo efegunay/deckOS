@@ -16,49 +16,49 @@ final class CalendarTileTests: XCTestCase {
     func testCardOrdersAndLabels() {
         let card = CalendarTile.card(events: [
             event("Sprint", in: 11 * 60 + 30),           // Fri 09:30
-            event("Arama", in: 25, rgb: (0.2, 0.8, 0.3)), // Thu 22:25
-            event("Bayram", in: 120, length: 24 * 60, allDay: true),
-            event("Geçmiş", in: -60),
-            event("Uzak", in: 72 * 60),
+            event("Call", in: 25, rgb: (0.2, 0.8, 0.3)), // Thu 22:25
+            event("Festival", in: 120, length: 24 * 60, allDay: true),
+            event("Past", in: -60),
+            event("Far away", in: 72 * 60),
         ], now: now, timeZone: istanbul, hideTitles: false)
-        XCTAssertEqual(card.weekday, "PERŞEMBE")
+        XCTAssertEqual(card.weekday, "THURSDAY")
         XCTAssertEqual(card.day, 10)
-        XCTAssertEqual(card.items.map(\.title), ["Arama", "Sprint", "Bayram"], "timed first, all-day last")
-        XCTAssertEqual(card.items[0].day, "Bugün")
+        XCTAssertEqual(card.items.map(\.title), ["Call", "Sprint", "Festival"], "timed first, all-day last")
+        XCTAssertEqual(card.items[0].day, "Today")
         XCTAssertEqual(card.items[0].time, "22:25 – 22:55")
         XCTAssertEqual(card.items[0].tint, .green)
-        XCTAssertEqual(card.items[1].day, "Yarın")
+        XCTAssertEqual(card.items[1].day, "Tomorrow")
         XCTAssertEqual(card.items[1].time, "09:30 – 10:00")
         XCTAssertEqual(card.items[1].tint, .purple)
-        XCTAssertEqual(card.items[2].time, "Tüm gün")
-        XCTAssertEqual(card.countdown, "25 dk sonra")
+        XCTAssertEqual(card.items[2].time, "All day")
+        XCTAssertEqual(card.countdown, "in 25 min")
     }
 
     func testRunningEventAndNothing() {
-        let card = CalendarTile.card(events: [event("Toplantı", in: -10)], now: now, timeZone: istanbul,
+        let card = CalendarTile.card(events: [event("Meeting", in: -10)], now: now, timeZone: istanbul,
                                      hideTitles: false)
-        XCTAssertEqual(card.countdown, "Şimdi")
+        XCTAssertEqual(card.countdown, "Now")
         let empty = CalendarTile.card(events: [], now: now, timeZone: istanbul, hideTitles: false)
         XCTAssertEqual(empty.items, [])
         XCTAssertNil(empty.countdown)
     }
 
     func testTitlesHiddenOverVPNAndCleaned() {
-        let hidden = CalendarTile.card(events: [event("Doktor randevusu", in: 30)], now: now, timeZone: istanbul,
+        let hidden = CalendarTile.card(events: [event("Doctor appointment", in: 30)], now: now, timeZone: istanbul,
                                        hideTitles: true)
-        XCTAssertEqual(hidden.items.map(\.title), ["Etkinlik"])
+        XCTAssertEqual(hidden.items.map(\.title), ["Event"])
         let long = String(repeating: "x", count: 100)
         let card = CalendarTile.card(events: [event(" \u{7}\(long)", in: 30), event("  ", in: 40)], now: now,
                                      timeZone: istanbul, hideTitles: false)
         XCTAssertEqual(card.items[0].title.count, CalendarTile.maxTitleLength)
-        XCTAssertEqual(card.items[1].title, "Adsız etkinlik")
+        XCTAssertEqual(card.items[1].title, "Untitled event")
     }
 
     func testAtMostThreeAndAllDayHasNoCountdown() {
         let many = CalendarTile.card(events: (1...6).map { event("E\($0)", in: Double($0) * 30) }, now: now,
                                      timeZone: istanbul, hideTitles: false)
         XCTAssertEqual(many.items.map(\.title), ["E1", "E2", "E3"])
-        let allDay = CalendarTile.card(events: [event("Tatil", in: 60, length: 24 * 60, allDay: true)], now: now,
+        let allDay = CalendarTile.card(events: [event("Vacation", in: 60, length: 24 * 60, allDay: true)], now: now,
                                        timeZone: istanbul, hideTitles: false)
         XCTAssertEqual(allDay.items.count, 1)
         XCTAssertNil(allDay.countdown)
@@ -76,11 +76,11 @@ final class CalendarTileTests: XCTestCase {
         // 2026-03-28 22:00 UTC = Saturday 23:00 in Berlin; clocks go forward that night.
         let berlin = TimeZone(identifier: "Europe/Berlin")!
         let t = 1_774_735_200.0
-        let card = CalendarTile.card(events: [CalendarEventInfo(title: "Kahvaltı", start: t + 10 * 3_600,
+        let card = CalendarTile.card(events: [CalendarEventInfo(title: "Breakfast", start: t + 10 * 3_600,
                                                                 end: t + 11 * 3_600)],
                                      now: t, timeZone: berlin, hideTitles: false)
-        XCTAssertEqual(card.weekday, "CUMARTESİ")
-        XCTAssertEqual(card.items[0].day, "Yarın")
+        XCTAssertEqual(card.weekday, "SATURDAY")
+        XCTAssertEqual(card.items[0].day, "Tomorrow")
         XCTAssertEqual(card.items[0].time, "10:00 – 11:00", "09:00 UTC is 10:00 CEST after the change")
     }
 
@@ -93,7 +93,7 @@ final class CalendarTileTests: XCTestCase {
 
     func core() -> HostCore {
         HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: HostConfig(pages: [
-            PageConfig(pageID: "pano", title: "Pano", controls: [
+            PageConfig(pageID: "pano", title: "Dashboard", controls: [
                 ControlConfig(controlID: "cal", kind: .key, col: 0, row: 0, colSpan: 2, show: .calendarNext),
             ]),
         ]), grid: Grid(columns: 5, rows: 3), app: AppInfo(name: "DeckHost", version: "0", build: "0"))
@@ -101,23 +101,23 @@ final class CalendarTileTests: XCTestCase {
 
     func testHostTileOverLANAndVPN() throws {
         let core = core()
-        XCTAssertEqual(core.controlStates()["cal"]?.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(core.controlStates()["cal"]?.subtitle, "Waiting for data")
         core.dashboard.calendarAllowed = false
-        XCTAssertEqual(core.controlStates()["cal"]?.subtitle, "Takvim izni gerekli\nMac: Ayarlar → Gizlilik → Takvimler")
+        XCTAssertEqual(core.controlStates()["cal"]?.subtitle, "Calendar permission needed\nMac: Settings → Privacy → Calendars")
         core.dashboard.calendarAllowed = true
         core.dashboard.timeZone = istanbul
         core.dashboard.now = now
         core.dashboard.calendarEvents = [event("Sprint", in: 30)]
         let lan = try XCTUnwrap(core.controlStates()["cal"])
-        XCTAssertEqual(lan.title, "Takvim")
-        XCTAssertEqual(lan.subtitle, "Sprint\nBugün 22:30 – 23:00")
+        XCTAssertEqual(lan.title, "Calendar")
+        XCTAssertEqual(lan.subtitle, "Sprint\nToday 22:30 – 23:00")
         XCTAssertEqual(lan.calendar?.items.first?.title, "Sprint")
         let vpn = try XCTUnwrap(core.controlStates(overVPN: true)["cal"])
-        XCTAssertEqual(vpn.subtitle, "Etkinlik\nBugün 22:30 – 23:00")
-        XCTAssertEqual(vpn.calendar?.items.first?.title, "Etkinlik")
+        XCTAssertEqual(vpn.subtitle, "Event\nToday 22:30 – 23:00")
+        XCTAssertEqual(vpn.calendar?.items.first?.title, "Event")
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(vpn), as: UTF8.self).contains("Sprint"))
-        let patch = ControlStatePatch(diff: ControlState(title: "Takvim"), lan)
+        let patch = ControlStatePatch(diff: ControlState(title: "Calendar"), lan)
         let back = try JSONDecoder().decode(ControlStatePatch.self, from: JSONEncoder().encode(patch))
-        XCTAssertEqual(ControlState(title: "Takvim").applying(back), lan)
+        XCTAssertEqual(ControlState(title: "Calendar").applying(back), lan)
     }
 }

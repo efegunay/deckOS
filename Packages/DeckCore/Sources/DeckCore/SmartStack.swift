@@ -1,6 +1,6 @@
 import Foundation
 
-// Smart stacks (protocol.md 7.6 "Yığın"): keys on one page that share a slot. The iPad shows one
+// Smart stacks (protocol.md 7.6 "Stack"): keys on one page that share a slot. The iPad shows one
 // of them and turns the stack on a vertical swipe; the Mac only learns of presses (K1). Turning
 // is iPad-only and sends nothing.
 
@@ -213,7 +213,7 @@ public struct SmartStacks: Equatable, Sendable {
 }
 
 /// Classifies one touch on a stacked tile so a swipe never sends a press (protocol.md 7.6
-/// "Yığın"): lifted after moving less than 10 pt = tap (`down` + `up`); held 0.3 s without
+/// "Stack"): lifted after moving less than 10 pt = tap (`down` + `up`); held 0.3 s without
 /// moving 10 pt = hold (`down`, then `up` on lift); moved 10 pt within 0.3 s = swipe, no input.
 /// `down` carries the touch's start time, so long-press timing does not change.
 public struct StackTouch: Equatable, Sendable {

@@ -117,57 +117,57 @@ final class DashboardTests: XCTestCase {
         let u = ClaudeUsage(fiveHour: ClaudeRateWindow(usedPercent: 42.4, resetsAt: now + 8_400),
                             limitsUpdatedAt: now)
         let s = dashboard(u).state(for: .claudeFiveHour, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.title, "Claude 5 saat")
-        XCTAssertEqual(s.subtitle, "%42\nSıfırlanma 21:20")
+        XCTAssertEqual(s.title, "Claude 5-hour")
+        XCTAssertEqual(s.subtitle, "42%\nResets 21:20")
         XCTAssertEqual(s.value ?? -1, 0.424, accuracy: 1e-9)
     }
 
     func testWeeklyTileShowsWeekdayWhenMoreThanADayAway() {
         // Monday 2026-12-14 06:00 UTC = 09:00 Istanbul.
         let u = ClaudeUsage(sevenDay: ClaudeRateWindow(usedPercent: 61, resetsAt: 1_797_228_000), limitsUpdatedAt: now)
-        let s = dashboard(u).state(for: .claudeSevenDay, title: "Haftalık", overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.title, "Haftalık")
-        XCTAssertEqual(s.subtitle, "%61\nSıfırlanma Pzt 09:00")
+        let s = dashboard(u).state(for: .claudeSevenDay, title: "Weekly", overVPN: false, pairedDevices: 1)
+        XCTAssertEqual(s.title, "Weekly")
+        XCTAssertEqual(s.subtitle, "61%\nResets Mon 09:00")
     }
 
     func testLimitTilesWithoutDataOrAfterReset() {
         let waiting = dashboard(nil).state(for: .claudeFiveHour, title: nil, overVPN: false, pairedDevices: 0)
-        XCTAssertEqual(waiting.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(waiting.subtitle, "Waiting for data")
         XCTAssertNil(waiting.value)
         let reset = dashboard(ClaudeUsage(limitsUpdatedAt: now))
             .state(for: .claudeFiveHour, title: nil, overVPN: false, pairedDevices: 0)
-        XCTAssertEqual(reset.subtitle, "%0 · sıfırlandı")
+        XCTAssertEqual(reset.subtitle, "0% · reset")
         XCTAssertEqual(reset.value, 0)
     }
 
     func testSessionsTile() {
         let u = ClaudeUsage(activeSessions: 2, activeCostUSD: 3.12, model: "Opus 5.5", contextPercent: 38)
         let s = dashboard(u).state(for: .claudeSessions, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.subtitle, "2 aktif · Opus 5.5\nBağlam %38 · $3,12")
+        XCTAssertEqual(s.subtitle, "2 active · Opus 5.5\nContext 38% · $3.12")
         XCTAssertEqual(s.value ?? -1, 0.38, accuracy: 1e-9)
         let none = dashboard(ClaudeUsage()).state(for: .claudeSessions, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(none.subtitle, "Aktif oturum yok")
+        XCTAssertEqual(none.subtitle, "No active sessions")
     }
 
     func testConnectionTileFollowsTheConnection() {
         let d = dashboard(nil)
         XCTAssertEqual(d.state(for: .deckosConnection, title: nil, overVPN: false, pairedDevices: 1).subtitle,
-                       "Yerel ağ\n1 eşleşmiş cihaz")
+                       "Local network\n1 paired device")
         XCTAssertEqual(d.state(for: .deckosConnection, title: nil, overVPN: true, pairedDevices: 2).subtitle,
-                       "VPN\n2 eşleşmiş cihaz")
+                       "VPN\n2 paired devices")
     }
 
     // MARK: Config and host states
 
     func config(show: DashboardSource = .claudeFiveHour, kind: ControlKind = .key) -> HostConfig {
-        HostConfig(pages: [PageConfig(pageID: "pano", title: "Pano", controls: [
+        HostConfig(pages: [PageConfig(pageID: "pano", title: "Dashboard", controls: [
             ControlConfig(controlID: "limit", kind: kind, col: 0, row: 0, colSpan: 2, show: show),
         ])])
     }
 
     func testConfigDecodesShowAndRejectsItOnFaders() throws {
         let json = """
-        {"schemaVersion":1,"pages":[{"pageID":"pano","title":"Pano","controls":[
+        {"schemaVersion":1,"pages":[{"pageID":"pano","title":"Dashboard","controls":[
           {"controlID":"limit","kind":"key","col":0,"row":0,"colSpan":2,"show":"claude.fiveHour"}]}]}
         """
         let decoded = try JSONDecoder().decode(HostConfig.self, from: Data(json.utf8))
@@ -185,13 +185,13 @@ final class DashboardTests: XCTestCase {
     func testHostFillsTileStateAndDisplayOnlyTileIsNotRunnable() {
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config(), grid: grid,
                             app: AppInfo(name: "DeckHost", version: "0", build: "0"))
-        XCTAssertEqual(core.controlStates()["limit"]?.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(core.controlStates()["limit"]?.subtitle, "Waiting for data")
         core.dashboard = dashboard(ClaudeUsage(fiveHour: ClaudeRateWindow(usedPercent: 50, resetsAt: now + 3600),
                                                limitsUpdatedAt: now))
         let s = core.controlStates()["limit"]
-        XCTAssertEqual(s?.title, "Claude 5 saat")
+        XCTAssertEqual(s?.title, "Claude 5-hour")
         XCTAssertEqual(s?.value, 0.5)
-        XCTAssertEqual(s?.subtitle, "%50\nSıfırlanma 20:00")
+        XCTAssertEqual(s?.subtitle, "50%\nResets 20:00")
         XCTAssertEqual(s?.enabled, false, "a tile without an action has nothing to run")
     }
 

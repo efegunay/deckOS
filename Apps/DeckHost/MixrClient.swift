@@ -8,7 +8,7 @@ import os
 /// sends typed requests with values from its own config or clamped fader/rotary numbers (K3).
 ///
 /// While Mixr is not running the socket is missing: `state.connected` is false, Mixr controls
-/// show "Mixr kapalı", and the client retries every 5 s (protocol.md 9.1). Main queue only.
+/// show "Mixr off", and the client retries every 5 s (protocol.md 9.1). Main queue only.
 final class MixrClient {
     private(set) var state = MixrState()
     /// Called after `state` changed (connect, disconnect, reply or event).

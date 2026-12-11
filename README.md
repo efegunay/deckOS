@@ -193,7 +193,7 @@ The full, step-by-step guide (Turkish, kept up to date) is
 The full list is in [docs/setup-and-testing.md](docs/setup-and-testing.md), section 3. The most
 common cases:
 
-- **iPad stays on "Searching for Mac…":** same Wi-Fi (guest networks isolate devices)? Local Network
+- **iPad stays on "Looking for Mac…":** same Wi-Fi (guest networks isolate devices)? Local Network
   permission on for deckOS in iPad Settings? Does the Mac panel say it is listening?
 - **"The Mac's identity does not match":** the Mac's key changed (new signing identity or deleted
   key). Pair again: on the iPad **Forget This Mac**, then **Pair Device…** on the Mac.

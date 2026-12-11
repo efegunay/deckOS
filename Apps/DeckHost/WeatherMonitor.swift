@@ -64,12 +64,12 @@ final class WeatherMonitor {
             fetchForecast(place, city: city)
             return
         }
-        guard let url = OpenMeteo.geocodeURL(city: city) else { return finish(ok: false, "Şehir adı geçersiz") }
+        guard let url = OpenMeteo.geocodeURL(city: city) else { return finish(ok: false, "Invalid city name") }
         BoundedDownloader.weather.get(url) { [weak self] data in
             guard let self, city == self.city else { self?.fetching = false; return }
-            guard let data else { return self.finish(ok: false, "Hava durumu alınamadı (ağ)") }
+            guard let data else { return self.finish(ok: false, "Could not get the weather (network)") }
             guard let place = OpenMeteo.parsePlace(data) else {
-                return self.finish(ok: false, "Şehir bulunamadı: \(city)")
+                return self.finish(ok: false, "City not found: \(city)")
             }
             self.place = place
             self.fetchForecast(place, city: city)
@@ -78,13 +78,13 @@ final class WeatherMonitor {
 
     private func fetchForecast(_ place: OpenMeteo.Place, city: String) {
         guard let url = OpenMeteo.forecastURL(latitude: place.latitude, longitude: place.longitude) else {
-            return finish(ok: false, "Hava durumu alınamadı")
+            return finish(ok: false, "Could not get the weather")
         }
         BoundedDownloader.weather.get(url) { [weak self] data in
             guard let self, city == self.city else { self?.fetching = false; return }
             // The city as the user typed it is shown, not the geocoder's spelling.
             guard let card = data.flatMap({ OpenMeteo.parseForecast($0, city: city) }) else {
-                return self.finish(ok: false, "Hava durumu alınamadı")
+                return self.finish(ok: false, "Could not get the weather")
             }
             self.finish(ok: true, nil)
             self.cardAt = Self.now

@@ -26,28 +26,28 @@ public enum WeatherSymbol: String, Codable, Sendable, CaseIterable {
         self = WeatherSymbol(rawValue: raw) ?? .cloudy
     }
 
-    /// WMO weather code (Open-Meteo `weather_code`) to symbol and Turkish text.
+    /// WMO weather code (Open-Meteo `weather_code`) to symbol and English text.
     public static func from(code: Int, isDay: Bool) -> (symbol: WeatherSymbol, text: String) {
         switch code {
-        case 0: return (isDay ? .clearDay : .clearNight, isDay ? "Güneşli" : "Açık")
-        case 1: return (isDay ? .clearDay : .clearNight, "Çoğunlukla açık")
-        case 2: return (isDay ? .partlyCloudyDay : .partlyCloudyNight, "Parçalı bulutlu")
-        case 3: return (.cloudy, "Bulutlu")
-        case 45, 48: return (.fog, "Sisli")
-        case 51, 53, 55: return (.drizzle, "Çiseleme")
-        case 56, 57, 66, 67: return (.sleet, "Dondurucu yağmur")
-        case 61, 63, 80, 81: return (.rain, "Yağmurlu")
-        case 65, 82: return (.heavyRain, "Sağanak")
-        case 71, 73, 75, 77, 85, 86: return (.snow, "Karlı")
-        case 95, 96, 99: return (.thunder, "Gök gürültülü")
-        default: return (.cloudy, "Bulutlu")
+        case 0: return (isDay ? .clearDay : .clearNight, isDay ? "Sunny" : "Clear")
+        case 1: return (isDay ? .clearDay : .clearNight, "Mostly clear")
+        case 2: return (isDay ? .partlyCloudyDay : .partlyCloudyNight, "Partly cloudy")
+        case 3: return (.cloudy, "Cloudy")
+        case 45, 48: return (.fog, "Foggy")
+        case 51, 53, 55: return (.drizzle, "Drizzle")
+        case 56, 57, 66, 67: return (.sleet, "Freezing rain")
+        case 61, 63, 80, 81: return (.rain, "Rain")
+        case 65, 82: return (.heavyRain, "Heavy rain")
+        case 71, 73, 75, 77, 85, 86: return (.snow, "Snow")
+        case 95, 96, 99: return (.thunder, "Thunderstorm")
+        default: return (.cloudy, "Cloudy")
         }
     }
 }
 
 /// One hour of the hourly strip.
 public struct WeatherHour: Codable, Equatable, Sendable {
-    /// "Şimdi" or the hour, "23".
+    /// "Now" or the hour, "23".
     public var label: String
     public var symbol: WeatherSymbol
     /// Whole degrees Celsius.
@@ -62,7 +62,7 @@ public struct WeatherHour: Codable, Equatable, Sendable {
 
 /// One day of the daily list.
 public struct WeatherDay: Codable, Equatable, Sendable {
-    /// "Bugün" or a short weekday, "Cum".
+    /// "Today" or a short weekday, "Fri".
     public var label: String
     public var symbol: WeatherSymbol
     public var low: Int
@@ -84,7 +84,7 @@ public struct WeatherCard: Codable, Equatable, Sendable {
     public var condition: String
     public var high: Int
     public var low: Int
-    /// "Şimdi" and the next hours, at most `maxHours`.
+    /// "Now" and the next hours, at most `maxHours`.
     public var hours: [WeatherHour]
     /// Today and the next days, at most `maxDays`.
     public var days: [WeatherDay]
@@ -104,10 +104,10 @@ public struct WeatherCard: Codable, Equatable, Sendable {
         self.days = days
     }
 
-    /// Tile text for an older remote and the compact line: "9° · Parçalı bulutlu" /
-    /// "İstanbul · Y:12° D:6°".
+    /// Tile text for an older remote and the compact line: "9° · Partly cloudy" /
+    /// "Istanbul · H:12° L:6°".
     public var subtitle: String {
-        "\(temperature)° · \(condition)\n\(city) · Y:\(high)° D:\(low)°"
+        "\(temperature)° · \(condition)\n\(city) · H:\(high)° L:\(low)°"
     }
 }
 
@@ -116,7 +116,7 @@ public struct WeatherCard: Codable, Equatable, Sendable {
 public enum OpenMeteo {
     /// Answers larger than this are ignored.
     public static let maxBytes = 256 * 1024
-    public static let defaultCity = "İstanbul"
+    public static let defaultCity = "İstanbul"  // tr-ok: place name, kept as the default
     public static let maxCityLength = 64
     /// Forecast refresh, and the retry after a failure.
     public static let refreshSeconds: Double = 30 * 60
@@ -138,7 +138,7 @@ public enum OpenMeteo {
     public static func geocodeURL(city: String) -> URL? {
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")
         c?.queryItems = [URLQueryItem(name: "name", value: city), URLQueryItem(name: "count", value: "1"),
-                         URLQueryItem(name: "language", value: "tr"), URLQueryItem(name: "format", value: "json")]
+                         URLQueryItem(name: "language", value: "en"), URLQueryItem(name: "format", value: "json")]
         return c?.url
     }
 
@@ -198,7 +198,7 @@ public enum OpenMeteo {
         guard abs(offset) <= 18 * 3_600 else { return nil }
         let now = WeatherSymbol.from(code: code, isDay: (current.is_day?.value ?? 1) != 0)
 
-        var hours = [WeatherHour(label: "Şimdi", symbol: now.symbol, temperature: temp)]
+        var hours = [WeatherHour(label: "Now", symbol: now.symbol, temperature: temp)]
         if let h = raw.hourly?.value, let times = h.time?.value, let temps = h.temperature_2m?.value,
            let codes = h.weather_code?.value {
             let days = h.is_day?.value ?? []
@@ -218,7 +218,7 @@ public enum OpenMeteo {
            let lows = d.temperature_2m_min?.value, let codes = d.weather_code?.value {
             for i in 0..<max(0, min(times.count, highs.count, lows.count, codes.count, WeatherCard.maxDays)) {
                 guard let hi = degrees(highs[i]), let lo = degrees(lows[i]), let c = codes[i],
-                      let label = i == 0 ? "Bugün" : weekday(times[i], offset: offset) else { continue }
+                      let label = i == 0 ? "Today" : weekday(times[i], offset: offset) else { continue }
                 let day = WeatherDay(label: label, symbol: WeatherSymbol.from(code: c, isDay: true).symbol,
                                      low: lo, high: hi)
                 if i == 0 { today = day }
@@ -235,7 +235,7 @@ public enum OpenMeteo {
         return Int(v.rounded())
     }
 
-    private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     /// Times outside 2000...2100 are garbage (and could not be turned into an `Int`).
     static let timeRange = 946_684_800.0...4_102_444_800.0

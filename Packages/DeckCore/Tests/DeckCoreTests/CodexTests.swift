@@ -110,24 +110,24 @@ final class CodexTests: XCTestCase {
         let long = CodexRateWindow(usedPercent: 10, resetsAt: now + 6 * 86_400, windowMinutes: 10080)
         let d = dash(.limits(CodexLimits(short: short, long: long)), now: now)
         let five = tile(d, .codexFiveHour)
-        XCTAssertEqual(five.title, "Codex 5 saat")
+        XCTAssertEqual(five.title, "Codex 5-hour")
         XCTAssertEqual(five.value, 0.6)
         XCTAssertEqual(five.mark, 0.4)
-        XCTAssertTrue(five.subtitle?.hasPrefix("%60\nSıfırlanma ") == true)
-        XCTAssertTrue(five.note?.hasPrefix("Bu hızla ") == true)
-        XCTAssertTrue(five.note?.hasSuffix(" civarı dolar") == true)
+        XCTAssertTrue(five.subtitle?.hasPrefix("60%\nResets ") == true)
+        XCTAssertTrue(five.note?.hasPrefix("At this pace, full around ") == true)
+        XCTAssertTrue(five.note?.hasSuffix(" 17:06") == true)
         // The same numbers give the same tile as Claude's 5-hour tile.
         var claude = DashboardState(timeZone: TimeZone(identifier: "Europe/Istanbul")!, now: now)
         claude.claude = ClaudeUsage(fiveHour: ClaudeRateWindow(usedPercent: 60, resetsAt: now + 3 * 3_600),
                                     limitsUpdatedAt: now)
-        var claudeTile = claude.state(for: .claudeFiveHour, title: "Codex 5 saat", overVPN: false, pairedDevices: 1)
+        var claudeTile = claude.state(for: .claudeFiveHour, title: "Codex 5-hour", overVPN: false, pairedDevices: 1)
         claudeTile.title = five.title
         XCTAssertEqual(five, claudeTile)
 
-        let week = tile(d, .codexSevenDay, title: "Hafta")
-        XCTAssertEqual(week.title, "Hafta")
+        let week = tile(d, .codexSevenDay, title: "Week")
+        XCTAssertEqual(week.title, "Week")
         XCTAssertEqual(week.value, 0.1)
-        XCTAssertEqual(week.note, "Bu hızla yeter")
+        XCTAssertEqual(week.note, "At this pace, it lasts")
     }
 
     func testCodexPaceUsesTheWindowLengthCodexGives() {
@@ -138,15 +138,15 @@ final class CodexTests: XCTestCase {
     }
 
     func testCodexTileStates() {
-        XCTAssertEqual(tile(dash(nil), .codexFiveHour).subtitle, "Veri bekleniyor")
-        XCTAssertEqual(tile(dash(.notInstalled), .codexSevenDay).subtitle, "Codex bulunamadı\nMac'e Codex CLI kur")
+        XCTAssertEqual(tile(dash(nil), .codexFiveHour).subtitle, "Waiting for data")
+        XCTAssertEqual(tile(dash(.notInstalled), .codexSevenDay).subtitle, "Codex not found\nInstall Codex CLI on the Mac")
         XCTAssertEqual(tile(dash(.unavailable), .codexFiveHour).subtitle,
-                       "Limit okunamadı\nCodex'te ChatGPT ile giriş yap")
+                       "Can't read limit\nSign in to Codex with ChatGPT")
         let onlyLong = CodexLimits(long: CodexRateWindow(usedPercent: 3, resetsAt: 2_000_000))
-        XCTAssertEqual(tile(dash(.limits(onlyLong)), .codexFiveHour).subtitle, "Bu hesapta yok")
+        XCTAssertEqual(tile(dash(.limits(onlyLong)), .codexFiveHour).subtitle, "Not on this account")
         let past = CodexLimits(short: CodexRateWindow(usedPercent: 90, resetsAt: 999_000))
         let reset = tile(dash(.limits(past)), .codexFiveHour)
-        XCTAssertEqual(reset.subtitle, "%0 · sıfırlandı")
+        XCTAssertEqual(reset.subtitle, "0% · reset")
         XCTAssertEqual(reset.value, 0)
         XCTAssertNil(reset.note)
     }
@@ -171,7 +171,7 @@ final class CodexFollowUpTests: XCTestCase {
         var d = DashboardState(now: 1_000)
         d.codex = .limits(l)
         let tile = d.state(for: .codexFiveHour, title: nil, overVPN: false, pairedDevices: 0)
-        XCTAssertEqual(tile.subtitle, "%40")
+        XCTAssertEqual(tile.subtitle, "40%")
         XCTAssertEqual(tile.value, 0.4)
         XCTAssertNil(tile.mark)
         XCTAssertNil(tile.note)
@@ -181,6 +181,6 @@ final class CodexFollowUpTests: XCTestCase {
         var d = DashboardState(now: 1_000)
         d.codex = .failed
         XCTAssertEqual(d.state(for: .codexSevenDay, title: nil, overVPN: false, pairedDevices: 0).subtitle,
-                       "Codex başlamadı\nCodex CLI'ı güncelle")
+                       "Codex did not start\nUpdate Codex CLI")
     }
 }

@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// Menus stay open after an action; only "Kapat" goes back (protocol.md 7.5).
+/// Menus stay open after an action; only "Quit" goes back (protocol.md 7.5).
 extension DynamicPagesTests {
     func testAppMenuStaysOpenAfterFrontAndMove() {
         let core = makeCore()
@@ -28,7 +28,7 @@ extension DynamicPagesTests {
         }
         XCTAssertEqual(state(remote, .appMenuTitle)?.title, "Chrome")
 
-        // "‹ Geri" still returns to the apps page.
+        // "‹ Back" still returns to the apps page.
         tap(DynamicSlot.appMenuBack.controlID, host, remote)
         XCTAssertEqual(remote.view?.layout.currentPageID, "apps")
     }
@@ -45,7 +45,7 @@ extension DynamicPagesTests {
 
     func testAudioMenuStaysOpenAfterOutputPick() {
         let core = makeCore()
-        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Müzik", bundleID: "com.apple.Music",
+        core.mixr = mixr([MixrApp(appID: "com.apple.Music", name: "Music", bundleID: "com.apple.Music",
                                   volume: 0.3, muted: false)])
         let (host, remote) = connected(core)
         tap("toAudio", host, remote)

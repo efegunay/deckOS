@@ -12,9 +12,9 @@ enum DeckAppearance: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .automatic: return "Otomatik"
-        case .light: return "Açık"
-        case .dark: return "Koyu"
+        case .automatic: return "Automatic"
+        case .light: return "Light"
+        case .dark: return "Dark"
         }
     }
 
@@ -45,11 +45,11 @@ struct PageOverview: View {
                 Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
                 VStack(spacing: 18) {
                     HStack {
-                        Text("Gitmek için bir sayfaya dokun")
+                        Text("Tap a page to go to it")
                             .font(.subheadline)
                             .foregroundStyle(DeckStyle.secondaryText)
                         Spacer()
-                        Button("Bitti", action: onClose)
+                        Button("Done", action: onClose)
                             .font(.headline)
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
@@ -102,14 +102,14 @@ struct PageOverview: View {
                                 .offset(x: 12, y: -12)
                         }
                     }
-                Text(page.title.isEmpty ? "Sayfa" : page.title)
+                Text(page.title.isEmpty ? "Page" : page.title)
                     .font(.headline)
                     .foregroundStyle(DeckStyle.text)
                     .lineLimit(1)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(page.title.isEmpty ? "Sayfa" : page.title)
+        .accessibilityLabel(page.title.isEmpty ? "Page" : page.title)
         .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
@@ -132,7 +132,7 @@ struct PageThumbnail: View {
             let cellH = max(1, (geo.size.height - 2 * pad - spacing * (rows - 1)) / rows)
             ZStack(alignment: .topLeading) {
                 Wallpaper()
-                // Of a smart stack, only the tile in front (protocol.md 7.6 "Yığın").
+                // Of a smart stack, only the tile in front (protocol.md 7.6 "Stack").
                 let behind = Set(stacks.stacks.filter { $0.key.pageID == page.pageID }.values
                     .flatMap { s in s.members.filter { $0 != s.front } })
                 let shown = page.controls.filter {

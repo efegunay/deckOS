@@ -89,16 +89,16 @@ final class MixrTests: XCTestCase {
         let volume = Action.mixrAppVolume(appID: "com.apple.Music", step: nil)
         let mute = Action.mixrAppMute(appID: "com.apple.Music")
         var state = MixrState()
-        XCTAssertEqual(state.display(for: volume), MixrDisplay(available: false, value: nil, badge: "Mixr kapalı"))
+        XCTAssertEqual(state.display(for: volume), MixrDisplay(available: false, value: nil, badge: "Mixr off"))
         XCTAssertEqual(state.display(for: .mixrOutputMute)?.badge, MixrAPI.offBadge)
         XCTAssertNil(state.display(for: .openApp(bundleID: "x")))
 
         state.connected = true
-        XCTAssertEqual(state.display(for: mute), MixrDisplay(available: false, value: nil, badge: "Çalmıyor"))
+        XCTAssertEqual(state.display(for: mute), MixrDisplay(available: false, value: nil, badge: "Not playing"))
         state.apps = [music]
         XCTAssertEqual(state.display(for: volume), MixrDisplay(available: true, value: 0.5, badge: nil))
         state.apps[0].muted = true
-        XCTAssertEqual(state.display(for: mute), MixrDisplay(available: true, value: nil, badge: "Sessiz"))
+        XCTAssertEqual(state.display(for: mute), MixrDisplay(available: true, value: nil, badge: "Muted"))
 
         XCTAssertEqual(state.display(for: .mixrOutputVolume(step: nil))?.available, false, "no output yet")
         state.output = MixrOutput(name: "Speakers", volume: 0.4, muted: false, canSetVolume: true, canMute: false)
@@ -159,11 +159,11 @@ final class MixrTests: XCTestCase {
         let config = HostConfig(pages: [PageConfig(pageID: "p1", title: "Main", controls: [
             ControlConfig(controlID: "open", kind: .key, col: 0, row: 0, title: "Safari",
                           action: .openApp(bundleID: "com.apple.Safari")),
-            ControlConfig(controlID: "mute", kind: .key, col: 1, row: 0, title: "Müzik",
+            ControlConfig(controlID: "mute", kind: .key, col: 1, row: 0, title: "Music",
                           action: .mixrAppMute(appID: "com.apple.Music")),
-            ControlConfig(controlID: "fader", kind: .fader, col: 4, row: 0, rowSpan: 3, title: "Müzik",
+            ControlConfig(controlID: "fader", kind: .fader, col: 4, row: 0, rowSpan: 3, title: "Music",
                           action: .mixrAppVolume(appID: "com.apple.Music", step: nil)),
-            ControlConfig(controlID: "knob", kind: .rotary, col: 3, row: 0, title: "Ses",
+            ControlConfig(controlID: "knob", kind: .rotary, col: 3, row: 0, title: "Audio",
                           action: .mixrOutputVolume(step: nil)),
             ControlConfig(controlID: "shortcut", kind: .key, col: 2, row: 0, title: "K",
                           action: .keyboardShortcut(KeyboardShortcut(keyCode: 1))),
@@ -176,15 +176,15 @@ final class MixrTests: XCTestCase {
         let core = mixrCore()
         let states = core.snapshot().states
         XCTAssertEqual(states["open"], ControlState(title: "Safari", enabled: true))
-        XCTAssertEqual(states["mute"], ControlState(title: "Müzik", badge: "Mixr kapalı", enabled: false))
-        XCTAssertEqual(states["fader"], ControlState(title: "Müzik", badge: "Mixr kapalı", enabled: false))
+        XCTAssertEqual(states["mute"], ControlState(title: "Music", badge: "Mixr off", enabled: false))
+        XCTAssertEqual(states["fader"], ControlState(title: "Music", badge: "Mixr off", enabled: false))
 
         core.mixr = MixrState(connected: true, apps: [music],
                               output: MixrOutput(volume: 0.7, canSetVolume: true, canMute: true))
         let on = core.snapshot().states
-        XCTAssertEqual(on["mute"], ControlState(title: "Müzik", enabled: true))
-        XCTAssertEqual(on["fader"], ControlState(title: "Müzik", value: 0.5, enabled: true))
-        XCTAssertEqual(on["knob"], ControlState(title: "Ses", value: 0.7, enabled: true))
+        XCTAssertEqual(on["mute"], ControlState(title: "Music", enabled: true))
+        XCTAssertEqual(on["fader"], ControlState(title: "Music", value: 0.5, enabled: true))
+        XCTAssertEqual(on["knob"], ControlState(title: "Audio", value: 0.7, enabled: true))
 
         // A missing macOS permission wins over Mixr's badge.
         core.grantedPermissions = []
@@ -194,7 +194,7 @@ final class MixrTests: XCTestCase {
     func testUnsupportedMixrActionShowsNoMixrState() {
         let core = mixrCore()
         core.supportedActions = [.openApp]
-        XCTAssertEqual(core.snapshot().states["mute"], ControlState(title: "Müzik", enabled: false))
+        XCTAssertEqual(core.snapshot().states["mute"], ControlState(title: "Music", enabled: false))
     }
 
     /// An authenticated host connection plus the remote that applies what it sends.
@@ -253,7 +253,7 @@ final class MixrTests: XCTestCase {
         // Mixr runs but reported no output yet: the knob stays disabled without the "off" badge.
         XCTAssertEqual(patch.changes["knob"], ControlStatePatch(badge: .delete))
         let view = deliver([], to: host, remote, hostFirst: first)
-        XCTAssertEqual(view?.states["fader"], ControlState(title: "Müzik", value: 0.5, enabled: true))
+        XCTAssertEqual(view?.states["fader"], ControlState(title: "Music", value: 0.5, enabled: true))
         XCTAssertEqual(view?.revision, 2, "the remote applied it without asking for resync")
 
         core.mixr.apps[0].volume = 0.25
@@ -263,10 +263,10 @@ final class MixrTests: XCTestCase {
         XCTAssertEqual(second.first?.changes, ["fader": ControlStatePatch(value: .set(0.25))])
         XCTAssertEqual(deliver([], to: host, remote, hostFirst: secondOut)?.revision, 3)
 
-        // Mixr quits: Mixr controls go back to "Mixr kapalı".
+        // Mixr quits: Mixr controls go back to "Mixr off".
         core.mixr = MixrState()
         let off = deliver([], to: host, remote, hostFirst: host.statesChanged())
-        XCTAssertEqual(off?.states["mute"], ControlState(title: "Müzik", badge: "Mixr kapalı", enabled: false))
+        XCTAssertEqual(off?.states["mute"], ControlState(title: "Music", badge: "Mixr off", enabled: false))
         XCTAssertEqual(off?.revision, 4)
     }
 

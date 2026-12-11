@@ -20,8 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # curl: the Claude hook script tests run the real script end to end (security.md 5.5).
-      - name: Install curl
-        run: apt-get update -qq && apt-get install -y -qq curl
+      - name: Install curl and python3
+        run: apt-get update -qq && apt-get install -y -qq curl python3
+      # The UI and docs are English; Turkish belongs in a String Catalog localization.
+      - name: No Turkish UI text
+        run: python3 scripts/check-english.py
       - name: Build
         run: swift build --package-path Packages/DeckCore
       - name: Test

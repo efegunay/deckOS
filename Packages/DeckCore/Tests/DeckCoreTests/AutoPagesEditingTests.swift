@@ -1,12 +1,12 @@
 import XCTest
 @testable import DeckCore
 
-/// Editing automatic page rules from the Mac panel (config.md "Otomatik sayfa").
+/// Editing automatic page rules from the Mac panel (config.md "Automatic Pages").
 final class AutoPagesEditingTests: XCTestCase {
     let base = HostConfig(pages: [
-        PageConfig(pageID: "ana", title: "Ana", controls: []),
+        PageConfig(pageID: "ana", title: "Home", controls: []),
         PageConfig(pageID: "claude", title: "Claude", controls: []),
-        PageConfig(pageID: "muzik", title: "Müzik", controls: []),
+        PageConfig(pageID: "muzik", title: "Music", controls: []),
     ])
 
     func testAddKeepsOrderAndSurvivesTheFile() throws {
@@ -28,7 +28,7 @@ final class AutoPagesEditingTests: XCTestCase {
                 XCTAssertEqual($0 as? AutoPageEditError, error, line: line)
             }
         }
-        refused(AutoPageRule(when: .claudeWaiting, page: "yok"), .unknownPage("yok"))
+        refused(AutoPageRule(when: .claudeWaiting, page: "missing"), .unknownPage("missing"))
         refused(AutoPageRule(when: .claudeWaiting, page: "deckos.appMenu"), .unknownPage("deckos.appMenu"))
         refused(AutoPageRule(when: .appFront, page: "ana"), .badApp)
         refused(AutoPageRule(when: .appFront, app: "zoom", page: "ana"), .badApp)

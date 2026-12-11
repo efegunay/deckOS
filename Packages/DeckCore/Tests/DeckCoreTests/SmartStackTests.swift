@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// Smart stacks (protocol.md 7.6 "Yığın"): config rules, raise, front selection with the
+/// Smart stacks (protocol.md 7.6 "Stack"): config rules, raise, front selection with the
 /// 15 s touch grace, and touch classification.
 final class SmartStackTests: XCTestCase {
     let grid = Grid(columns: 5, rows: 3)
@@ -70,7 +70,7 @@ final class SmartStackTests: XCTestCase {
         XCTAssertEqual(states["b"]?.raise, true)
         XCTAssertNil(states["lone"]?.raise, "not in a stack")
         XCTAssertNil(states["a"]?.raise)
-        _ = core.dashboard.nowPlaying.update(NowPlayingSample(app: .music, status: .playing, title: "Şarkı"), now: 1)
+        _ = core.dashboard.nowPlaying.update(NowPlayingSample(app: .music, status: .playing, title: "Song"), now: 1)
         states = core.controlStates()
         XCTAssertEqual(states["a"]?.raise, true)
         XCTAssertNil(states["c"]?.raise)

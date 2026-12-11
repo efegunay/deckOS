@@ -51,7 +51,7 @@ public struct HostSettings: Codable, Equatable, Sendable {
     /// Fixed replies to Claude Code from the iPad (`claude.reply`, security.md 5.16). Off by
     /// default; the menu switch writes it; an import turns it off (K4).
     public var claudeReplies: Bool
-    /// City of the weather tile (security.md 5.7); nil = İstanbul. Set in the Mac panel.
+    /// City of the weather tile (security.md 5.7); nil = Istanbul. Set in the Mac panel.
     public var weatherCity: String?
     /// Minutes without a touch before an iPad goes back to the first page (protocol.md 7.3);
     /// nil = 5, 0 = off.
@@ -153,7 +153,7 @@ public struct ControlConfig: Codable, Equatable, Sendable {
     public var confirmOnMac: Bool
     /// A dashboard tile: the host fills the key's state from this source (protocol.md 7.6).
     public var show: DashboardSource?
-    /// Smart stack name (protocol.md 7.6 "Yığın", config.md).
+    /// Smart stack name (protocol.md 7.6 "Stack", config.md).
     public var stack: String?
     /// The pushed value a `push` tile shows (security.md 5.11).
     public var push: String?
@@ -240,7 +240,7 @@ public enum ConfigError: Error, Equatable, Sendable {
     case dashboardNeedsKey(controlID: String)
     /// Dynamic pages need at least a 3 × 3 grid.
     case gridTooSmallForDynamicPage
-    /// A smart stack breaks a rule of protocol.md 7.6 "Yığın" (name, 2-6 keys, one frame, overlap).
+    /// A smart stack breaks a rule of protocol.md 7.6 "Stack" (name, 2-6 keys, one frame, overlap).
     case invalidStack(pageID: String, stack: String)
     /// `push` and `vpn` need `"show": "push"` and a valid name (security.md 5.11).
     case invalidPush(controlID: String)

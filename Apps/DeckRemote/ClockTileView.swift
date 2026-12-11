@@ -10,7 +10,7 @@ struct ClockTileView: View {
 
     private static let dateFormat: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "tr_TR")
+        f.locale = Locale(identifier: "en_US")
         f.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
         return f
     }()
@@ -41,7 +41,7 @@ struct ClockTileView: View {
         max(28, min(size.height * 0.6, size.width * 0.36))
     }
 
-    /// "Perşembe 11 Aralık · ✦ %34 · ⚠ 1 izin bekliyor"; items that do not fit are left out.
+    /// "Thursday, December 11 · ✦ 34% · ⚠ 1 waiting for permission"; items that do not fit are left out.
     private func statusLine(_ date: Date) -> some View {
         ViewThatFits(in: .horizontal) {
             ForEach((0...clock.summary.count).reversed(), id: \.self) { count in

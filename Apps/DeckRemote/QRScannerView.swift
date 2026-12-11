@@ -27,7 +27,7 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
             let label = UILabel()
-            label.text = "Kamera kullanılamıyor."
+            label.text = "Camera not available."
             label.textColor = .white
             label.frame = view.bounds
             label.textAlignment = .center

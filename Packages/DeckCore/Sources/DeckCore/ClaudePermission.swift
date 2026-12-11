@@ -52,9 +52,9 @@ public enum ClaudePermission {
     /// `updatedPermissions`: the iPad allows this one call only.
     public static let allowOutput =
         #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
-    public static let denyMessage = "iPad'den reddedildi"
+    public static let denyMessage = "Denied from iPad"
     public static let denyOutput =
-        #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"iPad'den reddedildi"}}}"#
+        #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied from iPad"}}}"#
 
     /// True if a socket path fits `sun_path` with its NUL; otherwise the feature stays off.
     public static func fitsSunPath(_ path: String) -> Bool {
@@ -221,12 +221,12 @@ public enum ClaudePermission {
     /// user's socket that accepts no connection is removed. A file that is not a socket, a live
     /// socket (another DeckHost) or another user's socket is never touched.
     public static func socketSetup(path: String, state: SocketPathState) -> SocketSetup {
-        guard fitsSunPath(path) else { return .refuse("Soket yolu çok uzun (104 bayt sınırı).") }
+        guard fitsSunPath(path) else { return .refuse("Socket path too long (104-byte limit).") }
         switch state {
         case .missing: return .create
-        case .notSocket: return .refuse("Soket yolunda başka bir dosya var.")
-        case .socket(ownedByMe: false, _): return .refuse("Soket başka bir kullanıcıya ait.")
-        case .socket(ownedByMe: true, accepting: true): return .refuse("Başka bir DeckHost çalışıyor.")
+        case .notSocket: return .refuse("Another file is at the socket path.")
+        case .socket(ownedByMe: false, _): return .refuse("The socket belongs to another user.")
+        case .socket(ownedByMe: true, accepting: true): return .refuse("Another DeckHost is running.")
         case .socket(ownedByMe: true, accepting: false): return .removeStaleThenCreate
         }
     }
@@ -262,10 +262,10 @@ public enum PromptReason: String, Codable, Sendable, CaseIterable {
     /// The one line the iPad card shows instead of "Allow" (protocol.md 7.7).
     public var message: String {
         switch self {
-        case .file: return "Dosya değişikliği: Mac'te onayla"
-        case .url: return "Adres doğrulanamadı: Mac'te onayla"
-        case .long: return "Uzun metin: Mac'te onayla"
-        case .characters: return "Özel karakter: Mac'te onayla"
+        case .file: return "File change: approve on Mac"
+        case .url: return "Address could not be verified: approve on Mac"
+        case .long: return "Long text: approve on Mac"
+        case .characters: return "Special characters: approve on Mac"
         }
     }
 }

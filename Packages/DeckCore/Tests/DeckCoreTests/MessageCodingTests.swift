@@ -18,7 +18,7 @@ final class MessageCodingTests: XCTestCase {
           "protocol": { "min": 1, "max": 1 },
           "app": { "name": "DeckRemote", "version": "0.1.0", "build": "12" },
           "role": "remote",
-          "device": { "kind": "ipad", "name": "Efe'nin iPad'i",
+          "device": { "kind": "ipad", "name": "Efe's iPad",
                       "screen": { "width": 1180, "height": 820, "scale": 2 } },
           "capabilities": ["fader", "rotary", "icons.v1"]
         } }
@@ -70,7 +70,7 @@ final class MessageCodingTests: XCTestCase {
 
     func testAllBodiesRoundTrip() throws {
         let layout = Layout(grid: Grid(columns: 5, rows: 3),
-                            pages: [PageLayout(pageID: "p1", title: "Ana", controls: [
+                            pages: [PageLayout(pageID: "p1", title: "Home", controls: [
                                 ControlLayout(controlID: "c1", kind: .key, col: 0, row: 0)])],
                             currentPageID: "p1")
         let messages: [Message] = [
@@ -130,7 +130,7 @@ final class MessageCodingTests: XCTestCase {
         { "type": "snapshot", "body": {
           "epoch": "k3j9", "revision": 1, "layoutRevision": 7,
           "layout": { "grid": { "columns": 5, "rows": 3 },
-            "pages": [ { "pageID": "p", "title": "Ana",
+            "pages": [ { "pageID": "p", "title": "Home",
               "controls": [ { "controlID": "c", "kind": "key", "col": 0, "row": 0, "colSpan": 1, "rowSpan": 1 } ] } ],
             "currentPageID": "p" },
           "states": { "c": { "title": "Spotify", "iconHash": "ab12", "value": 0.4, "badge": null, "enabled": true } }

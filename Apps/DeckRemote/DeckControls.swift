@@ -68,7 +68,7 @@ struct KeySlab: View {
     }
 }
 
-/// A host badge such as "İzin gerekli", as a small tinted tag.
+/// A host badge such as "Permission needed", as a small tinted tag.
 struct BadgePill: View {
     let text: String
 
@@ -83,7 +83,7 @@ struct BadgePill: View {
     }
 }
 
-/// How a key title is drawn. Page keys are written "Medya ›" and "‹ Geri" in config.md; the
+/// How a key title is drawn. Page keys are written "Media ›" and "‹ Back" in config.md; the
 /// arrow becomes a chevron so they read as navigation. Only the text is looked at.
 struct KeyTitle: Equatable {
     enum Arrow { case forward, back }
@@ -132,7 +132,7 @@ struct KeyView: View {
     /// The icon the host sent for this key (protocol.md 7.4).
     let icon: UIImage?
     let enabled: Bool
-    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Dokunuş").
+    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Tap").
     var tap = false
     /// `down`, with the touch's start time when it was sent late.
     let onDown: (Double?) -> Void
@@ -339,8 +339,8 @@ struct KeyPress: ViewModifier {
 
 private func accessibilityTitle(_ t: KeyTitle) -> String {
     switch t.arrow {
-    case .forward: return t.text.isEmpty ? "İleri" : "\(t.text), sayfa"
-    case .back: return t.text.isEmpty ? "Geri" : "\(t.text), geri"
+    case .forward: return t.text.isEmpty ? "Forward" : "\(t.text), page"
+    case .back: return t.text.isEmpty ? "Back" : "\(t.text), back"
     case nil: return t.text
     }
 }

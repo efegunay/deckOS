@@ -19,7 +19,7 @@ public enum SummaryTone {
     public static let critical = "critical"
 }
 
-/// One item of the clock tile's summary: `%34`, `1 izin bekliyor`, a song title.
+/// One item of the clock tile's summary: `34%`, `1 waiting for permission`, a song title.
 public struct SummaryItem: Codable, Equatable, Sendable {
     public var symbol: String
     public var text: String
@@ -81,14 +81,14 @@ extension DashboardState {
                     tone = SummaryTone.warning
                 }
             }
-            items.append(SummaryItem(symbol: SummarySymbol.claude, text: "%\(Int(used.rounded()))", tone: tone))
+            items.append(SummaryItem(symbol: SummarySymbol.claude, text: "\(Int(used.rounded()))%", tone: tone))
         }
         let waitingSessions = sessions?.filter { $0.status == .waiting }.count ?? 0
         if promptsShown > 0 {
-            items.append(SummaryItem(symbol: SummarySymbol.waiting, text: "\(promptsShown) izin bekliyor",
+            items.append(SummaryItem(symbol: SummarySymbol.waiting, text: "\(promptsShown) waiting for permission",
                                      tone: SummaryTone.critical))
         } else if waitingSessions > 0 {
-            items.append(SummaryItem(symbol: SummarySymbol.waiting, text: "\(waitingSessions) oturum bekliyor",
+            items.append(SummaryItem(symbol: SummarySymbol.waiting, text: "\(waitingSessions) session\(waitingSessions == 1 ? "" : "s") waiting",
                                      tone: SummaryTone.critical))
         }
         if readsNowPlaying, let media = nowPlaying.shown, media.playing, !media.title.isEmpty {

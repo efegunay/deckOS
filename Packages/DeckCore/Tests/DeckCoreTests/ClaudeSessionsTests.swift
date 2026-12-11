@@ -96,11 +96,11 @@ final class ClaudeSessionsTests: XCTestCase {
         t.apply(event("Stop", session: "c", cwd: nil), at: now - 3_900)
         let d = DashboardState(now: now, sessions: t.list(now: now))
         let s = d.state(for: .claudeSessionList, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.title, "Claude oturumları")
-        XCTAssertEqual(s.subtitle, "1 bekliyor\n1 çalışıyor · 1 boşta")
-        XCTAssertEqual(s.rows, [TileRow(label: "deckOS", status: "waiting", detail: "3 dk"),
-                                TileRow(label: "mixr", status: "running", detail: "<1 dk"),
-                                TileRow(label: "Adsız oturum", status: "idle", detail: "1 sa 5 dk")])
+        XCTAssertEqual(s.title, "Claude sessions")
+        XCTAssertEqual(s.subtitle, "1 waiting\n1 running · 1 idle")
+        XCTAssertEqual(s.rows, [TileRow(label: "deckOS", status: "waiting", detail: "3 min"),
+                                TileRow(label: "mixr", status: "running", detail: "<1 min"),
+                                TileRow(label: "Untitled session", status: "idle", detail: "1h 5 min")])
     }
 
     func testSessionListSingleStatusHasOneLine() {
@@ -109,23 +109,23 @@ final class ClaudeSessionsTests: XCTestCase {
         t.apply(event("UserPromptSubmit", session: "b"), at: now)
         let s = DashboardState(now: now, sessions: t.list(now: now))
             .state(for: .claudeSessionList, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.subtitle, "2 çalışıyor")
+        XCTAssertEqual(s.subtitle, "2 running")
     }
 
     func testSessionListEmptyStates() {
         let none = DashboardState().state(for: .claudeSessionList, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(none.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(none.subtitle, "Waiting for data")
         let empty = DashboardState(sessions: []).state(for: .claudeSessionList, title: nil, overVPN: false,
                                                        pairedDevices: 1)
-        XCTAssertEqual(empty.subtitle, "Oturum yok")
+        XCTAssertEqual(empty.subtitle, "No sessions")
         XCTAssertNil(empty.rows)
     }
 
     func testDuration() {
-        XCTAssertEqual(DashboardState.duration(-5), "<1 dk")
-        XCTAssertEqual(DashboardState.duration(59), "<1 dk")
-        XCTAssertEqual(DashboardState.duration(3_600), "1 sa")
-        XCTAssertEqual(DashboardState.duration(2 * 86_400 + 5), "2 g")
+        XCTAssertEqual(DashboardState.duration(-5), "<1 min")
+        XCTAssertEqual(DashboardState.duration(59), "<1 min")
+        XCTAssertEqual(DashboardState.duration(3_600), "1h")
+        XCTAssertEqual(DashboardState.duration(2 * 86_400 + 5), "2d")
     }
 
     func testRowsCapAndPatchCoding() throws {
@@ -136,7 +136,7 @@ final class ClaudeSessionsTests: XCTestCase {
         XCTAssertEqual(s.rows?.count, ControlState.maxRows)
 
         let old = ControlState(title: "A", rows: [TileRow(label: "x", status: "idle")])
-        let new = ControlState(title: "A", rows: [TileRow(label: "x", status: "waiting", detail: "1 dk")])
+        let new = ControlState(title: "A", rows: [TileRow(label: "x", status: "waiting", detail: "1 min")])
         let data = try JSONEncoder().encode(ControlStatePatch(diff: old, new))
         let decoded = try JSONDecoder().decode(ControlStatePatch.self, from: data)
         XCTAssertEqual(old.applying(decoded), new)

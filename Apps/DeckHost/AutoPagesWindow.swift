@@ -2,7 +2,7 @@ import AppKit
 import DeckCore
 import SwiftUI
 
-/// The "Otomatik sayfalar" window (config.md "Otomatik sayfa", protocol.md 7.3): the rules that
+/// The "Automatic Pages" window (config.md "Automatic Pages", protocol.md 7.3): the rules that
 /// move the iPad to a page when something happens on the Mac, in config order (the first rule
 /// that holds wins), and the idle return to the first page. Every change is written to
 /// `config.json` at once through `HostController.editAutoPages`; the rules stay on the Mac (K2).
@@ -24,38 +24,39 @@ struct AutoPagesView: View {
         Form {
             Section {
                 if controller.autoPageRules.isEmpty {
-                    Text("Kural yok. Aşağıdan ekle.").foregroundStyle(.secondary)
+                    Text("No rules. Add one below.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(controller.autoPageRules.enumerated()), id: \.offset) { i, rule in
                     ruleRow(rule, index: i)
                 }
             } header: {
-                Text("Kurallar")
+                Text("Rules")
             } footer: {
-                Text("Aynı anda birden fazla kural geçerliyse listede üstteki kazanır. Son 15 saniyede "
-                     + "dokunulan iPad beklenir; kural bitince iPad önceki sayfasına döner.")
+                Text("If more than one rule holds at the same time, the one higher in the list wins. An iPad "
+                     + "touched in the last 15 seconds is waited for; when the rule ends, the iPad goes back "
+                     + "to its page.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("Kural ekle") {
-                Picker("Ne zaman", selection: $when) {
+            Section("Add Rule") {
+                Picker("When", selection: $when) {
                     ForEach(AutoPageTrigger.allCases, id: \.self) { Text(Self.name(of: $0)).tag($0) }
                 }
                 if when == .appFront {
-                    Picker("Uygulama", selection: $app) {
-                        Text("Seç…").tag("")
+                    Picker("App", selection: $app) {
+                        Text("Choose…").tag("")
                         ForEach(runningApps, id: \.self) { Text($0.name).tag($0.bundleID) }
                         if !app.isEmpty, !runningApps.contains(where: { $0.bundleID == app }) {
                             Text(app).tag(app)
                         }
                     }
-                    TextField("Paket kimliği", text: $app, prompt: Text("ör. us.zoom.xos"))
+                    TextField("Bundle ID", text: $app, prompt: Text("e.g. us.zoom.xos"))
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                 }
-                Picker("Sayfa", selection: $page) {
-                    Text("Seç…").tag("")
+                Picker("Page", selection: $page) {
+                    Text("Choose…").tag("")
                     ForEach(controller.autoPageTargets, id: \.pageID) { Text($0.title).tag($0.pageID) }
                 }
                 HStack {
@@ -63,7 +64,7 @@ struct AutoPagesView: View {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                     Spacer()
-                    Button("Ekle") {
+                    Button("Add") {
                         controller.editAutoPages(.add(AutoPageRule(when: when,
                                                                    app: when == .appFront ? app : nil,
                                                                    page: page)))
@@ -75,12 +76,12 @@ struct AutoPagesView: View {
                 }
             }
 
-            Section("Boşta") {
-                Picker("İlk sayfaya dön", selection: Binding(
+            Section("Idle") {
+                Picker("Go to First Page", selection: Binding(
                     get: { min(controller.idleHomeMinutes, AutoPages.maxIdleHomeMinutes) },
                     set: { controller.editAutoPages(.idleHome(minutes: $0)) })) {
                     ForEach(idleChoices, id: \.self) { m in
-                        Text(m == 0 ? "Kapalı" : "\(m) dk dokunulmazsa").tag(m)
+                        Text(m == 0 ? "Off" : "After \(m) min untouched").tag(m)
                     }
                 }
             }
@@ -115,16 +116,16 @@ struct AutoPagesView: View {
                 Image(systemName: "chevron.up")
             }
             .disabled(i == 0)
-            .accessibilityLabel("Yukarı taşı")
+            .accessibilityLabel("Move Up")
             Button { controller.editAutoPages(.move(index: i, by: 1)) } label: {
                 Image(systemName: "chevron.down")
             }
             .disabled(i == count - 1)
-            .accessibilityLabel("Aşağı taşı")
+            .accessibilityLabel("Move Down")
             Button(role: .destructive) { controller.editAutoPages(.remove(index: i)) } label: {
                 Image(systemName: "trash")
             }
-            .accessibilityLabel("Sil")
+            .accessibilityLabel("Delete")
         }
         .buttonStyle(.borderless)
     }
@@ -135,7 +136,7 @@ struct AutoPagesView: View {
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
                 .map { FileManager.default.displayName(atPath: $0.path) }
             ?? id
-        return "\(name) öndeyken"
+        return "While \(name) is in front"
     }
 
     private func pageTitle(_ id: String) -> String {
@@ -144,9 +145,9 @@ struct AutoPagesView: View {
 
     private static func name(of trigger: AutoPageTrigger) -> String {
         switch trigger {
-        case .claudeWaiting: return "Claude seni beklerken"
-        case .mediaPlaying: return "Müzik çalarken"
-        case .appFront: return "Bir uygulama öndeyken"
+        case .claudeWaiting: return "While Claude waits for you"
+        case .mediaPlaying: return "While music plays"
+        case .appFront: return "While an app is in front"
         }
     }
 

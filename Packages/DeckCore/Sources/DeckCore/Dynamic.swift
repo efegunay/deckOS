@@ -57,8 +57,8 @@ public struct DisplayInfo: Equatable, Sendable {
         self.frame = frame
     }
 
-    /// What a key shows: the built-in screen is "Mac ekranı", others their own name.
-    public var title: String { isBuiltin ? "Mac ekranı" : name }
+    /// What a key shows: the built-in screen is "Mac Display", others their own name.
+    public var title: String { isBuiltin ? "Mac Display" : name }
 }
 
 /// What DeckHost knows about the Mac's apps and displays, kept in `HostCore.desktop`.
@@ -133,7 +133,7 @@ public struct StickySlots<ID: Hashable & Sendable>: Equatable, Sendable {
         while let last = slots.last, last == nil { slots.removeLast() }
     }
 
-    /// Number of groups of `perGroup` slots ("Daha ›"), at least 1.
+    /// Number of groups of `perGroup` slots ("More ›"), at least 1.
     public func groupCount(perGroup: Int) -> Int {
         guard perGroup > 0 else { return 1 }
         return max(1, (slots.count + perGroup - 1) / perGroup)
@@ -242,7 +242,7 @@ public enum DynamicLayout {
     }
 
     public static func menuPage(_ kind: DynamicPageKind, grid: Grid) -> PageLayout {
-        PageLayout(pageID: menuPageID(kind), title: kind == .apps ? "Uygulama" : "Ses",
+        PageLayout(pageID: menuPageID(kind), title: kind == .apps ? "Apps" : "Audio",
                    controls: slots(kind, menu: true, grid: grid).map(\.1), hidden: true)
     }
 }

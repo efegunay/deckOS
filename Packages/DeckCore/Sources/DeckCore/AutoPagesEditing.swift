@@ -1,7 +1,7 @@
 import Foundation
 
-// Editing `autoPages` and `settings.idleHomeMinutes` from the Mac panel (config.md "Otomatik
-// sayfa"). The rules stay in the Mac's config only (K2); the panel changes the file the same
+// Editing `autoPages` and `settings.idleHomeMinutes` from the Mac panel (config.md "Automatic
+// Pages"). The rules stay in the Mac's config only (K2); the panel changes the file the same
 // way a hand edit would, and the iPad still never picks a page (K1).
 
 /// One change made in the Mac panel.

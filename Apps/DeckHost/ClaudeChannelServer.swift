@@ -45,7 +45,7 @@ final class ClaudeChannelServer {
         switch LocalSocket.listen(path: Self.socketPath, log: log) {
         case .failure(let reason):
             log.error("Claude channel socket off: \(reason.message, privacy: .public)")
-            failure = "Claude'a cevap kapalı: \(reason.message)"
+            failure = "Replies to Claude are off: \(reason.message)"
             onFailureChange()
         case .success(let fd):
             listenFD = fd
@@ -196,17 +196,17 @@ enum LocalSocket {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
         } catch {
-            return .failure(Failure(message: "Soket klasörü oluşturulamadı."))
+            return .failure(Failure(message: "Could not create the socket folder."))
         }
         var info = stat()
         guard lstat(dir, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR, info.st_uid == getuid() else {
-            return .failure(Failure(message: "Soket klasörü bu kullanıcıya ait değil."))
+            return .failure(Failure(message: "The socket folder does not belong to this user."))
         }
         _ = chmod(dir, 0o700)
 
         let state: ClaudePermission.SocketPathState
         if lstat(path, &info) != 0 {
-            guard errno == ENOENT else { return .failure(Failure(message: "Soket yolu okunamadı.")) }
+            guard errno == ENOENT else { return .failure(Failure(message: "Could not read the socket path.")) }
             state = .missing
         } else if (info.st_mode & S_IFMT) != S_IFSOCK {
             state = .notSocket
@@ -219,17 +219,17 @@ enum LocalSocket {
             return .failure(Failure(message: reason))
         case .removeStaleThenCreate:
             log.notice("removing a stale socket")
-            guard unlink(path) == 0 else { return .failure(Failure(message: "Eski soket silinemedi.")) }
+            guard unlink(path) == 0 else { return .failure(Failure(message: "Could not delete the old socket.")) }
         case .create:
             break
         }
 
         let s = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard s >= 0 else { return .failure(Failure(message: "Soket açılamadı.")) }
+        guard s >= 0 else { return .failure(Failure(message: "Could not open the socket.")) }
         _ = fcntl(s, F_SETFD, FD_CLOEXEC)
         guard var address = address(path) else {
             Darwin.close(s)
-            return .failure(Failure(message: "Soket yolu çok uzun (104 bayt sınırı)."))
+            return .failure(Failure(message: "Socket path too long (104-byte limit)."))
         }
         let oldMask = umask(0o177)
         let bound = withUnsafePointer(to: &address) {
@@ -240,7 +240,7 @@ enum LocalSocket {
         umask(oldMask)
         guard bound == 0, chmod(path, 0o600) == 0, Darwin.listen(s, 8) == 0 else {
             Darwin.close(s)
-            return .failure(Failure(message: "Soket açılamadı."))
+            return .failure(Failure(message: "Could not open the socket."))
         }
         _ = fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK)
         return .success(s)

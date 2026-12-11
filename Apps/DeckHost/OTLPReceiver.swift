@@ -55,7 +55,8 @@ final class OTLPReceiver {
                 guard let self else { return }
                 if case .failed(let error) = state {
                     self.log.error("OTLP listener failed: \(String(describing: error), privacy: .public)")
-                    self.failure = "127.0.0.1:\(Self.port) açılamadı (kullanımda olabilir); token/dk ve oturum listesi kutucukları DeckHost yeniden açılana dek veri alamaz."
+                    self.failure = "Could not open 127.0.0.1:\(Self.port) (it may be in use); the tokens/min and "
+                        + "session list tiles get no data until DeckHost is opened again."
                     self.onFailureChange()
                     self.listener?.cancel()
                     self.listener = nil
@@ -64,7 +65,7 @@ final class OTLPReceiver {
             l.start(queue: .main)
             listener = l
         } catch {
-            failure = "Token alıcısı açılamadı: \(error.localizedDescription)"
+            failure = "Could not open the token receiver: \(error.localizedDescription)"
             onFailureChange()
         }
         // The rate falls as time passes even without new data.

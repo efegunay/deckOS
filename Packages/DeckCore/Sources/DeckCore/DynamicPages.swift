@@ -1,7 +1,7 @@
 import Foundation
 
 /// What one connection sees on dynamic pages (protocol.md 7.5): menu targets bound when the
-/// menu was opened, and the "Daha ›" group shown. Per connection, like the page.
+/// menu was opened, and the "More ›" group shown. Per connection, like the page.
 public struct DynamicView: Equatable, Sendable {
     public var appMenuTarget: RunningApp?
     /// Mixr app ID of the audio menu.
@@ -47,18 +47,18 @@ public struct DynamicControl: Equatable, Sendable {
 
 /// Text on generated controls.
 public enum DynamicText {
-    public static let back = "‹ Geri"
-    public static let more = "Daha ›"
-    public static let front = "Öne getir"
-    public static let quit = "Kapat"
-    public static let gone = "Kapandı"
-    public static let systemOutput = "Sistem çıkışı"
-    public static let output = "Çıkış"
-    public static let mute = "Sessiz"
-    public static let unmute = "Sesi aç"
-    public static let playPause = "Oynat/Duraklat"
-    public static let playing = "Çalıyor"
-    public static let selected = "Seçili"
+    public static let back = "‹ Back"
+    public static let more = "More ›"
+    public static let front = "Bring to Front"
+    public static let quit = "Quit"
+    public static let gone = "Closed"
+    public static let systemOutput = "System Output"
+    public static let output = "Output"
+    public static let mute = "Mute"
+    public static let unmute = "Unmute"
+    public static let playPause = "Play/Pause"
+    public static let playing = "Playing"
+    public static let selected = "Selected"
 }
 
 extension HostCore {
@@ -232,7 +232,7 @@ extension HostCore {
                 uid = device.uid
                 title = device.name
             }
-            // The menu stays open; the "Seçili" badge moves when Mixr reports the new output.
+            // The menu stays open; the "Selected" badge moves when Mixr reports the new output.
             var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id)
             if let app = mixr.app(id), app.outputUID == uid { control.state.badge = DynamicText.selected }
             return control

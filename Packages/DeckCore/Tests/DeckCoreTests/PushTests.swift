@@ -73,9 +73,9 @@ final class PushTests: XCTestCase {
     // MARK: Body
 
     func testParsesTypedFields() throws {
-        let body = #"{"text":"Geçti","detail":"main · 2 dk","value":0.5,"tint":"green","ttl":60,"extra":[1]}"#
+        let body = #"{"text":"Passed","detail":"main · 2 min","value":0.5,"tint":"green","ttl":60,"extra":[1]}"#
         let v = try XCTUnwrap(PushValue.parse(Data(body.utf8), now: 1000))
-        XCTAssertEqual(v, PushValue(text: "Geçti", detail: "main · 2 dk", value: 0.5, tint: .green, expiresAt: 1060))
+        XCTAssertEqual(v, PushValue(text: "Passed", detail: "main · 2 min", value: 0.5, tint: .green, expiresAt: 1060))
     }
 
     func testDropsWrongTypesAndOutOfRange() throws {
@@ -136,7 +136,7 @@ final class PushTests: XCTestCase {
     func config(vpn: String = "", push: String = #""push":"build","#) -> String {
         """
         {"schemaVersion":1,"pages":[{"pageID":"p","title":"P","controls":[
-          {"controlID":"t","kind":"key","col":0,"row":0,"title":"Derleme","show":"push",\(push)\(vpn)"enabled":true}]}]}
+          {"controlID":"t","kind":"key","col":0,"row":0,"title":"Build","show":"push",\(push)\(vpn)"enabled":true}]}]}
         """
     }
 
@@ -165,18 +165,18 @@ final class PushTests: XCTestCase {
         let config = try HostConfig.decode(Data(self.config(vpn: #""vpn":"hide","#).utf8))
         let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: config, grid: grid,
                             app: AppInfo(name: "DeckHost", version: "0", build: "0"))
-        XCTAssertEqual(core.controlStates()["t"]?.subtitle, "Veri yok")
-        _ = core.dashboard.pushed.apply(PushValue(text: "Geçti", detail: "main", value: 1, tint: .green),
+        XCTAssertEqual(core.controlStates()["t"]?.subtitle, "No data")
+        _ = core.dashboard.pushed.apply(PushValue(text: "Passed", detail: "main", value: 1, tint: .green),
                                         name: "build", now: 0)
         let s = try XCTUnwrap(core.controlStates()["t"])
-        XCTAssertEqual(s.title, "Derleme")
-        XCTAssertEqual(s.subtitle, "Geçti\nmain")
+        XCTAssertEqual(s.title, "Build")
+        XCTAssertEqual(s.subtitle, "Passed\nmain")
         XCTAssertEqual(s.value, 1)
         XCTAssertEqual(s.tint, .green)
         XCTAssertEqual(s.enabled, false, "display only")
         let hidden = try XCTUnwrap(core.controlStates(overVPN: true)["t"])
-        XCTAssertEqual(hidden.title, "Derleme")
-        XCTAssertEqual(hidden.subtitle, "Gizli")
+        XCTAssertEqual(hidden.title, "Build")
+        XCTAssertEqual(hidden.subtitle, "Hidden")
         XCTAssertNil(hidden.value)
         XCTAssertNil(hidden.tint)
     }
@@ -184,7 +184,7 @@ final class PushTests: XCTestCase {
     func testExpiredValueShowsNoData() {
         let v = PushValue(text: "x", expiresAt: 10)
         XCTAssertEqual(PushValue.state(v, title: "T", hidden: false, now: 9).subtitle, "x")
-        XCTAssertEqual(PushValue.state(v, title: "T", hidden: false, now: 10).subtitle, "Veri yok")
-        XCTAssertEqual(PushValue.state(PushValue(value: 0.42), title: "T", hidden: false, now: 0).subtitle, "%42")
+        XCTAssertEqual(PushValue.state(v, title: "T", hidden: false, now: 10).subtitle, "No data")
+        XCTAssertEqual(PushValue.state(PushValue(value: 0.42), title: "T", hidden: false, now: 0).subtitle, "42%")
     }
 }

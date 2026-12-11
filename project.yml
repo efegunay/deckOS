@@ -7,6 +7,8 @@ options:
     macOS: "14.2"
     iOS: "17.0"
   createIntermediateGroups: true
+  # The UI is written in English; translations go in each app's Localizable.xcstrings.
+  developmentLanguage: en
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -15,6 +17,9 @@ settings:
     # Efe's team, so Xcode and scripts/install-host.sh sign the same way after every
     # `xcodegen generate` (a team ID is public: it is in every signed binary). CI does not sign.
     DEVELOPMENT_TEAM: 6XMZB5TC3G
+    # SwiftUI text literals are extracted into the String Catalogs, ready for a Turkish localization.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 packages:
   DeckCore:
     path: Packages/DeckCore
@@ -25,7 +30,7 @@ targets:
     sources:
       - path: Apps/DeckHost
         excludes: ["LaunchAgents/**"]
-      # "Girişte aç" launch agent: restarts DeckHost after a crash (LoginItem.swift, security.md 14.1).
+      # "Open at Login" launch agent: restarts DeckHost after a crash (LoginItem.swift, security.md 14.1).
       - path: Apps/DeckHost/LaunchAgents/com.efegunay.deckos.host.agent.plist
         buildPhase:
           copyFiles:

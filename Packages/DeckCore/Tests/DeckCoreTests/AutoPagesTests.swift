@@ -7,15 +7,15 @@ final class AutoPagesTests: XCTestCase {
 
     func core(rules: [AutoPageRule], idle: Int? = nil) -> HostCore {
         let config = HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
+            PageConfig(pageID: "main", title: "Home", controls: [
                 ControlConfig(controlID: "toMedia", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "media"))),
                 ControlConfig(controlID: "toHome", kind: .key, col: 1, row: 0, action: .page(.go(pageID: "home"))),
             ]),
-            PageConfig(pageID: "media", title: "Medya", controls: [
+            PageConfig(pageID: "media", title: "Media", controls: [
                 ControlConfig(controlID: "toHome2", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "home"))),
                 ControlConfig(controlID: "play", kind: .key, col: 1, row: 0, action: .mediaKey(.playPause)),
             ]),
-            PageConfig(pageID: "home", title: "Ev", controls: [
+            PageConfig(pageID: "home", title: "House", controls: [
                 ControlConfig(controlID: "toMain", kind: .key, col: 0, row: 0, action: .page(.go(pageID: "main"))),
             ]),
         ], settings: HostSettings(idleHomeMinutes: idle), autoPages: rules)

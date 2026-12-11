@@ -3,7 +3,7 @@
   "pages": [
     {
       "pageID": "ana",
-      "title": "Ana",
+      "title": "Home",
       "controls": [
         {
           "controlID": "anaSaat",
@@ -146,7 +146,7 @@
     },
     {
       "pageID": "durum",
-      "title": "Durum",
+      "title": "Status",
       "controls": [
         {
           "controlID": "durumCPU",
@@ -208,7 +208,7 @@
     },
     {
       "pageID": "muzik",
-      "title": "Müzik",
+      "title": "Music",
       "controls": [
         {
           "controlID": "muzikKart",
@@ -252,7 +252,7 @@
           "kind": "key",
           "col": 2,
           "row": 0,
-          "title": "Notlar",
+          "title": "Notes",
           "action": {
             "type": "app.open",
             "bundleID": "com.apple.Notes"
@@ -263,7 +263,7 @@
           "kind": "key",
           "col": 3,
           "row": 0,
-          "title": "Müzik",
+          "title": "Music",
           "action": {
             "type": "app.open",
             "bundleID": "com.apple.Music"
@@ -274,7 +274,7 @@
           "kind": "key",
           "col": 4,
           "row": 0,
-          "title": "Hesap Makinesi",
+          "title": "Calculator",
           "action": {
             "type": "app.open",
             "bundleID": "com.apple.calculator"
@@ -301,7 +301,7 @@
           "kind": "key",
           "col": 1,
           "row": 1,
-          "title": "Ekran görüntüsü",
+          "title": "Screenshot",
           "action": {
             "type": "keyboard.shortcut",
             "shortcut": {
@@ -318,7 +318,7 @@
           "kind": "key",
           "col": 0,
           "row": 2,
-          "title": "Medya ›",
+          "title": "Media ›",
           "action": {
             "type": "page",
             "pageID": "media"
@@ -329,7 +329,7 @@
           "kind": "key",
           "col": 1,
           "row": 2,
-          "title": "Uygulamalar ›",
+          "title": "Apps ›",
           "action": {
             "type": "page",
             "pageID": "apps"
@@ -340,7 +340,7 @@
           "kind": "key",
           "col": 2,
           "row": 2,
-          "title": "Ses ›",
+          "title": "Audio ›",
           "action": {
             "type": "page",
             "pageID": "audio"
@@ -351,7 +351,7 @@
           "kind": "key",
           "col": 3,
           "row": 2,
-          "title": "Ekranı kilitle",
+          "title": "Lock Screen",
           "action": {
             "type": "system",
             "action": "lockScreen"
@@ -362,7 +362,7 @@
           "kind": "key",
           "col": 4,
           "row": 2,
-          "title": "Uyku",
+          "title": "Sleep",
           "action": {
             "type": "system",
             "action": "sleep"
@@ -372,14 +372,14 @@
     },
     {
       "pageID": "media",
-      "title": "Medya",
+      "title": "Media",
       "controls": [
         {
           "controlID": "media-back",
           "kind": "key",
           "col": 0,
           "row": 0,
-          "title": "‹ Geri",
+          "title": "‹ Back",
           "action": {
             "type": "page",
             "back": true
@@ -390,7 +390,7 @@
           "kind": "key",
           "col": 1,
           "row": 1,
-          "title": "Önceki",
+          "title": "Previous",
           "action": {
             "type": "media.key",
             "key": "previous"
@@ -401,7 +401,7 @@
           "kind": "key",
           "col": 2,
           "row": 1,
-          "title": "Oynat/Duraklat",
+          "title": "Play/Pause",
           "action": {
             "type": "media.key",
             "key": "playPause"
@@ -412,7 +412,7 @@
           "kind": "key",
           "col": 3,
           "row": 1,
-          "title": "Sonraki",
+          "title": "Next",
           "action": {
             "type": "media.key",
             "key": "next"
@@ -423,7 +423,7 @@
           "kind": "key",
           "col": 1,
           "row": 2,
-          "title": "Ses −",
+          "title": "Volume −",
           "action": {
             "type": "media.key",
             "key": "volumeDown"
@@ -434,7 +434,7 @@
           "kind": "key",
           "col": 2,
           "row": 2,
-          "title": "Sessiz",
+          "title": "Mute",
           "action": {
             "type": "media.key",
             "key": "mute"
@@ -445,7 +445,7 @@
           "kind": "key",
           "col": 3,
           "row": 2,
-          "title": "Ses +",
+          "title": "Volume +",
           "action": {
             "type": "media.key",
             "key": "volumeUp"
@@ -455,12 +455,12 @@
     },
     {
       "pageID": "apps",
-      "title": "Uygulamalar",
+      "title": "Apps",
       "dynamic": "apps"
     },
     {
       "pageID": "audio",
-      "title": "Ses",
+      "title": "Audio",
       "dynamic": "audio"
     }
   ],

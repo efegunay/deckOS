@@ -58,7 +58,7 @@ private struct PromptCard: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
                 .environment(\.layoutDirection, .leftToRight)
                 if !item.allowShown {
-                    Text(verbatim: item.body.reason?.message ?? "Mac'te cevapla")
+                    Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(DeckStyle.warn)
                         .lineLimit(1)
@@ -100,7 +100,7 @@ private struct PromptCard: View {
         HStack(spacing: 14) {
             Spacer()
             Button(role: .destructive, action: onDeny) {
-                Text("Reddet")
+                Text("Deny")
                     .font(.headline)
                     .frame(minWidth: 120)
                     .padding(.vertical, 6)
@@ -108,7 +108,7 @@ private struct PromptCard: View {
             .buttonStyle(.bordered)
             if item.allowShown {
                 Button(action: onAllow) {
-                    Text("İzin ver")
+                    Text("Allow")
                         .font(.headline)
                         .frame(minWidth: 120)
                         .padding(.vertical, 6)
@@ -121,10 +121,10 @@ private struct PromptCard: View {
     }
 
     /// Plain text, every line forced left to right (a leading U+200E per line; the host already
-    /// marked any bidi control characters), with "… (kesildi)" when the host cut it.
+    /// marked any bidi control characters), with "… (cut)" when the host cut it.
     static func displayText(_ body: PromptShowBody) -> String {
         let lines = body.summary.split(separator: "\n", omittingEmptySubsequences: false)
         let text = lines.map { "\u{200E}" + $0 }.joined(separator: "\n")
-        return body.truncated ? text + "… (kesildi)" : text
+        return body.truncated ? text + "… (cut)" : text
     }
 }

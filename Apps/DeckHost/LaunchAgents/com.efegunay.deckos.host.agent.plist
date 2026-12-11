@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  "Girişte aç": DeckHost as a per-user launch agent, registered with SMAppService.agent
+  "Open at Login": DeckHost as a per-user launch agent, registered with SMAppService.agent
   (LoginItem.swift). Copied to Contents/Library/LaunchAgents by project.yml. KeepAlive with
   SuccessfulExit false: launchd starts DeckHost again after a crash or kill, not after a normal
   quit (exit 0). No root, no new permission (security.md 14.1).

@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// Swipe that starts on a key (protocol.md 6.1 "Dokunuş", 7.1 `controls[].tap`): the host marks
+/// Swipe that starts on a key (protocol.md 6.1 "Tap", 7.1 `controls[].tap`): the host marks
 /// keys whose action runs once; the remote classifies their touches with `StackTouch`.
 final class KeyTapTests: XCTestCase {
     let grid = Grid(columns: 5, rows: 3)
@@ -40,8 +40,8 @@ final class KeyTapTests: XCTestCase {
 
     func testDynamicPageKeysAreTapAndFadersAreNot() {
         let l = layout([ControlConfig(controlID: "k", kind: .key, col: 0, row: 0)], extraPages: [
-            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
-            PageConfig(pageID: "audio", title: "Ses", controls: [], dynamic: .audio),
+            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
+            PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
         ])
         let generated = l.pages.dropFirst().flatMap(\.controls)
         XCTAssertFalse(generated.isEmpty)

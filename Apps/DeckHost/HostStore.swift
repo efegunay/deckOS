@@ -86,65 +86,66 @@ enum HostStore {
             ControlConfig(controlID: id, kind: .key, col: col, row: row, title: title, action: action)
         }
         return HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
+            PageConfig(pageID: "main", title: "Home", controls: [
             key("safari", 0, 0, "Safari", .openApp(bundleID: "com.apple.Safari")),
             key("finder", 1, 0, "Finder", .openApp(bundleID: "com.apple.finder")),
-            key("notes", 2, 0, "Notlar", .openApp(bundleID: "com.apple.Notes")),
-            key("music", 3, 0, "Müzik", .openApp(bundleID: "com.apple.Music")),
-            key("calculator", 4, 0, "Hesap Makinesi", .openApp(bundleID: "com.apple.calculator")),
+            key("notes", 2, 0, "Notes", .openApp(bundleID: "com.apple.Notes")),
+            key("music", 3, 0, "Music", .openApp(bundleID: "com.apple.Music")),
+            key("calculator", 4, 0, "Calculator", .openApp(bundleID: "com.apple.calculator")),
             // kVK_Space = 49, kVK_ANSI_4 = 21.
             key("spotlight", 0, 1, "Spotlight",
                 .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
-            key("screenshot", 1, 1, "Ekran görüntüsü",
+            key("screenshot", 1, 1, "Screenshot",
                 .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
-            key("media", 0, 2, "Medya ›", .page(.go(pageID: "media"))),
-            key("apps", 1, 2, "Uygulamalar ›", .page(.go(pageID: "apps"))),
-            key("audio", 2, 2, "Ses ›", .page(.go(pageID: "audio"))),
-            key("lock", 3, 2, "Ekranı kilitle", .system(.lockScreen)),
-            key("sleep", 4, 2, "Uyku", .system(.sleep)),
+            key("media", 0, 2, "Media ›", .page(.go(pageID: "media"))),
+            key("apps", 1, 2, "Apps ›", .page(.go(pageID: "apps"))),
+            key("audio", 2, 2, "Audio ›", .page(.go(pageID: "audio"))),
+            key("lock", 3, 2, "Lock Screen", .system(.lockScreen)),
+            key("sleep", 4, 2, "Sleep", .system(.sleep)),
             ]),
             // Page keys switch only the iPad's view (protocol.md 7.3); media keys need
             // Accessibility (security.md 10).
-            PageConfig(pageID: "media", title: "Medya", controls: [
-                key("media-back", 0, 0, "‹ Geri", .page(.back)),
-                key("media-prev", 1, 1, "Önceki", .mediaKey(.previous)),
-                key("media-play", 2, 1, "Oynat/Duraklat", .mediaKey(.playPause)),
-                key("media-next", 3, 1, "Sonraki", .mediaKey(.next)),
-                key("media-down", 1, 2, "Ses −", .mediaKey(.volumeDown)),
-                key("media-mute", 2, 2, "Sessiz", .mediaKey(.mute)),
-                key("media-up", 3, 2, "Ses +", .mediaKey(.volumeUp)),
+            PageConfig(pageID: "media", title: "Media", controls: [
+                key("media-back", 0, 0, "‹ Back", .page(.back)),
+                key("media-prev", 1, 1, "Previous", .mediaKey(.previous)),
+                key("media-play", 2, 1, "Play/Pause", .mediaKey(.playPause)),
+                key("media-next", 3, 1, "Next", .mediaKey(.next)),
+                key("media-down", 1, 2, "Volume −", .mediaKey(.volumeDown)),
+                key("media-mute", 2, 2, "Mute", .mediaKey(.mute)),
+                key("media-up", 3, 2, "Volume +", .mediaKey(.volumeUp)),
             ]),
             // Generated from open apps and Mixr's audio list (protocol.md 7.5).
-            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
-            PageConfig(pageID: "audio", title: "Ses", controls: [], dynamic: .audio),
+            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
+            PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
         ])
     }
 
     /// A short, user-facing reason for a bad `config.json`.
     static func describe(_ error: Error) -> String {
         switch error {
-        case ConfigError.unsupportedSchemaVersion(let v): return "Desteklenmeyen schemaVersion: \(v)"
-        case ConfigError.duplicateControlID(let id): return "controlID iki kez var: \(id)"
-        case ConfigError.duplicatePageID(let id): return "pageID iki kez var: \(id)"
-        case ConfigError.emptyPages: return "Hiç sayfa yok"
-        case ConfigError.actionNotSupported(let id, _): return "Bu eylem bu kontrol tipine bağlanamaz: \(id)"
-        case ConfigError.controlOutsideGrid(let id): return "Kontrol ızgaranın dışında (5×3): \(id)"
-        case ConfigError.unknownPage(let id, let page): return "\(id) bilinmeyen sayfaya gidiyor: \(page)"
-        case ConfigError.invalidAction(let id): return "Eylem alanı hatalı: \(id)"
-        case ConfigError.dynamicPageHasControls(let id): return "Dinamik sayfada controls olamaz: \(id)"
-        case ConfigError.duplicateDynamicPage(let kind): return "Aynı dinamik sayfa iki kez var: \(kind.rawValue)"
-        case ConfigError.reservedID(let id): return "deckos. ile başlayan kimlikler ayrılmış: \(id)"
-        case ConfigError.gridTooSmallForDynamicPage: return "Dinamik sayfa için ızgara çok küçük"
-        case ConfigError.dashboardNeedsKey(let id): return "show yalnızca key kontrollerinde olabilir: \(id)"
+        case ConfigError.unsupportedSchemaVersion(let v): return "Unsupported schemaVersion: \(v)"
+        case ConfigError.duplicateControlID(let id): return "Duplicate controlID: \(id)"
+        case ConfigError.duplicatePageID(let id): return "Duplicate pageID: \(id)"
+        case ConfigError.emptyPages: return "No pages"
+        case ConfigError.actionNotSupported(let id, _): return "This action cannot be bound to this control kind: \(id)"
+        case ConfigError.controlOutsideGrid(let id): return "Control is outside the grid (5×3): \(id)"
+        case ConfigError.unknownPage(let id, let page): return "\(id) goes to an unknown page: \(page)"
+        case ConfigError.invalidAction(let id): return "Invalid action field: \(id)"
+        case ConfigError.dynamicPageHasControls(let id): return "A dynamic page cannot have controls: \(id)"
+        case ConfigError.duplicateDynamicPage(let kind): return "Same dynamic page twice: \(kind.rawValue)"
+        case ConfigError.reservedID(let id): return "IDs starting with deckos. are reserved: \(id)"
+        case ConfigError.gridTooSmallForDynamicPage: return "Grid too small for a dynamic page"
+        case ConfigError.dashboardNeedsKey(let id): return "show is allowed only on key controls: \(id)"
         case ConfigError.invalidStack(let page, let stack):
-            return "Yığın kurallara uymuyor (\(page) sayfası, \(stack)): 2-6 key, aynı hücre, başka kontrol girmez"
+            return "Stack breaks the rules (page \(page), \(stack)): 2-6 keys, same cell, no other control there"
         case ConfigError.invalidPush(let id):
-            return "push kutucuğu hatalı (\(id)): \"show\": \"push\" ve küçük harf/rakam/- ad gerekir; vpn yalnızca push'ta"
-        case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
-        case let error as CocoaError where error.code == .fileReadNoSuchFile: return "config.json bulunamadı"
+            return "Invalid push tile (\(id)): needs \"show\": \"push\" and a name of lowercase "
+                + "letters/digits/-; vpn only on push"
+        case is DecodingError: return "Could not read the JSON, or a field is missing/invalid"
+        case let error as CocoaError where error.code == .fileReadNoSuchFile: return "config.json not found"
         // A folder in its place may also report "no permission"; one message covers both.
         case let error as CocoaError where error.isFileError:
-            return "config.json okunamadı: okuma izni yok ya da dosya değil"
+            return "Could not read config.json: no read permission or not a file"
         default: return error.localizedDescription
         }
     }

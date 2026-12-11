@@ -186,12 +186,12 @@ struct NowPlayingCard: View {
     private func controls(large: Bool, scale: CGFloat = 1) -> some View {
         HStack {
             Spacer()
-            button(.previous, symbol: "backward.fill", label: "Önceki", size: (large ? 30 : 20) * scale)
+            button(.previous, symbol: "backward.fill", label: "Previous", size: (large ? 30 : 20) * scale)
             Spacer()
             button(.playPause, symbol: media.playing ? "pause.fill" : "play.fill",
-                   label: media.playing ? "Duraklat" : "Oynat", size: (large ? 40 : 26) * scale)
+                   label: media.playing ? "Pause" : "Play", size: (large ? 40 : 26) * scale)
             Spacer()
-            button(.next, symbol: "forward.fill", label: "Sonraki", size: (large ? 30 : 20) * scale)
+            button(.next, symbol: "forward.fill", label: "Next", size: (large ? 30 : 20) * scale)
             Spacer()
         }
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
@@ -210,7 +210,7 @@ struct NowPlayingCard: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
-        // A smart stack routes its classified taps by these frames (protocol.md 7.6 "Yığın").
+        // A smart stack routes its classified taps by these frames (protocol.md 7.6 "Stack").
         .anchorPreference(key: MediaPartFramesKey.self, value: .bounds) { [part: $0] }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)

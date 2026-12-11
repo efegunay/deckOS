@@ -60,11 +60,11 @@ public struct PushValue: Equatable, Sendable {
     /// The tile (protocol.md 7.6 `push`): `text` and `detail` as the subtitle's two lines.
     /// `hidden` (a `"vpn": "hide"` tile on a VPN connection) sends only the title.
     public static func state(_ value: PushValue?, title: String, hidden: Bool, now: Double) -> ControlState {
-        guard !hidden else { return ControlState(title: title, subtitle: "Gizli") }
+        guard !hidden else { return ControlState(title: title, subtitle: "Hidden") }
         guard let value, !value.isEmpty, value.expiresAt.map({ $0 > now }) ?? true else {
-            return ControlState(title: title, subtitle: "Veri yok")
+            return ControlState(title: title, subtitle: "No data")
         }
-        let main = value.text ?? value.value.map { "%\(Int(($0 * 100).rounded()))" } ?? ""
+        let main = value.text ?? value.value.map { "\(Int(($0 * 100).rounded()))%" } ?? ""
         let subtitle = value.detail.map { "\(main)\n\($0)" } ?? main
         var state = ControlState(title: title, value: value.value, subtitle: subtitle)
         state.tint = value.tint

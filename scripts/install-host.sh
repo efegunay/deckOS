@@ -46,7 +46,7 @@ case "$INSTALL_DIR" in
 esac
 APP_NAME="DeckHost"
 BUNDLE_ID="com.efegunay.deckos.host"
-# "Girişte aç" launch agent (LoginItem.swift): launchd restarts DeckHost after a crash.
+# "Open at Login" launch agent (LoginItem.swift): launchd restarts DeckHost after a crash.
 AGENT_LABEL="com.efegunay.deckos.host.agent"
 NOTARY_PROFILE="${DECKOS_NOTARY_PROFILE:-deckos-notary}"
 
@@ -288,7 +288,7 @@ fi
 say "Opening $APP_NAME"
 agent="gui/$(id -u)/$AGENT_LABEL"
 if launchctl print "$agent" > /dev/null 2>&1; then
-    # "Girişte aç" is on: start launchd's copy (-k replaces one launchd restarted after a kill).
+    # "Open at Login" is on: start launchd's copy (-k replaces one launchd restarted after a kill).
     launchctl kickstart -k "$agent" || open "$target"
 else
     open "$target"
@@ -296,12 +296,12 @@ fi
 cat << MSG
 
 DeckHost ($commit) is in the menu bar (the grid icon). Xcode can stay closed.
-- To start it at login and again after a crash: open the menu and turn on "Girişte aç".
+- To start it at login and again after a crash: open the menu and turn on "Open at Login".
 - To update later: $root/scripts/install-host.sh --update
 MSG
 if [ "$moved" -eq 1 ]; then
     cat << MSG
-- New signature: on the iPad open Ayarlar > "Bu Mac'i unut", then pair again (Mac menu:
-  "Cihaz eşleştir…") and remove the old iPad entry. Give Accessibility again when asked.
+- New signature: on the iPad open Settings > "Forget This Mac", then pair again (Mac menu:
+  "Pair Device…") and remove the old iPad entry. Give Accessibility again when asked.
 MSG
 fi

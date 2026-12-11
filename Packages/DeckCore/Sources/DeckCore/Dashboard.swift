@@ -50,25 +50,25 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     /// Title when the control has none in config.json.
     public var defaultTitle: String {
         switch self {
-        case .claudeFiveHour: return "Claude 5 saat"
-        case .claudeSevenDay: return "Claude haftalık"
+        case .claudeFiveHour: return "Claude 5-hour"
+        case .claudeSevenDay: return "Claude weekly"
         case .claudeSessions: return "Claude Code"
         case .deckosConnection: return "deckOS"
-        case .claudeTokenRate: return "Claude token/dk"
-        case .claudeSessionList: return "Claude oturumları"
-        case .mediaNowPlaying: return "Şimdi Çalıyor"
-        case .weather: return "Hava"
+        case .claudeTokenRate: return "Claude tokens/min"
+        case .claudeSessionList: return "Claude sessions"
+        case .mediaNowPlaying: return "Now Playing"
+        case .weather: return "Weather"
         case .macCPU: return "CPU"
         case .macGPU: return "GPU"
-        case .macMemory: return "Bellek"
-        case .macNetwork: return "Ağ"
-        case .calendarNext: return "Takvim"
-        case .clock: return "Saat"
-        case .macTopApps: return "En çok CPU"
-        case .codexFiveHour: return "Codex 5 saat"
-        case .codexSevenDay: return "Codex haftalık"
-        case .push: return "Değer"
-        case .claudeOffMac: return "Claude bulut"
+        case .macMemory: return "Memory"
+        case .macNetwork: return "Network"
+        case .calendarNext: return "Calendar"
+        case .clock: return "Clock"
+        case .macTopApps: return "Top CPU"
+        case .codexFiveHour: return "Codex 5-hour"
+        case .codexSevenDay: return "Codex weekly"
+        case .push: return "Value"
+        case .claudeOffMac: return "Claude cloud"
         }
     }
 }
@@ -304,40 +304,40 @@ public struct DashboardState: Equatable, Sendable {
         case .claudeFiveHour, .claudeSevenDay:
             // The newer of the status line bridge and the `/usage` report (security.md 5.17).
             guard let limits = claudeLimits() else {
-                return ControlState(title: title, subtitle: "Veri bekleniyor")
+                return ControlState(title: title, subtitle: "Waiting for data")
             }
             guard let w = source == .claudeFiveHour ? limits.fiveHour : limits.sevenDay else {
-                return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
+                return ControlState(title: title, value: 0, subtitle: "0% · reset")
             }
             let window = source == .claudeFiveHour ? Self.fiveHourWindow : Self.sevenDayWindow
             return limitState(title: title, usedPercent: w.usedPercent, resetsAt: w.resetsAt, window: window)
         case .claudeSessions:
             guard let claude, claude.activeSessions > 0 else {
-                return ControlState(title: title, subtitle: "Aktif oturum yok")
+                return ControlState(title: title, subtitle: "No active sessions")
             }
-            var first = "\(claude.activeSessions) aktif"
+            var first = "\(claude.activeSessions) active"
             if let model = claude.model { first += " · \(model)" }
             var second: [String] = []
-            if let pct = claude.contextPercent { second.append("Bağlam %\(Int(pct.rounded()))") }
+            if let pct = claude.contextPercent { second.append("Context \(Int(pct.rounded()))%") }
             if let cost = claude.activeCostUSD { second.append(Self.dollars(cost)) }
             let subtitle = second.isEmpty ? first : first + "\n" + second.joined(separator: " · ")
             return ControlState(title: title, value: claude.contextPercent.map { $0 / 100 }, subtitle: subtitle)
         case .deckosConnection:
-            let link = overVPN ? "VPN" : "Yerel ağ"
-            return ControlState(title: title, subtitle: "\(link)\n\(pairedDevices) eşleşmiş cihaz")
+            let link = overVPN ? "VPN" : "Local network"
+            return ControlState(title: title, subtitle: "\(link)\n\(pairedDevices) paired device\(pairedDevices == 1 ? "" : "s")")
         case .claudeTokenRate:
-            guard let tokens else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
-            let detail = "çıktı \(Self.count(tokens.outputPerMinute)) · önbellek \(Self.count(tokens.cacheReadPerMinute))"
+            guard let tokens else { return ControlState(title: title, subtitle: "Waiting for data") }
+            let detail = "output \(Self.count(tokens.outputPerMinute)) · cache \(Self.count(tokens.cacheReadPerMinute))"
             return ControlState(title: title, subtitle: "\(Self.count(tokens.perMinute))\n\(detail)",
                                 series: Array(tokens.series.suffix(ControlState.maxSeries)))
         case .claudeSessionList:
-            guard let sessions else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
-            guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "Oturum yok") }
+            guard let sessions else { return ControlState(title: title, subtitle: "Waiting for data") }
+            guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "No sessions") }
             let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
-            let parts = [(ClaudeSessionStatus.waiting, "bekliyor"), (.running, "çalışıyor"), (.idle, "boşta")]
+            let parts = [(ClaudeSessionStatus.waiting, "waiting"), (.running, "running"), (.idle, "idle")]
                 .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
             let rows = sessions.prefix(ControlState.maxRows).map { s in
-                TileRow(label: s.folder ?? "Adsız oturum", status: s.status.rawValue,
+                TileRow(label: s.folder ?? "Untitled session", status: s.status.rawValue,
                         detail: Self.duration(now - s.since), info: rowInfo ? sessionDetail(s) : nil)
             }
             let rest = parts.dropFirst().joined(separator: " · ")
@@ -352,30 +352,30 @@ public struct DashboardState: Equatable, Sendable {
                                 subtitle: [media.title, media.artist].compactMap { $0 }.joined(separator: "\n"),
                                 media: media)
         case .weather:
-            guard let weather else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            guard let weather else { return ControlState(title: title, subtitle: "Waiting for data") }
             return ControlState(title: title, subtitle: weather.subtitle, weather: weather)
         case .macCPU, .macGPU, .macMemory, .macNetwork:
             return system.state(for: source, title: title)
         case .calendarNext:
             guard calendarAllowed else {
-                return ControlState(title: title, subtitle: "Takvim izni gerekli\nMac: Ayarlar → Gizlilik → Takvimler")
+                return ControlState(title: title, subtitle: "Calendar permission needed\nMac: Settings → Privacy → Calendars")
             }
-            guard let events = calendarEvents else { return ControlState(title: title, subtitle: "Veri bekleniyor") }
+            guard let events = calendarEvents else { return ControlState(title: title, subtitle: "Waiting for data") }
             // Event titles never go over VPN (security.md 5.9, Efe's decision).
             let card = CalendarTile.card(events: events, now: now, timeZone: timeZone, hideTitles: overVPN)
             let first = card.items.first
-            let subtitle = first.map { "\($0.title)\n\($0.day) \($0.time)" } ?? "Yaklaşan etkinlik yok"
+            let subtitle = first.map { "\($0.title)\n\($0.day) \($0.time)" } ?? "No upcoming events"
             return ControlState(title: title, subtitle: subtitle, calendar: card)
         case .clock:
             // An older remote draws `subtitle` as a plain tile (protocol.md 7.6).
             let card = clockCard(promptsShown: promptsShown, readsNowPlaying: readsNowPlaying)
             let items = card.summary.map(\.text).joined(separator: " · ")
-            return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
+            return ControlState(title: title, subtitle: items.isEmpty ? "Clock" : "Clock\n" + items, clock: card)
         case .macTopApps:
             return TopAppsTracker.state(apps: topApps, title: title, iconHash: appIcon)
         case .push:
             // Filled per control from `pushed` (`pushState`); the source alone names no value.
-            return ControlState(title: title, subtitle: "Veri yok")
+            return ControlState(title: title, subtitle: "No data")
         case .codexFiveHour, .codexSevenDay:
             return codexState(long: source == .codexSevenDay, title: title)
         case .claudeOffMac:
@@ -388,12 +388,12 @@ public struct DashboardState: Equatable, Sendable {
         let pace = Self.pace(usedPercent: usedPercent, resetsAt: resetsAt, window: window, now: now)
         var note: String?
         if usedPercent >= 100 {
-            note = "Doldu"
+            note = "Full"
         } else if let pace {
-            note = pace.fullAt.map { "Bu hızla \(whenText($0, now: now)) civarı dolar" } ?? "Bu hızla yeter"
+            note = pace.fullAt.map { "At this pace, full around \(whenText($0, now: now))" } ?? "At this pace, it lasts"
         }
         return ControlState(title: title, value: usedPercent / 100,
-                            subtitle: "%\(Int(usedPercent.rounded()))\n\(resetText(resetsAt, now: now))",
+                            subtitle: "\(Int(usedPercent.rounded()))%\n\(resetText(resetsAt, now: now))",
                             mark: pace?.mark, note: note)
     }
 
@@ -401,24 +401,24 @@ public struct DashboardState: Equatable, Sendable {
     func codexState(long: Bool, title: String) -> ControlState {
         switch codex {
         case nil:
-            return ControlState(title: title, subtitle: "Veri bekleniyor")
+            return ControlState(title: title, subtitle: "Waiting for data")
         case .notInstalled:
-            return ControlState(title: title, subtitle: "Codex bulunamadı\nMac'e Codex CLI kur")
+            return ControlState(title: title, subtitle: "Codex not found\nInstall Codex CLI on the Mac")
         case .unavailable:
-            return ControlState(title: title, subtitle: "Limit okunamadı\nCodex'te ChatGPT ile giriş yap")
+            return ControlState(title: title, subtitle: "Can't read limit\nSign in to Codex with ChatGPT")
         case .failed:
-            return ControlState(title: title, subtitle: "Codex başlamadı\nCodex CLI'ı güncelle")
+            return ControlState(title: title, subtitle: "Codex did not start\nUpdate Codex CLI")
         case .limits(let limits):
             guard let w = long ? limits.long : limits.short else {
-                return ControlState(title: title, subtitle: "Bu hesapta yok")
+                return ControlState(title: title, subtitle: "Not on this account")
             }
             guard let resetsAt = w.resetsAt else {
                 // No reset time from Codex: the share only, no pace (security.md 5.15).
                 return ControlState(title: title, value: w.usedPercent / 100,
-                                    subtitle: "%\(Int(w.usedPercent.rounded()))")
+                                    subtitle: "\(Int(w.usedPercent.rounded()))%")
             }
             // Like Claude's: a window whose reset time passed shows as reset (protocol.md 7.6).
-            guard resetsAt > now else { return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı") }
+            guard resetsAt > now else { return ControlState(title: title, value: 0, subtitle: "0% · reset") }
             return limitState(title: title, usedPercent: w.usedPercent, resetsAt: resetsAt,
                               window: w.length(long: long))
         }
@@ -446,16 +446,16 @@ public struct DashboardState: Equatable, Sendable {
         }
     }
 
-    /// "<1 dk", "12 dk", "1 sa 5 dk", "3 g" for a non-negative number of seconds.
+    /// "<1 min", "12 min", "1h 5 min", "3d" for a non-negative number of seconds.
     static func duration(_ seconds: Double) -> String {
         let minutes = Int(max(seconds, 0) / 60)
-        if minutes < 1 { return "<1 dk" }
-        if minutes < 60 { return "\(minutes) dk" }
-        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60) sa" : "\(minutes / 60) sa \(minutes % 60) dk" }
-        return "\(minutes / (24 * 60)) g"
+        if minutes < 1 { return "<1 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 24 * 60 { return minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(minutes % 60) min" }
+        return "\(minutes / (24 * 60))d"
     }
 
-    private static let weekdays = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     /// Length of Claude's usage limit windows, in seconds.
     static let fiveHourWindow: Double = 5 * 3_600
@@ -475,12 +475,12 @@ public struct DashboardState: Equatable, Sendable {
         return (mark, fullAt < resetsAt ? fullAt : nil)
     }
 
-    /// "Sıfırlanma 21:20" within a day, otherwise "Sıfırlanma Pzt 09:00" (Mac's time zone).
+    /// "Resets 21:20" within a day, otherwise "Resets Mon 09:00" (Mac's time zone).
     func resetText(_ resetsAt: Double, now: Double) -> String {
-        "Sıfırlanma \(whenText(resetsAt, now: now))"
+        "Resets \(whenText(resetsAt, now: now))"
     }
 
-    /// "21:20" within a day of `now`, otherwise "Pzt 09:00" (Mac's time zone).
+    /// "21:20" within a day of `now`, otherwise "Mon 09:00" (Mac's time zone).
     func whenText(_ time: Double, now: Double) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
@@ -490,19 +490,17 @@ public struct DashboardState: Equatable, Sendable {
         return "\(Self.weekdays[((c.weekday ?? 1) - 1 + 7) % 7]) \(clock)"
     }
 
-    /// "850", "18,4 bin", "1,2 mn" (Turkish decimal comma).
+    /// "850", "18.4K", "1.2M" (decimal point).
     static func count(_ value: Double) -> String {
-        func one(_ v: Double) -> String {
-            String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")
-        }
-        // Compare rounded values so 999.6 reads "1,0 bin", not "1000" (and likewise for "mn").
+        func one(_ v: Double) -> String { String(format: "%.1f", v) }
+        // Compare rounded values so 999.6 reads "1.0K", not "1000" (and likewise for "M").
         if value.rounded() < 1_000 { return String(Int(value.rounded())) }
-        if (value / 100).rounded() < 10_000 { return one(value / 1_000) + " bin" }
-        return one(value / 1_000_000) + " mn"
+        if (value / 100).rounded() < 10_000 { return one(value / 1_000) + "K" }
+        return one(value / 1_000_000) + "M"
     }
 
-    /// "$3,12" (Turkish decimal comma).
+    /// "$3.12" (decimal point).
     static func dollars(_ value: Double) -> String {
-        "$" + String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
+        "$" + String(format: "%.2f", value)
     }
 }

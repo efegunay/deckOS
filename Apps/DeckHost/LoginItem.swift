@@ -32,10 +32,10 @@ enum LoginItem {
 
     static var agentEnabled: Bool { isInstalled && agent.status == .enabled }
 
-    /// Returns nil on success, or a short Turkish reason for the panel. Turning it on or off
+    /// Returns nil on success, or a short reason for the panel. Turning it on or off
     /// restarts DeckHost once, so the running copy is the one launchd watches (or not).
     static func set(_ on: Bool) -> String? {
-        guard isInstalled else { return "Önce uygulamayı kur (scripts/install-host.sh)." }
+        guard isInstalled else { return "Install the app first (scripts/install-host.sh)." }
         do {
             if on {
                 try agent.register()
@@ -53,7 +53,7 @@ enum LoginItem {
             }
             return nil
         } catch {
-            return "Giriş öğesi değiştirilemedi: \(error.localizedDescription)"
+            return "Could not change the login item: \(error.localizedDescription)"
         }
     }
 

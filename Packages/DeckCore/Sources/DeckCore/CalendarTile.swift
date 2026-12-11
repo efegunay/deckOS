@@ -29,11 +29,11 @@ public struct CalendarEventInfo: Equatable, Sendable {
 
 /// One line of the calendar card.
 public struct CalendarItem: Codable, Equatable, Sendable {
-    /// Event title, at most 60 characters; "Etkinlik" over VPN (security.md 5.9).
+    /// Event title, at most 60 characters; "Event" over VPN (security.md 5.9).
     public var title: String
-    /// "Bugün", "Yarın" or a short weekday.
+    /// "Today", "Tomorrow" or a short weekday.
     public var day: String
-    /// "09:30–10:00" or "Tüm gün".
+    /// "09:30 – 10:00" or "All day".
     public var time: String
     public var tint: TileTint
 
@@ -47,13 +47,13 @@ public struct CalendarItem: Codable, Equatable, Sendable {
 
 /// The calendar card (`ControlState.calendar`, protocol.md 7.6).
 public struct CalendarCard: Codable, Equatable, Sendable {
-    /// "PERŞEMBE".
+    /// "THURSDAY".
     public var weekday: String
     /// Day of the month.
     public var day: Int
     /// Upcoming events, at most `maxItems`, soonest first.
     public var items: [CalendarItem]
-    /// For the first item: "25 dk sonra", "Şimdi", "2 sa 10 dk sonra".
+    /// For the first item: "in 25 min", "Now", "in 2h 10 min".
     public var countdown: String?
 
     public static let maxItems = 3
@@ -71,8 +71,8 @@ public enum CalendarTile {
     public static let maxTitleLength = 60
     /// Events further away than this are not shown.
     public static let horizon: Double = 48 * 3_600
-    static let weekdaysLong = ["PAZAR", "PAZARTESİ", "SALI", "ÇARŞAMBA", "PERŞEMBE", "CUMA", "CUMARTESİ"]
-    static let weekdaysShort = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"]
+    static let weekdaysLong = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+    static let weekdaysShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     public static func card(events: [CalendarEventInfo], now: Double, timeZone: TimeZone,
                             hideTitles: Bool) -> CalendarCard {
@@ -84,14 +84,14 @@ public enum CalendarTile {
             .sorted { ($0.allDay ? 1 : 0, $0.start) < ($1.allDay ? 1 : 0, $1.start) }
             .prefix(CalendarCard.maxItems)
         let items = upcoming.map { e in
-            CalendarItem(title: hideTitles ? "Etkinlik" : cleanTitle(e.title),
+            CalendarItem(title: hideTitles ? "Event" : cleanTitle(e.title),
                          day: dayLabel(e.start, now: now, cal: cal),
-                         time: e.allDay ? "Tüm gün" : "\(clock(e.start, cal)) – \(clock(e.end, cal))",
+                         time: e.allDay ? "All day" : "\(clock(e.start, cal)) – \(clock(e.end, cal))",
                          tint: tint(red: e.red, green: e.green, blue: e.blue))
         }
         var countdown: String?
         if let first = upcoming.first, !first.allDay {
-            countdown = first.start <= now ? "Şimdi" : "\(DashboardState.duration(first.start - now)) sonra"
+            countdown = first.start <= now ? "Now" : "in \(DashboardState.duration(first.start - now))"
         }
         return CalendarCard(weekday: weekdaysLong[((today.weekday ?? 1) - 1 + 7) % 7], day: today.day ?? 1,
                             items: Array(items), countdown: countdown)
@@ -105,7 +105,7 @@ public enum CalendarTile {
         let chars = String(printable.trimmingCharacters(in: .whitespaces).prefix(maxTitleLength))
         let cut = String(String.UnicodeScalarView(chars.unicodeScalars.prefix(maxTitleLength * 4)))
             .trimmingCharacters(in: .whitespaces)
-        return cut.isEmpty ? "Adsız etkinlik" : cut
+        return cut.isEmpty ? "Untitled event" : cut
     }
 
     static func clock(_ t: Double, _ cal: Calendar) -> String {
@@ -117,8 +117,8 @@ public enum CalendarTile {
         let start = cal.startOfDay(for: Date(timeIntervalSince1970: now))
         let days = cal.dateComponents([.day], from: start, to: Date(timeIntervalSince1970: max(t, now))).day ?? 0
         switch days {
-        case 0: return "Bugün"
-        case 1: return "Yarın"
+        case 0: return "Today"
+        case 1: return "Tomorrow"
         default:
             let w = cal.component(.weekday, from: Date(timeIntervalSince1970: t))
             return weekdaysShort[(w - 1 + 7) % 7]

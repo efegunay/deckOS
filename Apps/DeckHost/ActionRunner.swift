@@ -365,12 +365,12 @@ final class ActionRunner {
     /// Fallback title for the confirm prompt when the control has none.
     static func describe(_ action: Action) -> String {
         switch action {
-        case .system(.shutDown): return "Kapat"
-        case .system(.restart): return "Yeniden başlat"
-        case .system(.logOut): return "Oturumu kapat"
-        case .system(.quitAllApps): return "Tüm uygulamalardan çık"
-        case .system(.sleep): return "Uyku"
-        case .system(.lockScreen): return "Ekranı kilitle"
+        case .system(.shutDown): return "Shut Down"
+        case .system(.restart): return "Restart"
+        case .system(.logOut): return "Log Out"
+        case .system(.quitAllApps): return "Quit All Apps"
+        case .system(.sleep): return "Sleep"
+        case .system(.lockScreen): return "Lock Screen"
         case .openApp(let id, _): return id
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
@@ -394,11 +394,11 @@ final class ConfirmPrompt: NSObject {
 
     private func show(title: String, completion: @escaping (Bool) -> Void) {
         done = completion
-        alert.messageText = "“\(title)” çalıştırılsın mı?"
-        alert.informativeText = "iPad'den istendi. 30 saniye içinde onaylanmazsa iptal edilir."
+        alert.messageText = "Run “\(title)”?"
+        alert.informativeText = "Requested from the iPad. Canceled if not confirmed within 30 seconds."
         alert.alertStyle = .warning
-        let cancel = alert.addButton(withTitle: "Vazgeç")
-        let run = alert.addButton(withTitle: "Çalıştır")
+        let cancel = alert.addButton(withTitle: "Cancel")
+        let run = alert.addButton(withTitle: "Run")
         cancel.target = self
         cancel.action = #selector(reject)
         run.target = self

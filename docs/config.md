@@ -1,26 +1,27 @@
-# deckOS yapılandırma dosyası
+# deckOS configuration file
 
-Tuşların Mac'te ne yaptığı yalnızca bu dosyada tanımlanır (security.md K2). iPad bu dosyayı hiç
-görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protocol.md 7.1, security.md K1).
+What the keys do on the Mac is defined only in this file (security.md K2). The iPad never sees this
+file; the host sends it only the layout and the key states (protocol.md 7.1, security.md K1).
 
-- Yer: `~/Library/Application Support/deckOS/config.json` (dosya `0600`, klasör `0700`,
+- Location: `~/Library/Application Support/deckOS/config.json` (file `0600`, folder `0700`,
   security.md 6).
-- İlk açılışta örnek bir yerleşim yazılır. Dosya yoksa yeniden yazılır; silmek örneği geri getirir.
-- Düzenleme: menü çubuğunda deckOS → "Yapılandırmayı aç…" (JSON için varsayılan
-  düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
-  yoksa JSON bozulur). Kaydettikten
-  sonra "Yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
-- Dosya okunamaz (izin yok, dosya yerine klasör) ya da geçersizse dosyaya dokunulmaz, menüde
-  nedeni yazar ve çalışan yapılandırma korunur (açılışta ise örnek yerleşim yalnızca bellekte
-  kullanılır). Örnek yalnızca dosya hiç yokken yazılır.
-- Görsel düzenleyici sonraki aşamalarda gelecek.
+- On first launch a sample layout is written. If the file is missing it is written again; deleting
+  it brings the sample back.
+- Editing: in the menu bar, deckOS → "Open Configuration…" (opens the file in the default JSON
+  editor, or shows it in Finder if there is none; if you use TextEdit, turn off smart quotes,
+  otherwise the JSON breaks). After saving,
+  choose "Reload" (⌘R). A connected iPad receives the new layout immediately.
+- If the file cannot be read (no permission, a folder instead of a file) or is invalid, the file is
+  left untouched, the menu shows the reason and the running configuration is kept (at launch the
+  sample layout is used in memory only). The sample is written only when the file does not exist at all.
+- A visual editor will come in later stages.
 
-## Biçim
+## Format
 
 ```json
 {
   "schemaVersion": 1,
-  "pages": [ { "pageID": "main", "title": "Ana", "controls": [
+  "pages": [ { "pageID": "main", "title": "Home", "controls": [
     { "controlID": "safari", "kind": "key", "col": 0, "row": 0, "title": "Safari",
       "action": { "type": "app.open", "bundleID": "com.apple.Safari" } }
   ] } ],
@@ -28,70 +29,74 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 }
 ```
 
-| Alan | Anlam |
+| Field | Meaning |
 |---|---|
-| `controlID` | Benzersiz kimlik (her sayfada değil, dosyanın tamamında). |
-| `kind` | `key`; Mixr ses eylemleri için `fader` ve `rotary` de (aşağıda). |
-| `col`, `row` | Izgara 5 sütun × 3 satır; `col` 0...4, `row` 0...2. `colSpan`/`rowSpan` isteğe bağlı. |
-| `title` | Tuşta görünen yazı. |
-| `action` | Aşağıdaki eylemlerden biri. Yoksa tuş boş ve devre dışıdır. |
-| `enabled` | İsteğe bağlı, varsayılan `true`. |
-| `vpn` | İsteğe bağlı, yalnızca `push` kutucuğunda: `"hide"` ise VPN'den bağlı iPad yalnızca başlığı ve "Gizli" yazısını görür (security.md 5.11). |
-| `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. Yalnızca `key`: fader ya da döner kontrolde `true` ise yapılandırma geçersiz olur (her değer için Mac'te soru açılmaz). |
+| `controlID` | Unique ID (across the whole file, not just per page). |
+| `kind` | `key`; also `fader` and `rotary` for Mixr audio actions (below). |
+| `col`, `row` | The grid is 5 columns × 3 rows; `col` 0...4, `row` 0...2. `colSpan`/`rowSpan` are optional. |
+| `title` | The text shown on the key. |
+| `action` | One of the actions below. If missing, the key is empty and disabled. |
+| `enabled` | Optional, default `true`. |
+| `vpn` | Optional, only on a `push` tile: if `"hide"`, an iPad connected over VPN sees only the title and the text "Hidden" (security.md 5.11). |
+| `confirmOnMac` | Optional. If `true`, the action runs when you choose "Run" on the Mac (K8). If omitted, it is `true` for system actions that cannot be undone and `false` for the others. `key` only: if it is `true` on a fader or rotary control, the configuration is invalid (no prompt is opened on the Mac for every value). |
 
-`pages` birden çok sayfa tutabilir; iPad önce ilk sayfayı gösterir. Sayfalar arasında sayfa
-tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
+`pages` can hold several pages; the iPad shows the first page first. You move between pages with
+page keys (below). Every page uses the same 5 × 3 grid.
 
-### Ayarlar (`settings`)
+### Settings (`settings`)
 
-| Alan | Varsayılan | Anlam |
+| Field | Default | Meaning |
 |---|---|---|
-| `allowScripts` | `false` | Kabuk ve AppleScript eylemlerine izin ver (K4). Betikler henüz çalışmıyor. |
-| `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
-| `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
-| `claudeReplies` | `false` | iPad'den Claude'a sabit cevap (`claude.reply`, security.md 5.16). Menüdeki anahtar bu alanı yazar. |
-| `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
-| `obsPort` | `4455` | OBS WebSocket portu, 1024-65535 (yalnızca `127.0.0.1`, security.md 5.12). İçe aktarmada korunur. |
-| `idleHomeMinutes` | `5` | Bu kadar dakika dokunulmayan iPad ilk sayfaya döner. `0` kapatır, en fazla 240. Bir otomatik sayfa kuralı geçerliyken dönülmez. |
+| `allowScripts` | `false` | Allow shell and AppleScript actions (K4). Scripts do not run yet. |
+| `allowVPN` | `false` | Allow access over VPN (security.md 9). The switch in the menu writes this field. |
+| `allowScriptsOverVPN` | `false` | Run scripts on remote (VPN) connections (security.md 9). Can only be turned on in the file. |
+| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16). The switch in the menu writes this field. |
+| `claudeApprovals` | `false` | Send Claude Code permission prompts to the iPad (security.md 5.5). The switch in the menu writes this field. Which iPad may answer is chosen per device, from the menu. |
+| `obsPort` | `4455` | OBS WebSocket port, 1024-65535 (`127.0.0.1` only, security.md 5.12). Kept on import. |
+| `idleHomeMinutes` | `5` | An iPad left untouched for this many minutes returns to the first page. `0` turns it off, at most 240. It does not return while an automatic page rule is in effect. |
 
-İçe aktarılan bir yapılandırmada `allowScripts`, `allowVPN`, `allowScriptsOverVPN` ve `claudeApprovals` her zaman kapalı gelir (K4).
+In an imported configuration, `allowScripts`, `allowVPN`, `allowScriptsOverVPN` and `claudeApprovals` always come in turned off (K4).
 
-## Sayfalar (Aşama 5)
+## Pages (Stage 5)
 
 ```json
-{ "controlID": "medya", "kind": "key", "col": 0, "row": 2, "title": "Medya ›",
+{ "controlID": "medya", "kind": "key", "col": 0, "row": 2, "title": "Media ›",
   "action": { "type": "page", "pageID": "media" } },
-{ "controlID": "geri", "kind": "key", "col": 0, "row": 0, "title": "‹ Geri",
+{ "controlID": "geri", "kind": "key", "col": 0, "row": 0, "title": "‹ Back",
   "action": { "type": "page", "back": true } },
 { "controlID": "sonraki-sayfa", "kind": "key", "col": 4, "row": 0, "title": "›",
   "action": { "type": "page", "direction": "next" } }
 ```
 
-| `action` | Ne yapar |
+| `action` | What it does |
 |---|---|
-| `{ "type": "page", "pageID": "…" }` | O sayfaya gider. `pageID` dosyada olmalı. |
-| `{ "type": "page", "back": true }` | Bir önceki sayfaya döner; geçmiş yoksa ilk sayfaya. |
-| `{ "type": "page", "direction": "next" }` / `"previous"` | Dosyadaki sıraya göre sonraki / önceki sayfa; uçlarda başa ya da sona sarar. |
+| `{ "type": "page", "pageID": "…" }` | Goes to that page. The `pageID` must exist in the file. |
+| `{ "type": "page", "back": true }` | Returns to the previous page; to the first page if there is no history. |
+| `{ "type": "page", "direction": "next" }` / `"previous"` | The next / previous page in file order; wraps around to the start or end at the ends. |
 
-- Sayfa tuşu yalnızca o iPad'in görünümünü değiştirir; Mac'te bir şey çalışmaz (protocol.md 7.3,
-  security.md 5). İki iPad farklı sayfalarda olabilir.
-- iPad üstte sayfa adını ve her sayfa için bir nokta gösterir. iPad'de sola/sağa kaydırmak ya da
-  bir noktaya dokunmak dosyadaki sırayla sonraki/önceki ya da o sayfaya geçer (uçlarda sarmaz;
-  protocol.md 7.3). Menü sayfalarına kaydırılamaz; menüdeyken kaydırma ve nokta dokunuşu yok sayılır (çıkış "‹ Geri").
-- Yapılandırma yeniden yüklenince iPad aynı sayfada kalır; sayfa silindiyse ilk sayfaya döner.
+- A page key changes only that iPad's view; nothing runs on the Mac (protocol.md 7.3,
+  security.md 5). Two iPads can be on different pages.
+- At the top the iPad shows the page name and a dot for each page. Swiping left/right on the iPad,
+  or tapping a dot, moves to the next/previous page in file order or to that page (does not wrap at
+  the ends; protocol.md 7.3). You cannot swipe to menu pages; while in a menu, swipes and dot taps
+  are ignored (leave with "‹ Back").
+- When the configuration is reloaded the iPad stays on the same page; if the page was deleted it
+  returns to the first page.
 
-### Otomatik sayfa (`autoPages`)
+### Automatic Pages (`autoPages`)
 
-Mac'te bir şey olunca iPad'i bir sayfaya götüren kurallar. Kurallar yalnızca bu dosyadadır;
-iPad yalnızca kaydırma ve sayfa noktalarıyla sayfa isteyebilir (protocol.md 7.3, K1).
+Rules that take the iPad to a page when something happens on the Mac. The rules exist only in this
+file; the iPad can only request a page by swiping and with the page dots (protocol.md 7.3, K1).
 
-Kuralları elle yazmak gerekmez: Mac panelinde **Otomatik sayfalar → Düzenle…** penceresi kural
-ekler, siler, sırasını değiştirir ve `settings.idleHomeMinutes`'ı seçer. Her değişiklik dosyaya
-hemen yazılır ve yeniden yüklemeden geçerli olur. Menü anahtarlarında olduğu gibi dosya düzenli
-biçimde yeniden yazılır: bilinmeyen alanlar ve okunurken atlanan bozuk kurallar düşer; yüklenemeyen
-dosyaya ya da elle değiştirilip yeniden yüklenmemiş kurallara yazılmaz (önce Yeniden yükle). Pencere aynı koşul için ikinci kuralı (yalnızca ilki çalışırdı),
-dosyada olmayan sayfayı ve paket kimliği gibi görünmeyen `app`'i reddeder. `app.front` için çalışan
-uygulamalardan seçilir ya da paket kimliği yazılır; dosyaya yalnızca paket kimliği gider.
+You do not need to write the rules by hand: in the Mac panel the **Automatic Pages → Edit…**
+window adds rules, deletes them, changes their order and chooses `settings.idleHomeMinutes`. Every
+change is written to the file immediately and takes effect without a reload. As with the menu
+switches, the file is rewritten in a tidy format: unknown fields and broken rules skipped while
+reading are dropped; nothing is written to a file that failed to load or to rules that were changed
+by hand and not reloaded (Reload first). The window rejects a second rule for the same condition
+(only the first would run), a page that is not in the file, and an `app` that does not look like a
+bundle ID. For `app.front` you choose from the running apps or type a bundle ID; only the bundle ID
+goes into the file.
 
 ```json
 "autoPages": [
@@ -101,102 +106,103 @@ uygulamalardan seçilir ya da paket kimliği yazılır; dosyaya yalnızca paket 
 ]
 ```
 
-| `when` | Ne zaman geçerli |
+| `when` | When it applies |
 |---|---|
-| `claude.waiting` | Bir Claude Code oturumu seni bekliyor (oturum listesi hook'ları, Pano) ya da açık bir izin sorusu var |
-| `media.playing` | Müzik ya da Spotify çalıyor (Şimdi Çalıyor kartının verisi) |
-| `app.front` | `app` alanındaki paket kimliğine sahip uygulama Mac'te öndeki uygulama |
+| `claude.waiting` | A Claude Code session is waiting for you (session list hooks, Dashboard) or there is an open permission prompt |
+| `media.playing` | Music or Spotify is playing (the data of the Now Playing card) |
+| `app.front` | The app with the bundle ID in the `app` field is the frontmost app on the Mac |
 
-- Sıra önemlidir: aynı anda birden fazla kural geçerliyse listedeki ilki kazanır. Dosyada olmayan
-  sayfaya giden, `when`'i bilinmeyen ya da `app.front` olup `app`'i olmayan kural yok sayılır; en
-  fazla 16 kural okunur.
-- Kural geçerli olunca her bağlı iPad o sayfaya gider; son 15 saniyede dokunulan iPad beklenir,
-  parmağın altında sayfa değişmez. Kural bitince iPad hâlâ o sayfadaysa önceki sayfasına döner;
-  sen başka sayfaya geçtiysen yerinde kalır.
-- `claude.waiting` ve `media.playing` için ilgili veri kaynağı açık olmalı (Claude köprüsü kurulu,
-  Şimdi Çalıyor kutucuğu var).
-- iPad ayrıca 22:00-07:00 arasında 2 dakika dokunulmayınca karartılmış bir gece saati gösterir;
-  dokununca kalkar. Şarjdayken ve Mac'e bağlıyken iPad ekranı kapanmaz.
+- Order matters: if more than one rule applies at the same time, the first in the list wins. A rule
+  that goes to a page not in the file, has an unknown `when`, or is `app.front` without an `app` is
+  ignored; at most 16 rules are read.
+- When a rule applies, every connected iPad goes to that page; an iPad touched in the last 15
+  seconds is waited for, the page does not change under a finger. When the rule ends, if the iPad is
+  still on that page it returns to its previous page; if you moved to another page it stays where it is.
+- For `claude.waiting` and `media.playing` the relevant data source must be on (Claude Code Bridge
+  set up, a Now Playing tile present).
+- The iPad also shows a dimmed night clock between 22:00 and 07:00 after 2 minutes without a touch;
+  a touch dismisses it. While charging and connected to the Mac, the iPad screen does not turn off.
 
-## Dinamik sayfalar (Aşama 6)
+## Dynamic Pages (Stage 6)
 
-Kontrollerini Mac'in o anki durumundan deckOS'un ürettiği sayfalar. `controls` yazılmaz:
+Pages whose controls deckOS generates from the Mac's current state. `controls` is not written:
 
 ```json
-{ "pageID": "apps", "title": "Uygulamalar", "dynamic": "apps" },
-{ "pageID": "audio", "title": "Ses", "dynamic": "audio" }
+{ "pageID": "apps", "title": "Apps", "dynamic": "apps" },
+{ "pageID": "audio", "title": "Audio", "dynamic": "audio" }
 ```
 
-Bu sayfalara normal sayfa tuşlarıyla gidilir (ör. `{ "type": "page", "pageID": "apps" }`);
-her dinamik sayfada sağ altta "‹ Geri" tuşu kendiliğinden vardır.
+These pages are reached with normal page keys (e.g. `{ "type": "page", "pageID": "apps" }`);
+every dynamic page automatically has a "‹ Back" key at the bottom right.
 
-**Uygulamalar (`apps`)**: Dock'ta görünen her açık uygulama bir tuştur (en fazla 13; fazlası
-için "Daha ›"). Tuşa basınca menü açılır:
+**Apps (`apps`)**: Every open app visible in the Dock is a key (at most 13; "More ›" for the
+rest). Pressing a key opens a menu:
 
-| Tuş | Ne yapar |
+| Key | What it does |
 |---|---|
-| Öne getir | Uygulamayı öne getirir (gizliyse gösterir). |
-| → ekran adı | Uygulamanın pencerelerini o ekrana taşır ve öne getirir. Bağlı olmayan ekran görünmez; Mac'in kendi ekranı "Mac ekranı" yazar. Erişilebilirlik izni gerekir. |
-| Kapat | Normal çıkış: uygulama kaydedilmemiş iş varsa kendisi sorar. Finder'da devre dışı. |
-| ‹ Geri | Uygulama listesine döner. |
+| Bring to Front | Brings the app to the front (shows it if hidden). |
+| → display name | Moves the app's windows to that display and brings it to the front. A display that is not connected is not shown; the Mac's own display is labeled "Mac Display". Needs the Accessibility permission. |
+| Quit | Normal quit: if the app has unsaved work it asks by itself. Disabled for Finder. |
+| ‹ Back | Returns to the app list. |
 
-Menü, basıldığı anda tuşta olan uygulamaya bağlıdır; liste o sırada değişse de başka bir
-uygulamayı kapatmaz (security.md 5.1).
+The menu is bound to the app that was on the key at the moment it was pressed; even if the list
+changes in the meantime it does not quit a different app (security.md 5.1).
 
-**Ses (`audio`)**: Mixr'ın bildirdiği, ses çalan her uygulama bir sütundur (en fazla 4; fazlası
-için "Daha ›"). Sütunda fader (uygulama sesi), sessiz tuşu ve çıkış tuşu vardır. Çıkış tuşu bir
-menü açar: "Sistem çıkışı" ya da bağlı ses cihazlarından biri seçilir (seçili olan "Seçili"
-rozeti taşır). Müzik ve Spotify için menüde "Oynat/Duraklat" da vardır (ilk kullanımda macOS
-Otomasyon izni sorar). Sağdaki sütun sistem çıkışının sesi ve "‹ Geri"dir.
+**Audio (`audio`)**: Every app playing sound, as reported by Mixr, is a column (at most 4; "More ›"
+for the rest). A column has a fader (app volume), a mute key and an output key. The output key
+opens a menu: "System Output" or one of the connected audio devices is chosen (the selected one
+carries a "Selected" badge). For Music and Spotify the menu also has "Play/Pause" (macOS asks for
+Automation permission on first use). The column on the right is the system output volume and "‹ Back".
 
-- Çalmayı durduran uygulama, Mac'te açık kaldıkça "Çalmıyor" olarak yerinde kalır. Müzik ve
-  Spotify açıkken hiç çalmasalar da görünür (oynat tuşu için).
-- Tarayıcı ve GeForce NOW için oynat/duraklat yoktur (güvenilir bir genel yol yok); sesi ve
-  sessizi kullan.
-- Mixr kapalıyken sütunlar "Mixr kapalı" yazar.
+- An app that stops playing stays in place as "Not playing" as long as it remains open on the Mac.
+  Music and Spotify are shown while open even if they are not playing (for the play key).
+- There is no play/pause for browsers and GeForce NOW (there is no reliable general way); use
+  volume and mute.
+- When Mixr is off the columns say "Mixr off".
 
-## Pano kutucukları
+## Dashboard Tiles
 
-Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (protocol.md 7.6).
-`colSpan: 2` ile iki hücre genişlikte durabilir. `title` yazılmazsa varsayılan başlık kullanılır.
-`action` isteğe bağlıdır; yoksa kutucuk yalnızca gösterir.
+If a `key` gets `show`, the key becomes a tile that shows data from the Mac (protocol.md 7.6).
+With `colSpan: 2` it can be two cells wide. If `title` is not written, the default title is used.
+`action` is optional; without it the tile only displays.
 
 ```json
-{ "pageID": "pano", "title": "Pano", "controls": [
+{ "pageID": "pano", "title": "Dashboard", "controls": [
   { "controlID": "claude5", "kind": "key", "col": 0, "row": 0, "colSpan": 2, "show": "claude.fiveHour" },
   { "controlID": "claudeWeek", "kind": "key", "col": 2, "row": 0, "show": "claude.sevenDay" },
   { "controlID": "claudeSessions", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "show": "claude.sessions" },
   { "controlID": "deckos", "kind": "key", "col": 4, "row": 2, "show": "deckos.connection" },
-  { "controlID": "panoGeri", "kind": "key", "col": 0, "row": 2, "title": "‹ Geri", "action": { "type": "page", "back": true } }
+  { "controlID": "panoGeri", "kind": "key", "col": 0, "row": 2, "title": "‹ Back", "action": { "type": "page", "back": true } }
 ] }
 ```
 
-| `show` | Gösterir |
+| `show` | Shows |
 |---|---|
-| `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır; bu hızla ne zaman dolar (tempo çentiği, protocol.md 7.6) |
-| `claude.sevenDay` | Haftalık limit, aynı biçimde. Bu iki kutucuk (ya da `claude.offMac`) varken DeckHost 10 dakikada bir `claude -p /usage` çalıştırır, böylece Mac'te oturum yokken de güncel kalır (security.md 5.17) |
-| `claude.offMac` | Mac dışı Claude kullanımı (bulut oturumları, claude.ai) tahmini: bugün kaç dolar ve token, 5 saatlik limitin yüzde kaçı. Mac'teki oturumların yüzde başına harcamasıyla kalibre olur; ilk Mac oturumuna kadar yalnızca yüzde gösterir |
-| `codex.fiveHour`, `codex.sevenDay` | Codex'in 5 saatlik ve haftalık kullanım limiti, Claude'unkilerle aynı biçimde (tempo dahil). Mac'te Codex CLI kurulu ve ChatGPT ile giriş yapılmış olmalı; DeckHost `codex app-server`'ı yalnızca bu kutucuk varken çalıştırır (security.md 5.15) |
-| `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
-| `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
-| `claude.sessionList` | Claude Code oturumları: hangisi seni bekliyor (kırmızı), hangisi çalışıyor, hangisi boşta; proje klasör adı ve süre. Kutucuk 2 satır yükseklikte (`rowSpan`) ya da geniş olursa daha çok satır sığar |
-| `media.nowPlaying` | Şimdi Çalıyor kartı: Müzik ya da Spotify'da çalan şarkı, kapak, ilerleme; geri, oynat/duraklat, ileri düğmeleri o uygulamayı yönetir (security.md 5.6). Kart için `colSpan: 2`, `rowSpan: 2` önerilir; `action` gerekmez |
-| `weather` | Hava durumu: sıcaklık, durum, en yüksek/en düşük; kutucuk en az 2 hücre genişse ve 2 satır yükseklikteyse saatlik şerit, 3 satırsa 7 günlük liste de. Şehir Mac panelinde "Hava durumu → Şehir" ile ya da `settings.weatherCity` ile seçilir (varsayılan İstanbul). Veri Open-Meteo'dan (security.md 5.7) |
-| `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` | Bu Mac'in işlemci, grafik işlemci, bellek ve ağ kullanımı; son 2 dakikanın Borsa tarzı grafiği. Sıcaklık ve güç gösterilmez (genel API yok, security.md 5.8). `colSpan: 2` önerilir |
-| `calendar.next` | Takvim: bugünün günü, sıradaki en fazla 3 etkinlik (48 saat içinde) ve ilkine geri sayım. İlk açılışta macOS takvim izni sorar. VPN'den bağlıyken etkinlik adları gizlenir (security.md 5.9). `colSpan: 2` önerilir |
-| `clock` | Kilit ekranı saati: tarih, büyük saat (iPad'in kendi saati) ve tarihin yanında kısa durum özeti: Claude 5 saatlik kullanım, bekleyen izin ya da oturum, çalan şarkı (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` önerilir |
-| `mac.topApps` | Son 1 dakikada en çok işlemci kullanan en fazla 5 uygulama, ikonları ve yüzdeleriyle (Ekran Süresi gibi). Yalnızca Dock'ta görünen uygulamalar sayılır, arka plan süreçleri değil (security.md 5.8). `rowSpan: 2` önerilir |
-| `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
-| `push` | Mac'teki bir betiğin `127.0.0.1:4318`'e ittiği değer; ad `"push": "<ad>"` alanında (aşağıda, Ev ve stüdyo araçları) |
+| `claude.fiveHour` | What percentage of the Claude 5-hour usage limit has been used, when it resets; when it will fill at this pace (pace notch, protocol.md 7.6) |
+| `claude.sevenDay` | The weekly limit, in the same format. While these two tiles (or `claude.offMac`) are present, DeckHost runs `claude -p /usage` every 10 minutes, so it stays current even when there is no session on the Mac (security.md 5.17) |
+| `claude.offMac` | Estimate of Claude usage off the Mac (cloud sessions, claude.ai): how many dollars and tokens today, what percentage of the 5-hour limit. It is calibrated by the spend per percent of the sessions on the Mac; until the first Mac session it shows only the percentage |
+| `codex.fiveHour`, `codex.sevenDay` | Codex's 5-hour and weekly usage limits, in the same format as Claude's (including pace). Codex CLI must be installed on the Mac and signed in with ChatGPT; DeckHost runs `codex app-server` only while this tile exists (security.md 5.15) |
+| `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
+| `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
+| `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
+| `media.nowPlaying` | The Now Playing card: the song playing in Music or Spotify, cover, progress; the back, play/pause and forward buttons control that app (security.md 5.6). `colSpan: 2`, `rowSpan: 2` is recommended for the card; no `action` needed |
+| `weather` | Weather: temperature, condition, high/low; if the tile is at least 2 cells wide and 2 rows tall, an hourly strip, and with 3 rows a 7-day list too. The city is chosen in the Mac panel with "Weather → City" or with `settings.weatherCity` (default Istanbul). Data comes from Open-Meteo (security.md 5.7) |
+| `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` | This Mac's processor, graphics processor, memory and network usage; a stock-chart-style graph of the last 2 minutes. Temperature and power are not shown (no public API, security.md 5.8). `colSpan: 2` is recommended |
+| `calendar.next` | Calendar: today's date, the next 3 events at most (within 48 hours) and a countdown to the first. On first launch macOS asks for calendar permission. While connected over VPN, event titles are hidden (security.md 5.9). `colSpan: 2` is recommended |
+| `clock` | Lock screen clock: date, large time (the iPad's own clock) and, next to the date, a short status summary: Claude 5-hour usage, a pending permission prompt or session, the song playing (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` is recommended |
+| `mac.topApps` | The 5 apps at most that used the most processor in the last 1 minute, with their icons and percentages (like Screen Time). Only apps visible in the Dock are counted, not background processes (security.md 5.8). `rowSpan: 2` is recommended |
+| `claude.tokenRate` | The tokens spent by Claude Code sessions on the Mac in the last 60 seconds (total; output and cache reads separately) and a small graph of the last 10 minutes |
+| `push` | A value pushed by a script on the Mac to `127.0.0.1:4318`; the name is in the `"push": "<name>"` field (below, Home and Studio Tools) |
 
-**Akıllı yığın:** aynı hücreye birden çok kutucuk koymak için onlara aynı `stack` adını ver ve
-hepsine aynı `col`, `row`, `colSpan`, `rowSpan`'ı yaz. iPad bir tanesini gösterir; yukarı / aşağı
-kaydırınca sıradakine geçer (iPadOS Akıllı Yığını gibi). Yığında `claude.sessionList` ya da
-`media.nowPlaying` varsa, bekleyen Claude oturumu olunca ya da şarkı çalmaya başlayınca yığın
-kendiliğinden o kutucuğa döner (son dokunuştan 15 sn sonra). Kurallar: bir yığında 2-6 kutucuk,
-hepsi `key` (fader ve döner olmaz), hepsi aynı hücrede; başka bir kontrol yığının alanına kısmen
-de olsa giremez. Ad sayfa içinde geçerlidir. Bu kurallara uymayan yapılandırma yüklenmez, menü
-hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi denetlenmez.
+**Smart Stack:** to put several tiles in the same cell, give them the same `stack` name and write the
+same `col`, `row`, `colSpan`, `rowSpan` on all of them. The iPad shows one of them; swiping up /
+down moves to the next one (like the iPadOS Smart Stack). If the stack contains `claude.sessionList`
+or `media.nowPlaying`, the stack automatically rotates to that tile when a Claude session is waiting
+or a song starts playing (15 s after the last touch). Rules: 2-6 tiles in a stack, all of them
+`key` (no faders or rotaries), all in the same cell; no other control can enter the stack's area,
+even partially. The name is valid within the page. A configuration that does not follow these rules
+is not loaded, and the menu shows the error. Overlap among controls that do not carry `stack` is
+still not checked, as before.
 
 ```json
 { "controlID": "yiginMuzik", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
@@ -207,12 +213,12 @@ hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi d
   "stack": "sag", "show": "weather" }
 ```
 
-**Claude Code bağlantısı:** DeckHost panelinde "Claude Code köprüsü" satırındaki "Kur…"a bas. Panoya şu
-satırlar kopyalanır; `~/.claude/settings.json`'daki en dış `{ }` içine ekle (zaten bir `env`
-bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
+**Claude Code connection:** in the DeckHost panel, press "Set Up…" on the "Claude Code Bridge" row.
+These lines are copied to the clipboard; add them inside the outermost `{ }` in `~/.claude/settings.json`
+(if you already have an `env` block, add its lines to it; do not write a second `env`):
 
 ```json
-"statusLine": { "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-bridge'" },
+"statusLine": { "type": "command", "command": "'/Users/<you>/Library/Application Support/deckOS/bin/deckos-claude-bridge'" },
 "env": {
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
     "OTEL_METRICS_EXPORTER": "otlp",
@@ -221,250 +227,255 @@ bloğun varsa satırlarını ona ekle, ikinci bir `env` yazma):
     "OTEL_METRIC_EXPORT_INTERVAL": "10000"
 },
 "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "timeout": 3 }] }],
-    "UserPromptSubmit": [ …aynısı… ],
-    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "'/Users/<sen>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "async": true }] }],
-    "PostToolUse": [ …PreToolUse'un aynısı (async)… ],
-    "Notification": [ …aynısı… ],
-    "Stop": [ …aynısı… ],
-    "SessionEnd": [ …aynısı… ]
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "'/Users/<you>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "timeout": 3 }] }],
+    "UserPromptSubmit": [ …same… ],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "'/Users/<you>/Library/Application Support/deckOS/bin/deckos-claude-hook'", "async": true }] }],
+    "PostToolUse": [ …same as PreToolUse (async)… ],
+    "Notification": [ …same… ],
+    "Stop": [ …same… ],
+    "SessionEnd": [ …same… ]
 }
 ```
 
-`statusLine` limit ve oturum kutucuklarını, `env` token/dk kutucuğunu, `hooks` oturum listesini
-besler (menü tam metni kopyalar; zaten bir `hooks` bloğun varsa olayları ona ekle). `env` değişikliği
-yeni başlatılan Claude Code oturumlarında geçerli olur. Token verisi DeckHost'un yalnızca bu
-Mac'ten erişilebilen `127.0.0.1:4318` adresine gider (security.md 5.3); başka bir
-OpenTelemetry toplayıcın zaten bu portu kullanıyorsa menü "kullanımda" yazar.
+`statusLine` feeds the limit and session tiles, `env` the tokens/min tile, `hooks` the session list
+(the menu copies the full text; if you already have a `hooks` block, add the events to it). An `env`
+change takes effect in newly started Claude Code sessions. Token data goes to DeckHost's
+`127.0.0.1:4318` address, which is reachable only from this Mac (security.md 5.3); if another
+OpenTelemetry collector of yours already uses this port, the menu says "in use".
 
-`PreToolUse` ve `PostToolUse` her araç çağrısında çalıştığı için `"async": true` ile arka planda
-çalışır, Claude Code onları beklemez (security.md 5.4). Bloğu bu satırdan önceki bir sürümle
-kopyaladıysan bu iki satırı değiştir ya da "Kur…" ile bloğu yeniden kopyala.
+Because `PreToolUse` and `PostToolUse` run on every tool call, they run in the background with
+`"async": true` and Claude Code does not wait for them (security.md 5.4). If you copied the block
+with a version from before this line, change these two lines or copy the block again with "Set Up…".
 
-Zaten bir `statusLine` komutun varsa onu kaybetme: köprüden sonra tırnak içinde argüman olarak
-ver, terminaldeki görünüm aynı kalır, ör.
+If you already have a `statusLine` command, do not lose it: pass it as a quoted argument after the
+bridge, and the terminal display stays the same, e.g.
 `"command": "'…/deckos-claude-bridge' '~/.claude/statusline.sh'"`.
 
-- Limit yüzdeleri yalnızca Claude Pro, Max ya da Ultra aboneliğinde ve bir oturumun ilk
-  yanıtından sonra gelir; değer hesabın tamamına aittir (bulutta çalışan oturumlar dahil), ama
-  yalnızca Mac'te bir Claude Code oturumu istek attığında tazelenir.
-- Status line, Claude Code'un terminal (CLI) özelliğidir.
+- Limit percentages come only with a Claude Pro, Max or Ultra subscription and after a session's
+  first response; the value belongs to the whole account (including sessions running in the
+  cloud), but it is refreshed only when a Claude Code session on the Mac makes a request.
+- The status line is a feature of Claude Code's terminal (CLI).
 
-### Phonebox düzeni
+### Phonebox layout
 
-Pano sayfalarını phonebox sırasına dizmek için Mac Terminal'de, repo klasöründe:
+To arrange the Dashboard pages in the phonebox order, in Terminal on the Mac, in the repo folder:
 
 ```sh
-python3 scripts/pano-layout.py            # önce görmek için: --dry-run
+python3 scripts/pano-layout.py            # to see it first: --dry-run
 ```
 
-Sonra menü çubuğunda deckOS → "Yeniden yükle" (⌘R). Sayfa sırası şöyle olur:
+Then in the menu bar choose deckOS → "Reload" (⌘R). The page order becomes:
 
-| Sayfa | İçerik |
+| Page | Contents |
 |---|---|
-| Ana | Kilit ekranı saati (3 × 2), sağda akıllı yığın (Şimdi Çalıyor, Claude oturumları, hava, takvim), altta CPU, GPU, bellek, ağ ve Claude 5 saatlik |
-| Claude | 5 saatlik, haftalık, oturum/bağlam halkaları; token/dk; oturum listesi; bağlantı |
-| Durum | CPU, GPU, bellek, ağ grafikleri; En çok CPU; takvim ve hava |
-| Müzik | Tam sayfa Şimdi Çalıyor |
-| Deck | Senin tuş sayfan (`main`, yoksa dinamik olmayan ilk sayfa); tuşlar, Mixr kontrolleri ve kısayollar olduğu gibi kalır |
-| … | Diğer kendi sayfaların, sonra Uygulamalar ve Ses (dinamik) |
+| Home | Lock screen clock (3 × 2), the Smart Stack on the right (Now Playing, Claude sessions, weather, calendar), and at the bottom CPU, GPU, memory, network and Claude 5-hour |
+| Claude | 5-hour, weekly, session/context rings; tokens/min; session list; connection |
+| Status | CPU, GPU, memory, network graphs; Top CPU; calendar and weather |
+| Music | Full-page Now Playing |
+| Deck | Your key page (`main`, or the first non-dynamic page if there is none); keys, Mixr controls and shortcuts stay as they are |
+| … | Your other pages, then Apps and Audio (dynamic) |
 
-- Komut önce dosyanın yanına `config.json.yedek-<tarih>` yedeğini yazar (0600). Geri almak için
-  yedeği `config.json` adıyla geri kopyala ve yeniden yükle.
-- Test adımlarının eklediği geçici sayfalar (`pageID`'si `Test` ile biten, `muzikTam`) ve eski
-  `pano` sayfası silinir; bu sayfalara giden sayfa tuşları ve `autoPages` kuralları da. Ayarlar
-  ve diğer alanlar korunur.
-- Yeniden çalıştırmak aynı sonucu verir (`ana`, `claude`, `durum`, `muzik` sayfaları yeniden
-  yazılır; bu sayfalarda elle yaptığın değişiklik kaybolur).
-- Örnek yerleşimden üretilmiş tam dosya: `docs/examples/phonebox-config.json`.
+- The command first writes a backup `config.json.backup-<date>` next to the file (0600). To undo,
+  copy the backup back as `config.json` and reload.
+- Temporary pages added by test steps (those whose `pageID` ends with `Test`, `muzikTam`) and the
+  old `pano` page are deleted; so are the page keys and `autoPages` rules that go to these pages.
+  Settings and other fields are kept.
+- Running it again gives the same result (the `ana`, `claude`, `durum`, `muzik` pages are
+  rewritten; manual changes you made on these pages are lost).
+- A full file generated from the sample layout: `docs/examples/phonebox-config.json`.
 
-## Eylemler (Aşama 3)
+## Actions (Stage 3)
 
-### Uygulama aç / uygulamaya geç
+### Open app / switch to app
 
 ```json
 { "type": "app.open", "bundleID": "com.apple.Safari" }
 ```
 
-Uygulama kapalıysa açar, açıksa öne getirir (gizliyse gösterir). `bundleID`'yi bulmak için
-Terminal'de: `osascript -e 'id of app "Safari"'`.
+If the app is closed it opens it, if it is open it brings it to the front (shows it if hidden). To
+find the `bundleID`, in Terminal: `osascript -e 'id of app "Safari"'`.
 
-İsteğe bağlı `display` ile uygulamanın penceresi o ekrana taşınır (Aşama 6):
+With the optional `display`, the app's window is moved to that display (Stage 6):
 
 ```json
 { "type": "app.open", "bundleID": "com.apple.Safari", "display": "LG" }
 ```
 
-- `display`: ekran adının bir parçası (büyük/küçük harf fark etmez), ya da Mac'in kendi ekranı
-  için `builtin`. Bağlı ekranların adları deckOS menüsünde "Ekranlar" altında yazar.
-- Ekran bağlı değilse (ör. MacBook kapağı kapalı) uygulama yalnızca açılır, macOS onu ana ekrana
-  koyar.
-- Pencere taşımak Erişilebilirlik izni ister; izin yoksa tuş "İzin gerekli" yazar. Tam ekran
-  pencereler taşınmaz.
+- `display`: a part of the display name (case-insensitive), or `builtin` for the Mac's own display.
+  The names of connected displays are listed in the deckOS menu under "Displays".
+- If the display is not connected (e.g. the MacBook lid is closed) the app is only opened, and
+  macOS puts it on the main display.
+- Moving a window needs the Accessibility permission; without it the key says "Permission needed".
+  Full-screen windows are not moved.
 
-### Klavye kısayolu
+### Keyboard shortcut
 
 ```json
 { "type": "keyboard.shortcut", "shortcut": { "keyCode": 21, "modifiers": ["command", "shift"] } }
 ```
 
-- `keyCode`: macOS sanal tuş kodu (`kVK_*`, 0...127). Sık kullanılanlar: A 0, S 1, D 2, F 3,
+- `keyCode`: the macOS virtual key code (`kVK_*`, 0...127). Common ones: A 0, S 1, D 2, F 3,
   H 4, G 5, Z 6, X 7, C 8, V 9, B 11, Q 12, W 13, E 14, R 15, Y 16, T 17, 1 18, 2 19, 3 20,
   4 21, 6 22, 5 23, 9 25, 7 26, 8 28, 0 29, O 31, U 32, I 34, P 35, L 37, J 38, K 40, N 45,
   M 46, Return 36, Tab 48, Space 49, Delete 51, Escape 53, F1 122, F2 120, F3 99, F4 118,
   F5 96, F6 97, ← 123, → 124, ↓ 125, ↑ 126.
 - `modifiers`: `command`, `option`, `control`, `shift`, `function`.
-- Erişilebilirlik izni gerekir (security.md 10). İzin yokken tuş iPad'de "İzin gerekli" yazar ve
-  basılamaz; menüde "Erişilebilirlik izni ver…" ayarı açar. İzin verilince tuş kendiliğinden
-  etkinleşir.
+- Needs the Accessibility permission (security.md 10). Without it the key says "Permission needed"
+  on the iPad and cannot be pressed; "Allow…" on the "Accessibility Permission Needed" row of the menu opens the
+  setting. Once permission is granted the key becomes active by itself.
 
-### Apple Shortcuts (ev otomasyonu dahil)
+### Apple Shortcuts (including home automation)
 
 ```json
-{ "type": "shortcuts.run", "name": "Işıkları kapat" }
+{ "type": "shortcuts.run", "name": "Turn Off Lights" }
 ```
 
-- Kestirmeler uygulamasındaki adla birebir aynı olmalı. Host `/usr/bin/shortcuts run <ad>`'ı
-  kabuk olmadan, argv ile çalıştırır (security.md 5). Ad `-` ile başlayamaz.
-- Ev (HomeKit) sahneleri ve aygıtları için Kestirmeler'de bir kestirme oluşturup burada adını
-  yaz. Kestirme Mac'te çalışır; Ev aksesuarları Mac'teki Ev hesabından kontrol edilir.
-- Çıktı iPad'e gönderilmez; `shortcuts` komutu 30 s sonra durdurulur (Kestirmeler'e devredilmiş
-  iş yine de bitebilir). Çalışırken aynı tuşa yeniden
-  basmak yok sayılır; aynı anda en fazla 4 kestirme çalışır (K8). Başarısız olursa iPad'de
-  "Eylem Mac'te çalışmadı" görünür.
+- It must match the name in the Shortcuts app exactly. The host runs `/usr/bin/shortcuts run <name>`
+  without a shell, via argv (security.md 5). The name cannot start with `-`.
+- For Home (HomeKit) scenes and devices, create a shortcut in Shortcuts and write its name here.
+  The shortcut runs on the Mac; Home accessories are controlled from the Home account on the Mac.
+- The output is not sent to the iPad; the `shortcuts` command is stopped after 30 s (work already
+  handed off to Shortcuts may still finish). Pressing the same key again while it is running is
+  ignored; at most 4 shortcuts run at the same time (K8). If it fails, the iPad shows
+  "Action did not run on Mac".
 
-### Sistem eylemleri
+### System actions
 
 ```json
 { "type": "system", "action": "lockScreen" }
 ```
 
-| `action` | Ne yapar | İzin | Mac'te onay (varsayılan) |
+| `action` | What it does | Permission | Confirmation on Mac (default) |
 |---|---|---|---|
-| `lockScreen` | Ekranı kilitler (Control-Command-Q) | Erişilebilirlik | hayır |
-| `sleep` | Uyku (`pmset sleepnow`) | yok | hayır |
-| `quitAllApps` | Finder dışındaki uygulamalardan normal çıkış | yok | evet |
-| `logOut` | Oturumu kapatır | Otomasyon | evet |
-| `restart` | Yeniden başlatır | Otomasyon | evet |
-| `shutDown` | Kapatır | Otomasyon | evet |
+| `lockScreen` | Locks the screen (Control-Command-Q) | Accessibility | no |
+| `sleep` | Sleep (`pmset sleepnow`) | none | no |
+| `quitAllApps` | Normal quit of all apps except Finder | none | yes |
+| `logOut` | Logs out | Automation | yes |
+| `restart` | Restarts | Automation | yes |
+| `shutDown` | Shuts down | Automation | yes |
 
-Geri alınamayan eylemler (son dördü) varsayılan olarak Mac'te onay ister (security.md K8, karar
-2026-12-10): Mac'te "… çalıştırılsın mı?" penceresi açılır, varsayılan düğme "Vazgeç"tir ve 30 s
-içinde onaylanmazsa iptal edilir. Onay beklerken yapılandırma yeniden yüklenip tuşun eylemi
-değişirse eski eylem çalışmaz. Otomasyon iznini macOS ilk kullanımda sorar; reddedilirse
-Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon'dan açılır.
+Actions that cannot be undone (the last four) by default ask for confirmation on the Mac
+(security.md K8, decision 2026-12-10): a "Run …?" window opens on the Mac, the default button is
+"Cancel", and it is cancelled if not confirmed within 30 s. If the configuration is reloaded while
+waiting for confirmation and the key's action changes, the old action does not run. macOS asks for
+the Automation permission on first use; if it is denied, it can be turned on in System Settings →
+Privacy & Security → Automation.
 
-### Claude'a sabit cevap
+### Fixed reply to Claude
 
 ```json
-{ "type": "claude.reply", "text": "Devam et" }
+{ "type": "claude.reply", "text": "Continue" }
 { "type": "claude.target" }
 ```
 
-`claude.reply` Mac'te açık Claude Code oturumuna bu metni gönderir; Claude onu senin talimatın
-gibi okur (security.md 5.16). Tuş cevabın gideceği oturumun klasör adını gösterir (`→ deckOS`);
-açık oturum yoksa `Açık oturum yok` yazar. Birden çok oturum açıksa `claude.target` tuşu hedefi sıradakine
-geçirir; varsayılan hedef en son açılan oturumdur.
+`claude.reply` sends this text to the open Claude Code session on the Mac; Claude reads it like an
+instruction from you (security.md 5.16). The key shows the folder name of the session the reply will
+go to (`→ deckOS`); if there is no open session it says `No open session`. If more than one session
+is open, the `claude.target` key moves the target to the next one; the default target is the most
+recently opened session.
 
-- Bir kez: deckOS panelinde "Claude'a cevaplara izin ver" satırındaki **Kur…**, kanalı ekleyen
-  `claude mcp add` komutunu ve `claude-deck` takma adını panoya kopyalar; ikisini de Terminal'de çalıştır (takma
-  adı `~/.zshrc`'ye ekle).
-- Cevap gönderilecek oturumları `claude-deck` ile başlat (`claude --dangerously-load-development-channels
-  server:deckos`; araştırma önizlemesi, açılışta bir onay sorar). Düz `claude` ile ya da `-p` ile
-  açılan oturumlar cevap almaz. Team/Enterprise planlarında yöneticinin channels'ı açması gerekir.
-- Menüde "Claude'a cevaplara izin ver"i (`settings.claudeReplies`) aç ve iPad'i "Claude'a cevap
-  verebilir" olarak işaretle. Yalnızca yerel ağdan çalışır (VPN'de çalışmaz).
-- `text`: 1-500 Unicode karakteri, en fazla 6 satır; harf, rakam, noktalama, simge, boşluk ve
-  satır sonu. Görünmez karakterli metin ve renkli emoji (ör. ❤️) yüklenmez.
-- Claude çalışıyorsa mesaj tur bitince okunur. Cevap bir izin sorusunu cevaplamaz; onlar için
-  izin kartı var (security.md 5.5). Basış "gönderildi" demektir, Claude'un okuduğunu değil.
-- İçe aktarılan yapılandırmada kapalı gelir.
-- Bu iki tuşta `show` kullanılamaz (yapılandırma yüklenmez): tuş hedef oturumu gösterir.
-  `"confirmOnMac": true` ile cevap Mac'te "Çalıştır" denince gider (K8).
+- Once: in the deckOS panel, **Set Up…** on the "Allow Replies to Claude" row copies to the clipboard
+  the `claude mcp add` command that adds the channel and the `claude-deck` alias; run both in
+  Terminal (add the alias to `~/.zshrc`).
+- Start the sessions that should receive replies with `claude-deck` (`claude --dangerously-load-development-channels
+  server:deckos`; a research preview, it asks for confirmation on launch). Sessions opened with plain
+  `claude` or with `-p` do not receive replies. On Team/Enterprise plans an administrator must
+  enable channels.
+- In the menu turn on "Allow Replies to Claude" (`settings.claudeReplies`) and mark the iPad as "Can
+  reply to Claude". It works only from the local network (not over VPN).
+- `text`: 1-500 Unicode characters, at most 6 lines; letters, digits, punctuation, symbols, spaces and
+  line breaks. Text with invisible characters and color emoji (e.g. ❤️) is not loaded.
+- If Claude is working, the message is read when the turn ends. A reply does not answer a permission
+  prompt; for those there is the permission card (security.md 5.5). A press means "sent", not that
+  Claude has read it.
+- It comes in turned off in an imported configuration.
+- `show` cannot be used on these two keys (the configuration is not loaded): the key shows the target
+  session. With `"confirmOnMac": true` the reply is sent when you choose "Run" on the Mac (K8).
 
-## Mixr eylemleri (Aşama 4)
+## Mixr actions (Stage 4)
 
-Uygulama başına ses, sessize alma ve çıkış cihazı [Mixr](https://github.com/efegunay/mixr)
-üzerinden çalışır; Mixr açık olmalıdır (yerel API'si, protocol.md 9). Mixr kapalıyken bu
-kontroller iPad'de "Mixr kapalı", uygulama o an ses çalmıyorsa "Çalmıyor" yazar ve basılamaz.
-DeckHost Mixr'ı 5 s arayla yeniden arar.
+Per-app volume, muting and output device work through [Mixr](https://github.com/efegunay/mixr);
+Mixr must be open (its local API, protocol.md 9). When Mixr is off, these controls say "Mixr off" on
+the iPad, and "Not playing" if the app is not playing sound at that moment, and cannot be pressed.
+DeckHost looks for Mixr again every 5 s.
 
 ```json
-{ "controlID": "muzik-sessiz", "kind": "key", "col": 0, "row": 1, "title": "Müzik",
+{ "controlID": "muzik-sessiz", "kind": "key", "col": 0, "row": 1, "title": "Music",
   "action": { "type": "mixr.app.mute", "appID": "com.apple.Music" } },
-{ "controlID": "muzik-ses", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Müzik",
+{ "controlID": "muzik-ses", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Music",
   "action": { "type": "mixr.app.volume", "appID": "com.apple.Music" } },
-{ "controlID": "ses", "kind": "rotary", "col": 3, "row": 0, "title": "Ses",
+{ "controlID": "ses", "kind": "rotary", "col": 3, "row": 0, "title": "Volume",
   "action": { "type": "mixr.output.volume", "step": 0.02 } }
 ```
 
-| `type` | Alanlar | Kontrol | Ne yapar |
+| `type` | Fields | Control | What it does |
 |---|---|---|---|
-| `mixr.app.volume` | `appID`, `step`? | `key`, `fader`, `rotary` | Fader sesi ayarlar; döner her adımda `step` (yoksa 0,02) kadar değiştirir; tuş `step` kadar (ör. `0.1` ya da `-0.1`) değiştirir, `step` yoksa bir şey yapmaz. |
-| `mixr.app.mute` | `appID` | `key` | Uygulamayı sessize alır / açar. |
-| `mixr.app.output` | `appID`, `outputUID`? | `key` | Uygulamanın sesini bu cihaza yollar; `outputUID` yoksa sistem çıkışını izler. |
-| `mixr.output.volume` | `step`? | `key`, `fader`, `rotary` | Sistem çıkış sesi, aynı kurallarla. |
-| `mixr.output.mute` | yok | `key` | Sistem çıkışını sessize alır / açar. |
-| `mixr.input.mute` | yok | `key` | Mikrofonu (sistem girişi) sessize alır / açar. |
-| `mixr.input.talk` | yok | `key` | Bas-konuş: tuş basılıyken mikrofon açık, bırakınca sessiz. Mixr 3 s yenileme gelmezse, en geç 60 s sonra kendisi kapatır. `confirmOnMac` ile çalışmaz. |
+| `mixr.app.volume` | `appID`, `step`? | `key`, `fader`, `rotary` | The fader sets the volume; the rotary changes it by `step` per notch (0.02 if absent); the key changes it by `step` (e.g. `0.1` or `-0.1`), and does nothing if `step` is absent. |
+| `mixr.app.mute` | `appID` | `key` | Mutes / unmutes the app. |
+| `mixr.app.output` | `appID`, `outputUID`? | `key` | Sends the app's sound to this device; if `outputUID` is absent it follows the system output. |
+| `mixr.output.volume` | `step`? | `key`, `fader`, `rotary` | System output volume, with the same rules. |
+| `mixr.output.mute` | none | `key` | Mutes / unmutes the system output. |
+| `mixr.input.mute` | none | `key` | Mutes / unmutes the microphone (system input). |
+| `mixr.input.talk` | none | `key` | Push to talk: the microphone is on while the key is held and muted when released. If Mixr gets no 3 s refresh, it turns it off by itself after 60 s at most. Does not work with `confirmOnMac`. |
 
-- `appID`: Mixr'ın uygulama kimliği, yani bundle ID (`osascript -e 'id of app "Music"'`).
-- `outputUID`: çıkış cihazının Core Audio UID'si. `step`: -1...1, sıfır olamaz.
-- Fader ve döner iPad'de Mixr'daki güncel değeri gösterir; ses Mixr menüsünden değişse de
-  güncellenir.
+- `appID`: Mixr's app ID, that is the bundle ID (`osascript -e 'id of app "Music"'`).
+- `outputUID`: the Core Audio UID of the output device. `step`: -1...1, cannot be zero.
+- The fader and rotary show the current value in Mixr on the iPad; they update even when the volume
+  is changed from the Mixr menu.
 
-## Medya tuşları (Aşama 5)
+## Media keys (Stage 5)
 
 ```json
-{ "controlID": "oynat", "kind": "key", "col": 2, "row": 1, "title": "Oynat/Duraklat",
+{ "controlID": "oynat", "kind": "key", "col": 2, "row": 1, "title": "Play/Pause",
   "action": { "type": "media.key", "key": "playPause" } }
 ```
 
-| `key` | Ne yapar |
+| `key` | What it does |
 |---|---|
-| `playPause` | Oynat / duraklat |
-| `next`, `previous` | Sonraki / önceki parça |
-| `volumeUp`, `volumeDown` | Sistem sesini bir adım açar / kısar (ekranda ses göstergesi çıkar) |
-| `mute` | Sistem sesini kapatır / açar |
+| `playPause` | Play / pause |
+| `next`, `previous` | Next / previous track |
+| `volumeUp`, `volumeDown` | Raises / lowers the system volume by one step (the volume indicator appears on screen) |
+| `mute` | Mutes / unmutes the system volume |
 
-- Mac klavyesindeki medya tuşlarıyla aynı olayı gönderir: o an "Şimdi Çalıyor"u tutan uygulama
-  (Müzik, Spotify, tarayıcıdaki video…) yanıt verir.
-- Erişilebilirlik izni gerekir (security.md 10); izin yoksa tuş "İzin gerekli" yazar.
-- Ses için fader ya da döner istiyorsan `mixr.output.volume` kullan (Mixr açık olmalı).
+- Sends the same event as the media keys on a Mac keyboard: the app that currently holds "Now
+  Playing" (Music, Spotify, a video in a browser…) responds.
+- Needs the Accessibility permission (security.md 10); without it the key says "Permission needed".
+- If you want a fader or rotary for volume, use `mixr.output.volume` (Mixr must be open).
 
-## Uzaktan erişim (Aşama 5)
+## Remote Access (Stage 5)
 
-Evin dışındayken iPad, Mac'e yalnızca kendi VPN'in üzerinden bağlanabilir (ör. Tailscale; iki
-cihaz da aynı tailnet'te olmalı). Port yönlendirme ya da internete açık port yoktur
+When you are away from home, the iPad can connect to the Mac only over your own VPN (e.g. Tailscale;
+both devices must be on the same tailnet). There is no port forwarding or port open to the internet
 (security.md 9).
 
-1. Mac'te deckOS menüsünden "VPN üzerinden erişime izin ver"i aç. Menü Mac'in Tailscale adresini
-   gösterir (ör. `100.101.102.103`). Ayar `config.json`'a `settings.allowVPN` olarak yazılır
-   (menü dosyayı düzenli biçimde yeniden yazar; bilinmeyen alanlar korunmaz).
-2. iPad'de "Uzaktan erişim"e bu adresi ya da MagicDNS adını (ör. `mac.tailnet.ts.net`) yaz. Ayar
-   açıkken oluşturulan eşleştirme QR'ı adresi zaten taşır.
-3. iPad önce yerel ağda (Bonjour) arar; 2 saniyede bulamazsa bu adrese bağlanır (TCP 48590).
+1. On the Mac, turn on "Allow Access over VPN" in the deckOS menu. The menu shows the Mac's
+   Tailscale address (e.g. `100.101.102.103`). The setting is written to `config.json` as
+   `settings.allowVPN` (the menu rewrites the file in a tidy format; unknown fields are not kept).
+2. On the iPad, type this address or the MagicDNS name (e.g. `mac.tailnet.ts.net`) into "Remote
+   Access". A pairing QR created while the setting is on already carries the address.
+3. The iPad first searches the local network (Bonjour); if it does not find it within 2 seconds, it
+   connects to this address (TCP 48590).
 
-- Eşleştirme, sertifika sabitleme ve cihaz anahtarı uzaktan da aynıdır.
-- VPN üzerinden gelen bağlantılarda kabuk ve AppleScript betikleri çalışmaz; açmak için
-  `settings.allowScriptsOverVPN` (betikler henüz zaten yok). Diğer eylemler çalışır.
-- Ayar kapatılınca VPN bağlantıları hemen kapanır. 48590 portu başka bir uygulamadaysa menü bunu
-  yazar; yerel ağ yine çalışır, uzaktan erişim çalışmaz.
+- Pairing, certificate pinning and the device key are the same remotely.
+- On connections that come over VPN, shell and AppleScript scripts do not run; to enable them use
+  `settings.allowScriptsOverVPN` (there are no scripts yet anyway). Other actions run.
+- When the setting is turned off, VPN connections close immediately. If port 48590 is taken by
+  another app the menu says so; the local network still works, remote access does not.
 
-## Ev ve stüdyo araçları (Aşama C)
+## Home and Studio Tools (Stage C)
 
-**Durum: tasarım.** Bu bölümdeki eylemler ayrı PR'larla gelir; her alt bölüm, kodu birleşince
-çalışır. O zamana kadar bu tipleri yazmak yapılandırmayı geçersiz kılar (menü hatayı yazar). Açık/kapalı olan şeyler (OBS sahnesi, kayıt, ışık) iPad'de tuşu
-vurgulu çizer.
+**Status: design.** The actions in this section arrive in separate PRs; each subsection works once its
+code is merged. Until then, writing these types makes the configuration invalid (the menu shows the
+error). Things that are on/off (an OBS scene, recording, a light) are drawn highlighted on the iPad.
 
-### İtilen değerler (`push` kutucuğu)
+### Pushed Values (`push` tile)
 
-**Durum: çalışıyor.**
+**Status: working.**
 
-Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.md 5.11):
+A script on the Mac, Shortcuts or cron sends a value to the tile (security.md 5.11):
 
 ```json
-{ "controlID": "derleme", "kind": "key", "col": 0, "row": 1, "title": "Derleme",
+{ "controlID": "derleme", "kind": "key", "col": 0, "row": 1, "title": "Build",
   "show": "push", "push": "derleme" }
 ```
 
@@ -472,80 +483,82 @@ Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.
 curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
   -H @"$HOME/Library/Application Support/deckOS/push-auth" \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Geçti","detail":"main · 2 dk","value":1,"tint":"green","ttl":3600}'
+  -d '{"text":"Passed","detail":"main · 2 min","value":1,"tint":"green","ttl":3600}'
 ```
 
-- `push`: ad, küçük harf, rakam ve `-`, en fazla 32 karakter. Yapılandırmada olmayan ada itilen
-  değer reddedilir (404).
-- Gövde alanları hepsi isteğe bağlı: `text` (büyük satır), `detail` (küçük satır), her biri en
-  fazla 48 karakter; `value` 0-1 gösterge; `tint` `green`, `blue`, `orange`, `pink`, `purple`;
-  `ttl` saniye (en fazla 1 gün), dolunca kutucuk "Veri yok" der; `ttl` yoksa değer bir sonraki
-  itmeye ya da DeckHost yeniden başlayana kadar kalır. `{}` değeri siler.
-- `push-auth` dosyası token'ı başlık satırı olarak tutar (`-H @dosya`, token komut satırında görünmez).
-  Menüde "İtme örneğini kopyala" bu örneği panoya koyar, "Token'ı yenile" yenisini yazar. Yalnızca
-  bu Mac'ten (`127.0.0.1`) çalışır.
+- `push`: the name, lowercase letters, digits and `-`, at most 32 characters. A value pushed to a
+  name that is not in the configuration is rejected (404).
+- The body fields are all optional: `text` (large line), `detail` (small line), each at most 48
+  characters; `value` a 0-1 gauge; `tint` `green`, `blue`, `orange`, `pink`, `purple`;
+  `ttl` in seconds (at most 1 day), when it runs out the tile says "No data"; if there is no `ttl`
+  the value stays until the next push or until DeckHost restarts. A `{}` value clears it.
+- The `push-auth` file holds the token as a header line (`-H @file`, the token does not appear on
+  the command line). "Copy Push Example" in the menu puts this example on the clipboard, "Renew
+  Token" writes a new one. It works only from this Mac (`127.0.0.1`).
 
 ### OBS Studio
 
-**Durum: çalışıyor.**
+**Status: working.**
 
-OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirle; deckOS menüsünde
-"OBS parolasını gir…" ile aynı parolayı gir (Keychain'de durur). OBS bu Mac'te çalışmalı.
+In OBS, under Tools → WebSocket Server Settings, turn the server on and set a password; in the
+deckOS menu enter the same password with "Enter OBS Password…" (it is kept in the Keychain). OBS
+must be running on this Mac.
 
 ```json
-{ "controlID": "sahne-kamera", "kind": "key", "col": 0, "row": 0, "title": "Kamera",
-  "action": { "type": "obs.scene", "scene": "Kamera" } },
-{ "controlID": "kayit", "kind": "key", "col": 1, "row": 0, "title": "Kayıt",
+{ "controlID": "sahne-kamera", "kind": "key", "col": 0, "row": 0, "title": "Camera",
+  "action": { "type": "obs.scene", "scene": "Camera" } },
+{ "controlID": "kayit", "kind": "key", "col": 1, "row": 0, "title": "Record",
   "action": { "type": "obs.record" } },
-{ "controlID": "mikrofon", "kind": "key", "col": 2, "row": 0, "title": "Mikrofon",
+{ "controlID": "mikrofon", "kind": "key", "col": 2, "row": 0, "title": "Microphone",
   "action": { "type": "obs.input.mute", "input": "Mic/Aux" } }
 ```
 
-| `type` | Alanlar | Ne yapar | Vurgulu |
+| `type` | Fields | What it does | Highlighted |
 |---|---|---|---|
-| `obs.scene` | `scene` | Program sahnesini değiştirir | Sahne geçerliyken |
-| `obs.record` | - | Kaydı başlatır / durdurur | Kayıt sürerken |
-| `obs.recordPause` | - | Kaydı duraklatır / sürdürür | Duraklatılmışken |
-| `obs.stream` | - | Yayını başlatır / durdurur | Yayındayken |
-| `obs.virtualCam` | - | Sanal kamerayı açar / kapatır | Açıkken |
-| `obs.input.mute` | `input` | Ses girişini sessize alır / açar | Sessizken |
+| `obs.scene` | `scene` | Changes the program scene | While the scene is active |
+| `obs.record` | - | Starts / stops recording | While recording |
+| `obs.recordPause` | - | Pauses / resumes recording | While paused |
+| `obs.stream` | - | Starts / stops streaming | While streaming |
+| `obs.virtualCam` | - | Turns the virtual camera on / off | While on |
+| `obs.input.mute` | `input` | Mutes / unmutes an audio input | While muted |
 
-- `settings.obsPort`: OBS WebSocket portu, varsayılan 4455. Sahne ve giriş adları 1-256 bayt.
-- OBS'te kimlik doğrulama kapalıysa da bağlanır, menü uyarır.
-- OBS kapalıyken tuşlar "OBS kapalı", parola yanlışsa "Parola" yazar.
-- Yayını yanlışlıkla durdurmamak için tuşa `"confirmOnMac": true` ekleyebilirsin.
+- `settings.obsPort`: the OBS WebSocket port, default 4455. Scene and input names are 1-256 bytes.
+- If authentication is off in OBS it still connects, and the menu warns.
+- When OBS is off the keys say "OBS off", and "Password" if the password is wrong.
+- To avoid stopping the stream by accident, you can add `"confirmOnMac": true` to the key.
 
 ### MIDI
 
-**Durum: çalışıyor.**
+**Status: working.**
 
-deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton…) giriş olarak seç.
+deckOS opens a MIDI source named "deckOS" on the Mac; choose it as an input in your DAW (Logic,
+Ableton…).
 
 ```json
 { "controlID": "kayit-arm", "kind": "key", "col": 0, "row": 2, "title": "Arm",
   "action": { "type": "midi.note", "channel": 1, "note": 60 } },
-{ "controlID": "filtre", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Filtre",
+{ "controlID": "filtre", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Filter",
   "action": { "type": "midi.cc", "channel": 1, "controller": 74 } }
 ```
 
-| `type` | Alanlar | Kontrol | Ne yapar |
+| `type` | Fields | Control | What it does |
 |---|---|---|---|
-| `midi.note` | `channel` 1-16, `note` 0-127, `velocity`? 1-127 (100) | `key` | Basınca nota açılır, bırakınca kapanır |
-| `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | Fader 0-127 gönderir; döner her adımda `step` (yoksa 1/127) kadar değiştirir; tuş `value`'yu gönderir, `toggle: true` ise 127 ile 0 arasında geçer (vurgulu = 127) |
-| `midi.program` | `channel`, `program` 0-127 | `key` | Program değiştirir |
+| `midi.note` | `channel` 1-16, `note` 0-127, `velocity`? 1-127 (100) | `key` | The note turns on when pressed and off when released |
+| `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | The fader sends 0-127; the rotary changes it by `step` per notch (1/127 if absent); the key sends `value`, and with `toggle: true` it alternates between 127 and 0 (highlighted = 127) |
+| `midi.program` | `channel`, `program` 0-127 | `key` | Changes the program |
 
-- `midi.cc` tuşunda `step` (-1...1, 127 ile çarpılır) da verilebilir: her basış değeri o kadar
-  değiştirir. `value`, `toggle` ve `step` yoksa tuş bir şey göndermez.
-- `midi.note` tuşu `"confirmOnMac": true` alamaz (nota, Mac'te "Çalıştır"ı beklerken tuş bırakılırsa
-  kapanmazdı); yapılandırma geçersiz olur.
-- Bağlantı koparsa, tuş iptal edilirse ya da yapılandırma değişirse basılı nota kapatılır.
+- A `midi.cc` key can also be given `step` (-1...1, multiplied by 127): each press changes the value
+  by that much. If there is no `value`, `toggle` or `step`, the key sends nothing.
+- A `midi.note` key cannot take `"confirmOnMac": true` (if the key were released while waiting for
+  "Run" on the Mac, the note would never turn off); the configuration becomes invalid.
+- If the connection drops, the key is cancelled or the configuration changes, a held note is turned off.
 
 ### OSC
 
-**Durum: çalışıyor.**
+**Status: working.**
 
 ```json
-{ "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Sahne 1",
+{ "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Scene 1",
   "action": { "type": "osc.send", "host": "127.0.0.1", "port": 8000,
               "address": "/cue/1/go", "args": [] } },
 { "controlID": "osc-fader", "kind": "fader", "col": 3, "row": 0, "rowSpan": 3, "title": "Master",
@@ -553,46 +566,51 @@ deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton�
               "address": "/master/level", "min": 0, "max": 1 } }
 ```
 
-- `host`: yalnızca IP adresi (ad değil); bu Mac (`127.0.0.1`, `::1`) ya da ev ağındaki bir adres
-  (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `169.254.x.x`, IPv6 ULA `fd…`). İnternet ve VPN
-  (Tailscale) adresleri yapılandırmayı geçersiz kılar (security.md 5.13). `port` 1024-65535.
-- `address`: `/` ile başlar, yalnızca yazdırılabilir ASCII, boşluk ve `#*,?[]{}` içermez, en fazla
-  128 karakter.
-- `args`: tuşa basınca gönderilen en fazla 8 sabit değer, ör. `[1, 0.5, "go", true]` (tamsayı,
-  ondalık, metin, bool; metin en fazla 128 bayt, kontrol karakteri yok). Fader ve döner bunlara ek olarak `min`-`max` (varsayılan 0-1) aralığında tek bir
-  ondalık sayı gönderir; döner her adımda `step` (yoksa 0,02) kadar değiştirir.
-- `toggle: true` (yalnızca tuş): her basışta sonuna `true` / `false` ekleyip geçer (vurgulu = `true`).
+- `host`: an IP address only (not a name); this Mac (`127.0.0.1`, `::1`) or an address on the home
+  network (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`, `169.254.x.x`, IPv6 ULA `fd…`). Internet and
+  VPN (Tailscale) addresses make the configuration invalid (security.md 5.13). `port` 1024-65535.
+- `address`: starts with `/`, printable ASCII only, contains no space or `#*,?[]{}`, at most 128
+  characters.
+- `args`: at most 8 fixed values sent when the key is pressed, e.g. `[1, 0.5, "go", true]` (integer,
+  decimal, text, bool; text at most 128 bytes, no control characters). In addition to these, a fader
+  and rotary send a single decimal number in the `min`-`max` range (default 0-1); the rotary changes
+  it by `step` per notch (0.02 if absent).
+- `toggle: true` (key only): on each press it appends `true` / `false` at the end and alternates
+  (highlighted = `true`).
 
-### HomeKit (Ev)
+### HomeKit (Home)
 
-Ev aksesuarları DeckHome yardımcısıyla çalışır (security.md 5.14); `scripts/install-home.sh` (HomeKit PR'ıyla gelecek) kurar,
-ilk açılışta Ev izni sorar. Aksesuar ve sahne adları Ev uygulamasındakiyle aynı yazılır.
+Home accessories work through the DeckHome helper (security.md 5.14); `scripts/install-home.sh`
+(coming with the HomeKit PR) installs it, and it asks for Home permission on first launch. Accessory
+and scene names are written the same as in the Home app.
 
 ```json
-{ "controlID": "salon", "kind": "key", "col": 0, "row": 0, "title": "Salon",
-  "action": { "type": "home.toggle", "accessory": "Tavan lambası", "room": "Salon" } },
-{ "controlID": "salon-parlaklik", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Parlaklık",
-  "action": { "type": "home.brightness", "accessory": "Tavan lambası", "room": "Salon" } },
-{ "controlID": "aksam", "kind": "key", "col": 1, "row": 0, "title": "Akşam",
-  "action": { "type": "home.scene", "scene": "Akşam" } }
+{ "controlID": "salon", "kind": "key", "col": 0, "row": 0, "title": "Living Room",
+  "action": { "type": "home.toggle", "accessory": "Ceiling Light", "room": "Living Room" } },
+{ "controlID": "salon-parlaklik", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Brightness",
+  "action": { "type": "home.brightness", "accessory": "Ceiling Light", "room": "Living Room" } },
+{ "controlID": "aksam", "kind": "key", "col": 1, "row": 0, "title": "Evening",
+  "action": { "type": "home.scene", "scene": "Evening" } }
 ```
 
-| `type` | Alanlar | Kontrol | Ne yapar |
+| `type` | Fields | Control | What it does |
 |---|---|---|---|
-| `home.toggle` | `accessory`, `room`?, `service`? | `key` | Işığı, prizi, anahtarı ya da fanı açar / kapatır (vurgulu = açık) |
-| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Işık parlaklığı; tuş `step` kadar (ör. `0.1`) değiştirir, `step` yoksa bir şey yapmaz |
-| `home.scene` | `scene` | `key` | Ev sahnesini çalıştırır |
+| `home.toggle` | `accessory`, `room`?, `service`? | `key` | Turns a light, outlet, switch or fan on / off (highlighted = on) |
+| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Light brightness; the key changes it by `step` (e.g. `0.1`), and does nothing if `step` is absent |
+| `home.scene` | `scene` | `key` | Runs a Home scene |
 
-- Kilitler, garaj kapısı, perde/kapı motorları, alarm ve kameralar deckOS'ta yoktur; bunlara
-  dokunan sahneler de çalışmaz (güvenlik, security.md 5.14).
-- Aynı adda iki aksesuar varsa `room` ekle; yine birden çoksa tuş "Bulunamadı" yazar.
-- Bir aksesuarda birden çok hizmet varsa (ışıklı tavan fanı, çok prizli uzatma) `service` ile hizmet
-  adını yaz (Ev'de görünen ad, ör. `"Işık"`); yazmazsan ilk uygun hizmet kullanılır.
-- Yalnızca Ev uygulamasındaki birincil ev görünür. Adlar 1-64 karakter.
-- DeckHome kapalıysa tuşlar "Ev kapalı" yazar. Yalnızca sahne çalıştırmak istiyorsan Kestirmeler
-  (`shortcuts.run`) de çalışır, ama durum göstermez.
+- Locks, garage doors, curtain/door motors, alarms and cameras do not exist in deckOS; scenes that
+  touch them do not run either (for safety, security.md 5.14).
+- If two accessories have the same name, add `room`; if there are still several, the key says "Not found".
+- If an accessory has more than one service (a ceiling fan with a light, a power strip with several
+  outlets), write the service name with `service` (the name shown in Home, e.g. `"Light"`); if you
+  do not, the first suitable service is used.
+- Only the primary home in the Home app is visible. Names are 1-64 characters.
+- If DeckHome is off the keys say "Home off". If you only want to run scenes, Shortcuts
+  (`shortcuts.run`) also works, but it does not show state.
 
-## Bu aşamada çalışmayanlar
+## Not Working at This Stage
 
-Yapılandırma modeli şunları zaten tanır ama host henüz çalıştırmaz; kontrol devre dışı görünür:
-`url.open`, `system.volume`, `system.mute`, kabuk ve AppleScript betikleri (`script.*`, K4).
+The configuration model already recognizes the following but the host does not run them yet; the
+control appears disabled:
+`url.open`, `system.volume`, `system.mute`, shell and AppleScript scripts (`script.*`, K4).

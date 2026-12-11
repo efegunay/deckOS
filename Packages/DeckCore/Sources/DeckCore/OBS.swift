@@ -28,8 +28,8 @@ public enum OBSProtocol {
     /// A message from OBS larger than this closes the connection (security.md 5.12).
     public static let maxMessageBytes = 1024 * 1024
 
-    public static let offBadge = "OBS kapalı"
-    public static let passwordBadge = "Parola"
+    public static let offBadge = "OBS off"
+    public static let passwordBadge = "Password"
 
     /// `authentication` of `Identify`: base64(sha256(base64(sha256(password + salt)) + challenge)).
     public static func authResponse(password: String, salt: String, challenge: String) -> String {
@@ -314,14 +314,14 @@ public struct OBSState: Equatable, Sendable {
         switch action {
         case .scene(let name):
             let on = programScene == name
-            return (true, on, on ? "Canlı" : nil)
-        case .record: return (true, recording, recording ? (recordPaused ? "Duraklatıldı" : "Kayıtta") : nil)
-        case .recordPause: return (recording, recordPaused, recordPaused ? "Duraklatıldı" : nil)
-        case .stream: return (true, streaming, streaming ? "Yayında" : nil)
-        case .virtualCam: return (true, virtualCam, virtualCam ? "Açık" : nil)
+            return (true, on, on ? "Live" : nil)
+        case .record: return (true, recording, recording ? (recordPaused ? "Paused" : "Recording") : nil)
+        case .recordPause: return (recording, recordPaused, recordPaused ? "Paused" : nil)
+        case .stream: return (true, streaming, streaming ? "Streaming" : nil)
+        case .virtualCam: return (true, virtualCam, virtualCam ? "On" : nil)
         case .inputMute(let name):
             let muted = mutedInputs[name] == true
-            return (true, muted, muted ? "Sessiz" : nil)
+            return (true, muted, muted ? "Muted" : nil)
         }
     }
 }

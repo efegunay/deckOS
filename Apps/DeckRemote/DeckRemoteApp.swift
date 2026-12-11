@@ -76,7 +76,7 @@ final class RemoteController: ObservableObject {
             }
             start(RemoteConnection(target: .paired(record), signer: signer, address: record.address))
         } catch {
-            self.error = "Cihaz anahtarı okunamadı."
+            self.error = "Could not read the device key."
         }
     }
 
@@ -103,12 +103,12 @@ final class RemoteController: ObservableObject {
         do {
             invite = try PairingInvite.parse(uri.trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
-            self.error = "Bu bir deckOS eşleştirme kodu değil."
+            self.error = "This is not a deckOS pairing code."
             return
         }
         // The Mac enforces expiry; this only gives a clearer message (30 s for clock skew).
         guard Double(invite.expires) + 30 > Date().timeIntervalSince1970 else {
-            error = "Kodun süresi dolmuş. Mac'te yeni kod oluştur."
+            error = "The code has expired. Make a new code on the Mac."
             return
         }
         do {
@@ -118,7 +118,7 @@ final class RemoteController: ObservableObject {
             let address = PairingInvite.address(in: uri.trimmingCharacters(in: .whitespacesAndNewlines))
             start(RemoteConnection(target: .pair(invite), signer: signer, address: address))
         } catch {
-            self.error = "Cihaz anahtarı oluşturulamadı."
+            self.error = "Could not create the device key."
         }
     }
 
@@ -131,7 +131,7 @@ final class RemoteController: ObservableObject {
         do {
             try RemoteKeychain.savePairing(r)
         } catch {
-            self.error = "Adres kaydedilemedi."
+            self.error = "Could not save the address."
             return true
         }
         record = r
@@ -183,7 +183,7 @@ final class RemoteController: ObservableObject {
         DeckSounds.notSent()
     }
 
-    // MARK: Smart stacks (protocol.md 7.6 "Yığın")
+    // MARK: Smart stacks (protocol.md 7.6 "Stack")
 
     /// Which tile of each stack is in front. iPad-only: turning sends nothing to the Mac.
     @Published private(set) var stacks = SmartStacks()
@@ -245,7 +245,7 @@ final class RemoteController: ObservableObject {
         !heldKeys.isEmpty || !draggedFaders.isEmpty || touchingStack || Self.uptime - lastControlAt < 0.5
     }
 
-    // MARK: Page pin (protocol.md 7.3 "Sabitleme")
+    // MARK: Page pin (protocol.md 7.3 "Pinning")
 
     private static let pinKey = "deckPagePinned"
     /// "Stay on this page": the Mac stops moving this iPad by itself (automatic pages, idle
@@ -458,19 +458,19 @@ final class RemoteController: ObservableObject {
         switch event {
         case .status(let s):
             status = s
-            if s == "Bağlı" {
+            if s == "Connected" {
                 let wasConnected = connected
                 connected = true
                 pairingCode = nil
                 pagePinAvailable = connection?.supportsPagePin ?? false
-                // A new connection starts unpinned on the Mac: say it again (7.3 "Sabitleme").
+                // A new connection starts unpinned on the Mac: say it again (7.3 "Pinning").
                 if !wasConnected, pagePinned { sendPin() }
             }
             if s == RemoteConnection.actionFailedStatus {
                 // A failed action is a passing notice; go back to "connected" after 3 s.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                     guard let self, self.status == s, self.connected else { return }
-                    self.status = "Bağlı"
+                    self.status = "Connected"
                 }
             }
         case .pairingCode(let code):
@@ -480,7 +480,7 @@ final class RemoteController: ObservableObject {
                 try RemoteKeychain.savePairing(r)
                 record = r
             } catch {
-                self.error = "Eşleştirme kaydedilemedi."
+                self.error = "Could not save the pairing."
             }
         case .view(let v):
             // A page change with no touch just before it came from the Mac's automatic pages.
@@ -504,7 +504,7 @@ final class RemoteController: ObservableObject {
             updatePromptTimer()
         case .disconnected:
             connected = false
-            status = "Mac'e bağlanılamıyor"
+            status = "Can't connect to Mac"
             clearPrompts()
         case .failed(let message):
             connected = false
@@ -589,7 +589,7 @@ struct ContentView: View {
         .onAppear { ScreenAwake.update(connected: controller.connected) }
         .alert(controller.error ?? "", isPresented: Binding(
             get: { controller.error != nil }, set: { if !$0 { controller.error = nil } })) {
-            Button("Tamam") { controller.error = nil }
+            Button("OK") { controller.error = nil }
         }
         .sheet(isPresented: $showingSettings) {
             SettingsView(controller: controller) { showingSettings = false }
@@ -605,7 +605,7 @@ struct ContentView: View {
 
     /// Left swipe = next page, right swipe = previous, like the Home Screen. Starts off keys and
     /// faders (empty cells, gaps, tiles without an action, the dots) and on `tap` keys whose touch
-    /// became a swipe before anything was sent (protocol.md 6.1 "Dokunuş").
+    /// became a swipe before anything was sent (protocol.md 6.1 "Tap").
     private var pageSwipe: some Gesture {
         DragGesture(minimumDistance: 30)
             .onChanged { value in
@@ -624,7 +624,7 @@ struct ContentView: View {
 
     private func pairingCodeView(_ code: String) -> some View {
         VStack(spacing: 20) {
-            Text("Mac'te bu kodu doğrula ve Ekle'ye bas")
+            Text("Check this code on the Mac and press Add")
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)
@@ -645,14 +645,14 @@ struct ContentView: View {
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
                 .accessibilityHidden(true)
-            Text("Mac'te deckOS menüsünden “Cihaz eşleştir…”i seç ve kodu okut.")
+            Text("On the Mac, choose “Pair Device…” in the deckOS menu and scan the code.")
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)
             Button {
                 scanning = true
             } label: {
-                Label("Kodu okut", systemImage: "camera")
+                Label("Scan Code", systemImage: "camera")
                     .font(.headline)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -661,11 +661,11 @@ struct ContentView: View {
             .controlSize(.large)
             // For the simulator and testing: the same link the QR holds.
             HStack {
-                TextField("ya da deckos:// bağlantısını yapıştır", text: $pasted)
+                TextField("or paste the deckos:// link", text: $pasted)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                Button("Eşleştir") { controller.pair(uri: pasted); pasted = "" }
+                Button("Pair") { controller.pair(uri: pasted); pasted = "" }
                     .disabled(pasted.isEmpty)
             }
             .frame(maxWidth: 520)
@@ -703,9 +703,9 @@ struct DeckTopBar: View {
                         .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
                         .frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Bu sayfada kal")
-                .accessibilityValue(controller.pagePinned ? "Açık" : "Kapalı")
-                .accessibilityHint("Mac iPad'i kendiliğinden başka sayfaya götürmez")
+                .accessibilityLabel("Stay on This Page")
+                .accessibilityValue(controller.pagePinned ? "On" : "Off")
+                .accessibilityHint("The Mac does not move the iPad to another page by itself")
             }
             Button(action: onSettings) {
                 Image(systemName: "gearshape.fill")
@@ -713,7 +713,7 @@ struct DeckTopBar: View {
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Ayarlar")
+            .accessibilityLabel("Settings")
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -825,7 +825,7 @@ struct DeckGrid: View {
             let cellW = max(1, min(fitW, fitH * 1.3))
             let cellH = max(1, min(fitH, cellW * 1.15))
             let stacks = controller.stacks
-            // A stack is drawn once, where its first member is (protocol.md 7.6 "Yığın").
+            // A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
             let stackOf: [String: SmartStacks.StackKey] = Dictionary(uniqueKeysWithValues:
                 stacks.stacks.filter { $0.key.pageID == page.pageID }
                     .flatMap { key, stack in stack.members.map { ($0, key) } })
@@ -975,13 +975,13 @@ struct PageDots: View {
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(index.map { "Sayfa \($0 + 1) / \(visible.count)" } ?? "")
+        .accessibilityLabel(index.map { "Page \($0 + 1) of \(visible.count)" } ?? "")
         .accessibilityAdjustableAction { direction in
             guard let index else { return }
             let next = direction == .increment ? index + 1 : index - 1
             if visible.indices.contains(next) { onSelect(visible[next].pageID) }
         }
-        .accessibilityAction(named: "Tüm sayfalar") { onOverview?() }
+        .accessibilityAction(named: "All Pages") { onOverview?() }
     }
 }
 
@@ -998,8 +998,8 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Mac") {
-                    LabeledContent("Ad", value: controller.record?.hostName ?? "")
-                    LabeledContent("Durum", value: controller.status)
+                    LabeledContent("Name", value: controller.record?.hostName ?? "")
+                    LabeledContent("Status", value: controller.status)
                 }
                 Section {
                     NavigationLink {
@@ -1007,43 +1007,43 @@ struct SettingsView: View {
                             controller.setRemoteAddress($0)
                         }
                     } label: {
-                        LabeledContent("Uzaktan erişim", value: controller.record?.address ?? "Kapalı")
+                        LabeledContent("Remote Access", value: controller.record?.address ?? "Off")
                     }
                 }
                 Section {
-                    Picker("Görünüm", selection: $appearance) {
+                    Picker("Appearance", selection: $appearance) {
                         ForEach(DeckAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
-                    Text("Otomatik, iPad'in açık ya da koyu modunu izler. Varsayılan Koyu.")
+                    Text("Automatic follows the iPad's light or dark mode. Default is Dark.")
                 }
                 Section {
-                    Toggle("Sesler", isOn: $soundsEnabled)
+                    Toggle("Sounds", isOn: $soundsEnabled)
                 } footer: {
-                    Text("Tuşa basınca tık sesi, Claude izin kartı ve otomatik sayfa geçişinde kısa "
-                         + "bir ses. iPad'de titreşim motoru olmadığı için titreşimin yerine geçer; "
-                         + "iPad sessizdeyken çalmaz.")
+                    Text("A click when you press a key, and a short sound for a Claude permission card and an automatic "
+                         + "page switch. It stands in for haptics, since the iPad has no haptic motor; "
+                         + "silent while the iPad is muted.")
                 }
                 Section {
-                    Button("Bu Mac'i unut", role: .destructive) { confirmForget = true }
+                    Button("Forget This Mac", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("Eşleştirme yalnızca bu iPad'den silinir. Mac'teki kaydı deckOS menüsündeki "
-                         + "Cihazlar'dan kaldırabilirsin.")
+                    Text("The pairing is deleted from this iPad only. Remove the Mac's record under Devices "
+                         + "in the deckOS menu.")
                 }
             }
-            .navigationTitle("Ayarlar")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Bitti", action: onDone) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) }
             }
-            .confirmationDialog("Bu Mac unutulsun mu?", isPresented: $confirmForget, titleVisibility: .visible) {
-                Button("Unut", role: .destructive) {
+            .confirmationDialog("Forget this Mac?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Forget", role: .destructive) {
                     onDone()
                     controller.forget()
                 }
-                Button("Vazgeç", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Yeniden bağlanmak için Mac'te yeni bir kod okutman gerekir.")
+                Text("To connect again, you need to scan a new code on the Mac.")
             }
         }
     }
@@ -1060,24 +1060,24 @@ struct RemoteAddressView: View {
     var body: some View {
         Form {
             Section {
-                TextField("100.x.y.z ya da mac.tailnet.ts.net", text: $address)
+                TextField("100.x.y.z or mac.tailnet.ts.net", text: $address)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
             } footer: {
-                Text("Evin dışındayken Mac'e kendi VPN'in (ör. Tailscale) üzerinden bağlanmak için. "
-                     + "Mac'te deckOS menüsünden “VPN üzerinden erişime izin ver”i aç; adresi menüde "
-                     + "görürsün. Boş bırakırsan yalnızca yerel ağ kullanılır. Uzaktan bağlantılarda "
-                     + "Mac'teki betikler çalışmaz.")
+                Text("To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. "
+                     + "On the Mac, turn on “Allow Access over VPN” in the deckOS menu; you see the address "
+                     + "in the menu. Left empty, only the local network is used. Scripts on the Mac do not "
+                     + "run over remote connections.")
             }
             if invalid {
-                Text("Yalnızca IP ya da alan adı yaz (http:// ya da port olmadan).").foregroundStyle(.red)
+                Text("Enter only an IP or domain name (no http:// or port).").foregroundStyle(.red)
             }
         }
-        .navigationTitle("Uzaktan erişim")
+        .navigationTitle("Remote Access")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Kaydet") {
+                Button("Save") {
                     invalid = !onSave(address)
                     if !invalid { dismiss() }
                 }

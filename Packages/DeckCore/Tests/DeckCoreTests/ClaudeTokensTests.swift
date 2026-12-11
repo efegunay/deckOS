@@ -155,8 +155,8 @@ final class ClaudeTokensTests: XCTestCase {
 
     func testCountRoundsAtBoundaries() {
         XCTAssertEqual(DashboardState.count(999.4), "999")
-        XCTAssertEqual(DashboardState.count(999.6), "1,0 bin")
-        XCTAssertEqual(DashboardState.count(999_960), "1,0 mn")
+        XCTAssertEqual(DashboardState.count(999.6), "1.0K")
+        XCTAssertEqual(DashboardState.count(999_960), "1.0M")
     }
 
     func testSeriesBucketsOldestFirst() {
@@ -174,14 +174,14 @@ final class ClaudeTokensTests: XCTestCase {
         let d = DashboardState(tokens: ClaudeTokenRate(perMinute: 18_400, outputPerMinute: 2_100,
                                                        cacheReadPerMinute: 12_900, series: [0, 0.5, 1]))
         let s = d.state(for: .claudeTokenRate, title: nil, overVPN: false, pairedDevices: 1)
-        XCTAssertEqual(s.title, "Claude token/dk")
-        XCTAssertEqual(s.subtitle, "18,4 bin\nçıktı 2,1 bin · önbellek 12,9 bin")
+        XCTAssertEqual(s.title, "Claude tokens/min")
+        XCTAssertEqual(s.subtitle, "18.4K\noutput 2.1K · cache 12.9K")
         XCTAssertEqual(s.series, [0, 0.5, 1])
         XCTAssertNil(s.value)
         XCTAssertEqual(DashboardState().state(for: .claudeTokenRate, title: nil, overVPN: false, pairedDevices: 1).subtitle,
-                       "Veri bekleniyor")
+                       "Waiting for data")
         XCTAssertEqual(DashboardState.count(850), "850")
-        XCTAssertEqual(DashboardState.count(1_250_000), "1,2 mn")
+        XCTAssertEqual(DashboardState.count(1_250_000), "1.2M")
     }
 
     func testSeriesPatchCoding() throws {

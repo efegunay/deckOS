@@ -175,7 +175,7 @@ public final class RemoteSession {
         return [send(.ping, id: takeID())]
     }
 
-    /// A key went down (protocol.md 5.3 "Basışta yoklama"): if nothing came from the Mac for a
+    /// A key went down (protocol.md 5.3 "Probe on press"): if nothing came from the Mac for a
     /// second, ping now and expect a frame within 4 s, so a dead connection is seen while the
     /// user waits for the key, not 10 s later. The press itself is never queued (K7).
     public func probe(now: Double) -> [RemoteOutput] {

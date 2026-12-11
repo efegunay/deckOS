@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// "Stay on this page" from the iPad: `page.request { "pin": … }` (protocol.md 7.3 "Sabitleme",
+/// "Stay on this page" from the iPad: `page.request { "pin": … }` (protocol.md 7.3 "Pinning",
 /// security.md K1). The host stops its own moves for that connection; nothing runs on the Mac.
 extension AutoPagesTests {
     private func pin(_ link: Link, _ on: Bool) {

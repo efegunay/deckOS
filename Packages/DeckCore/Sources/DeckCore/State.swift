@@ -20,9 +20,9 @@ public struct ControlLayout: Codable, Equatable, Sendable {
     public var row: Int
     public var colSpan: Int
     public var rowSpan: Int
-    /// Smart stack name, valid within the page (protocol.md 7.6 "Yığın"). Absent: not stacked.
+    /// Smart stack name, valid within the page (protocol.md 7.6 "Stack"). Absent: not stacked.
     public var stack: String?
-    /// A key whose action runs once (protocol.md 6.1 "Dokunuş"): the remote may wait until the
+    /// A key whose action runs once (protocol.md 6.1 "Tap"): the remote may wait until the
     /// touch is a tap or a hold before it sends `down`, and sends nothing for a swipe. Absent:
     /// `down` as soon as the finger lands (held actions, older hosts).
     public var tap: Bool?
@@ -110,7 +110,7 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var calendar: CalendarCard?
     /// Clock summary (protocol.md 7.6, `clock` tiles only).
     public var clock: ClockCard?
-    /// A stacked tile asks to come to the front (protocol.md 7.6 "Yığın"); only `true` or absent.
+    /// A stacked tile asks to come to the front (protocol.md 7.6 "Stack"); only `true` or absent.
     public var raise: Bool?
     /// Bar list, at most `TopAppsTracker.maxApps` rows (protocol.md 7.6, `mac.topApps` tiles only).
     public var bars: [TileBar]?

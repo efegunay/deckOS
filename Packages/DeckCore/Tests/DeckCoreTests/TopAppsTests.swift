@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// `mac.topApps` (protocol.md 7.6, security.md 5.8 "İstisna, `mac.topApps`").
+/// `mac.topApps` (protocol.md 7.6, security.md 5.8 "Exception, `mac.topApps`").
 final class TopAppsTests: XCTestCase {
     let xcode = RegularApp(id: "/Applications/Xcode.app", bundleID: "com.apple.dt.Xcode", name: "Xcode",
                            roots: ["/Applications/Xcode.app"])
@@ -164,32 +164,32 @@ final class TopAppsTests: XCTestCase {
     // MARK: Text and tile
 
     func testPercentText() {
-        XCTAssertEqual(TopAppsTracker.percent(0.0714), "%7,1")
-        XCTAssertEqual(TopAppsTracker.percent(0.057), "%5,7")
-        XCTAssertEqual(TopAppsTracker.percent(0.001), "%0,1")
-        XCTAssertEqual(TopAppsTracker.percent(1), "%100,0")
-        XCTAssertEqual(TopAppsTracker.percent(3), "%100,0")
+        XCTAssertEqual(TopAppsTracker.percent(0.0714), "7.1%")
+        XCTAssertEqual(TopAppsTracker.percent(0.057), "5.7%")
+        XCTAssertEqual(TopAppsTracker.percent(0.001), "0.1%")
+        XCTAssertEqual(TopAppsTracker.percent(1), "100.0%")
+        XCTAssertEqual(TopAppsTracker.percent(3), "100.0%")
     }
 
     func testNamesAreCleanedAndCut() {
         XCTAssertEqual(TopAppsTracker.cleanName(" Xcode\n\u{7} "), "Xcode")
         XCTAssertEqual(TopAppsTracker.cleanName(String(repeating: "a", count: 40)).count, 32)
-        XCTAssertEqual(TopAppsTracker.cleanName("\n"), "Adsız uygulama")
+        XCTAssertEqual(TopAppsTracker.cleanName("\n"), "Untitled app")
     }
 
     func testTileState() {
-        XCTAssertEqual(TopAppsTracker.state(apps: nil, title: "En çok CPU"),
-                       ControlState(title: "En çok CPU", subtitle: "Veri bekleniyor"))
+        XCTAssertEqual(TopAppsTracker.state(apps: nil, title: "Top CPU"),
+                       ControlState(title: "Top CPU", subtitle: "Waiting for data"))
         XCTAssertEqual(TopAppsTracker.state(apps: [], title: "T"),
-                       ControlState(title: "T", subtitle: "CPU kullanan uygulama yok", bars: []))
+                       ControlState(title: "T", subtitle: "No apps using CPU", bars: []))
         let apps = [TopAppUsage(bundleID: "com.apple.dt.Xcode", name: "Xcode", share: 0.07142),
                     TopAppUsage(bundleID: nil, name: "Safari", share: 0.057),
                     TopAppUsage(bundleID: "x", name: "Notes", share: 0.01)]
         let state = TopAppsTracker.state(apps: apps, title: "T") { $0 == "com.apple.dt.Xcode" ? "h1" : nil }
-        XCTAssertEqual(state.subtitle, "Xcode %7,1\nSafari %5,7")
-        XCTAssertEqual(state.bars, [TileBar(label: "Xcode", value: 0.071, text: "%7,1", iconHash: "h1"),
-                                    TileBar(label: "Safari", value: 0.057, text: "%5,7"),
-                                    TileBar(label: "Notes", value: 0.01, text: "%1,0")])
+        XCTAssertEqual(state.subtitle, "Xcode 7.1%\nSafari 5.7%")
+        XCTAssertEqual(state.bars, [TileBar(label: "Xcode", value: 0.071, text: "7.1%", iconHash: "h1"),
+                                    TileBar(label: "Safari", value: 0.057, text: "5.7%"),
+                                    TileBar(label: "Notes", value: 0.01, text: "1.0%")])
         XCTAssertNil(state.value)
         XCTAssertNil(state.series)
     }
@@ -205,7 +205,7 @@ final class TopAppsTests: XCTestCase {
     }
 
     func testPatchCarriesAndDeletesBars() throws {
-        let bars = [TileBar(label: "Xcode", value: 0.071, text: "%7,1", iconHash: "abc")]
+        let bars = [TileBar(label: "Xcode", value: 0.071, text: "7.1%", iconHash: "abc")]
         let patch = ControlStatePatch(diff: ControlState(), ControlState(bars: bars))
         XCTAssertEqual(patch.bars, .set(bars))
         let encoded = try JSONEncoder().encode(patch)
@@ -219,7 +219,7 @@ final class TopAppsTests: XCTestCase {
 
     func testSourceNameAndTitle() throws {
         XCTAssertEqual(DashboardSource.macTopApps.rawValue, "mac.topApps")
-        XCTAssertEqual(DashboardSource.macTopApps.defaultTitle, "En çok CPU")
+        XCTAssertEqual(DashboardSource.macTopApps.defaultTitle, "Top CPU")
         XCTAssertFalse(DashboardSource.macTopApps.isSystemStat, "sampled by its own monitor, every 5 s")
         let control = try JSONDecoder().decode(ControlConfig.self, from: Data(
             #"{"controlID":"top","kind":"key","col":0,"row":0,"rowSpan":2,"show":"mac.topApps"}"#.utf8))
@@ -240,7 +240,7 @@ final class TopAppsTests: XCTestCase {
 
     func testHostStateCarriesBarsWithIcons() {
         let core = makeCore()
-        XCTAssertEqual(core.controlStates()["top"]?.subtitle, "Veri bekleniyor")
+        XCTAssertEqual(core.controlStates()["top"]?.subtitle, "Waiting for data")
         XCTAssertNil(core.controlStates()["top"]?.bars)
         core.dashboard.topApps = [TopAppUsage(bundleID: "com.apple.dt.Xcode", name: "Xcode", share: 0.2),
                                   TopAppUsage(bundleID: "com.apple.Safari", name: "Safari", share: 0.1)]
@@ -249,8 +249,8 @@ final class TopAppsTests: XCTestCase {
         XCTAssertTrue(core.icons.setAppIcon(bundleID: "com.apple.dt.Xcode", png: png))
         XCTAssertEqual(core.appsMissingIcons, ["com.apple.Safari"])
         let state = core.controlStates()["top"]
-        XCTAssertEqual(state?.title, "En çok CPU")
-        XCTAssertEqual(state?.subtitle, "Xcode %20,0\nSafari %10,0")
+        XCTAssertEqual(state?.title, "Top CPU")
+        XCTAssertEqual(state?.subtitle, "Xcode 20.0%\nSafari 10.0%")
         XCTAssertEqual(state?.bars?.map(\.iconHash), [IconStore.hash(png), nil])
         // Nothing on the wire names a path or bundle ID (security.md 5.8).
         let json = String(decoding: try! JSONEncoder().encode(state), as: UTF8.self)

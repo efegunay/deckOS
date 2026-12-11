@@ -82,7 +82,7 @@ final class ClaudePlanUsageTests: XCTestCase {
     func testLimitTilesUseNewerSource() {
         var d = DashboardState(now: 1_000)
         XCTAssertEqual(d.state(for: .claudeFiveHour, title: nil, overVPN: false, pairedDevices: 0).subtitle,
-                       "Veri bekleniyor")
+                       "Waiting for data")
         // `/usage` alone fills the tiles (no Claude Code session on the Mac).
         d.plan = ClaudePlanLimits(updatedAt: 900, fiveHour: ClaudeRateWindow(usedPercent: 44, resetsAt: 5_000),
                                   sevenDay: ClaudeRateWindow(usedPercent: 47, resetsAt: 500_000))
@@ -96,12 +96,12 @@ final class ClaudePlanUsageTests: XCTestCase {
         // A report window whose reset passed shows as reset.
         d.now = 6_000
         XCTAssertEqual(d.state(for: .claudeFiveHour, title: nil, overVPN: false, pairedDevices: 0).subtitle,
-                       "%0 · sıfırlandı")
+                       "0% · reset")
     }
 
     func testOffMacSourceDecodes() throws {
         XCTAssertEqual(DashboardSource(rawValue: "claude.offMac"), .claudeOffMac)
-        XCTAssertEqual(DashboardSource.claudeOffMac.defaultTitle, "Claude bulut")
+        XCTAssertEqual(DashboardSource.claudeOffMac.defaultTitle, "Claude cloud")
     }
 
     // MARK: - Local cost
@@ -182,16 +182,16 @@ final class ClaudePlanUsageTests: XCTestCase {
         let utc = TimeZone(identifier: "UTC")!
         var d = DashboardState(timeZone: utc, now: reset - 3_000)
         XCTAssertEqual(d.state(for: .claudeOffMac, title: nil, overVPN: false, pairedDevices: 0).subtitle,
-                       "Veri bekleniyor")
+                       "Waiting for data")
         d.offMac.add(fiveHour: w(10), localTotal: 0, at: reset - 4_000)
         d.offMac.add(fiveHour: w(14), localTotal: 0, at: reset - 3_400)
         XCTAssertEqual(d.state(for: .claudeOffMac, title: nil, overVPN: false, pairedDevices: 0).subtitle,
-                       "Bugün %4 · pencere %4\nKalibrasyon bekleniyor")
+                       "Today 4% · window 4%\nWaiting for calibration")
         d.offMac = ClaudeOffMacEstimator(ratios: [0.5])
         d.offMac.add(fiveHour: w(10), localTotal: 0, at: reset - 4_000)
         d.offMac.add(fiveHour: w(14), localTotal: 0, at: reset - 3_400)
         let s = d.state(for: .claudeOffMac, title: nil, overVPN: false, pairedDevices: 0)
-        XCTAssertEqual(s.title, "Claude bulut")
-        XCTAssertEqual(s.subtitle, "~$2,00\nBugün %4 · pencere %4")
+        XCTAssertEqual(s.title, "Claude cloud")
+        XCTAssertEqual(s.subtitle, "~$2.00\nToday 4% · window 4%")
     }
 }

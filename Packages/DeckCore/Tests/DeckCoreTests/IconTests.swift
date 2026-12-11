@@ -5,20 +5,20 @@ import XCTest
 final class IconTests: XCTestCase {
     let grid = Grid(columns: 5, rows: 3)
     let safari = RunningApp(pid: 101, bundleID: "com.apple.Safari", name: "Safari")
-    let music = RunningApp(pid: 102, bundleID: "com.apple.Music", name: "Müzik")
+    let music = RunningApp(pid: 102, bundleID: "com.apple.Music", name: "Music")
     let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data("safari-png-bytes".utf8)
 
     func config() -> HostConfig {
         HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Ana", controls: [
+            PageConfig(pageID: "main", title: "Home", controls: [
                 ControlConfig(controlID: "safari", kind: .key, col: 0, row: 0, title: "Safari",
                               action: .openApp(bundleID: "com.apple.Safari")),
-                ControlConfig(controlID: "notes", kind: .key, col: 1, row: 0, title: "Notlar",
+                ControlConfig(controlID: "notes", kind: .key, col: 1, row: 0, title: "Notes",
                               action: .openApp(bundleID: "com.apple.Notes")),
-                ControlConfig(controlID: "lock", kind: .key, col: 2, row: 0, title: "Kilit",
+                ControlConfig(controlID: "lock", kind: .key, col: 2, row: 0, title: "Lock",
                               action: .system(.lockScreen)),
             ]),
-            PageConfig(pageID: "apps", title: "Uygulamalar", controls: [], dynamic: .apps),
+            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
         ])
     }
 

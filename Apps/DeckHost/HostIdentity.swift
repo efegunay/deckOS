@@ -29,15 +29,15 @@ final class HostIdentity {
         var description: String {
             switch self {
             case .keychain(let status):
-                let text = SecCopyErrorMessageString(status, nil) as String? ?? "bilinmeyen hata"
-                return "Keychain hatası \(status) (\(text))"
+                let text = SecCopyErrorMessageString(status, nil) as String? ?? "unknown error"
+                return "Keychain error \(status) (\(text))"
             case .key(let reason):
                 return reason
             case .unusable(let reason):
-                return "Keychain'deki host anahtarı kullanılamıyor (\(reason))"
+                return "The host key in the Keychain cannot be used (\(reason))"
             case .accessDenied:
-                return "Keychain erişimi reddedildi. DeckHost'u yeniden aç ve sorulunca"
-                    + " \"Her Zaman İzin Ver\"i seç."
+                return "Keychain access was denied. Open DeckHost again and, when asked,"
+                    + " choose \"Always Allow\"."
             }
         }
     }
@@ -110,7 +110,7 @@ final class HostIdentity {
         }
         guard let match else {
             // Our key exists but no certificate belongs to it: a half-created identity.
-            throw IdentityError.unusable("anahtarın sertifikası yok")
+            throw IdentityError.unusable("the key has no certificate")
         }
         try checkPrivateKey(of: match.identity, matches: match.publicKey)
         return HostIdentity(identity: match.identity, fingerprint: match.fingerprint)
@@ -124,7 +124,7 @@ final class HostIdentity {
         let status = SecIdentityCopyPrivateKey(identity, &privateKey)
         if status == errSecAuthFailed || status == errSecUserCanceled { throw IdentityError.accessDenied }
         if status == errSecItemNotFound || (status == errSecSuccess && privateKey == nil) {
-            throw IdentityError.unusable("özel anahtar bulunamadı")
+            throw IdentityError.unusable("private key not found")
         }
         // Anything else (locked or unavailable Keychain) may pass: report it, never replace a
         // key that paired iPads have pinned.
@@ -143,7 +143,7 @@ final class HostIdentity {
         }
         guard SecKeyVerifySignature(publicKey, .ecdsaSignatureMessageX962SHA256, message,
                                     signature, nil) else {
-            throw IdentityError.unusable("özel anahtar sertifikayla eşleşmiyor")
+            throw IdentityError.unusable("private key does not match the certificate")
         }
     }
 
@@ -171,7 +171,7 @@ final class HostIdentity {
         }
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let x963 = SecKeyCopyExternalRepresentation(publicKey, nil) as Data? else {
-            throw IdentityError.key("açık anahtar dışa aktarılamadı")
+            throw IdentityError.key("could not export the public key")
         }
         let der = try HostCertificate.make(
             hostID: hostID, publicKey: x963, serial: Data([0x01]) + DeckCrypto.randomBytes(15),
@@ -180,12 +180,12 @@ final class HostIdentity {
             var signError: Unmanaged<CFError>?
             guard let sig = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256,
                                                   tbs as CFData, &signError) as Data? else {
-                throw IdentityError.key("sertifika imzalanamadı")
+                throw IdentityError.key("could not sign the certificate")
             }
             return sig
         }
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else {
-            throw IdentityError.key("Security.framework sertifikayı kabul etmedi")
+            throw IdentityError.key("Security.framework did not accept the certificate")
         }
         var add = base(kSecClassCertificate, dataProtection: dataProtection)
         add[kSecValueRef] = certificate
