@@ -26,9 +26,14 @@ public struct ControlLayout: Codable, Equatable, Sendable {
     /// touch is a tap or a hold before it sends `down`, and sends nothing for a swipe. Absent:
     /// `down` as soon as the finger lands (held actions, older hosts).
     public var tap: Bool?
+    /// The control's place in the page's own iPad portrait / iPhone layouts, keyed by
+    /// `LayoutVariant` name (protocol.md 7.1 "Layout variants"). A variant not listed is drawn
+    /// automatically; names a remote does not know are ignored. Absent: all automatic.
+    public var variants: [String: VariantSlot]?
 
     public init(controlID: String, kind: ControlKind, col: Int, row: Int,
-                colSpan: Int = 1, rowSpan: Int = 1, stack: String? = nil, tap: Bool? = nil) {
+                colSpan: Int = 1, rowSpan: Int = 1, stack: String? = nil, tap: Bool? = nil,
+                variants: [String: VariantSlot]? = nil) {
         self.controlID = controlID
         self.kind = kind
         self.col = col
@@ -37,6 +42,7 @@ public struct ControlLayout: Codable, Equatable, Sendable {
         self.rowSpan = rowSpan
         self.stack = stack
         self.tap = tap
+        self.variants = variants
     }
 }
 

@@ -303,6 +303,28 @@ height) instead reflows the grid into four columns (`DeckCore/CompactGrid.swift`
 is drawn changes: inputs carry the same `controlID`s and nothing new is sent (security.md K1). In
 landscape the iPhone draws the host's grid as it is.
 
+**Layout variants.** A page in `config.json` may give its own layout for iPad portrait, iPhone
+portrait and iPhone landscape (config.md "Layouts"). The host then sends, on every control of that
+page, the optional `controls[].variants`: an object keyed by layout name (`padPortrait` 3 × 5,
+`phonePortrait` 4 × 6, `phoneLandscape` 5 × 3), each value either
+`{ "col", "row", "colSpan"?, "rowSpan"? }` (spans default to 1) or `{ "hidden": true }`. The host
+resolves every control of the page, so a listed layout names each control. The grid sizes are fixed
+by this document and are not sent.
+
+```json
+{ "controlID": "spotify", "kind": "key", "col": 0, "row": 0, "colSpan": 1, "rowSpan": 1,
+  "variants": { "phonePortrait": { "col": 0, "row": 0 }, "padPortrait": { "hidden": true } } }
+```
+
+- A remote in that screen shape and orientation draws the page from the listed layout and does not
+  draw a hidden control. A layout not listed (or `variants` absent) is drawn as before (grid or
+  "Compact remotes"). A remote ignores layout names it does not know; an older remote ignores the
+  field. In major version 1 every value keeps one of the two shapes above, for every layout name,
+  so a remote can always decode it.
+- Only where a control is drawn changes: inputs carry the same `controlID`s, and a hidden control
+  is still a control of the page for the host (security.md K1). A change to a layout is a layout
+  change (`layoutRevision`).
+
 ### 7.2 `state.patch`
 
 ```json
@@ -905,4 +927,5 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | iPhone remote: portrait reflow into four columns (7.1 "Compact remotes"). No new messages or fields. |
 | 2026-12-11 | 1 | iPhone portrait drawn as a Home Screen-like column; keys there classify touches (7.1 "Compact remotes"). No new messages or fields. |
 | 2026-12-11 | 1 | Mixr API: optional `holdID` (press id) on `input.setMuted`; an ended hold is not reopened by old renewals, the 60 s counter does not reset; an input device change ends the hold (9.2, 9.4). Compatible with old clients and old Mixr. |
+| 2026-12-11 | 1 | Layout variants (7.1): optional `ControlLayout.variants`, the page's own iPad portrait, iPhone portrait and iPhone landscape layouts. No new messages. |
 | 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |

@@ -141,6 +141,8 @@ enum HostStore {
         case ConfigError.invalidPush(let id):
             return "Invalid push tile (\(id)): needs \"show\": \"push\" and a name of lowercase "
                 + "letters/digits/-; vpn only on push"
+        case ConfigError.invalidLayout(let page, let id):
+            return "Invalid iPad portrait or iPhone layout on page \(page)" + (id.map { ": \($0)" } ?? "")
         case is DecodingError: return "Could not read the JSON, or a field is missing/invalid"
         case let error as CocoaError where error.code == .fileReadNoSuchFile: return "config.json not found"
         // A folder in its place may also report "no permission"; one message covers both.
