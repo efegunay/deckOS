@@ -819,3 +819,4 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | Tuşun üstünden kaydırma: isteğe bağlı `ControlLayout.tap` (6.1 "Dokunuş", 7.1). Yeni mesaj yok. |
 | 2026-12-11 | 1 | Aşama C: isteğe bağlı `ControlState.active`, `push` kutucuğu (7.6); DeckHome yerel API'si (12). OBS, MIDI ve OSC yalnızca Mac'te çalışır, remote mesajı eklenmez. |
 | 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |
+| 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |

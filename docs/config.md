@@ -48,6 +48,7 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 | `allowScripts` | `false` | Kabuk ve AppleScript eylemlerine izin ver (K4). Betikler henüz çalışmıyor. |
 | `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
 | `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
+| `claudeReplies` | `false` | iPad'den Claude'a sabit cevap (`claude.reply`, security.md 5.16). Menüdeki anahtar bu alanı yazar. |
 | `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
 | `obsPort` | `4455` | OBS WebSocket portu, 1024-65535 (yalnızca `127.0.0.1`, security.md 5.12). İçe aktarmada korunur. |
 | `idleHomeMinutes` | `5` | Bu kadar dakika dokunulmayan iPad ilk sayfaya döner. `0` kapatır, en fazla 240. Bir otomatik sayfa kuralı geçerliyken dönülmez. |
@@ -346,6 +347,32 @@ Geri alınamayan eylemler (son dördü) varsayılan olarak Mac'te onay ister (se
 içinde onaylanmazsa iptal edilir. Onay beklerken yapılandırma yeniden yüklenip tuşun eylemi
 değişirse eski eylem çalışmaz. Otomasyon iznini macOS ilk kullanımda sorar; reddedilirse
 Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon'dan açılır.
+
+### Claude'a sabit cevap
+
+```json
+{ "type": "claude.reply", "text": "Devam et" }
+{ "type": "claude.target" }
+```
+
+`claude.reply` Mac'te açık Claude Code oturumuna bu metni gönderir; Claude onu senin talimatın
+gibi okur (security.md 5.16). Tuş cevabın gideceği oturumun klasör adını gösterir (`→ deckOS`);
+açık oturum yoksa `Açık oturum yok` yazar. Birden çok oturum açıksa `claude.target` tuşu hedefi sıradakine
+geçirir; varsayılan hedef en son açılan oturumdur.
+
+- Bir kez: deckOS menüsündeki "Claude Code köprüsünü kur…", kanalı ekleyen `claude mcp add`
+  komutunu ve `claude-deck` takma adını panoya kopyalar; ikisini de Terminal'de çalıştır (takma
+  adı `~/.zshrc`'ye ekle).
+- Cevap gönderilecek oturumları `claude-deck` ile başlat (`claude --dangerously-load-development-channels
+  server:deckos`; araştırma önizlemesi, açılışta bir onay sorar). Düz `claude` ile ya da `-p` ile
+  açılan oturumlar cevap almaz. Team/Enterprise planlarında yöneticinin channels'ı açması gerekir.
+- Menüde "Claude'a cevaplara izin ver"i (`settings.claudeReplies`) aç ve iPad'i "Claude'a cevap
+  verebilir" olarak işaretle. Yalnızca yerel ağdan çalışır (VPN'de çalışmaz).
+- `text`: 1-500 Unicode karakteri, en fazla 6 satır; harf, rakam, noktalama, simge, boşluk ve
+  satır sonu. Görünmez karakterli metin ve renkli emoji (ör. ❤️) yüklenmez.
+- Claude çalışıyorsa mesaj tur bitince okunur. Cevap bir izin sorusunu cevaplamaz; onlar için
+  izin kartı var (security.md 5.5). Basış "gönderildi" demektir, Claude'un okuduğunu değil.
+- İçe aktarılan yapılandırmada kapalı gelir.
 
 ## Mixr eylemleri (Aşama 4)
 
