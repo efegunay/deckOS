@@ -725,7 +725,8 @@ da OSC dinlemez.
   NUL/kontrol karakteri yok, `T`/`F`; en fazla 8 argüman);
   fader ve döner yalnızca tek bir `f` (0...1, ya da `min`-`max` aralığına doğrusal) ekler. Paket en
   fazla 1 KiB; kontrol başına saniyede 30 paket (fader sınırı, protocol.md 2).
-- Yanıt beklenmez, gelen UDP okunmaz. Gönderim hatası tuşta "action_failed" olur.
+- Yanıt beklenmez, gelen UDP okunmaz. Hedefe yol yoksa (UDP akışı bekliyor ya da kapandı) basış tuşta "action_failed" olur ve akış
+  sonraki basışta yeniden kurulur; kayıp datagram fark edilmez.
 
 ### 5.14 HomeKit (DeckHome yardımcısı)
 

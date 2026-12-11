@@ -304,7 +304,9 @@ extension HostConfig {
                     }
                     // A held note cannot wait for "Run" on the Mac: its `up` may come first
                     // and the note would never end (K7, security.md 5.13).
-                    guard action.hasValidFields, !(control.confirmOnMac && !action.runsOnce) else {
+                    // `toggle` is for keys only (config.md "MIDI", "OSC").
+                    guard action.hasValidFields, !(control.confirmOnMac && !action.runsOnce),
+                          control.kind == .key || !action.togglesOnKey else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {
