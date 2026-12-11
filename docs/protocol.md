@@ -765,7 +765,7 @@ JSON Lines, `{ "type", "id", "body" }` istek, `re` taşıyan yanıt, ilk mesaj `
 | Hepsi, DeckHome kapalı | `enabled: false`, rozet "Ev kapalı" | - | - |
 | Hepsi, Ev izni yok | `enabled: false`, rozet "İzin gerekli" | - | - |
 | `home.toggle` | `active` = açık; ulaşılamıyorsa `enabled: false`, rozet "Yanıt yok" | `service.setOn(!on)` | - |
-| `home.brightness` | `value` = parlaklık/100, `active` = açık | `step` varsa mevcut + `step` | fader değeri; döner mevcut + `delta` × `step` (yoksa 0,05) |
+| `home.brightness` | `value` = parlaklık/100, `active` = açık | `step` varsa mevcut + `step`, yoksa bir şey yapmaz (9.4 gibi) | fader değeri; döner mevcut + `delta` × `step` (yoksa 0,05) |
 | `home.scene` | sahne yoksa `enabled: false`, rozet "Bulunamadı" | `scene.run` | - |
 
 Ad çözümü (yapılandırmadaki ad → `id`) DeckHost'tadır: `accessory` aksesuar adıyla eşleşir; aksesuarın

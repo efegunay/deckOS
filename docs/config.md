@@ -492,7 +492,7 @@ ilk açılışta Ev izni sorar. Aksesuar ve sahne adları Ev uygulamasındakiyle
 | `type` | Alanlar | Kontrol | Ne yapar |
 |---|---|---|---|
 | `home.toggle` | `accessory`, `room`?, `service`? | `key` | Işığı, prizi, anahtarı ya da fanı açar / kapatır (vurgulu = açık) |
-| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Işık parlaklığı; tuş `step` kadar değiştirir |
+| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Işık parlaklığı; tuş `step` kadar (ör. `0.1`) değiştirir, `step` yoksa bir şey yapmaz |
 | `home.scene` | `scene` | `key` | Ev sahnesini çalıştırır |
 
 - Kilitler, garaj kapısı, perde/kapı motorları, alarm ve kameralar deckOS'ta yoktur; bunlara

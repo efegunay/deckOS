@@ -683,7 +683,8 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   menü "OBS parolası kapalı" uyarısı gösterir: o durumda Mac'teki her süreç zaten OBS'i yönetebilir.
 - OBS kapalıyken 4455'i başka bir süreç tutabilir ve tek bir meydan okuma yanıtı alabilir; yanıt
   parolanın tuzlu özetidir, çevrimdışı denemeye açıktır. Etki OBS'i yönetmekle sınırlı olduğu için
-  kabul edildi (T12); menü güçlü bir parola önerir.
+  kabul edildi (T12); menü güçlü bir parola önerir. İçe aktarılan bir yapılandırmanın `obsPort`'u
+  da aynı riski taşır (yalnızca `127.0.0.1`, parola özeti); aynı kabul geçerlidir.
 - Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSName`); tutmayan
   yapılandırma yüklenmez.
 - OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
@@ -738,7 +739,7 @@ Mixr'la (bölüm 8) aynıdır.
   `SMAppService.mainApp` ile giriş öğesi yapar; DeckHost da yapılandırmada `home.*` eylemi varken
   DeckHome çalışmıyorsa onu `NSWorkspace` ile açar.
 - **App Sandbox kapalıdır:** soket `~/Library/Application Support/deckOS/home/`'da durur ve DeckHost
-  (sandbox'sız) ona bağlanır. HomeKit ve ağ dışında yetki istenmez.
+  (sandbox'sız) ona bağlanır. HomeKit dışında yetki istenmez.
 - **Uygulanabilirlik (ilk HomeKit PR'ında doğrulanır):** iOS'ta HomeKit yalnızca öndeki
   uygulamaya hizmet eder. Penceresiz `LSUIElement` Catalyst uygulamasının özellik yazıp
   okuyabildiği önce küçük bir denemeyle Efe'nin Mac'inde sınanır. Olmazsa DeckHome menü
@@ -782,8 +783,8 @@ Mixr'la (bölüm 8) aynıdır.
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
-| İtme token'ı (bölüm 5.11) | `~/Library/Application Support/deckOS/push-token` | `0600`; yalnızca bu Mac'teki betikler için |
-| OBS WebSocket parolası (bölüm 5.12) | Mac Keychain, servis `com.efegunay.deckos.obs` | `WhenUnlockedThisDeviceOnly`; config.json'a yazılmaz |
+| İtme token'ı (bölüm 5.11) | `~/Library/Application Support/deckOS/push-auth` (hazır `Authorization` başlık satırı) | Dosya `0600`, klasör `0700`; yalnızca bu Mac'teki betikler için |
+| OBS WebSocket parolası (bölüm 5.12) | Mac Keychain, servis `com.efegunay.deckos.obs` | Host anahtarı gibi (bölüm 4.1): veri koruma Keychain'i, erişim grubu, `WhenUnlockedThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i; config.json'a yazılmaz |
 | Önbellek (yerleşim, ikonlar) | iPad Caches | Gizli değil; eylem tanımı içermez |
 
 ## 7. Ağ yüzeyi ve sınırlar
