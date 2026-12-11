@@ -155,6 +155,8 @@ if [[ "$sparkle_key" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
     version_args+=("DECKOS_SPARKLE_PUBLIC_KEY=$sparkle_key")
 else
     sparkle_key=""
+    # release-host.sh: a release without the key would strand every copy installed from it.
+    [ "${DECKOS_REQUIRE_SPARKLE_KEY:-0}" != 1 ] || die "Could not read the Sparkle key (Keychain prompt denied?)."
     warn "no Sparkle key in the Keychain: this copy will not update itself (docs/release.md)."
 fi
 

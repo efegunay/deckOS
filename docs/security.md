@@ -1348,14 +1348,19 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
 - The private key lives only in Efe's login Keychain (Sparkle `generate_keys`), plus one offline
   backup in his password manager. It is never in the repo, CI or the app. The key is the trust
   anchor: Sparkle accepts an update with a valid EdDSA signature even if the new app is signed
-  another way, so a leaked key plus write access to the release repo would ship any code. Rotate
-  then: new key, then a release whose app carries the new public key (Developer ID signed, so the
-  rotation path accepts it), and delete the old key. If the key is lost, installed copies stop getting updates until a .dmg with
-  a new key is installed by hand.
-- The public key is put into the build from the Keychain by `install-host.sh`. A copy built
+  another way, so a leaked key plus write access to the release repo would ship any code. Installed
+  copies check the signed feed only with their own key (the Developer ID path exists only for the
+  archive), so a rotation release must be signed, feed and .dmg, with the OLD key while its app
+  carries the NEW public key; only the release after it uses the new key. `release-host.sh` cannot
+  do that (one key for both); it is a manual step, to be scripted when needed. If the key is lost,
+  installed copies stop getting updates until a .dmg with a new key is installed by hand.
+- The public key is put into the build from the Keychain by `install-host.sh`; `release-host.sh`
+  stops if it cannot read it and checks that the app inside the .dmg carries it. A copy built
   without it (no key on that Mac), a Debug build, and a copy outside an Applications folder never
   update themselves (`AppUpdater.swift`).
-- Sparkle checks once a day and asks before it installs (`SUAutomaticallyUpdate` off). The update
+- Sparkle checks once a day and asks before it installs (`SUAutomaticallyUpdate` and
+  `SUAllowsAutomaticUpdates` off, so its alert has no "install automatically" box). A daily alert
+  does not take focus; only "Check for Updates…" brings it to the front. The update
   keeps the bundle ID and the Developer ID designated requirement, so the host key (keychain access
   group, section 4.1), the pairings and the macOS permissions stay; no re-pair. After the update
   Sparkle opens the app again; with "Open at Login" on, that copy hands over to launchd's

@@ -60,6 +60,8 @@ targets:
         SUPublicEDKey: $(DECKOS_SPARKLE_PUBLIC_KEY)
         SUEnableAutomaticChecks: true
         SUAutomaticallyUpdate: false
+        # No "install automatically" box: every update is asked for (security.md 14.2).
+        SUAllowsAutomaticUpdates: false
         SUVerifyUpdateBeforeExtraction: true
         SURequireSignedFeed: true
     # Hardened runtime needs this to send Apple Events (security.md 10). Generated, not committed.
