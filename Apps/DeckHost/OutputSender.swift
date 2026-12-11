@@ -54,8 +54,7 @@ final class OutputSender {
         var list = MIDIEventList()
         let status: OSStatus = withUnsafeMutablePointer(to: &list) { listPointer in
             let packet = MIDIEventListInit(listPointer, ._1_0)
-            let added = MIDIEventListAdd(listPointer, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)
-            guard added != nil else { return -1 }
+            _ = MIDIEventListAdd(listPointer, MemoryLayout<MIDIEventList>.size, packet, 0, 1, &word)
             return MIDIReceivedEventList(source, listPointer)
         }
         return status == noErr
@@ -70,6 +69,12 @@ final class OutputSender {
         let key = "\(host)|\(port)"
         let connection: NWConnection
         if let existing = udp[key] {
+            // No route or refused earlier: report it as `action_failed` and try afresh next time.
+            if case .waiting = existing.state {
+                existing.cancel()
+                udp[key] = nil
+                return false
+            }
             connection = existing
         } else {
             connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .udp)

@@ -697,7 +697,7 @@ final class HostServer {
             onEvent(.connectionsChanged)
         case .promptAnswered(let id, let answer, let deviceID):
             claudeAnswered(id, answer, deviceID: deviceID)
-        case .send, .close, .runAction, .runInput, .runDynamic:
+        case .send, .close, .runAction, .runInput, .runDynamic, .releaseAction:
             break   // handled by the driver
         }
     }

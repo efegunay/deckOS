@@ -103,6 +103,17 @@ public struct OSCAction: Equatable, Sendable {
     }
 }
 
+extension Action {
+    /// A MIDI CC or OSC action with `toggle: true`, which only a key can use.
+    var togglesOnKey: Bool {
+        switch self {
+        case .midi(.cc(_, _, _, true, _)): return true
+        case .osc(let o): return o.toggle
+        default: return false
+        }
+    }
+}
+
 public enum OSC {
     public static let maxAddressBytes = 128
     public static let maxStringBytes = 128
@@ -171,18 +182,22 @@ public enum OutputMessage: Equatable, Sendable {
 
 /// Values the host remembers per control for MIDI and OSC: CC values (rotary, fader, toggle),
 /// OSC positions and toggles. Drives `value` and `active` on the iPad (protocol.md 7.6). Lives
-/// in memory only; a new config drops controls that are gone.
+/// in memory only; a new config drops controls that are gone, and a control whose action
+/// changed starts again from nothing. Notes are kept per control, not per connection: with two
+/// iPads holding the same note key, the first `up` ends it (never a stuck note, K7).
 public struct OutputState: Equatable, Sendable {
     public private(set) var ccValues: [String: Int] = [:]
     public private(set) var oscValues: [String: Double] = [:]
     public private(set) var toggles: [String: Bool] = [:]
     /// Notes sounding now, by control, so `up`, `cancel` or a closed connection ends them.
     public private(set) var notes: [String: (channel: Int, note: Int)] = [:]
+    /// The action each remembered value belongs to.
+    private var sources: [String: Action] = [:]
 
     public init() {}
 
     public static func == (a: OutputState, b: OutputState) -> Bool {
-        a.ccValues == b.ccValues && a.oscValues == b.oscValues && a.toggles == b.toggles
+        a.ccValues == b.ccValues && a.oscValues == b.oscValues && a.toggles == b.toggles && a.sources == b.sources
             && a.notes.mapValues { [$0.channel, $0.note] } == b.notes.mapValues { [$0.channel, $0.note] }
     }
 
@@ -194,6 +209,12 @@ public struct OutputState: Equatable, Sendable {
     /// The messages one input sends, updating the remembered values. Key `up`/`cancel` ends a
     /// held note; for every other action it sends nothing.
     public mutating func messages(for action: Action, controlID: String, event: InputEvent) -> [OutputMessage] {
+        if sources[controlID] != action {
+            ccValues[controlID] = nil
+            oscValues[controlID] = nil
+            toggles[controlID] = nil
+            sources[controlID] = action
+        }
         switch action {
         case .midi(let m): return midi(m, controlID: controlID, event: event)
         case .osc(let o): return osc(o, controlID: controlID, event: event)
@@ -272,6 +293,7 @@ public struct OutputState: Equatable, Sendable {
 
     /// What the control shows: a 0...1 value (faders, rotaries) and whether it is on.
     public func display(for action: Action, controlID: String) -> (value: Double?, active: Bool) {
+        guard sources[controlID] == action else { return (nil, false) }
         switch action {
         case .midi(.cc(_, _, _, let toggle, _)):
             let v = ccValues[controlID]
@@ -292,6 +314,7 @@ public struct OutputState: Equatable, Sendable {
         ccValues = ccValues.filter { ids.contains($0.key) }
         oscValues = oscValues.filter { ids.contains($0.key) }
         toggles = toggles.filter { ids.contains($0.key) }
+        sources = sources.filter { ids.contains($0.key) }
         return ends
     }
 

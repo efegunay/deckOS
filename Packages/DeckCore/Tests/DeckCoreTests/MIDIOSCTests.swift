@@ -249,3 +249,57 @@ final class MIDIOSCTests: XCTestCase {
         XCTAssertEqual(core.snapshot().states["n"]?.value, 1)
     }
 }
+
+/// Review follow-ups: removed controls, changed actions, toggles on keys only.
+final class MIDIOSCFollowUpTests: XCTestCase {
+    let grid = Grid(columns: 5, rows: 3)
+
+    func testChangedActionStartsFromNothing() {
+        var s = OutputState()
+        let cc = Action.midi(.cc(channel: 1, controller: 7, value: nil, toggle: false, step: nil))
+        _ = s.messages(for: cc, controlID: "r", event: .rotary(delta: 50))
+        XCTAssertEqual(s.display(for: cc, controlID: "r").value, 50.0 / 127)
+        let other = Action.midi(.cc(channel: 1, controller: 8, value: nil, toggle: false, step: nil))
+        XCTAssertNil(s.display(for: other, controlID: "r").value)
+        XCTAssertEqual(s.messages(for: other, controlID: "r", event: .rotary(delta: 1)), [.midi([0xB0, 8, 1])])
+    }
+
+    func testToggleOnlyOnKeys() throws {
+        func valid(_ kind: String, _ action: String) -> Bool {
+            let c = try? HostConfig.decode(Data("""
+            {"schemaVersion":1,"pages":[{"pageID":"p","title":"P","controls":[
+              {"controlID":"a","kind":"\(kind)","col":0,"row":0,"action":\(action)}]}]}
+            """.utf8))
+            return c.map { (try? $0.validate(grid: grid)) != nil } ?? false
+        }
+        let osc = #"{"type":"osc.send","host":"127.0.0.1","port":8000,"address":"/a","toggle":true}"#
+        let cc = #"{"type":"midi.cc","channel":1,"controller":64,"toggle":true}"#
+        XCTAssertTrue(valid("key", osc))
+        XCTAssertTrue(valid("key", cc))
+        XCTAssertFalse(valid("fader", osc))
+        XCTAssertFalse(valid("rotary", cc))
+    }
+}
+
+extension MIDIOSCTests {
+    func testRemovedHeldNoteIsReleased() {
+        let before = HostConfig(pages: [PageConfig(pageID: "p1", title: "Main", controls: [
+            ControlConfig(controlID: "n", kind: .key, col: 0, row: 0, title: "n",
+                          action: .midi(.note(channel: 1, note: 60, velocity: 100))),
+            ControlConfig(controlID: "x", kind: .key, col: 1, row: 0, title: "x",
+                          action: .midi(.program(channel: 1, program: 1))),
+        ])])
+        let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: before, grid: grid,
+                            app: app, supportedActions: HostCore.outputActions)
+        let host = connected(core)
+        let down = try! WireCoding.encode(Envelope(id: 10, .input(InputBody(layoutRevision: 1, controlID: "n",
+                                                                            event: .key(.down), t: 1))))
+        XCTAssertEqual(host.receive(down, now: 1), [.runAction(controlID: "n", inputID: 10)])
+        _ = core.outputMessages(controlID: "n", event: .key(.down))
+        var after = before
+        after.pages[0].controls.remove(at: 0)
+        core.replaceConfig(after)
+        XCTAssertEqual(core.pruneOutputs(), [.midi([0x80, 60, 0])])
+        XCTAssertEqual(host.hostChanged(previous: before).first, .releaseAction(controlID: "n"))
+    }
+}
