@@ -69,7 +69,8 @@ enum AppIcons {
     /// Mac's appearance. Grey stays the dark Control Center grey.
     static func plateColor(_ tint: KeySymbol.Tint) -> NSColor {
         func rgb(_ r: Int, _ g: Int, _ b: Int) -> NSColor {
-            NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1)
+            NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255,
+                    alpha: 1)
         }
         switch tint {
         case .gray: return rgb(58, 58, 60)

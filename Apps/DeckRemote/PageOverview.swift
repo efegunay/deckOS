@@ -128,7 +128,8 @@ struct PageThumbnail: View {
             let cellH = max(1, (geo.size.height - 2 * pad - spacing * (rows - 1)) / rows)
             ZStack(alignment: .topLeading) {
                 Wallpaper()
-                ForEach(page.controls.filter { view.states[$0.controlID]?.hidden != true }, id: \.controlID) { c in
+                let shown = page.controls.filter { view.states[$0.controlID]?.hidden != true }
+                ForEach(shown, id: \.controlID) { c in
                     shape(c, state: view.states[c.controlID], cell: min(cellW, cellH))
                         .frame(width: cellW * CGFloat(c.colSpan) + spacing * CGFloat(c.colSpan - 1),
                                height: cellH * CGFloat(c.rowSpan) + spacing * CGFloat(c.rowSpan - 1))

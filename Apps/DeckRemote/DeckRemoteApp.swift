@@ -409,7 +409,7 @@ struct ContentView: View {
     @State private var swipe: (start: CGPoint, allowed: Bool)?
     /// All pages at once, from a long press on the page dots.
     @State private var showingOverview = false
-    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.automatic.rawValue
+    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
 
     var body: some View {
         ZStack {
@@ -425,7 +425,9 @@ struct ContentView: View {
                     if let layout = controller.view?.layout {
                         PageDots(layout: layout,
                                  onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) },
-                                 onOverview: { withAnimation(.easeOut(duration: 0.2)) { showingOverview = true } })
+                                 onOverview: {
+                                     withAnimation(.easeOut(duration: 0.2)) { showingOverview = true }
+                                 })
                     }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
@@ -438,17 +440,19 @@ struct ContentView: View {
                     PageOverview(controller: controller) {
                         withAnimation(.easeOut(duration: 0.2)) { showingOverview = false }
                     }
+                    .accessibilityAddTraits(.isModal)
                 }
                 // Over every page, blocking the keys below (protocol.md 7.7).
                 PromptOverlay(controller: controller)
-                NightClockOverlay(allowed: controller.prompts.current == nil && !showingSettings && !showingOverview,
+                NightClockOverlay(allowed: controller.prompts.current == nil && !showingSettings
+                                      && !showingOverview,
                                   lastTouch: $lastTouch)
             } else {
                 pairingPrompt.padding(32)
             }
         }
         // Follows the iPad or the choice in Settings (HIG: Dark Mode); the wallpaper changes with it.
-        .preferredColorScheme((DeckAppearance(rawValue: appearance) ?? .automatic).colorScheme)
+        .preferredColorScheme((DeckAppearance(rawValue: appearance) ?? .dark).colorScheme)
         // Any touch counts, without taking it from the key under the finger.
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in
             // A few seconds of precision is enough; fewer view updates while a fader moves.
@@ -753,7 +757,8 @@ struct PageDots: View {
         .frame(height: 28)
         .padding(.horizontal, 12)
         .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0.4) { onOverview?() }
+        // Above the dots' own taps, so a held dot opens the overview instead of its page.
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
         .opacity(visible.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
@@ -774,7 +779,7 @@ struct SettingsView: View {
     let onDone: () -> Void
     @State private var confirmForget = false
     @AppStorage(DeckSounds.enabledKey) private var soundsEnabled = true
-    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.automatic.rawValue
+    @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
 
     var body: some View {
         NavigationStack {
@@ -797,7 +802,7 @@ struct SettingsView: View {
                         ForEach(DeckAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
-                    Text("Otomatik, iPad'in açık ya da koyu modunu izler.")
+                    Text("Otomatik, iPad'in açık ya da koyu modunu izler. Varsayılan Koyu.")
                 }
                 Section {
                     Toggle("Sesler", isOn: $soundsEnabled)

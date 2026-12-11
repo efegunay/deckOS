@@ -340,8 +340,8 @@ Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönder
 - Uygulama açmayan tuşlar (config tuşları, dinamik sayfaların Geri/Daha/Öne getir/Çık/ekran/ses
   tuşları, Mixr fader'ları) eylem türüne göre sabit bir tablodan (`KeySymbols`) seçilen bir SF
   Symbol ikonu taşır: tablodaki renkle dolu yuvarlak (Denetim Merkezi düğmesi; medya pembe,
-  sistem gri, sayfa mavi) içinde beyaz sembol, 128×128 PNG. Renk de aynı sabit tablodan gelir,
-  yeni bilgi taşımaz. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
+  sistem gri, sayfa mavi) içinde beyaz sembol, 128×128 PNG. Renk aynı sabit tablodan gelir ve
+  yalnızca eylemin türünü (medya, sistem, sayfa) gösterir; config onu değiştiremez. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
   başlığın zaten söylediğinden fazlasını söylemez (ör. kilit tuşunda kilit simgesi; K1).
 
 ### 7.5 Dinamik sayfalar (Aşama 6)

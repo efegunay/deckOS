@@ -2,12 +2,13 @@ import DeckCore
 import SwiftUI
 import UIKit
 
-/// The iPadOS look (Apple HIG), dark like StandBy and the Lock Screen: a soft wallpaper,
+/// The iPadOS look (Apple HIG), dark like StandBy by default, light on request: a soft wallpaper,
 /// widget surfaces without borders or glows, system colours, SF Pro text styles that follow
 /// Dynamic Type. Display only: the remote still never knows what a control does (security.md K1).
 enum DeckStyle {
-    /// Widget surface (secondary system background in dark mode).
-    static let surface = Color(uiColor: .secondarySystemBackground)
+    /// Widget surface: #1C1C1E in dark mode, white in light mode so it stands off the pale
+    /// wallpaper like a widget.
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
     /// Laid over a surface while it is pressed.
     static let pressedOverlay = Color(uiColor: .systemFill)
     /// Empty part of a meter, ring or track.
