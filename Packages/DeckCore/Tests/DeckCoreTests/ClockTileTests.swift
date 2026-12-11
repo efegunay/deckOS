@@ -168,6 +168,17 @@ final class ClockTileSessionTests: XCTestCase {
         XCTAssertEqual(clockPatches(host.clearPrompt(p.promptID, reason: .cancelled)), [.set(ClockCard(summary: []))])
     }
 
+    func testAnsweringLowersTheCount() throws {
+        let core = makeCore()
+        let host = connect(core, paired(core))
+        let p = open(core)
+        _ = host.showPrompt(p, now: 0)
+        let frame = try WireCoding.encode(Envelope(.promptAnswer(PromptAnswerBody(promptID: p.promptID, allow: false))))
+        let out = host.receive(frame, now: 1)
+        XCTAssertTrue(out.contains { if case .promptAnswered = $0 { return true } else { return false } })
+        XCTAssertEqual(clockPatches(out), [.set(ClockCard(summary: []))])
+    }
+
     func testDeviceNotShownThePromptCountsNothing() {
         let core = makeCore()
         let host = connect(core, paired(core, flagged: false))
