@@ -721,7 +721,7 @@ kapatır. `hello`'dan sonraki hatalı istekler bağlantıyı kapatmaz.
 | `output.setMuted` | `{ "muted": bool }` | `{ "output" }` |
 | `devices.list` | `{}` ya da yok | `{ "devices": [ { "uid", "name" } ] }` |
 | `input.get` | `{}` ya da yok | `{ "input": { "name"?, "muted", "canMute", "held" } }` Sistem giriş cihazı (mikrofon). `held` = bas-konuş tutuşu sürüyor. |
-| `input.setMuted` | `{ "muted": bool, "holdSeconds"? }` | `{ "input" }`. `holdSeconds` yalnızca `muted: false` ile, 0 < h ≤ 10; varsa bas-konuş tutuşudur (aşağıda). |
+| `input.setMuted` | `{ "muted": bool, "holdSeconds"?, "holdID"? }` | `{ "input" }`. `holdSeconds` yalnızca `muted: false` ile, 0 < h ≤ 10; varsa bas-konuş tutuşudur (aşağıda). `holdID` yalnızca `holdSeconds` ile, negatif olmayan tamsayı: basışın kimliği. |
 | `subscribe` | `{ "topics": ["apps", "output", "devices", "input"] }` | `{ "topics" }`. Bilinmeyen konu `bad_message`. Sonrasında olaylar gelir. |
 
 Olaylar (Mixr → DeckHost, yalnızca abone olunan konular): `apps.changed { apps }`,
@@ -732,8 +732,20 @@ Bas-konuş tutuşu (`input.setMuted` + `holdSeconds`): Mixr mikrofonu açar ve `
 (0,5...10'a kırpılır) içinde aynı istemciden yeni bir tutuş gelmezse yeniden sessize alır.
 Tutuş, başladığı cihazı hatırlar: varsayılan giriş değişse de o cihazı sessize alır. Yenilemeler
 ne olursa olsun bir tutuş en fazla 60 s sürer; sonra mikrofon sessize alınır. İstemci bağlantısı
-kapanınca, Mac uykudan uyanınca ya da `holdSeconds`'suz bir `input.setMuted` gelince tutuş biter
-(kapanma ve uyanmada mikrofon sessize alınır).
+kapanınca, Mac uykudan uyanınca, tutuşun cihazı varsayılan giriş olmaktan çıkınca ya da
+`holdSeconds`'suz bir `input.setMuted` gelince tutuş biter (kapanma, uyanma ve cihaz değişikliğinde
+mikrofon sessize alınır).
+
+Biten bir tutuş aynı basışın gecikmiş yenilemeleriyle yeniden açılmaz ve 60 s sayacı baştan
+başlamaz. `holdID` basışı adlandırır: istemci her yeni basışta bağlantı içinde öncekilerden büyük
+bir `holdID` seçer, yenilemelerde aynısını gönderir. Mixr her bağlantı için gördüğü en büyük
+`holdID`'yi tutar; açık tutuşun `holdID`'siyle gelen istek yenilemedir, daha büyük `holdID` yeni
+basıştır, diğerleri (bitmiş bir basış) hiçbir şey açmaz ve hata vermeden güncel `input`'u döner.
+`holdID` göndermeyen eski istemcilerde uyanma, cihaz değişikliği ya da başka bir bağlantıdan veya
+Mixr'ın kendisinden gelen mutlak `input.setMuted` tutuşu bitirince, o bağlantının sonraki tutuş
+istekleri kendisi mutlak bir `input.setMuted` (tuş bırakma) gönderene kadar hiçbir şey açmaz. Eski
+istemcinin kendi bağlantısından gelen mutlak sessize alma tuş bırakmadan ayırt edilemez; bu durum
+yalnızca `holdID` ile korunur. Eski Mixr bilinmeyen `holdID` alanını yok sayar.
 
 - `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa `pid:<n>`).
   `appID` ve `outputUID` en fazla 512 bayt.
@@ -782,7 +794,9 @@ gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
 
 `mixr.input.talk` (bas-konuş): tuş `tap` taşımaz, `down` hemen gelir. Herhangi bir oturumda
 bu eylemin tuşu basılı olduğu sürece DeckHost her 1 s'de `input.setMuted {muted: false,
-holdSeconds: 3}` gönderir. Tuş `up`/`cancel` olunca, oturum kapanınca ya da yapılandırma tuşu
+holdSeconds: 3, holdID}` gönderir. `holdID` hiçbir oturumda tuş basılı değilken gelen ilk basışta bir
+artar; başka oturumların basışları aynı tutuşu sürdürür. Mixr bağlantısı tutuş sırasında koparsa
+DeckHost yeniden bağlansa da o basışı yenilemez; mikrofon için tuş yeniden basılmalıdır. Tuş `up`/`cancel` olunca, oturum kapanınca ya da yapılandırma tuşu
 kaldırınca, kapatınca ya da tuş başka bir nedenle çalışamaz olunca (izin, VPN) `input.setMuted
 {muted: true}` gönderir. Mac onayı (`confirmOnMac`) olan bir bas-konuş tuşu hiç çalışmaz (K8). Bağlantı ya da DeckHost giderse Mixr en geç
 3 s içinde kendisi sessize alır (K7).
@@ -877,3 +891,4 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | Pano: `claude.offMac` kutucuğu; Claude limitleri oturum yokken `claude -p /usage` ile (7.6, security.md 5.17). Yeni mesaj ya da alan yok. |
 | 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` tutuşu), `input` konusu (9.2); eylemler `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). Remote mesajı eklenmez. |
 | 2026-12-11 | 1 | Hızlı kopma tespiti ve yeniden bağlanma: remote 3 s'de `ping`, 10 s'de ölü, basışta yoklama (5.3); kısa etkin olmama bağlantıyı kapatmaz, bekleme tavanı 3 s, son adres önce (8). Yeni mesaj yok. |
+| 2026-12-11 | 1 | Mixr API: `input.setMuted`'a isteğe bağlı `holdID` (basış kimliği); biten tutuş eski yenilemelerle yeniden açılmaz, 60 s sayacı sıfırlanmaz; giriş cihazı değişikliği tutuşu bitirir (9.2, 9.4). Eski istemci ve eski Mixr ile uyumlu. |

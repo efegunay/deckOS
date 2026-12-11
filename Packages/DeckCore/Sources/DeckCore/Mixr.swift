@@ -121,7 +121,9 @@ public enum MixrRequest: Equatable, Sendable {
     case outputSetMuted(Bool)
     case inputGet
     /// `holdSeconds` only with `muted == false`: a push-to-talk lease (protocol.md 9.2).
-    case inputSetMuted(muted: Bool, holdSeconds: Double?)
+    /// `holdID` names the press: renewals repeat it, each new press sends a larger one, so a
+    /// press Mixr already ended never reopens the microphone (protocol.md 9.2, security.md 8).
+    case inputSetMuted(muted: Bool, holdSeconds: Double?, holdID: Int? = nil)
 
     public var type: String {
         switch self {
@@ -163,7 +165,7 @@ public enum MixrRequest: Equatable, Sendable {
     }
     private struct Volume: Encodable { var volume: Double }
     private struct Muted: Encodable { var muted: Bool }
-    private struct InputMuted: Encodable { var muted: Bool; var holdSeconds: Double? }
+    private struct InputMuted: Encodable { var muted: Bool; var holdSeconds: Double?; var holdID: Int? }
 
     /// One JSON object and a newline (protocol.md 9.1 framing).
     public func line(id: Int) -> Data {
@@ -184,12 +186,14 @@ public enum MixrRequest: Equatable, Sendable {
         case .appSetOutput(let appID, let uid): data = encode(AppOutput(appID: appID, outputUID: uid))
         case .outputSetVolume(let volume): data = encode(Volume(volume: Self.clamped(volume)))
         case .outputSetMuted(let muted): data = encode(Muted(muted: muted))
-        case .inputSetMuted(let muted, let hold):
+        case .inputSetMuted(let muted, let hold, let holdID):
             // A lease only opens the microphone and stays within Mixr's 0 < h <= 10.
             let lease = muted ? nil : hold.map {
                 min(10, max(0.5, $0.isFinite ? $0 : MixrAPI.talkLeaseSeconds))
             }
-            data = encode(InputMuted(muted: muted, holdSeconds: lease))
+            // A press id goes only with a lease and is never negative (protocol.md 9.2).
+            let press = lease == nil ? nil : holdID.map { max(0, $0) }
+            data = encode(InputMuted(muted: muted, holdSeconds: lease, holdID: press))
         }
         data.append(0x0A)
         return data
