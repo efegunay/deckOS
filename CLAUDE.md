@@ -56,6 +56,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   (obs-websocket on 127.0.0.1, OBS password in the Keychain, security.md 5.12); `DeckCore/MIDIOSC.swift`,
   `Apps/DeckHost/OutputSender.swift` (CoreMIDI source, OSC UDP only to local addresses, held notes, security.md 5.13); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
+- `DeckCore/LayoutVariants.swift` (per-screen page layouts sent to remotes; display only, protocol.md 7.1, K1).
 - `DeckCore/Dynamic.swift`, `DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`:
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
 - `DeckCore/Dashboard.swift`, `Apps/DeckHost/ClaudeUsageMonitor.swift` (untrusted status line files,

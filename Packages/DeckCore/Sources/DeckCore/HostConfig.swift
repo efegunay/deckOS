@@ -107,15 +107,20 @@ public struct PageConfig: Codable, Equatable, Sendable {
     /// A page whose controls the host generates from the Mac's state (protocol.md 7.5). Such a
     /// page has no `controls` of its own.
     public var dynamic: DynamicPageKind?
+    /// The page's own layouts for iPad portrait and iPhone (config.md "Layouts",
+    /// LayoutVariants.swift); a variant left out is drawn automatically. Empty: all automatic.
+    public var layouts: [LayoutVariant: [String: VariantSlot]]
 
-    public init(pageID: String, title: String, controls: [ControlConfig], dynamic: DynamicPageKind? = nil) {
+    public init(pageID: String, title: String, controls: [ControlConfig], dynamic: DynamicPageKind? = nil,
+                layouts: [LayoutVariant: [String: VariantSlot]] = [:]) {
         self.pageID = pageID
         self.title = title
         self.controls = controls
         self.dynamic = dynamic
+        self.layouts = layouts
     }
 
-    private enum CodingKeys: String, CodingKey { case pageID, title, controls, dynamic }
+    private enum CodingKeys: String, CodingKey { case pageID, title, controls, dynamic, layouts }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,7 +130,8 @@ public struct PageConfig: Codable, Equatable, Sendable {
             ? try c.decode([ControlConfig].self, forKey: .controls)
             : try c.decodeIfPresent([ControlConfig].self, forKey: .controls) ?? []
         self.init(pageID: try c.decode(String.self, forKey: .pageID),
-                  title: try c.decode(String.self, forKey: .title), controls: controls, dynamic: dynamic)
+                  title: try c.decode(String.self, forKey: .title), controls: controls, dynamic: dynamic,
+                  layouts: try c.decodeIfPresent([LayoutVariant: [String: VariantSlot]].self, forKey: .layouts) ?? [:])
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -134,6 +140,7 @@ public struct PageConfig: Codable, Equatable, Sendable {
         try c.encode(title, forKey: .title)
         try c.encode(controls, forKey: .controls)
         try c.encodeIfPresent(dynamic, forKey: .dynamic)
+        if !layouts.isEmpty { try c.encode(layouts, forKey: .layouts) }
     }
 }
 
@@ -244,6 +251,9 @@ public enum ConfigError: Error, Equatable, Sendable {
     case invalidStack(pageID: String, stack: String)
     /// `push` and `vpn` need `"show": "push"` and a valid name (security.md 5.11).
     case invalidPush(controlID: String)
+    /// A page layout for iPad portrait or iPhone names an unknown control, leaves its grid, overlaps,
+    /// splits a smart stack, or is on a dynamic page (config.md "Layouts").
+    case invalidLayout(pageID: String, controlID: String?)
 }
 
 extension HostConfig {
@@ -330,6 +340,7 @@ extension HostConfig {
             if let bad = SmartStack.invalidStack(in: page.controls.map(\.layout)) {
                 throw ConfigError.invalidStack(pageID: page.pageID, stack: bad)
             }
+            try page.validateLayouts()
         }
     }
 
@@ -369,7 +380,7 @@ extension HostConfig {
         var pageLayouts = pages.map { page in
             PageLayout(pageID: page.pageID, title: page.title,
                        controls: page.dynamic.map { DynamicLayout.controls($0, grid: grid) }
-                           ?? page.controls.map(\.layout))
+                           ?? page.controlLayouts)
         }
         for kind in DynamicPageKind.allCases where pages.contains(where: { $0.dynamic == kind }) {
             pageLayouts.append(DynamicLayout.menuPage(kind, grid: grid))

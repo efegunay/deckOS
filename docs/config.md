@@ -83,6 +83,43 @@ In an imported configuration, `allowScripts`, `allowVPN`, `allowScriptsOverVPN` 
 - When the configuration is reloaded the iPad stays on the same page; if the page was deleted it
   returns to the first page.
 
+### Layouts for iPad portrait and iPhone (`layouts`)
+
+`col`, `row`, `colSpan` and `rowSpan` are the iPad landscape layout (5 × 3), the base. A page can
+also give its own layout for three other screens; a screen it leaves out is drawn automatically, as
+before (iPhone portrait: a Home Screen-like column in the base order; iPad portrait and iPhone
+landscape: the base grid as it is).
+
+| Layout | Grid |
+|---|---|
+| `padPortrait` | 3 columns × 5 rows |
+| `phonePortrait` | 4 columns × 6 rows (like the Home Screen) |
+| `phoneLandscape` | 5 columns × 3 rows |
+
+```json
+{ "pageID": "deck", "title": "Deck", "controls": [ … ],
+  "layouts": {
+    "phonePortrait": {
+      "spotify": { "col": 0, "row": 0 },
+      "playing": { "col": 0, "row": 2, "colSpan": 4, "rowSpan": 2 },
+      "lock": { "hidden": true }
+    }
+  } }
+```
+
+- Each entry gives a control's place in that layout (`colSpan`/`rowSpan` default to 1), or
+  `{ "hidden": true }` to leave it out of that layout only. The control stays on the page
+  everywhere else.
+- A control the layout does not name (for example, a key added later) goes to the first free place
+  in the base reading order (row, then column), with its base size cut to fit the grid. If there is
+  no room, it is hidden in that layout.
+- The configuration is invalid if an entry names a control that is not on the page, leaves the
+  grid, or overlaps another control. It is also invalid if the members of a smart stack are not
+  all at the same place (or all hidden, or all left out), if the layout name is unknown, or if
+  `layouts` is on a dynamic page.
+- Hiding only changes what is drawn. It is not a permission: the key works the same way
+  (security.md K1).
+
 ### Automatic Pages (`autoPages`)
 
 Rules that take the iPad to a page when something happens on the Mac. The rules exist only in this
