@@ -34,6 +34,15 @@ public enum PhoneLayout {
         case card(String, rows: Int)
         /// Two half-width cards side by side (the second may be missing); `rows` (1...2).
         case pair(String, String?, rows: Int)
+
+        /// The first control's ID: stable while other blocks come and go, so a held key keeps
+        /// its view (K7).
+        public var id: String {
+            switch self {
+            case .icons(let ids): return ids.first ?? ""
+            case .card(let id, _), .pair(let id, _, _): return id
+            }
+        }
     }
 
     /// Icons per row, like the iPhone Home Screen.
@@ -64,7 +73,8 @@ public enum PhoneLayout {
 
         for item in sorted where seen.insert(item.slot).inserted {
             let w = max(item.slot.colSpan, 1), h = max(item.slot.rowSpan, 1)
-            if item.isIcon && item.kind == .key {
+            // A full-width card (a smart stack led by a plain key) is never an icon.
+            if item.isIcon && item.kind == .key && !item.prefersFull {
                 flushHalf()
                 icons.append(item.controlID)
                 continue

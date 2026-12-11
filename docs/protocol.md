@@ -293,12 +293,14 @@ change). It replaces the remote's entire view.
 - `controls[].tap`: optional; if `true`, the key's action is one-shot and the remote may
   classify the touch before sending (6.1 "Tap"). It does not say what the action is.
 
-**Compact remotes.** An iPhone in portrait or a narrow iPad window (compact width, regular height) is too narrow for the 5 × 3
-grid, so the remote redraws each page in four columns (`DeckCore/CompactGrid.swift`): controls in
-reading order (row, then column), each at the first free place that fits; one at least three columns
-wide takes the full width; a one-column key or tile three or more rows tall becomes full width and
-two rows tall; a fader keeps its shape; a smart stack keeps one shared slot. Only where a control is
-drawn changes: inputs carry the same `controlID`s and nothing new is sent (security.md K1). In
+**Compact remotes.** An iPhone in portrait draws each page as a scrolling column, like the iOS Home
+Screen (`DeckCore/PhoneLayout.swift`): controls in reading order (row, then column); runs of plain keys
+become app-style icons, four to a row; a card at least three columns wide, a one-column list three or
+more rows tall, Now Playing, clock, weather, calendar, session lists and smart stacks take the full
+width; other tiles and faders go two to a row. Keys in the column classify the touch first (6.1
+"Tap"), so a scroll that starts on a key sends nothing. A narrow iPad window (compact width, regular
+height) instead reflows the grid into four columns (`DeckCore/CompactGrid.swift`). Only where a control
+is drawn changes: inputs carry the same `controlID`s and nothing new is sent (security.md K1). In
 landscape the iPhone draws the host's grid as it is.
 
 ### 7.2 `state.patch`
@@ -901,5 +903,6 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` hold), `input` topic (9.2); actions `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). No remote message is added. |
 | 2026-12-11 | 1 | Fast drop detection and reconnecting: the remote pings at 3 s, dead at 10 s, probe on press (5.3); briefly becoming inactive does not close the connection, wait cap 3 s, last address first (8). No new messages. |
 | 2026-12-11 | 1 | iPhone remote: portrait reflow into four columns (7.1 "Compact remotes"). No new messages or fields. |
+| 2026-12-11 | 1 | iPhone portrait drawn as a Home Screen-like column; keys there classify touches (7.1 "Compact remotes"). No new messages or fields. |
 | 2026-12-11 | 1 | Mixr API: optional `holdID` (press id) on `input.setMuted`; an ended hold is not reopened by old renewals, the 60 s counter does not reset; an input device change ends the hold (9.2, 9.4). Compatible with old clients and old Mixr. |
 | 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |

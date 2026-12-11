@@ -561,8 +561,9 @@ struct ContentView: View {
                 pairingCodeView(code)
             } else if controller.record != nil {
                 VStack(spacing: DeckStyle.isPhone ? 8 : 14) {
-                    // The iPhone in portrait has the page title inside its scrolling column.
-                    if !phonePortrait {
+                    // The iPhone in portrait has the page title inside its scrolling column, but
+                    // keeps this bar (and Settings) while there is no page or no connection.
+                    if !phonePortrait || controller.view == nil || !controller.connected {
                         DeckTopBar(controller: controller) { showingSettings = true }
                     }
                     DeckGrid(controller: controller) { showingSettings = true }
@@ -945,13 +946,16 @@ struct DeckGrid: View {
             let card = s?.media != nil || s?.clock != nil || s?.calendar != nil || s?.weather != nil
             return PhoneLayout.Item(controlID: c.controlID, kind: c.kind,
                                     slot: GridSlot(col: c.col, row: c.row, colSpan: c.colSpan, rowSpan: c.rowSpan),
-                                    isIcon: !card && s?.subtitle == nil,
+                                    isIcon: stackOf[c.controlID] == nil && !card && s?.subtitle == nil,
                                     prefersFull: stackOf[c.controlID] != nil || card || s?.rows != nil)
         })
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
-                PhoneHeader(controller: controller, onSettings: onSettings)
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                // Disconnected, the top bar above takes over (its gear stays tappable).
+                if controller.connected {
+                    PhoneHeader(controller: controller, onSettings: onSettings)
+                }
+                ForEach(blocks, id: \.id) { block in
                     phoneBlock(block, byID, view, page, stackOf)
                 }
             }
@@ -976,7 +980,9 @@ struct DeckGrid: View {
                                      count: PhoneLayout.iconColumns),
                       spacing: 14) {
                 ForEach(ids.compactMap { byID[$0] }, id: \.controlID) { control in
-                    controlView(control, GridSlot(col: 0, row: 0), view)
+                    // Every key in the scrolling column classifies its touch first (6.1 "Tap"):
+                    // a scroll that starts on it sends nothing, a hold still sends `down`.
+                    controlView(control, GridSlot(col: 0, row: 0), view, classify: true)
                         .frame(height: PhoneMetrics.iconCell)
                 }
             }
@@ -1019,7 +1025,7 @@ struct DeckGrid: View {
     /// One control as drawn in the grid (also the members of a smart stack).
     @ViewBuilder
     private func controlView(_ control: ControlLayout, _ slot: GridSlot,
-                             _ view: RemoteViewState) -> some View {
+                             _ view: RemoteViewState, classify: Bool = false) -> some View {
         let state = view.states[control.controlID]
         let enabled = controller.connected && (state?.enabled ?? false)
         let icon = state?.iconHash.flatMap { controller.icons[$0] }
@@ -1058,7 +1064,7 @@ struct DeckGrid: View {
                          onRowInfo: enabled ? nil : showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                        enabled: enabled, tap: control.tap == true,
+                        enabled: enabled, tap: classify || control.tap == true,
                         onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
                         onCancel: { controller.press(control.controlID, .cancel) },
@@ -1115,7 +1121,6 @@ struct PhoneHeader: View {
                     .accessibilityAddTraits(.isHeader)
                 StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                            connected: controller.connected)
-                    .font(.footnote)
             }
             Spacer(minLength: 8)
             if controller.pagePinAvailable && controller.connected {
@@ -1123,15 +1128,16 @@ struct PhoneHeader: View {
                 Button { controller.setPagePinned(!controller.pagePinned) } label: {
                     Image(systemName: controller.pagePinned ? "pin.fill" : "pin")
                         .foregroundStyle(controller.pagePinned ? DeckStyle.accent : DeckStyle.secondaryText)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Stay on This Page")
                 .accessibilityValue(controller.pagePinned ? "On" : "Off")
+                .accessibilityHint("The Mac does not move the iPad to another page by itself")
             }
             Button(action: onSettings) {
                 Image(systemName: "gearshape.fill")
                     .foregroundStyle(DeckStyle.secondaryText)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("Settings")
         }

@@ -65,4 +65,13 @@ final class PhoneLayoutTests: XCTestCase {
         let rotary = PhoneLayout.Item(controlID: "r", kind: .rotary, slot: GridSlot(col: 0, row: 0), isIcon: true)
         XCTAssertEqual(PhoneLayout.blocks([rotary]), [.pair("r", nil, rows: 1)])
     }
+
+    func testPrefersFullBeatsIconAndBlockIDs() {
+        let stackLead = PhoneLayout.Item(controlID: "s", kind: .key,
+                                         slot: GridSlot(col: 3, row: 0, colSpan: 2, rowSpan: 2),
+                                         isIcon: true, prefersFull: true)
+        let blocks = PhoneLayout.blocks([key("a", 0, 0), stackLead, key("b", 0, 1), card("t", 1, 1)])
+        XCTAssertEqual(blocks, [.icons(["a"]), .card("s", rows: 2), .icons(["b"]), .pair("t", nil, rows: 1)])
+        XCTAssertEqual(blocks.map(\.id), ["a", "s", "b", "t"])
+    }
 }
