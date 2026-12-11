@@ -838,18 +838,32 @@ final class ConnectionDriver {
                     self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
                 }
             case .claudeReply(let channelID, let text, let controlID, let inputID):
-                // Only "sent" or "failed" and the controlID are logged, never the text or folder
-                // (security.md 5.16). Success means the helper got it; channels have no ack.
-                if sendClaudeReply(channelID, text) {
-                    log.notice("claude.reply sent: \(controlID, privacy: .public)")
-                } else {
-                    log.error("claude.reply failed: \(controlID, privacy: .public)")
-                    perform(session?.actionFailed(inputID: inputID) ?? [])
+                guard let control = core.config.control(id: controlID), control.confirmOnMac else {
+                    sendReply(channelID, text, controlID, inputID)
+                    continue
+                }
+                // "Confirm on Mac" (K8): sent only after "Run"; a changed key or a lost device
+                // mark in the meantime sends nothing (protocol.md 6.4, security.md 5.16).
+                ConfirmPrompt.ask(title: control.title ?? "Claude'a cevap") { [weak self] ok in
+                    guard let self, ok, let session = self.session, session.canReplyToClaude,
+                          self.core.config.control(id: controlID)?.action == control.action else { return }
+                    self.sendReply(channelID, text, controlID, inputID)
                 }
             case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered, .claudeTargetChanged:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
             }
+        }
+    }
+
+    /// Only "sent" or "failed" and the controlID are logged, never the text or folder
+    /// (security.md 5.16). Success means the helper got it; channels have no ack.
+    private func sendReply(_ channelID: Int, _ text: String, _ controlID: String, _ inputID: Int?) {
+        if sendClaudeReply(channelID, text) {
+            log.notice("claude.reply sent: \(controlID, privacy: .public)")
+        } else {
+            log.error("claude.reply failed: \(controlID, privacy: .public)")
+            perform(session?.actionFailed(inputID: inputID) ?? [])
         }
     }
 

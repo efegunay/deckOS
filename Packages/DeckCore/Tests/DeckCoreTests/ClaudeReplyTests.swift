@@ -58,8 +58,12 @@ final class ClaudeReplyTests: XCTestCase {
         XCTAssertThrowsError(try HostConfig(pages: [PageConfig(pageID: "p", title: "P", controls: [
             ControlConfig(controlID: "r", kind: .key, col: 0, row: 0, action: .claudeReply(text: "a\u{202E}")),
         ])]).validate(grid: Grid(columns: 5, rows: 3)))
-        // No tile and no "confirm on Mac" on a Claude key: the press never reaches the runner.
+        // No tile on a Claude key: it shows the target. "Confirm on Mac" stays allowed (K8).
         XCTAssertThrowsError(try HostConfig(pages: [PageConfig(pageID: "p", title: "P", controls: [
+            ControlConfig(controlID: "r", kind: .key, col: 0, row: 0, action: .claudeReply(text: "a"),
+                          show: .claudeSessions),
+        ])]).validate(grid: Grid(columns: 5, rows: 3)))
+        XCTAssertNoThrow(try HostConfig(pages: [PageConfig(pageID: "p", title: "P", controls: [
             ControlConfig(controlID: "r", kind: .key, col: 0, row: 0, action: .claudeReply(text: "a"),
                           confirmOnMac: true),
         ])]).validate(grid: Grid(columns: 5, rows: 3)))

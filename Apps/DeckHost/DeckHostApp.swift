@@ -413,9 +413,12 @@ final class HostController: ObservableObject {
             + "alias claude-deck='claude --dangerously-load-development-channels server:deckos'\n"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(lines, forType: .string)
-        claudeChannelNote = "Komutlar panoya kopyalandı: Terminal'de çalıştır, alias'ı ~/.zshrc'ye ekle."
+        let note = "Komutlar panoya kopyalandı: Terminal'de çalıştır, alias'ı ~/.zshrc'ye ekle."
+        claudeChannelNote = note
         // The note gives way to the live state (sessions, errors) after a while.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.claudeChannelNote = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            if self?.claudeChannelNote == note { self?.claudeChannelNote = nil }
+        }
     }
 
     func openAutomationSettings() {

@@ -373,8 +373,8 @@ geçirir; varsayılan hedef en son açılan oturumdur.
 - Claude çalışıyorsa mesaj tur bitince okunur. Cevap bir izin sorusunu cevaplamaz; onlar için
   izin kartı var (security.md 5.5). Basış "gönderildi" demektir, Claude'un okuduğunu değil.
 - İçe aktarılan yapılandırmada kapalı gelir.
-- Bu iki tuşta `show` ve `"confirmOnMac": true` kullanılamaz (yapılandırma yüklenmez): tuş hedef
-  oturumu göstermeli, onayı Mac'te değil tuşun hedefinde görürsün.
+- Bu iki tuşta `show` kullanılamaz (yapılandırma yüklenmez): tuş hedef oturumu gösterir.
+  `"confirmOnMac": true` ile cevap Mac'te "Çalıştır" denince gider (K8).
 
 ## Mixr eylemleri (Aşama 4)
 

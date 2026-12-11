@@ -300,9 +300,8 @@ extension HostConfig {
                     guard action.hasValidFields else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
-                    // A Claude key shows its target and is sent by the host, not the action runner:
-                    // no tile on it, and no "confirm on Mac" that would be skipped (security.md 5.16).
-                    if action.isClaudeChannel, control.show != nil || control.confirmOnMac {
+                    // A Claude key shows its target, so no tile on it (security.md 5.16).
+                    if action.isClaudeChannel, control.show != nil {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {
