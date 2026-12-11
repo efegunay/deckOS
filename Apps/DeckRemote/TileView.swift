@@ -119,11 +119,14 @@ struct TileView: View {
         }
     }
 
-    /// A first line without a number ("Waiting for data", "No active sessions") is a state, not
-    /// a value: drawn like ContentUnavailableView, small and grey under the title, never as large
-    /// text (HIG: Empty states).
+    /// The host's "no data yet" lines (DeckCore Dashboard, SystemStats, TopApps, ClaudePlanUsage):
+    /// a state, not a value, so drawn like ContentUnavailableView, small and grey under the
+    /// title, never as large text (HIG: Empty states). Other text values stay as they are.
+    private static let stateTexts: Set<String> = ["Waiting for data", "No active sessions", "No sessions",
+                                                  "No data"]
+
     private var isStateText: Bool {
-        value == nil && !lines.main.isEmpty && !lines.main.contains(where: \.isNumber)
+        value == nil && Self.stateTexts.contains(lines.main)
     }
 
     /// Title, then the state text centred and grey with a symbol.

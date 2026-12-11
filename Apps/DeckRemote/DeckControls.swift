@@ -353,8 +353,11 @@ struct FaderView: View {
     /// iPhone column: always the row with the iOS slider.
     var horizontal = false
     @State private var dragValue: Double?
+    /// Where the row's slider track is (in the row), for drags that start anywhere on the row.
+    @State private var track = CGRect(x: 0, y: 0, width: 1, height: 1)
 
     private static let radius: CGFloat = 28
+    private static let rowSpace = "faderRow"
     /// VoiceOver swipe up/down step.
     private static let accessibilityStep = 0.05
     private static let knob: CGFloat = 28
@@ -363,21 +366,21 @@ struct FaderView: View {
         let shown = dragValue ?? value ?? 0
         let hasValue = value != nil || dragValue != nil
         GeometryReader { geo in
+            // Each look ends a drag in progress when it goes away (rotation, Split View), so
+            // switching looks mid-drag still sends `end` (6.2, 6.4).
             if horizontal || geo.size.width > geo.size.height * 1.6 {
                 row(shown: shown, hasValue: hasValue)
+                    .onDisappear(perform: finishDrag)
             } else {
                 plate(shown: shown, hasValue: hasValue, size: geo.size)
+                    .onDisappear(perform: finishDrag)
             }
         }
         .opacity(enabled || dragValue != nil ? 1 : 0.5)
         .sensoryFeedback(.selection, trigger: dragValue == nil)
         .allowsHitTesting(enabled || dragValue != nil)
-        .onDisappear {
-            // Left the screen mid-drag (page change): finish with the last value (6.2, 6.4).
-            guard let v = dragValue else { return }
-            dragValue = nil
-            onChange(.end, v)
-        }
+        // Left the screen mid-drag (page change): finish with the last value (6.2, 6.4).
+        .onDisappear(perform: finishDrag)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
         .accessibilityValue(hasValue ? "\(Int((shown * 100).rounded()))%" : "")
@@ -390,7 +393,13 @@ struct FaderView: View {
         }
     }
 
-    /// The finger's position as the value: `position` maps the touch to 0...1.
+    private func finishDrag() {
+        guard let v = dragValue else { return }
+        dragValue = nil
+        onChange(.end, v)
+    }
+
+    /// The finger's position as the value: `position` maps the local touch point to 0...1.
     private func drag(_ position: @escaping (CGPoint) -> Double) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { g in
@@ -434,7 +443,9 @@ struct FaderView: View {
         .gesture(drag { level($0.y, height: h) })
     }
 
-    /// iOS Settings row: icon, name, the standard slider, the value.
+    /// iOS Settings row: icon, name, the standard slider, the value. A drag anywhere on the row
+    /// moves the knob to the finger's x on the track, so a swipe that starts on the name is the
+    /// fader's, not a page swipe.
     private func row(shown: Double, hasValue: Bool) -> some View {
         HStack(spacing: 12) {
             Group {
@@ -466,14 +477,14 @@ struct FaderView: View {
                 }
             }
             .frame(minWidth: 56, maxWidth: 120, alignment: .leading)
-            GeometryReader { track in
-                let w = max(track.size.width, Self.knob)
+            GeometryReader { trackGeo in
+                let w = max(trackGeo.size.width, Self.knob)
                 let x = hasValue ? (w - Self.knob) * shown : 0
                 ZStack(alignment: .leading) {
                     Capsule().fill(DeckStyle.well).frame(height: 4)
                     Capsule()
                         .fill(enabled ? DeckStyle.accent : Color(uiColor: .systemGray3))
-                        .frame(width: x + Self.knob / 2, height: 4)
+                        .frame(width: hasValue ? x + Self.knob / 2 : 0, height: 4)
                     if hasValue {
                         Circle()
                             .fill(Color.white)
@@ -483,8 +494,8 @@ struct FaderView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(drag { across($0.x - Self.knob / 2, width: w - Self.knob) })
+                .onAppear { track = trackGeo.frame(in: .named(Self.rowSpace)) }
+                .onChange(of: trackGeo.frame(in: .named(Self.rowSpace))) { _, new in track = new }
             }
             if hasValue {
                 Text("\(Int((shown * 100).rounded()))%")
@@ -499,6 +510,11 @@ struct FaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
             .fill(DeckStyle.surface))
+        .coordinateSpace(name: Self.rowSpace)
+        .contentShape(Rectangle())
+        .gesture(drag {
+            across($0.x - track.minX - Self.knob / 2, width: max(track.width, Self.knob) - Self.knob)
+        })
     }
 
     private func labels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {

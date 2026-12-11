@@ -563,10 +563,6 @@ struct ContentView: View {
                 VStack(spacing: DeckStyle.isPhone ? 8 : 16) {
                     // iPad: the pages as a tab bar at the top, like iPadOS 18 apps (HIG: Tab
                     // bars). A tab only asks the Mac for the page (page.request, protocol.md 7.3).
-                    if !DeckStyle.isPhone, let layout = controller.view?.layout {
-                        PageTabBar(layout: layout,
-                                   onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) })
-                    }
                     // The iPhone in portrait has the page title inside its scrolling column, but
                     // keeps this bar (and Settings) while there is no page or no connection.
                     if !phonePortrait || controller.view == nil || !controller.connected {
@@ -587,6 +583,16 @@ struct ContentView: View {
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
                 .simultaneousGesture(pageSwipe)
+                // iPad: the pages as a tab bar at the top, like iPadOS 18 apps (HIG: Tab bars).
+                // A tab only asks the Mac for the page (page.request, protocol.md 7.3). Outside
+                // the swipe above, so scrolling a long tab bar never turns the page.
+                .safeAreaInset(edge: .top, spacing: 12) {
+                    if !DeckStyle.isPhone, let layout = controller.view?.layout {
+                        PageTabBar(layout: layout,
+                                   onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) })
+                            .padding(.horizontal, 32)
+                    }
+                }
                 .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
                 .padding(.top, DeckStyle.isPhone ? 0 : 6)
                 .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
@@ -787,6 +793,7 @@ struct DeckMenuButton: View {
                                      set: { controller.setPagePinned($0) })) {
                     Label("Stay on This Page", systemImage: "pin")
                 }
+                .accessibilityHint("The Mac does not move this device to another page by itself")
             }
             if controller.connected, controller.view != nil {
                 Button(action: onOverview) {
@@ -843,17 +850,18 @@ struct PageTabBar: View {
                         .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
                         .lineLimit(1)
                         .padding(.horizontal, 16)
-                        .frame(minHeight: 36)
-                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
+                        // HIG: at least a 44 pt tall target.
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear)
+                            .padding(.vertical, 4))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(.horizontal, 4)
         .background(.regularMaterial, in: Capsule())
-        .padding(.top, 4)
     }
 }
 

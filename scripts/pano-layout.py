@@ -279,11 +279,23 @@ def arrange(config):
     new_pages[0]["controls"] += dock
     for page in new_pages:
         pid = page["pageID"]
-        if pid in own_layouts:
-            page["layouts"] = own_layouts[pid]
+        default = PANO_LAYOUTS.get(pid)
+        own = own_layouts.get(pid)
+        if own is not None and own != default:
+            # The user's own layout (Mac page editor), minus controls this run removed, so the
+            # host does not refuse the file (docs/config.md "Layouts").
+            ids = {c.get("controlID") for c in page["controls"]}
+            kept = {}
+            for name, slots in own.items():
+                if not isinstance(slots, dict):
+                    continue
+                kept[name] = {cid: slot for cid, slot in slots.items() if cid in ids}
+                for cid in sorted(set(slots) - ids):
+                    report.append("removed: %s from your %s layout on %s" % (cid, name, pid))
+            page["layouts"] = kept
             report.append("kept: your own layouts on %s" % pid)
-        elif pid in PANO_LAYOUTS:
-            page["layouts"] = json.loads(json.dumps(PANO_LAYOUTS[pid]))
+        elif default is not None:
+            page["layouts"] = json.loads(json.dumps(default))
     new_pages += ([deck] if deck is not None else []) + others + dynamic
     config["pages"] = new_pages
 

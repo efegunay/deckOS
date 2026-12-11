@@ -98,7 +98,7 @@ private struct PromptCard: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Allow in Claude Code?")
+                Text(item.allowShown ? "Allow in Claude Code?" : "Claude Code Request")
                     .font(.headline)
                     .foregroundStyle(DeckStyle.text)
                     .lineLimit(1)
@@ -122,11 +122,12 @@ private struct PromptCard: View {
         }
     }
 
-    /// Full-size buttons (HIG: Buttons): Allow, the prominent one, first; Deny under it on a
-    /// bottom sheet, beside it on a form sheet.
+    /// Full-size buttons (HIG: Buttons): on a form sheet Deny leading and Allow, the prominent
+    /// one, trailing; on a bottom sheet Allow on top and Deny under it.
     private func buttons(now: Double) -> some View {
         let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
+            if !stacked { deny }
             if item.allowShown {
                 Button(action: onAllow) {
                     Text("Allow")
@@ -136,14 +137,19 @@ private struct PromptCard: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!queue.allowEnabled(now: now))
             }
-            Button(role: .destructive, action: onDeny) {
-                Text("Deny")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(.bordered)
+            if stacked { deny }
         }
         .controlSize(.large)
+    }
+
+    /// Always offered (protocol.md 7.7).
+    private var deny: some View {
+        Button(role: .destructive, action: onDeny) {
+            Text("Deny")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.bordered)
     }
 
     /// Plain text, every line forced left to right (a leading U+200E per line; the host already
