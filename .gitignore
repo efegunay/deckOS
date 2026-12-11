@@ -8,3 +8,4 @@ Apps/*/Info.plist
 DerivedData/
 xcuserdata/
 Apps/*/*.entitlements
+build/

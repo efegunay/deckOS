@@ -1,18 +1,23 @@
 #!/bin/bash
-# Build DeckHost (the deckOS Mac app) in Release and install it to /Applications, so it runs
-# without Xcode. Run the same command again to update.
+# Build DeckHost (the deckOS Mac app), sign it with Developer ID, notarize it and install it to
+# /Applications, so it runs without Xcode. Run the same command again to update.
 #
-#   ./scripts/install-host.sh            build this clone as it is
-#   ./scripts/install-host.sh --update   first switch to main and pull (clean tree only)
+#   ./scripts/install-host.sh                 build this clone as it is
+#   ./scripts/install-host.sh --update        first switch to main and pull (clean tree only),
+#                                             then run the updated script
+#   ./scripts/install-host.sh --skip-notarize sign and install, but no notarization and no .dmg
+#   ./scripts/install-host.sh --new-identity  allow replacing a copy signed another way (once,
+#                                             when moving from an Apple Development build)
 #
-# Needs macOS 14.2+, Xcode 16+ (signed in to your Apple account: Xcode > Settings > Accounts)
-# and XcodeGen (brew install xcodegen).
+# Needs macOS 14.2+, Xcode 16+ signed in to the team's paid Apple account (Xcode > Settings >
+# Accounts), the "Developer ID Application" certificate in the login Keychain, XcodeGen
+# (brew install xcodegen) and, for notarization, a notarytool profile (see docs/release.md).
 #
-# Signing: the same team and "Apple Development" identity as an Xcode Run (project.yml
-# DEVELOPMENT_TEAM; override with DECKOS_TEAM=XXXXXXXXXX). The installed copy then has the same
-# code identity as the Xcode build, so macOS keeps its Keychain access (the host key, so the
-# paired iPad keeps working; security.md 4.1, 6) and its Accessibility permission.
-# Set DECKOS_INSTALL_DIR to install somewhere else (e.g. ~/Applications).
+# Signing (security.md 4.1, 14): Developer ID with the team in project.yml (override with
+# DECKOS_TEAM=XXXXXXXXXX). The host key lives in the data protection Keychain under the team's
+# keychain access group, so every later build of this team, Xcode Run included, finds the same
+# key and the paired iPad keeps working. Notary profile name: DECKOS_NOTARY_PROFILE (default
+# deckos-notary). Set DECKOS_INSTALL_DIR to install somewhere else (e.g. ~/Applications).
 set -euo pipefail
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -20,12 +25,18 @@ warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 update=0
+notarize=1
+new_identity=0
+rest=()
 for arg in "$@"; do
     case "$arg" in
-        --update) update=1 ;;
-        -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --update) update=1; continue ;;
+        --skip-notarize) notarize=0 ;;
+        --new-identity) new_identity=1 ;;
+        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $arg (see --help)" ;;
     esac
+    rest+=("$arg")
 done
 
 INSTALL_DIR="${DECKOS_INSTALL_DIR:-/Applications}"
@@ -34,6 +45,8 @@ case "$INSTALL_DIR" in
     *) die "DECKOS_INSTALL_DIR must be an absolute path (got: $INSTALL_DIR)." ;;
 esac
 APP_NAME="DeckHost"
+BUNDLE_ID="com.efegunay.deckos.host"
+NOTARY_PROFILE="${DECKOS_NOTARY_PROFILE:-deckos-notary}"
 
 [ "$(uname)" = "Darwin" ] || die "DeckHost is a macOS app; run this on a Mac."
 
@@ -63,18 +76,52 @@ if [ "$update" -eq 1 ]; then
     git fetch --quiet origin main
     git switch --quiet main
     git merge --quiet --ff-only origin/main || die "main has local commits; update it by hand."
+    # bash keeps reading the old copy of this file: run the pulled one instead.
+    exec "$root/scripts/install-host.sh" "${rest[@]+"${rest[@]}"}"
 fi
 branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || echo '?')"
 commit="$(git rev-parse --short HEAD 2> /dev/null || echo '?')"
 [ "$branch" = "main" ] || warn "building branch '$branch', not main (use --update for main)."
 
+target="$INSTALL_DIR/$APP_NAME.app"
+# Another code identity than the installed copy loses its macOS permissions, and a copy from
+# before Developer ID (login Keychain) also its host key: the iPad must pair once again.
+# Checked here first (cheap) and again on the built app below.
+if [ -d "$target" ] && [ "$new_identity" -eq 0 ]; then
+    installed="$(codesign -dvv "$target" 2>&1 || true)"
+    case "$(printf '%s\n' "$installed" | awk -F= '/^Authority=/{print $2; exit}')" in
+        "Developer ID Application:"*) ;;
+        *) die "The installed DeckHost is not signed with Developer ID (an older build).
+macOS treats the new copy as another app. Once, when moving to Developer ID, this is expected:
+the iPad pairs again and macOS asks for permissions again (docs/release.md). To go on, run:
+  $root/scripts/install-host.sh --new-identity" ;;
+    esac
+fi
+
 team_args=()
 if [ -n "${DECKOS_TEAM:-}" ]; then
     [[ "$DECKOS_TEAM" =~ ^[A-Z0-9]{10}$ ]] || die "DECKOS_TEAM must be a 10-character team ID."
     team_args=("DEVELOPMENT_TEAM=$DECKOS_TEAM")
-    expected_team="$DECKOS_TEAM"
+    team="$DECKOS_TEAM"
 else
-    expected_team="$(awk '/^ *DEVELOPMENT_TEAM:/{print $2; exit}' project.yml)"
+    team="$(awk '/^ *DEVELOPMENT_TEAM:/{print $2; exit}' project.yml)"
+fi
+[[ "$team" =~ ^[A-Z0-9]{10}$ ]] || die "No team ID in project.yml (DEVELOPMENT_TEAM) or DECKOS_TEAM."
+
+# Fail before a long build: the certificate, and the notary profile (needs the network).
+identities="$(security find-identity -v -p codesigning 2> /dev/null || true)"
+# Signed by hash: after a renewal two certificates share the name and the name is ambiguous.
+sign_hash="$(awk -v t="($team)\"" '/"Developer ID Application: / && index($0, t) {print $2}' \
+    <<< "$identities" | tail -1)"
+[ -n "$sign_hash" ] || die "No \"Developer ID Application\" certificate for team $team in the Keychain.
+  Create it in Xcode > Settings > Accounts > Manage Certificates > + > Developer ID Application
+  (see docs/release.md)."
+if [ "$notarize" -eq 1 ]; then
+    xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null 2>&1 \
+        || die "The notarytool profile '$NOTARY_PROFILE' is missing or does not work. Create it once:
+  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <your Apple ID> --team-id $team
+  (it asks for an app-specific password from account.apple.com; see docs/release.md), or run
+  again with --skip-notarize."
 fi
 
 work="$(mktemp -d)"
@@ -84,46 +131,99 @@ log="$work/build.log"
 say "Generating the Xcode project"
 xcodegen generate --quiet > "$log" 2>&1 || { tail -20 "$log" >&2; die "xcodegen failed."; }
 
-say "Building $APP_NAME (Release, $branch @ $commit). This takes a minute or two."
-if ! xcodebuild -project deckOS.xcodeproj -scheme "$APP_NAME" -configuration Release \
-        -destination 'generic/platform=macOS' -derivedDataPath "$work/build" \
-        -allowProvisioningUpdates "${team_args[@]+"${team_args[@]}"}" build > "$log" 2>&1; then
-    grep -E "error:|Signing|provisioning" "$log" | head -20 >&2 || true
+build_failed() {
+    grep -E "error:|Signing|provisioning|[Pp]rofile" "$log" | head -20 >&2 || true
     tail -15 "$log" >&2
-    die "Build failed (lines above). A signing error usually means Xcode is not signed in to the
-  account of the team in project.yml (Xcode > Settings > Accounts)."
-fi
-app="$work/build/Build/Products/Release/$APP_NAME.app"
-[ -d "$app" ] || die "Build finished but $app is missing."
+    die "$1 failed (lines above). A signing error usually means Xcode is not signed in to the
+  account of team $team (Xcode > Settings > Accounts)."
+}
 
-# Never install an ad-hoc or unsigned copy: macOS would treat it as a different app and the
-# installed DeckHost could not read its own Keychain key (the iPad would need pairing again).
-codesign --verify --strict "$app" 2> /dev/null || die "The built app's signature does not verify."
+say "Building $APP_NAME (Release, $branch @ $commit). This takes a minute or two."
+archive="$work/$APP_NAME.xcarchive"
+xcodebuild -project deckOS.xcodeproj -scheme "$APP_NAME" -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath "$work/build" \
+    -archivePath "$archive" -allowProvisioningUpdates "${team_args[@]+"${team_args[@]}"}" \
+    archive > "$log" 2>&1 || build_failed "The build"
+
+# Export re-signs with Developer ID; Xcode makes the Developer ID provisioning profile that
+# allows the keychain access group (security.md 4.1).
+say "Signing with Developer ID"
+cat > "$work/export.plist" << PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key><string>developer-id</string>
+    <key>signingStyle</key><string>automatic</string>
+    <key>teamID</key><string>$team</string>
+</dict>
+</plist>
+PLIST
+xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$work/export.plist" \
+    -exportPath "$work/export" -allowProvisioningUpdates > "$log" 2>&1 || build_failed "Signing"
+app="$work/export/$APP_NAME.app"
+[ -d "$app" ] || die "Export finished but $app is missing."
+
+# Never install a copy signed another way: it would not reach the host key (security.md 4.1).
+codesign --verify --strict --deep "$app" 2> /dev/null || die "The app's signature does not verify."
 sig="$(codesign -dvv "$app" 2>&1)"
-team="$(printf '%s\n' "$sig" | awk -F= '/^TeamIdentifier=/{print $2}')"
+signed_team="$(printf '%s\n' "$sig" | awk -F= '/^TeamIdentifier=/{print $2}')"
 authority="$(printf '%s\n' "$sig" | awk -F= '/^Authority=/{print $2; exit}')"
-if [ -z "$team" ] || [ "$team" = "not set" ]; then
-    die "The build is not signed with a team; set DEVELOPMENT_TEAM in project.yml or DECKOS_TEAM."
-fi
-[ "$team" = "$expected_team" ] || die "The build is signed by team $team, expected $expected_team."
+[ "$signed_team" = "$team" ] || die "The app is signed by team '$signed_team', expected $team."
 case "$authority" in
-    "Apple Development:"*) ;;
-    *) die "The build is signed by '$authority', expected an Apple Development identity (as Xcode Run)." ;;
+    "Developer ID Application:"*) ;;
+    *) die "The app is signed by '$authority', expected a Developer ID Application identity." ;;
 esac
-say "Signed: $authority (team $team)"
+# Without the access group the host key would fall back to the login Keychain (security.md 4.1).
+codesign -d --entitlements - --xml "$app" > "$work/entitlements.plist" 2> /dev/null || true
+group="$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$work/entitlements.plist" \
+    2> /dev/null || true)"
+[ "$group" = "$team.$BUNDLE_ID" ] \
+    || die "The signed app has no keychain access group $team.$BUNDLE_ID (project.yml entitlements)."
+say "Signed: $authority"
 
-target="$INSTALL_DIR/$APP_NAME.app"
-# A different code identity than the installed copy (another certificate or team) would lose
-# its Keychain key and permissions; stop instead of breaking the pairing.
-if [ -d "$target" ] && [ -z "${DECKOS_ALLOW_NEW_IDENTITY:-}" ]; then
-    new_req="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^#* *designated => //p')"
-    old_req="$(codesign -d -r- "$target" 2>&1 | sed -n 's/^#* *designated => //p')"
-    if [ -n "$old_req" ] && [ "$new_req" != "$old_req" ]; then
-        die "The new build's code identity differs from the installed copy:
+if [ "$notarize" -eq 1 ]; then
+    version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2> /dev/null || echo 0)"
+    mkdir -p "$root/build"
+    dmg="$root/build/deckOS-$version-$commit.dmg"
+    say "Making $(basename "$dmg")"
+    mkdir "$work/dmg"
+    ditto "$app" "$work/dmg/$APP_NAME.app"
+    ln -s /Applications "$work/dmg/Applications"
+    rm -f "$dmg"
+    hdiutil create -quiet -volname deckOS -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$dmg" \
+        || die "hdiutil could not make the .dmg."
+    codesign --sign "$sign_hash" --timestamp "$dmg" || die "Could not sign the .dmg."
+
+    say "Notarizing (Apple's check usually takes a few minutes)"
+    if ! xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_PROFILE" --wait \
+            > "$work/notary.log" 2>&1 || ! grep -q "status: Accepted" "$work/notary.log"; then
+        cat "$work/notary.log" >&2
+        id="$(awk '/^ *id:/{print $2; exit}' "$work/notary.log")"
+        [ -z "$id" ] || xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" >&2 || true
+        die "Notarization failed (log above)."
+    fi
+    # The ticket covers the app inside the .dmg too; staple both so they open offline.
+    xcrun stapler staple -q "$dmg" || die "Could not staple the .dmg."
+    xcrun stapler staple -q "$app" || die "Could not staple the app."
+    spctl --assess --type execute "$app" 2> /dev/null || die "Gatekeeper rejects the notarized app."
+    say "Notarized: $dmg"
+else
+    warn "not notarized (--skip-notarize): fine on this Mac, but do not give this copy to others."
+fi
+
+moved=0
+if [ -d "$target" ]; then
+    new_req="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^#* *designated => //p' || true)"
+    old_req="$(codesign -d -r- "$target" 2>&1 | sed -n 's/^#* *designated => //p' || true)"
+    if [ "$new_req" != "$old_req" ]; then
+        [ "$new_identity" -eq 1 ] || die "The installed DeckHost is signed another way:
   installed: $old_req
   new:       $new_req
-macOS would treat it as another app (Keychain key, permissions). If that is intended, run
-again with DECKOS_ALLOW_NEW_IDENTITY=1."
+macOS treats the new copy as another app. Once, when moving to Developer ID, this is expected:
+the iPad pairs again and macOS asks for permissions again (docs/release.md). To go on, run:
+  $root/scripts/install-host.sh --new-identity"
+        moved=1
     fi
 fi
 
@@ -144,12 +244,24 @@ ditto "$app" "$target.new"
 rm -rf "$target"
 mv "$target.new" "$target"
 
+if [ "$moved" -eq 1 ]; then
+    # The old copy's permissions name a code identity that no longer exists; clear only
+    # DeckHost's, so macOS asks again instead of showing a switch that does nothing.
+    say "Resetting DeckHost's macOS permissions (asked again at first use)"
+    tccutil reset All "$BUNDLE_ID" > /dev/null 2>&1 || warn "tccutil could not reset DeckHost's permissions."
+fi
+
 say "Opening $APP_NAME"
 open "$target"
 cat << MSG
 
 DeckHost ($commit) is in the menu bar (the grid icon). Xcode can stay closed.
 - To start it at login: open the menu and turn on "Girişte aç".
-- If macOS asks whether DeckHost may use its Keychain key, choose "Always Allow".
 - To update later: $root/scripts/install-host.sh --update
 MSG
+if [ "$moved" -eq 1 ]; then
+    cat << MSG
+- New signature: on the iPad open Ayarlar > "Bu Mac'i unut", then pair again (Mac menu:
+  "Cihaz eşleştir…") and remove the old iPad entry. Give Accessibility again when asked.
+MSG
+fi
