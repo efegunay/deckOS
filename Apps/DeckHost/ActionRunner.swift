@@ -147,16 +147,21 @@ final class ActionRunner {
     }
 
     /// A just-launched app needs a moment for its first window: try every 0.25 s, up to 5 s.
+    /// The Accessibility calls run off the main queue (WindowMover); a busy mover counts as "not yet".
     private func moveWhenReady(pid: pid_t, to target: DisplayInfo, displays: [DisplayInfo], attempts: Int) {
-        if WindowMover.hasMovableWindow(pid: pid) {
-            if !WindowMover.move(pid: pid, to: target, displays: displays) {
-                log.notice("could not move windows to \(target.name, privacy: .public)")
+        WindowMover.run(pid: pid, to: target, displays: displays) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .moved:
+                return
+            case .failed:
+                return self.log.notice("could not move windows to \(target.name, privacy: .public)")
+            case .noWindow, .busy:
+                guard attempts > 0 else { return self.log.notice("no window to move after 5 s") }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    self?.moveWhenReady(pid: pid, to: target, displays: displays, attempts: attempts - 1)
+                }
             }
-            return
-        }
-        guard attempts > 0 else { return log.notice("no window to move after 5 s") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.moveWhenReady(pid: pid, to: target, displays: displays, attempts: attempts - 1)
         }
     }
 
@@ -178,9 +183,11 @@ final class ActionRunner {
             let displays = DesktopMonitor.displays()
             guard let target = displays.first(where: { $0.id == display.id }) else { return completion(false) }
             _ = running.unhide()
-            let moved = WindowMover.move(pid: app.pid, to: target, displays: displays)
-            _ = running.activate()
-            completion(moved)
+            // Off the main queue with a timeout: a hung app must not stall other keys (WindowMover).
+            WindowMover.run(pid: app.pid, to: target, displays: displays) { outcome in
+                _ = running.activate()
+                completion(outcome == .moved)
+            }
         case .app(.quit(let app)):
             // A normal quit: the app asks to save unsaved work. Never force (security.md 5.1).
             guard let running = Self.running(app), app.bundleID != "com.apple.finder" else { return completion(false) }

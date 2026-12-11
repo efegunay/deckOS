@@ -258,6 +258,9 @@ sayfaya giden bir tuş ekle, **Yeniden yükle**.
    bağlı her ekran için **→ ekran adı** (Mac'in kendi ekranı "→ Mac ekranı"; kapağı kapatınca gizlenir).
 3. **→ ekran adı**'na bas, sonra bir başkasına. Beklenen: pencereler o ekrana gider, uygulama öne gelir,
    **iPad menüde kalır**. (Tam ekran pencere taşınmaz. İzin yoksa "İzin gerekli", 2.3.)
+   Donan uygulama: Terminal'de `kill -STOP <pid>` (pid: `pgrep -x TextEdit`), iPad'den o uygulamayı
+   başka ekrana taşı, hemen ardından başka tuşlara bas. Beklenen: diğer tuşlar gecikmeden çalışır,
+   taşıma ~2 sn içinde başarısız olur. Sonra `kill -CONT <pid>`.
 4. **Öne getir**. Beklenen: uygulama öne gelir, menü açık kalır. **‹ Geri**: listeye döner.
 5. TextEdit'e bir şey yaz (kaydetme), iPad'den **Kapat**. Beklenen: uygulama "kaydedilsin mi?" diye
    sorar (zorla kapanmaz); kaydedilecek şeyi olmayan uygulama kapanır ve iPad listeye döner.

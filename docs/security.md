@@ -274,7 +274,11 @@ halkasını sınırlar. Eylem tiplerine göre:
   ve kayıp riskini uygulamanın kendi sorusu karşılar (K8).
 - Pencere taşıma Erişilebilirlik API'siyle (`AXUIElement` konum ve boyut) yalnızca hedef
   uygulamanın standart, küçültülmemiş pencerelerine uygulanır; tam ekran pencereler taşınmaz.
-  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır.
+  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır. Erişilebilirlik çağrıları
+  hedef uygulamanın cevabını bekler; donan bir uygulama ana kuyruğu, yani tüm tuşları
+  dondurmasın diye taşıma arka plandaki tek bir kuyrukta çalışır: her öğe en çok 0,5 s bekler
+  (`AXUIElementSetMessagingTimeout`), bir taşıma en çok 2 s sürer, biri sürerken gelen taşıma
+  sıraya girmez, `action_failed` alır (K8).
 - Oynat/duraklat yalnızca izin listesindeki uygulamalar (Müzik `com.apple.Music`, Spotify
   `com.spotify.client`) için, sabit `tell application id "<bundle ID>" to playpause` metniyle
   çalışır. Metin DeckCore'daki sabittir; ağdan gelen hiçbir değer içine girmez (K3). Tarayıcı ve
