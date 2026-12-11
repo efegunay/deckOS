@@ -135,11 +135,13 @@ public struct ControlConfig: Codable, Equatable, Sendable {
     public var confirmOnMac: Bool
     /// A dashboard tile: the host fills the key's state from this source (protocol.md 7.6).
     public var show: DashboardSource?
+    /// Smart stack name (protocol.md 7.6 "Yığın", config.md).
+    public var stack: String?
 
     public init(controlID: String, kind: ControlKind, col: Int, row: Int, colSpan: Int = 1,
                 rowSpan: Int = 1, title: String? = nil, iconHash: String? = nil,
                 action: Action? = nil, enabled: Bool = true, confirmOnMac: Bool? = nil,
-                show: DashboardSource? = nil) {
+                show: DashboardSource? = nil, stack: String? = nil) {
         self.controlID = controlID
         self.kind = kind
         self.col = col
@@ -152,10 +154,11 @@ public struct ControlConfig: Codable, Equatable, Sendable {
         self.enabled = enabled
         self.confirmOnMac = confirmOnMac ?? (action?.confirmsOnMacByDefault ?? false)
         self.show = show
+        self.stack = stack
     }
 
     private enum CodingKeys: String, CodingKey {
-        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac, show
+        case controlID, kind, col, row, colSpan, rowSpan, title, iconHash, action, enabled, confirmOnMac, show, stack
     }
 
     public init(from decoder: Decoder) throws {
@@ -172,12 +175,13 @@ public struct ControlConfig: Codable, Equatable, Sendable {
                   action: action,
                   enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
                   confirmOnMac: try c.decodeIfPresent(Bool.self, forKey: .confirmOnMac),
-                  show: try c.decodeIfPresent(DashboardSource.self, forKey: .show))
+                  show: try c.decodeIfPresent(DashboardSource.self, forKey: .show),
+                  stack: try c.decodeIfPresent(String.self, forKey: .stack))
     }
 
     public var layout: ControlLayout {
         ControlLayout(controlID: controlID, kind: kind, col: col, row: row,
-                      colSpan: colSpan, rowSpan: rowSpan)
+                      colSpan: colSpan, rowSpan: rowSpan, stack: stack)
     }
 }
 
@@ -202,6 +206,8 @@ public enum ConfigError: Error, Equatable, Sendable {
     case dashboardNeedsKey(controlID: String)
     /// Dynamic pages need at least a 3 × 3 grid.
     case gridTooSmallForDynamicPage
+    /// A smart stack breaks a rule of protocol.md 7.6 "Yığın" (name, 2-6 keys, one frame, overlap).
+    case invalidStack(pageID: String, stack: String)
 }
 
 extension HostConfig {
@@ -266,6 +272,9 @@ extension HostConfig {
                         throw ConfigError.unknownPage(controlID: control.controlID, pageID: target)
                     }
                 }
+            }
+            if let bad = SmartStack.invalidStack(in: page.controls.map(\.layout)) {
+                throw ConfigError.invalidStack(pageID: page.pageID, stack: bad)
             }
         }
     }

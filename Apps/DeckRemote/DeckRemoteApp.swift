@@ -124,7 +124,7 @@ final class RemoteController: ObservableObject {
         pairingCode = nil
     }
 
-    func press(_ controlID: String, _ event: KeyEvent) {
+    func press(_ controlID: String, _ event: KeyEvent, t: Double? = nil) {
         if event == .down {
             // The card blocks the deck: no new presses under it.
             guard prompts.current == nil else { return }
@@ -133,19 +133,73 @@ final class RemoteController: ObservableObject {
             lastControlAt = Self.uptime
             DeckSounds.click()
         } else {
-            heldKeys.remove(controlID)
+            // Released or cancelled already (prompt card, stack turned): nothing more to send.
+            guard heldKeys.remove(controlID) != nil else { return }
         }
-        connection?.press(controlID: controlID, event: event)
+        connection?.press(controlID: controlID, event: event, t: t)
     }
 
     /// A button inside a Now Playing card (protocol.md 6.1): one `down` with a fixed `part`;
     /// the Mac never records it as held, so no `up` follows.
-    func mediaPress(_ controlID: String, _ part: MediaPart) {
+    func mediaPress(_ controlID: String, _ part: MediaPart, t: Double? = nil) {
         guard prompts.current == nil else { return }
         lastTouchAt = Self.uptime
         lastControlAt = Self.uptime
         DeckSounds.click()
-        connection?.press(controlID: controlID, event: .down, part: part)
+        connection?.press(controlID: controlID, event: .down, part: part, t: t)
+    }
+
+    // MARK: Smart stacks (protocol.md 7.6 "Yığın")
+
+    /// Which tile of each stack is in front. iPad-only: turning sends nothing to the Mac.
+    @Published private(set) var stacks = SmartStacks()
+    private var stackTimer: Timer?
+    /// A finger is on a stacked tile: the deck's own page swipe stays off, the stack decides.
+    private var touchingStack = false
+
+    func stackTouch(_ active: Bool) { touchingStack = active }
+
+    /// Vertical swipe: `step` 1 shows the next tile, -1 the previous.
+    func turnStack(_ key: SmartStacks.StackKey, _ step: Int) {
+        if stacks.turn(key, step, now: Self.uptime) { cancelHiddenStackKeys() }
+        scheduleStackTimer()
+    }
+
+    /// A press or card button on a stacked tile, sent once the touch is classified, with the
+    /// touch's start time.
+    func stackPress(_ key: SmartStacks.StackKey, _ controlID: String, _ event: KeyEvent, t: Double) {
+        stacks.touched(key, now: Self.uptime)
+        press(controlID, event, t: t)
+        scheduleStackTimer()
+    }
+
+    func stackPart(_ key: SmartStacks.StackKey, _ controlID: String, _ part: MediaPart, t: Double) {
+        stacks.touched(key, now: Self.uptime)
+        mediaPress(controlID, part, t: t)
+        scheduleStackTimer()
+    }
+
+    /// A held key that left the screen because its stack turned gets `cancel` (6.4, K7).
+    private func cancelHiddenStackKeys() {
+        let front = Set(stacks.stacks.values.map(\.front))
+        let stacked = Set(stacks.stacks.values.flatMap(\.members))
+        for id in heldKeys.sorted() where stacked.contains(id) && !front.contains(id) {
+            press(id, .cancel)
+        }
+    }
+
+    /// Wakes at the next delayed automatic turn (15 s after the last touch on that stack).
+    private func scheduleStackTimer() {
+        stackTimer?.invalidate()
+        stackTimer = nil
+        guard let due = stacks.nextDue else { return }
+        let t = Timer(timeInterval: max(0.05, due - Self.uptime), repeats: false) { [weak self] _ in
+            guard let self else { return }
+            if self.stacks.tick(now: Self.uptime) { self.cancelHiddenStackKeys() }
+            self.scheduleStackTimer()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        stackTimer = t
     }
 
     /// Uptime of the last key, card button, fader or rotary event (not page requests).
@@ -154,7 +208,7 @@ final class RemoteController: ObservableObject {
     /// A finger is on a key or fader, or just turned a rotary or pressed a card button: a drag
     /// that started there is not a page swipe.
     var isTouchingControl: Bool {
-        !heldKeys.isEmpty || !draggedFaders.isEmpty || Self.uptime - lastControlAt < 0.5
+        !heldKeys.isEmpty || !draggedFaders.isEmpty || touchingStack || Self.uptime - lastControlAt < 0.5
     }
 
     /// Swipe or page dot (protocol.md 7.3): only a request; the Mac picks the page and answers
@@ -372,6 +426,8 @@ final class RemoteController: ObservableObject {
             }
             awaitingFirstView = false
             view = v
+            if stacks.update(v, now: Self.uptime) { cancelHiddenStackKeys() }
+            scheduleStackTimer()
             fetchIcons()
         case .icon(let hash, let png):
             if let image = iconCache.store(hash, png: png) { icons[hash] = image }
@@ -662,59 +718,31 @@ struct DeckGrid: View {
             let fitH = (geo.size.height - spacing * (rows - 1)) / rows
             let cellW = max(1, min(fitW, fitH * 1.3))
             let cellH = max(1, min(fitH, cellW * 1.15))
+            let stacks = controller.stacks
+            // A stack is drawn once, where its first member is (protocol.md 7.6 "Yığın").
+            let stackOf: [String: SmartStacks.StackKey] = Dictionary(uniqueKeysWithValues:
+                stacks.stacks.filter { $0.key.pageID == page.pageID }
+                    .flatMap { key, stack in stack.members.map { ($0, key) } })
             ZStack(alignment: .topLeading) {
                 // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
-                ForEach(page.controls.filter { view.states[$0.controlID]?.hidden != true },
+                ForEach(page.controls.filter { c in
+                            view.states[c.controlID]?.hidden != true
+                                && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
+                        },
                         id: \.controlID) { control in
-                    let state = view.states[control.controlID]
-                    let enabled = controller.connected && (state?.enabled ?? false)
-                    let icon = state?.iconHash.flatMap { controller.icons[$0] }
                     Group {
-                        switch control.kind {
-                        case .key:
-                            if let media = state?.media {
-                                // Now Playing card (protocol.md 7.6).
-                                NowPlayingCard(media: media,
-                                               artwork: media.artworkHash.flatMap { controller.icons[$0] },
-                                               appIcon: media.appIconHash.flatMap { controller.icons[$0] },
-                                               enabled: controller.connected && media.controls != false,
-                                               connected: controller.connected,
-                                               onPart: { controller.mediaPress(control.controlID, $0) })
-                            } else if let clock = state?.clock {
-                                // Lock Screen clock (protocol.md 7.6).
-                                ClockTileView(clock: clock, connected: controller.connected)
-                            } else if let calendar = state?.calendar {
-                                // Calendar card (protocol.md 7.6).
-                                CalendarCardView(calendar: calendar, connected: controller.connected)
-                            } else if let weather = state?.weather {
-                                // Weather card (protocol.md 7.6).
-                                WeatherCardView(weather: weather, colSpan: control.colSpan, rowSpan: control.rowSpan,
-                                                connected: controller.connected)
-                            } else if let subtitle = state?.subtitle {
-                                // A dashboard tile (protocol.md 7.6).
-                                TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
-                                         series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,
-                                         tint: state?.tint,
-                                         badge: state?.badge, enabled: enabled,
-                                         connected: controller.connected,
-                                         onDown: { controller.press(control.controlID, .down) },
-                                         onUp: { controller.press(control.controlID, .up) },
-                                         onCancel: { controller.press(control.controlID, .cancel) })
-                            } else {
-                                KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                                        enabled: enabled,
-                                        onDown: { controller.press(control.controlID, .down) },
-                                        onUp: { controller.press(control.controlID, .up) },
-                                        onCancel: { controller.press(control.controlID, .cancel) })
-                            }
-                        case .fader:
-                            FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                                      value: state?.value, enabled: enabled,
-                                      onChange: { controller.fader(control.controlID, $0, $1) })
-                        case .rotary:
-                            RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
-                                       enabled: enabled,
-                                       onTurn: { controller.rotary(control.controlID, $0) })
+                        if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
+                            SmartStackView(stack: stack,
+                                           pressable: { isPressable(view.states[$0]) },
+                                           partsEnabled: { partsEnabled(view.states[$0]) },
+                                           content: { id in
+                                               if let member = page.controls.first(where: { $0.controlID == id }) {
+                                                   controlView(member, view)
+                                               }
+                                           },
+                                           controller: controller, key: key)
+                        } else {
+                            controlView(control, view)
                         }
                     }
                     .frame(width: span(control.colSpan, cellW, spacing),
@@ -731,6 +759,72 @@ struct DeckGrid: View {
             .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    /// A stacked key or plain tile that may run; cards take no body press (protocol.md 7.6).
+    private func isPressable(_ s: ControlState?) -> Bool {
+        guard controller.connected, let s, s.enabled == true else { return false }
+        return s.media == nil && s.clock == nil && s.calendar == nil && s.weather == nil
+    }
+
+    /// A stacked Now Playing card's buttons work as outside a stack.
+    private func partsEnabled(_ s: ControlState?) -> Bool {
+        guard controller.connected, let media = s?.media else { return false }
+        return media.controls != false
+    }
+
+    /// One control as drawn in the grid (also the members of a smart stack).
+    @ViewBuilder
+    private func controlView(_ control: ControlLayout, _ view: RemoteViewState) -> some View {
+        let state = view.states[control.controlID]
+        let enabled = controller.connected && (state?.enabled ?? false)
+        let icon = state?.iconHash.flatMap { controller.icons[$0] }
+        switch control.kind {
+        case .key:
+            if let media = state?.media {
+                // Now Playing card (protocol.md 7.6).
+                NowPlayingCard(media: media,
+                               artwork: media.artworkHash.flatMap { controller.icons[$0] },
+                               appIcon: media.appIconHash.flatMap { controller.icons[$0] },
+                               enabled: controller.connected && media.controls != false,
+                               connected: controller.connected,
+                               onPart: { controller.mediaPress(control.controlID, $0) })
+            } else if let clock = state?.clock {
+                // Lock Screen clock (protocol.md 7.6).
+                ClockTileView(clock: clock, connected: controller.connected)
+            } else if let calendar = state?.calendar {
+                // Calendar card (protocol.md 7.6).
+                CalendarCardView(calendar: calendar, connected: controller.connected)
+            } else if let weather = state?.weather {
+                // Weather card (protocol.md 7.6).
+                WeatherCardView(weather: weather, colSpan: control.colSpan, rowSpan: control.rowSpan,
+                                connected: controller.connected)
+            } else if let subtitle = state?.subtitle {
+                // A dashboard tile (protocol.md 7.6).
+                TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
+                         series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,
+                         tint: state?.tint,
+                         badge: state?.badge, enabled: enabled,
+                         connected: controller.connected,
+                         onDown: { controller.press(control.controlID, .down) },
+                         onUp: { controller.press(control.controlID, .up) },
+                         onCancel: { controller.press(control.controlID, .cancel) })
+            } else {
+                KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
+                        enabled: enabled,
+                        onDown: { controller.press(control.controlID, .down) },
+                        onUp: { controller.press(control.controlID, .up) },
+                        onCancel: { controller.press(control.controlID, .cancel) })
+            }
+        case .fader:
+            FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,
+                      value: state?.value, enabled: enabled,
+                      onChange: { controller.fader(control.controlID, $0, $1) })
+        case .rotary:
+            RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
+                       enabled: enabled,
+                       onTurn: { controller.rotary(control.controlID, $0) })
+        }
     }
 }
 

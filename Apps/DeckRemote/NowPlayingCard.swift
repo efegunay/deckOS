@@ -210,6 +210,8 @@ struct NowPlayingCard: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
+        // A smart stack routes its classified taps by these frames (protocol.md 7.6 "Yığın").
+        .anchorPreference(key: MediaPartFramesKey.self, value: .bounds) { [part: $0] }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
         .accessibilityLabel(label)
