@@ -674,7 +674,8 @@ or `claudeApprovals` was switched off). The remote closes the card; it ignores a
 
 **Remote card.**
 
-- It opens in the middle of the screen whichever page is showing and blocks tapping the keys underneath.
+- It opens in the middle of the screen (on an iPhone held upright: as a sheet from the bottom edge) whichever
+  page is showing and blocks tapping the keys underneath.
   At the moment it opens, `cancel`/`end` are sent for held controls (K7, 6.4).
 - Folder and tool at the top, countdown on the right; `summary` in the middle in monospaced type. If `truncated`,
   "… (truncated)" at the end of the text. When `canAllow: false`, the cause is written on one line

@@ -1,18 +1,23 @@
 import DeckCore
 import SwiftUI
 
-/// The Claude Code permission card (protocol.md 7.7, security.md 5.5). Opens in the middle of
-/// the screen over any page and blocks the keys below. Shows folder and tool, a countdown, the
+/// The Claude Code permission card (protocol.md 7.7, security.md 5.5). Opens over any page and
+/// blocks the keys below: on an iPhone held upright as a sheet from the bottom edge, elsewhere as
+/// a centred form sheet, like iOS (HIG: Sheets). No grabber: it closes only by an answer. Shows folder and tool, a countdown, the
 /// `summary` as plain monospaced text in forced left-to-right direction (no Markdown, links or
 /// data detection; long lines wrap, never clip; the card scrolls), and "Deny" always. "Allow"
 /// only when the card may offer it, and only 0.5 s after the card shows another prompt;
 /// otherwise the reason line says to answer on the Mac.
 struct PromptOverlay: View {
     @ObservedObject var controller: RemoteController
+    @Environment(\.verticalSizeClass) private var heightClass
+
+    /// An iPhone held upright: a bottom sheet with stacked buttons.
+    private var bottomSheet: Bool { DeckStyle.isPhone && heightClass != .compact }
 
     var body: some View {
         if let item = controller.prompts.current {
-            ZStack {
+            ZStack(alignment: bottomSheet ? .bottom : .center) {
                 // Swallows every touch, so nothing below can be pressed while the card is up.
                 Color.black.opacity(0.6)
                     .ignoresSafeArea()
@@ -21,10 +26,12 @@ struct PromptOverlay: View {
                 // Inactive (app switcher, Control Center): the text is not on screen (7.7).
                 if !controller.promptsCovered {
                     PromptCard(item: item, position: controller.prompts.position, queue: controller.prompts,
+                               stacked: bottomSheet,
                                onAllow: { controller.answerPrompt(allow: true) },
                                onDeny: { controller.answerPrompt(allow: false) })
-                        .padding(32)
+                        .padding(bottomSheet ? 0 : DeckStyle.isPhone ? 12 : 32)
                         .id(item.body.promptID)
+                        .transition(.move(edge: bottomSheet ? .bottom : .top).combined(with: .opacity))
                 }
             }
             .transition(.opacity)
@@ -36,6 +43,8 @@ private struct PromptCard: View {
     let item: PromptQueue.Item
     let position: String?
     let queue: PromptQueue
+    /// Bottom sheet: full width, top corners only, Allow and Deny stacked full width.
+    var stacked = false
     let onAllow: () -> Void
     let onDeny: () -> Void
 
@@ -54,7 +63,7 @@ private struct PromptCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)
                 }
-                .frame(maxHeight: 360)
+                .frame(maxHeight: stacked ? 260 : 360)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
                 .environment(\.layoutDirection, .leftToRight)
                 if !item.allowShown {
@@ -66,24 +75,41 @@ private struct PromptCard: View {
                 buttons(now: now)
             }
             .padding(22)
-            .frame(maxWidth: 680)
-            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
-                .fill(DeckStyle.surface))
-            .overlay(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
-                .strokeBorder(DeckStyle.separator))
+            .padding(.bottom, stacked ? 12 : 0)
+            .frame(maxWidth: stacked ? .infinity : 560)
+            .background(sheetShape.fill(DeckStyle.surface).ignoresSafeArea(edges: stacked ? .bottom : []))
         }
     }
 
+    /// Sheet corners: all four on a form sheet, the top two on a bottom sheet.
+    private var sheetShape: UnevenRoundedRectangle {
+        let r: CGFloat = stacked ? 38 : 16
+        return UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: stacked ? 0 : r,
+                                      bottomTrailingRadius: stacked ? 0 : r, topTrailingRadius: r,
+                                      style: .continuous)
+    }
+
     private func header(now: Double) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "terminal")
-                .foregroundStyle(DeckStyle.accent)
-            // Folder and tool are host-marked text too; shown verbatim, left to right.
-            Text(verbatim: [item.body.folder, item.body.tool].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(DeckStyle.text)
-                .lineLimit(1)
-                .environment(\.layoutDirection, .leftToRight)
+        HStack(spacing: 12) {
+            Image(systemName: "terminal.fill")
+                .font(.title3)
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Allow in Claude Code?")
+                    .font(.headline)
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                // Folder and tool are host-marked text too; shown verbatim, left to right.
+                Text(verbatim: [item.body.folder, item.body.tool].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
             Spacer(minLength: 8)
             if let position {
                 Text(verbatim: position)
@@ -96,28 +122,28 @@ private struct PromptCard: View {
         }
     }
 
+    /// Full-size buttons (HIG: Buttons): Allow, the prominent one, first; Deny under it on a
+    /// bottom sheet, beside it on a form sheet.
     private func buttons(now: Double) -> some View {
-        HStack(spacing: 14) {
-            Spacer()
-            Button(role: .destructive, action: onDeny) {
-                Text("Deny")
-                    .font(.headline)
-                    .frame(minWidth: 120)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(.bordered)
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             if item.allowShown {
                 Button(action: onAllow) {
                     Text("Allow")
                         .font(.headline)
-                        .frame(minWidth: 120)
-                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent)
-                .foregroundStyle(.black)
                 .disabled(!queue.allowEnabled(now: now))
             }
+            Button(role: .destructive, action: onDeny) {
+                Text("Deny")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.bordered)
         }
+        .controlSize(.large)
     }
 
     /// Plain text, every line forced left to right (a leading U+200E per line; the host already
