@@ -676,9 +676,9 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   genel parola, servis `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; bölüm 4.1)
   saklanır; yetkisiz derlemede giriş Keychain'i kullanılır; config.json'a, günlüğe ya da iPad'e gitmez. Kimlik doğrulama obs-websocket'in
   meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
-  üzerinden gitmez. Hesap DeckCore'da (`OBSAuth`), test vektörüyle.
+  üzerinden gitmez. Hesap DeckCore'da (`OBSProtocol.authResponse`), obs-websocket belgesindeki örnekle test edilir.
 - Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
-  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetSceneList`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetCurrentProgramScene`,
   `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
   Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
   `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
@@ -688,7 +688,7 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   parolanın tuzlu özetidir, çevrimdışı denemeye açıktır. Etki OBS'i yönetmekle sınırlı olduğu için
   kabul edildi (T12); menü güçlü bir parola önerir. İçe aktarılan bir yapılandırmanın `obsPort`'u
   da aynı riski taşır (yalnızca `127.0.0.1`, parola özeti); aynı kabul geçerlidir.
-- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSName`); tutmayan
+- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSProtocol.isValidName`); tutmayan
   yapılandırma yüklenmez.
 - OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
   bilinmeyen op ve olay yok sayılır. Sahne adları yalnızca yapılandırmadakiyle karşılaştırılır;

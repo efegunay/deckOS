@@ -49,12 +49,19 @@ public enum KeySymbols {
     static let front = KeySymbol("macwindow", .blue)
     static let quit = KeySymbol("xmark", .red)
     static let display = KeySymbol("display", .teal)
+    static let obsScene = KeySymbol("rectangle.on.rectangle", .purple)
+    static let record = KeySymbol("record.circle", .red)
+    static let recordPause = KeySymbol("pause.circle.fill", .orange)
+    static let stream = KeySymbol("dot.radiowaves.left.and.right", .red)
+    static let camera = KeySymbol("web.camera.fill", .teal)
+    static let mic = KeySymbol("mic.fill", .blue)
+    static let micMuted = KeySymbol("mic.slash.fill", .gray)
 
     /// Every symbol a key can show; DeckHost renders these once at launch.
     public static let all: [KeySymbol] = [
         back, forward, more, page, link, command, shortcut, speaker, speakerMuted, output, playPause,
         next, previous, volumeUp, volumeDown, mediaMute, shutDown, restart, logOut, quitAll, sleep, lock,
-        shell, appleScript, front, quit, display,
+        shell, appleScript, front, quit, display, obsScene, record, recordPause, stream, camera, mic, micMuted,
     ]
 
     /// The symbol of a config key. Nil for `app.open`: that key shows the app's own icon.
@@ -96,6 +103,15 @@ public enum KeySymbols {
             }
         case .shell: return shell
         case .appleScript: return appleScript
+        case .obs(let a):
+            switch a {
+            case .scene: return obsScene
+            case .record: return record
+            case .recordPause: return recordPause
+            case .stream: return stream
+            case .virtualCam: return camera
+            case .inputMute: return muted ? micMuted : mic
+            }
         }
     }
 }

@@ -25,6 +25,8 @@ public final class HostCore {
     /// What DeckHost last heard from Mixr (protocol.md 9). Mixr controls follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged` so remotes get a `state.patch`.
     public var mixr = MixrState() { didSet { refreshDynamicLists() } }
+    /// What DeckHost last heard from OBS (security.md 5.12); `obs.*` keys follow it.
+    public var obs = OBSState()
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
@@ -49,6 +51,9 @@ public final class HostCore {
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
                                                         .mixrOutputVolume, .mixrOutputMute]
+    /// OBS actions; DeckHost runs them through obs-websocket (security.md 5.12).
+    public static let obsActions: Set<Action.Kind> = [.obsScene, .obsRecord, .obsRecordPause, .obsStream,
+                                                       .obsVirtualCam, .obsInputMute]
 
     /// Actions DeckCore runs itself: page keys only change one connection's view (protocol.md
     /// 7.3, security.md 5), so every build supports them.
@@ -176,6 +181,8 @@ public final class HostCore {
         guard supported, !action.isScript, !needsPermission(control) else {
             return false
         }
+        // OBS keys only while OBS is connected (security.md 5.12).
+        if case .obs(let a) = action { return obs.display(for: a).available }
         // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
         return mixr.display(for: action)?.available ?? true
     }
@@ -203,8 +210,15 @@ public final class HostCore {
                 badge = badge ?? mixr.badge
                 value = mixr.value
             }
+            var active: Bool?
+            if control.enabled, case .obs(let a)? = control.action, supportedActions.contains(control.action!.kind) {
+                let obs = obs.display(for: a)
+                badge = badge ?? obs.badge
+                active = obs.active ? true : nil
+            }
             var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
+            state.active = active
             // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
             if let source = control.show {
                 let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
@@ -257,6 +271,7 @@ public final class HostCore {
         var muted = false
         if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
+        if case .obs(.inputMute(let name)) = action { muted = obs.mutedInputs[name] == true }
         return icons.iconHash(symbol: KeySymbols.symbol(for: action, muted: muted))
     }
 

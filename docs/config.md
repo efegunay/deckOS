@@ -477,6 +477,8 @@ curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
 
 ### OBS Studio
 
+**Durum: çalışıyor.**
+
 OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirle; deckOS menüsünde
 "OBS parolasını gir…" ile aynı parolayı gir (Keychain'de durur). OBS bu Mac'te çalışmalı.
 

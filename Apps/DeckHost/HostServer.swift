@@ -23,6 +23,8 @@ final class HostServer {
         case desktopChanged
         /// The local OTLP receiver could not start (menu text).
         case tokenReceiverChanged
+        /// OBS connected, closed or refused the password (security.md 5.12).
+        case obsChanged
         /// A device finished auth or a connection closed (menu: who is connected).
         case connectionsChanged
         /// The Claude permission socket opened or failed (menu text, security.md 5.5).
@@ -47,6 +49,8 @@ final class HostServer {
     private var frontmostObserver: NSObjectProtocol?
     private let runner = ActionRunner()
     private let mixr = MixrClient()
+    /// OBS Studio over obs-websocket on 127.0.0.1 (security.md 5.12).
+    private let obs = OBSClient()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
@@ -80,6 +84,7 @@ final class HostServer {
         core.supportedActions = ActionRunner.supported
         core.grantedPermissions = Permissions.granted()
         runner.mixr = mixr
+        runner.obs = obs
         runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
     }
 
@@ -109,6 +114,14 @@ final class HostServer {
             }
         }
         mixr.start()
+        // OBS state drives `obs.*` keys: `active`, badge (security.md 5.12).
+        obs.onChange = { [weak self] in
+            guard let self else { return }
+            self.core.obs = self.obs.state
+            self.onEvent(.obsChanged)
+            self.broadcastStates()
+        }
+        obs.configure(actions: core.config.obsActions, port: core.config.settings.effectiveOBSPort)
         // Apps and displays drive the dynamic pages; remotes get a `state.patch` (7.5).
         desktop.onChange = { [weak self] state in
             guard let self else { return }
@@ -321,6 +334,20 @@ final class HostServer {
         }
     }
 
+    /// OBS status for the menu (security.md 5.12); nil while no key uses OBS.
+    var obsStatus: String? {
+        guard !core.config.obsActions.isEmpty else { return nil }
+        switch obs.state.connection {
+        case .closed: return "OBS kapalı ya da WebSocket sunucusu kapalı (Araçlar → WebSocket Sunucu Ayarları)"
+        case .badPassword: return "Parola yanlış ya da girilmedi"
+        case .connected:
+            return obs.authenticationOff ? "Bağlı. Uyarı: OBS'te parola kapalı, açman önerilir" : "Bağlı"
+        }
+    }
+
+    /// The menu stored a new OBS password: connect again.
+    func obsPasswordChanged() { obs.passwordChanged() }
+
     /// Why the Claude Code token receiver is not running, for the menu.
     var tokenReceiverFailure: String? { tokens.failure }
 
@@ -343,6 +370,7 @@ final class HostServer {
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
         configureWeather(config)
         configurePush(config)
+        obs.configure(actions: config.obsActions, port: config.settings.effectiveOBSPort)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)

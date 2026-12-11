@@ -26,6 +26,8 @@ public enum Action: Equatable, Sendable {
     case system(SystemAction)
     case shell(command: String)
     case appleScript(source: String)
+    /// OBS Studio through obs-websocket on 127.0.0.1 (security.md 5.12).
+    case obs(OBSAction)
 
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case openApp = "app.open"
@@ -44,6 +46,12 @@ public enum Action: Equatable, Sendable {
         case system = "system"
         case shell = "script.shell"
         case appleScript = "script.applescript"
+        case obsScene = "obs.scene"
+        case obsRecord = "obs.record"
+        case obsRecordPause = "obs.recordPause"
+        case obsStream = "obs.stream"
+        case obsVirtualCam = "obs.virtualCam"
+        case obsInputMute = "obs.input.mute"
     }
 
     public var kind: Kind {
@@ -64,6 +72,15 @@ public enum Action: Equatable, Sendable {
         case .system: return .system
         case .shell: return .shell
         case .appleScript: return .appleScript
+        case .obs(let a):
+            switch a {
+            case .scene: return .obsScene
+            case .record: return .obsRecord
+            case .recordPause: return .obsRecordPause
+            case .stream: return .obsStream
+            case .virtualCam: return .obsVirtualCam
+            case .inputMute: return .obsInputMute
+            }
         }
     }
 
@@ -87,7 +104,8 @@ public enum Action: Equatable, Sendable {
         switch kind {
         case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
-             .mixrOutputMute, .page, .system, .shell, .appleScript:
+             .mixrOutputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
+             .obsStream, .obsVirtualCam, .obsInputMute:
             return true
         }
     }
@@ -144,6 +162,9 @@ public enum Action: Equatable, Sendable {
             return Self.isMixrID(appID) && (outputUID.map(Self.isMixrID) ?? true)
         case .mixrOutputVolume(let step), .systemVolume(let step):
             return Self.isValidStep(step)
+        case .obs(.scene(let name)), .obs(.inputMute(let name)):
+            // Sent to OBS as a JSON string, never into a command (security.md 5.12).
+            return OBSProtocol.isValidName(name)
         default:
             return true
         }
@@ -246,7 +267,7 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
 extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
-             direction, action, command, source
+             direction, action, command, source, scene, input
     }
 
     public init(from decoder: Decoder) throws {
@@ -289,6 +310,12 @@ extension Action: Codable {
         case .system: self = .system(try c.decode(SystemAction.self, forKey: .action))
         case .shell: self = .shell(command: try c.decode(String.self, forKey: .command))
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
+        case .obsScene: self = .obs(.scene(try c.decode(String.self, forKey: .scene)))
+        case .obsRecord: self = .obs(.record)
+        case .obsRecordPause: self = .obs(.recordPause)
+        case .obsStream: self = .obs(.stream)
+        case .obsVirtualCam: self = .obs(.virtualCam)
+        case .obsInputMute: self = .obs(.inputMute(try c.decode(String.self, forKey: .input)))
         }
     }
 
@@ -319,7 +346,9 @@ extension Action: Codable {
         case .system(let a): try c.encode(a, forKey: .action)
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)
-        case .systemMute, .mixrOutputMute: break
+        case .obs(.scene(let name)): try c.encode(name, forKey: .scene)
+        case .obs(.inputMute(let name)): try c.encode(name, forKey: .input)
+        case .systemMute, .mixrOutputMute, .obs: break
         }
     }
 }
