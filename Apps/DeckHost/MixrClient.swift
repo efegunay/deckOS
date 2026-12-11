@@ -31,6 +31,12 @@ final class MixrClient {
     /// Push-to-talk is on: the lease is renewed every second (protocol.md 9.2, 9.4).
     private var talking = false
     private var talkTimer: Timer?
+    /// The press being renewed (`holdID`): a new one for each press, never reused, so renewals of
+    /// a press Mixr ended (mute key, wake, input change) do not reopen the microphone.
+    private var talkHoldID = 0
+    /// The Mixr connection dropped during this press: a reconnect does not reopen the microphone
+    /// until the key is pressed again (security.md 8, K7).
+    private var talkInterrupted = false
     /// The `input.get` sent after `hello`; its answer shows Mixr knows `input.*`.
     private var inputProbeID: Int?
 
@@ -89,11 +95,13 @@ final class MixrClient {
         talking = on
         talkTimer?.invalidate()
         talkTimer = nil
+        talkInterrupted = false
         guard on else {
             // An older Mixr without the input API never had the microphone opened.
             if state.input != nil { send(.inputSetMuted(muted: true, holdSeconds: nil)) }
             return
         }
+        talkHoldID += 1
         renewTalk()
         let timer = Timer(timeInterval: MixrAPI.talkRenewSeconds, repeats: true) { [weak self] _ in
             self?.renewTalk()
@@ -103,8 +111,8 @@ final class MixrClient {
     }
 
     private func renewTalk() {
-        guard talking, state.input?.canMute == true else { return }
-        send(.inputSetMuted(muted: false, holdSeconds: MixrAPI.talkLeaseSeconds))
+        guard talking, !talkInterrupted, state.input?.canMute == true else { return }
+        send(.inputSetMuted(muted: false, holdSeconds: MixrAPI.talkLeaseSeconds, holdID: talkHoldID))
     }
 
     // MARK: Connection
@@ -167,6 +175,8 @@ final class MixrClient {
         fd = -1
         helloID = nil
         inputProbeID = nil
+        // Mixr muted the microphone when the connection closed; a held key stays muted (K7).
+        if talking { talkInterrupted = true }
         let waiting = pending
         pending.removeAll()
         for completion in waiting.values { completion(false) }

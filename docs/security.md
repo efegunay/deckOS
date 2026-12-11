@@ -1056,7 +1056,9 @@ sohbetleri, başka bilgisayarlar) kullanımın tahminini gösterir (protocol.md 
 - Mikrofon (2026-12-11): API sistem giriş cihazını sessize alıp açabilir. Aynı kullanıcının bir
   süreci bunu yapabilir; mikrofonun sesini okuyamaz, yalnızca sessiz ayarını değiştirir. Bas-konuş
   tutuşu bir kiralamadır: en fazla 10 s, yenilenmezse ve her durumda 60 s sonunda, bağlantı
-  kapanınca ya da uykudan uyanınca mikrofon yeniden sessize alınır. iPad bu eylemi yalnızca
+  kapanınca, uykudan uyanınca ya da giriş cihazı değişince mikrofon yeniden sessize alınır. Biten
+  bir tutuşu (mutlak sessize alma, uyanma, cihaz değişikliği) aynı basışın gecikmiş yenilemeleri
+  yeniden açamaz; yalnızca yeni bir basış (`holdID`, protocol.md 9.2) açar. iPad bu eylemi yalnızca
   Mac'te tanımlı bir tuşla tetikler (K2); ağdan değer gelmez.
 
 ## 9. Uzaktan erişim (VPN)
