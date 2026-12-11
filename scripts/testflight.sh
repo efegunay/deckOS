@@ -52,6 +52,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 # A TestFlight build must match a commit: the build number and the commit are printed together.
+# Xcode rewrites Package.resolved on every build: put that build noise back before the check.
+git checkout -q -- Packages/DeckCore/Package.resolved 2> /dev/null || true
 [ -z "$(git status --porcelain)" ] || die "The tree has changes; commit or stash them first."
 if [ "$update" -eq 1 ]; then
     say "Updating to the latest main"

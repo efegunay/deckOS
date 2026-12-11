@@ -52,6 +52,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 if [ "$update" -eq 1 ]; then
+    # Xcode rewrites Package.resolved on every build: put that build noise back before the check.
+    git checkout -q -- Packages/DeckCore/Package.resolved 2> /dev/null || true
     [ -z "$(git status --porcelain)" ] || die "--update needs a clean tree; commit or stash first."
     say "Updating to the latest main"
     git fetch --quiet origin main
