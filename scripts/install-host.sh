@@ -18,6 +18,12 @@
 # keychain access group, so every later build of this team, Xcode Run included, finds the same
 # key and the paired iPad keeps working. Notary profile name: DECKOS_NOTARY_PROFILE (default
 # deckos-notary). Set DECKOS_INSTALL_DIR to install somewhere else (e.g. ~/Applications).
+#
+# Updates (security.md 14.2): if the Mac's Keychain has the Sparkle key (made once by
+# scripts/release-host.sh), its public key goes into the app and the copy updates itself from
+# the release feed; without it the copy builds as before and never updates itself. The build
+# number is the commit count of HEAD, so a newer main always has a higher one. DECKOS_VERSION
+# sets the version shown (default: MARKETING_VERSION in project.yml).
 set -euo pipefail
 
 say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -133,6 +139,27 @@ log="$work/build.log"
 say "Generating the Xcode project"
 xcodegen generate --quiet > "$log" 2>&1 || { tail -20 "$log" >&2; die "xcodegen failed."; }
 
+# Swift packages (Sparkle) go into build/spm, so scripts/release-host.sh finds Sparkle's tools.
+spm="$root/build/spm"
+xcodebuild -resolvePackageDependencies -project deckOS.xcodeproj -scheme "$APP_NAME" \
+    -clonedSourcePackagesDirPath "$spm" > "$log" 2>&1 \
+    || { tail -20 "$log" >&2; die "Could not fetch the Swift packages (network?)."; }
+version_args=("CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)")
+if [ -n "${DECKOS_VERSION:-}" ]; then
+    [[ "$DECKOS_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || die "DECKOS_VERSION must look like 1.2.3."
+    version_args+=("MARKETING_VERSION=$DECKOS_VERSION")
+fi
+# Only the public key is read; the private key stays in the Keychain (security.md 14.2).
+sparkle_key="$("$spm/artifacts/sparkle/Sparkle/bin/generate_keys" -p 2> /dev/null | tail -1 || true)"
+if [[ "$sparkle_key" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+    version_args+=("DECKOS_SPARKLE_PUBLIC_KEY=$sparkle_key")
+else
+    sparkle_key=""
+    # release-host.sh: a release without the key would strand every copy installed from it.
+    [ "${DECKOS_REQUIRE_SPARKLE_KEY:-0}" != 1 ] || die "Could not read the Sparkle key (Keychain prompt denied?)."
+    warn "no Sparkle key in the Keychain: this copy will not update itself (docs/release.md)."
+fi
+
 build_failed() {
     grep -E "error:|Signing|provisioning|[Pp]rofile" "$log" | head -20 >&2 || true
     tail -15 "$log" >&2
@@ -144,8 +171,8 @@ say "Building $APP_NAME (Release, $branch @ $commit). This takes a minute or two
 archive="$work/$APP_NAME.xcarchive"
 xcodebuild -project deckOS.xcodeproj -scheme "$APP_NAME" -configuration Release \
     -destination 'generic/platform=macOS' -derivedDataPath "$work/build" \
-    -archivePath "$archive" -allowProvisioningUpdates "${team_args[@]+"${team_args[@]}"}" \
-    archive > "$log" 2>&1 || build_failed "The build"
+    -archivePath "$archive" -clonedSourcePackagesDirPath "$spm" -allowProvisioningUpdates \
+    "${team_args[@]+"${team_args[@]}"}" "${version_args[@]}" archive > "$log" 2>&1 || build_failed "The build"
 
 # Export re-signs with Developer ID; Xcode makes the Developer ID provisioning profile that
 # allows the keychain access group (security.md 4.1).
@@ -185,6 +212,8 @@ group="$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$work/ent
 [ "$group" = "$team.$BUNDLE_ID" ] \
     || die "The signed app has no keychain access group $team.$BUNDLE_ID (project.yml entitlements)."
 say "Signed: $authority"
+built_key="$(defaults read "$app/Contents/Info" SUPublicEDKey 2> /dev/null || true)"
+[ "$built_key" = "$sparkle_key" ] || die "The app's Sparkle key is not the one from the Keychain."
 
 if [ "$notarize" -eq 1 ]; then
     version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2> /dev/null || echo 0)"

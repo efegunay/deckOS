@@ -23,6 +23,11 @@ settings:
 packages:
   DeckCore:
     path: Packages/DeckCore
+  # In-app updates for DeckHost only (security.md 14.2). Pinned; SwiftPM checks the binary's
+  # checksum. scripts/release-host.sh uses this copy's sign_update and generate_keys tools.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   DeckHost:
     type: application
@@ -38,6 +43,7 @@ targets:
             subpath: Contents/Library/LaunchAgents
     dependencies:
       - package: DeckCore
+      - package: Sparkle
     info:
       path: Apps/DeckHost/Info.plist
       properties:
@@ -47,6 +53,17 @@ targets:
         NSBonjourServices: [_deckos._tcp]
         NSCalendarsFullAccessUsageDescription: deckOS shows your next events on the iPad's calendar tile. It only reads them.
         NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down, and to show and control what Music or Spotify plays on your Now Playing card.
+        # Sparkle updates (security.md 14.2, AppUpdater.swift). The feed is the latest release
+        # of this (public) repo; the key is set by the build scripts from the Sparkle
+        # key in the Mac's Keychain. Empty key = this copy does not update itself.
+        SUFeedURL: $(DECKOS_UPDATE_FEED)
+        SUPublicEDKey: $(DECKOS_SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: false
+        # No "install automatically" box: every update is asked for (security.md 14.2).
+        SUAllowsAutomaticUpdates: false
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
     # Hardened runtime needs this to send Apple Events (security.md 10). Generated, not committed.
     entitlements:
       path: Apps/DeckHost/DeckHost.entitlements
@@ -62,6 +79,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.host
         PRODUCT_NAME: DeckHost
         ENABLE_HARDENED_RUNTIME: YES
+        DECKOS_UPDATE_FEED: https://github.com/efegunay/deckOS/releases/latest/download/appcast.xml
+        DECKOS_SPARKLE_PUBLIC_KEY: ""
         # Developer ID + notarize via scripts/install-host.sh (security.md 14, docs/release.md).
         CODE_SIGN_STYLE: Automatic
     scheme: {}

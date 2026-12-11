@@ -83,6 +83,9 @@ final class HostController: ObservableObject {
     /// "Open at login" (LoginItem.swift) and why the last change failed.
     @Published var loginItem = LoginItem.State.off
     @Published var loginItemError: String?
+    /// In-app updates (AppUpdater.swift, security.md 14.2).
+    let updater = AppUpdater()
+    @Published var canCheckForUpdates = false
 
     /// A missing permission or a config error: the menu bar icon shows a warning.
     var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
@@ -109,6 +112,8 @@ final class HostController: ObservableObject {
             updateWeather()
             updateAutoPages()
             updateLoginItem()
+            updater.onChange = { [weak self] in self?.canCheckForUpdates = $0 }
+            canCheckForUpdates = updater.canCheck
             // Opened outside launchd while "Open at Login" is on: let launchd's copy take over
             // once this one has launched (security.md 14.1).
             DispatchQueue.main.async { HostLaunch.handOverToAgentIfNeeded() }
@@ -862,6 +867,10 @@ struct HostPanel: View {
             MenuRow(title: "Open Configuration…") { controller.editConfig() }
             MenuRow(title: "Reload", shortcut: "⌘R") { controller.reloadConfig() }
                 .keyboardShortcut("r")
+            if controller.updater.isAvailable {
+                MenuRow(title: "Check for Updates…") { controller.updater.checkForUpdates() }
+                    .disabled(!controller.canCheckForUpdates)
+            }
             MenuRow(title: "Quit deckOS", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }

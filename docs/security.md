@@ -1349,3 +1349,41 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   authority.
 - A freeze (the main queue hangs but the process lives) is not restarted; a separate watcher is
   needed for that. The known source of freezes, window moving, was bounded in section 5.1.
+
+### 14.2 Distribution as a .dmg and in-app updates (2026-12-11)
+
+- `scripts/release-host.sh` (on Efe's Mac) builds with `install-host.sh` (Developer ID, notarized,
+  stapled .dmg), signs the .dmg with an EdDSA (ed25519) Sparkle key and writes a one-item feed
+  (`appcast.xml`) that is signed too. Both go to a release of this repo, which must be public
+  (open source, Efe 2026-12-11): Sparkle cannot download from a private repo without a token, and a
+  token in the app would be readable by anyone with the .dmg. The binary holds no secret (the team
+  ID is public; keys are made on each Mac).
+- DeckHost (Sparkle 2.10.1, pinned in `project.yml`) reads only
+  `https://github.com/efegunay/deckOS/releases/latest/download/appcast.xml` (HTTPS,
+  `SUFeedURL`). `SURequireSignedFeed` and `SUVerifyUpdateBeforeExtraction` are on: a feed or a .dmg
+  that does not verify is refused before it is opened. Sparkle checks the download's EdDSA
+  signature against the installed copy's `SUPublicEDKey`, not the new one's; the only other path
+  it accepts is a download signed with the same Apple code signing identity as the installed app
+  (its key rotation path), which needs our Developer ID private key. A GitHub account takeover
+  alone can therefore not ship code.
+- The private key lives only in Efe's login Keychain (Sparkle `generate_keys`), plus one offline
+  backup in his password manager. It is never in the repo, CI or the app. The key is the trust
+  anchor: Sparkle accepts an update with a valid EdDSA signature even if the new app is signed
+  another way, so a leaked key plus write access to the release repo would ship any code. Installed
+  copies check the signed feed only with their own key (the Developer ID path exists only for the
+  archive), so a rotation release must be signed, feed and .dmg, with the OLD key while its app
+  carries the NEW public key; only the release after it uses the new key. `release-host.sh` cannot
+  do that (one key for both); it is a manual step, to be scripted when needed. If the key is lost,
+  installed copies stop getting updates until a .dmg with a new key is installed by hand.
+- The public key is put into the build from the Keychain by `install-host.sh`; `release-host.sh`
+  stops if it cannot read it and checks that the app inside the .dmg carries it. A copy built
+  without it (no key on that Mac), a Debug build, and a copy outside an Applications folder never
+  update themselves (`AppUpdater.swift`).
+- Sparkle checks once a day and asks before it installs (`SUAutomaticallyUpdate` and
+  `SUAllowsAutomaticUpdates` off, so its alert has no "install automatically" box). A daily alert
+  does not take focus; only "Check for Updates…" brings it to the front. The update
+  keeps the bundle ID and the Developer ID designated requirement, so the host key (keychain access
+  group, section 4.1), the pairings and the macOS permissions stay; no re-pair. After the update
+  Sparkle opens the app again; with "Open at Login" on, that copy hands over to launchd's
+  (section 14.1).
+- The build number is the commit count of `main`, so every release is newer than the last one.

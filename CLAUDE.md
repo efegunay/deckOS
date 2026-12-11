@@ -20,7 +20,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
 - Install DeckHost on the Mac (Developer ID + notarize, team in project.yml): `scripts/install-host.sh [--update]`;
-  one-time setup in `docs/release.md`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
+  one-time setup in `docs/release.md`. Publish a .dmg + Sparkle update: `scripts/release-host.sh [version]`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change,
   on Efe's Mac (self-hosted, `scripts/ci-runner.sh`); a queued job means the Mac is off. Do not
@@ -50,7 +50,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - `scripts/ci-runner.sh`, `runs-on`/`if` in `.github/workflows/apps-macos.yml` (self-hosted runner
   on Efe's Mac: separate `deckci` user, no forks).
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
-  security.md 4.1, 14).
+  security.md 4.1, 14); `scripts/release-host.sh`, `Apps/DeckHost/AppUpdater.swift`, `SU*` keys in
+  `project.yml` (Sparkle updates, EdDSA key, release feed; security.md 14.2).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
   `ActionRunner.swift`, `MixrClient.swift`, `OBSClient.swift` (listener, Keychain, devices.json/config.json, action
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`
