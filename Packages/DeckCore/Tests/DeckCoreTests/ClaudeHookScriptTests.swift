@@ -174,10 +174,9 @@ final class ClaudeHookScriptTests: XCTestCase {
             return mkdtemp(base) != nil
         }
         guard made else { throw CocoaError(.fileWriteUnknown) }
-        let path = String(cString: template)
-        // /tmp is a link to /private/tmp on macOS: use the real path so the script's checks
-        // (folder is not a link, owned by this user) see the same folders the test made.
-        return URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath()
+        // /tmp is a link to /private/tmp on macOS; the script's `! -L` check looks only at the
+        // run folder itself, so the link in the prefix does not matter.
+        return URL(fileURLWithPath: String(cString: template), isDirectory: true)
     }
 
     func requireCurl() throws {
