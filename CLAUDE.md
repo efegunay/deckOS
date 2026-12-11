@@ -22,7 +22,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
 - Install DeckHost on the Mac (Developer ID + notarize, team in project.yml): `scripts/install-host.sh [--update]`;
   one-time setup in `docs/release.md`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
-- CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change.
+- CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change,
+  on Efe's Mac (self-hosted, `scripts/ci-runner.sh`); a queued job means the Mac is off. Do not
+  start a hosted macOS run (dispatch `runner: github`) unless Efe asks: it bills 10x minutes.
 - `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore
   build + tests when DeckCore files are staged.
 
@@ -43,6 +45,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `HostCertificate.swift` (DeckCore): pairing, auth, pre-auth limits, input checks (security.md 4, K1, K6, K7).
 - `DeckCore/SourceAddress.swift`, `Apps/DeckHost/NetworkInterfaces.swift`: source address filter and VPN
   access (security.md 7, 9).
+- `scripts/ci-runner.sh`, `runs-on`/`if` in `.github/workflows/apps-macos.yml` (self-hosted runner
+  on Efe's Mac: separate `deckci` user, no forks).
 - `scripts/install-host.sh`, `project.yml` entitlements (Developer ID, notarize, keychain access group;
   security.md 4.1, 14).
 - `Apps/DeckHost/HostServer.swift`, `HostIdentity.swift`, `HostStore.swift`,
