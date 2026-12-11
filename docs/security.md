@@ -285,8 +285,10 @@ verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `inpu
   adını (en fazla 32 yazdırılabilir karakter) alır; tip tutmayan, sonlu olmayan ya da aralık
   dışı değer atılır veya kırpılır. Sahte bir dosya yalnızca ekrandaki sayıyı bozar; hiçbir eylem
   tetiklemez.
-- Status line dosyalarından çalışma klasörü, `transcript_path`, proje adı ve oturum kimliği
-  DeckCore'a bile alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Konuşma metni (JSONL kayıtları) hiç okunmaz.
+- Status line dosyalarından çalışma klasörü, `transcript_path` ve proje adı DeckCore'a bile
+  alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Oturum kimliği yalnızca
+  dosya adından ve yalnızca Mac'te, oturum detayı için (5.4) hook olaylarıyla eşleştirmeye
+  kullanılır; iPad'e gitmez. Konuşma metni (JSONL kayıtları) hiç okunmaz.
 - Kutucuk verisi VPN üzerinden de gider; Claude kullanım yüzdeleri ve bağlantı türü gizli
   sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
   kuralı ayrıca belirlenir.
@@ -308,6 +310,13 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
   fazla 512): tür (`input`, `output`, `cacheRead`, `cacheCreation`) ve 0-10⁹ aralığındaki sayı.
   Oturum kimliği ve model yalnızca birikimli serileri ayırmak için Mac'te, bellekte tutulur
   (en fazla 256 seri; dolunca 10 dakikadır görülmeyenler silinir); iPad'e yalnızca toplamlar ve 0-1 grafik değerleri gider.
+- Oturum detayı için (5.4) DeckHost ayrıca oturum başına üç birikimli toplam tutar (giriş +
+  önbellek yazma, önbellekten okuma, çıkış; her biri en fazla 10¹²). Yalnızca oturum listesinde
+  (`ClaudeSessionTracker`, en fazla 32) olan oturumlar için tutulur ve oturumla birlikte silinir;
+  10 dakikalık pencereden ve 256 serilik sınırdan bağımsızdır: birikimli seriler için oturum içinde
+  her serinin (model × tür, oturum başına en fazla 16) kendi son değerini ayrıca tutar, böylece silinen bir seri sonraki noktayı sıfır saydırmaz.
+  Yalnızca bellektedir: DeckHost yeniden başlarsa sıfırdan
+  sayar. iPad'e oturum kimliği değil, yalnızca bu üç sayı gider.
 - Zaman damgaları kullanılmaz: tokenler geliş anına yazılır, gönderen geçmişe ya da geleceğe
   veri koyamaz. Son 10 dakikadan eskisi ve 4096'dan fazla kayıt atılır.
 - Mac'teki herhangi bir süreç bu porta sahte sayı gönderebilir; bu yalnızca ekrandaki sayıyı
@@ -338,11 +347,17 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 - DeckHost tarafında aynı dinleyici ve sınırlar (5.3; aynı anda en fazla 16 bağlantı). Gövde
   güvenilmez girdidir: `ClaudeHookEvent` aynı kuralları yeniden uygular, klasör adını en fazla 32
   karaktere kırpar. Sahte bir istek yalnızca listeyi bozar; hiçbir eylem tetiklemez.
-- iPad'e oturum başına yalnızca klasör adı, durum (`running`, `waiting`, `idle`) ve o durumdaki
-  süre gider (Efe kararı, 2026-12-10). Oturum kimliği ve tam yol iPad'e gitmez. Kutucuk verisi
+- iPad'e oturum başına klasör adı, durum (`running`, `waiting`, `idle`) ve o durumdaki süre gider
+  (Efe kararı, 2026-12-10); eylemi olmayan kutucukta ayrıca oturum detayı (aşağıda; Efe kararı,
+  2026-12-11). Oturum kimliği ve tam yol iPad'e gitmez. Kutucuk verisi
   VPN üzerinden de gider; klasör adları da buna dahildir.
 - En fazla 32 oturum tutulur; 2 saattir hook gelmeyen oturum düşer (kapanan terminal
   `SessionEnd` göndermeyebilir).
+- **Oturum detayı** (protocol.md 7.6 `TileRow.info`): iPad'e oturum başına ayrıca DeckHost'un ilk
+  ve son hook'u aldığı an, status line'dan (5.2) model adı, bağlam doluluğu ve tahmini maliyet,
+  OTLP'den (5.3) o oturumun token toplamları gider. Eşleştirme Mac'te oturum kimliğiyle yapılır;
+  kimlik iPad'e gitmez. `unknown.json` status line dosyası hiçbir oturumla eşleşmez. Araç adı,
+  komut, dosya yolu ve istem gitmez; hook betiği değişmez (dört alan).
 - Bilinen sınırlar: izin verildikten sonra araç bitene (`PostToolUse`) kadar oturum "bekliyor"
   görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
   ya da yeni isteme kadar "çalışıyor" kalır.
@@ -479,6 +494,8 @@ ekranı açıkken yönlendirilir.
 
 `media.nowPlaying` kutucuğu (protocol.md 7.6) Mac'te çalan şarkıyı gösterir ve iPad'den geri,
 oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
+Okuma yalnızca yapılandırmada bir `media.nowPlaying` kutucuğu varken yapılır; `clock` kutucuğunun
+özetindeki şarkı adı (protocol.md 7.6) bu okumadan gelir, okumayı kendisi başlatmaz.
 
 - Kaynak yalnızca 5.1'deki izin listesidir: Müzik (`com.apple.Music`) ve Spotify
   (`com.spotify.client`). Sistem geneli "Şimdi Çalıyor" (MediaRemote) özel API'dir ve macOS
@@ -552,6 +569,16 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
   (`ProcessInfo.thermalState`: normal, orta, yüksek, kritik); bu sürümde kullanılmaz.
 - iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
   gider; gizli sayılmaz.
+- **İstisna, `mac.topApps`:** yalnızca bu kutucuk varken, 5 sn'de bir `proc_listallpids`,
+  `proc_pid_rusage` ve `proc_pidpath` (genel `libproc`, aynı kullanıcının süreçleri; başka
+  kullanıcınınkiler okunamaz ve atlanır) ile süreç başına işlemci süresi okunur. Bir süreç,
+  çalıştırılabilir dosyası Dock'ta görünen (`NSRunningApplication`, `activationPolicy ==
+  .regular`) bir uygulamanın paketinin içindeyse o uygulamaya sayılır (ör. Chrome'un yardımcıları);
+  paketin dışındaki XPC servisleri (ör. Safari'nin WebKit süreçleri) sayılmaz, bu yüzden bazı
+  uygulamalar düşük görünebilir. Arka plan süreçleri ve komut satırı araçları listeye girmez. Yol
+  yalnızca bu eşleştirme için Mac'te, bellekte kullanılır. iPad'e uygulamanın görünen adı (en fazla
+  32 karakter), yüzdesi ve ikonu (7.4 akışı, yol ya da bundle ID gitmez) gider; süreç kimliği,
+  yol ve argümanlar gitmez. VPN üzerinden de gider.
 
 ### 5.9 Takvim kutusu
 

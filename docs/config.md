@@ -170,7 +170,27 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `weather` | Hava durumu: sıcaklık, durum, en yüksek/en düşük; kutucuk en az 2 hücre genişse ve 2 satır yükseklikteyse saatlik şerit, 3 satırsa 7 günlük liste de. Şehir Mac panelinde "Hava durumu → Şehir" ile ya da `settings.weatherCity` ile seçilir (varsayılan İstanbul). Veri Open-Meteo'dan (security.md 5.7) |
 | `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` | Bu Mac'in işlemci, grafik işlemci, bellek ve ağ kullanımı; son 2 dakikanın Borsa tarzı grafiği. Sıcaklık ve güç gösterilmez (genel API yok, security.md 5.8). `colSpan: 2` önerilir |
 | `calendar.next` | Takvim: bugünün günü, sıradaki en fazla 3 etkinlik (48 saat içinde) ve ilkine geri sayım. İlk açılışta macOS takvim izni sorar. VPN'den bağlıyken etkinlik adları gizlenir (security.md 5.9). `colSpan: 2` önerilir |
+| `clock` | Kilit ekranı saati: tarih, büyük saat (iPad'in kendi saati) ve tarihin yanında kısa durum özeti: Claude 5 saatlik kullanım, bekleyen izin ya da oturum, çalan şarkı (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` önerilir |
+| `mac.topApps` | Son 1 dakikada en çok işlemci kullanan en fazla 5 uygulama, ikonları ve yüzdeleriyle (Ekran Süresi gibi). Yalnızca Dock'ta görünen uygulamalar sayılır, arka plan süreçleri değil (security.md 5.8). `rowSpan: 2` önerilir |
 | `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
+
+**Akıllı yığın:** aynı hücreye birden çok kutucuk koymak için onlara aynı `stack` adını ver ve
+hepsine aynı `col`, `row`, `colSpan`, `rowSpan`'ı yaz. iPad bir tanesini gösterir; yukarı / aşağı
+kaydırınca sıradakine geçer (iPadOS Akıllı Yığını gibi). Yığında `claude.sessionList` ya da
+`media.nowPlaying` varsa, bekleyen Claude oturumu olunca ya da şarkı çalmaya başlayınca yığın
+kendiliğinden o kutucuğa döner (son dokunuştan 15 sn sonra). Kurallar: bir yığında 2-6 kutucuk,
+hepsi `key` (fader ve döner olmaz), hepsi aynı hücrede; başka bir kontrol yığının alanına kısmen
+de olsa giremez. Ad sayfa içinde geçerlidir. Bu kurallara uymayan yapılandırma yüklenmez, menü
+hatayı yazar. `stack` taşımayan kontrollerin üst üste binmesi eskisi gibi denetlenmez.
+
+```json
+{ "controlID": "yiginMuzik", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
+  "stack": "sag", "show": "media.nowPlaying" },
+{ "controlID": "yiginClaude", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
+  "stack": "sag", "show": "claude.sessionList" },
+{ "controlID": "yiginHava", "kind": "key", "col": 3, "row": 0, "colSpan": 2, "rowSpan": 2,
+  "stack": "sag", "show": "weather" }
+```
 
 **Claude Code bağlantısı:** DeckHost menüsünde "Claude Code köprüsünü kur…"a bas. Panoya şu
 satırlar kopyalanır; `~/.claude/settings.json`'daki en dış `{ }` içine ekle (zaten bir `env`

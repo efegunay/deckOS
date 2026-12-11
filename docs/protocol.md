@@ -434,8 +434,64 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   `{title, day, time, tint}`, `day` `Bugün`/`Yarın`/kısa gün, `time` `09:30 – 10:00` ya da `Tüm gün`),
   `countdown` (ilk etkinlik için `25 dk sonra` ya da `Şimdi`). VPN bağlantısında `title` her zaman
   `Etkinlik`'tir (security.md 5.9). Host bu kutucuğu dakikada bir yeniler.
+- Yeni isteğe bağlı alan `ControlState.clock` (yalnızca `clock`): kilit ekranı saati gibi çizilir.
+  Saati ve tarihi iPad kendi saatinden ve saat diliminden yazar (Mac saati gönderilmez). Tek alan
+  `summary`: tarihin yanında en fazla 3 kısa öğe, her biri `{symbol, text, tone}`. `symbol` sabit
+  bir tablodan (`SummarySymbol`: `sparkle`, `exclamationmark.triangle.fill`, `music.note`) SF
+  Symbol adıdır, remote tabloda olmayanı çizmez; `text` en fazla 24 karakter; `tone` `normal`,
+  `warning` (turuncu) ya da `critical` (kırmızı), bilinmeyen `normal`. Host öğeleri sabit bir
+  sırayla kendisi seçer (config bunu değiştiremez): Claude 5 saatlik kullanım (`%34`, tempodan
+  öndeyse `warning`), bekleyen izin sorusu (yalnızca soruları alan cihaza, 7.7) ya da bekleyen
+  oturum (`1 izin bekliyor`, `critical`; ikisi birden varsa izin sorusu), çalan şarkı varsa adı (`music.note`, 24 karaktere kısaltılır;
+  yalnızca yapılandırmada bir `media.nowPlaying` kutucuğu da varsa, yani Mac zaten okuyorsa:
+  saat kutucuğu tek başına Müzik/Spotify okumayı başlatmaz, security.md 5.6).
+  Veri yoksa öğe gönderilmez; `summary: []` yalnızca saat ve tarihtir. Eski remote `subtitle`'ı
+  (`10:11` yerine `Saat` / öğeler) normal kutucuk olarak çizer.
+- Yeni isteğe bağlı alan `ControlState.raise` (bool, yalnızca yığındaki kutucuklar, aşağıya bkz.):
+  host bunu yalnızca sabit iki durumda `true` yapar: `claude.sessionList`'te bekleyen oturum varken
+  ve `media.nowPlaying` çalarken; durum bitince `null` ile siler.
+- Yeni isteğe bağlı alan `TileRow.info` (yalnızca `claude.sessionList`): remote satıra
+  dokunulunca bu bilgiyi iPad'de bir sayfada (sheet) gösterir; Mac'e hiçbir şey gitmez (K1). Alanlar,
+  hepsi isteğe bağlı: `started` ve `active` (DeckHost'un o oturumdan ilk ve son hook'u aldığı an,
+  Mac saatine göre Unix saniyesi; DeckHost yeniden başlarsa `started` o andır; remote "3 sa önce"
+  gibi yazar), `model` (en fazla 32 karakter), `context` (bağlam doluluğu 0-1), `cost` (tahmini
+  USD, 0-10⁶), `tokensIn`, `tokensCached`, `tokensOut` (DeckHost'un o oturumu ilk gördüğünden
+  beri; giriş = `input` + `cacheCreation`, önbellek = `cacheRead`; her biri 0-10¹²; security.md
+  5.3). Host `info`'yu yalnızca eylemi olmayan `claude.sessionList` kutucuğunda gönderir (eylemli
+  kutucukta dokunuş zaten `input`'tur). Satırda `info` yoksa remote satırı dokunulabilir çizmez.
+  Kutucuktaki satır listesi kaydırılmaz (sığdığı kadar çizilir). Eski remote alanı yok sayar.
+- Yeni isteğe bağlı alan `ControlState.bars` (yalnızca `mac.topApps`): en fazla 5 satırlık çubuk
+  listesi (Ekran Süresi gibi), her satır `{label, value, text, iconHash?}`: `label` en fazla 32
+  karakter, `value` 0-1 (Mac'in toplam işlemci kapasitesinin payı, bütün çekirdekler = 1; en büyüğe
+  göre ölçeklenmez), `text` (`%7,1`, aynı pay), `iconHash` uygulamanın ikonu (7.4 ikon akışı).
+  Eski remote `subtitle`'ı çizer.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
+
+**Yığın (akıllı yığın):** yerleşimdeki isteğe bağlı `ControlLayout.stack` (en fazla 32 karakter,
+harf, rakam, `-`; sayfa içinde geçerli) aynı yuvayı paylaşan kutucukları birleştirir: aynı
+sayfada aynı `stack` değerini taşıyan kontroller aynı `col`, `row`, `colSpan`, `rowSpan`'dadır,
+hepsi `key`'dir, bir yığında 2-6 kontrol olur ve yığının alanıyla kısmen de olsa kesişen başka bir
+kontrol olmaz (host yapılandırmayı yüklerken bunu denetler, config.md). Remote yığından bir
+kutucuğu çizer, sağ kenarda dikey sayfa noktaları gösterir; dikey kaydırma yığında önceki /
+sonraki kutucuğa geçer. Geçiş yalnızca iPad'dedir, Mac'e mesaj gitmez ve sayfa kaydırması
+sayılmaz. Kaydırma bir basışı tetiklememeli: yığındaki kutucukta remote `down`'ı dokunuşta değil,
+dokunuş sınıflanınca gönderir. Parmak 10 pt'den az hareketle kalkarsa `down` ve hemen `up`
+(dokunma); 0,3 sn 10 pt'den az hareketle basılı kalırsa `down`, kalkınca `up` (basılı tutma);
+0,3 sn dolmadan 10 pt'den fazla hareket ederse kaydırmadır ve hiçbir girdi gitmez (dikeyse yığın
+döner, yataysa sayfa kaydırması gibi `page.request` olur). Basılı tutma başladıktan sonraki hareket
+normal tuştaki gibi basışı bozmaz. Aynı sınıflama kart düğmelerine (`part`) ve `info` satırlarına
+da uygulanır. `down`'ın `t`'si dokunuşun başladığı andır, böylece uzun basış süresi değişmez. Bu
+gecikme yalnızca yığındaki kutucuklar içindir. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
+(6.4, K7).
+
+Hangi kutucuk önde: `raise: true` olanlardan yapılandırmada ilk sıradaki; hiçbiri yoksa yığının
+ilk kutucuğu. Remote bunu açılışta, `snapshot`'ta ve yerleşim değişince uygular; sonra yalnızca
+bir kutucuğun `raise`'i yokken `true` olduğunda (yükselen kenar) o kutucuğa döner. Kullanıcının
+kaydırdığı kutucuk, `raise` kalkınca da yerinde kalır. Yığına son dokunuştan (kaydırma ya da
+basma) 15 sn geçmeden yükselen kenar gelirse remote 15 sn dolunca döner, o sırada `raise` hâlâ
+`true` ise. Eski remote `stack`'i ve `raise`'i yok sayar, kutucukları üst üste çizer: en üstteki
+(yapılandırmada sonuncu) görünür ve yalnızca o basılabilir.
 
 | Kaynak | Başlık (yoksa) | `subtitle` | `value` |
 |---|---|---|---|
@@ -451,6 +507,8 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
 | `mac.memory` | Bellek | `21,2 GB` / `64,0 GB içinden` (ikili GB, Etkinlik Monitörü gibi) | yok; `series` kullanılan / toplam, `tint` `blue` |
 | `mac.network` | Ağ | `↓ 7,9 MB/s` / `↑ 245 KB/s` | yok; `series` indirme, pencerenin en yükseğine göre 0-1, `tint` `orange` |
 | `calendar.next` | Takvim | `Sprint` / `Yarın 09:30 – 10:00`; yoksa `Yaklaşan etkinlik yok`; izin yoksa `Takvim izni gerekli` | yok; `calendar` yukarıda |
+| `clock` | Saat | `Saat` / öğeler `·` ile | yok; `clock` yukarıda. Host özeti değişince ve dakikada bir yeniler |
+| `mac.topApps` | En çok CPU | `Xcode %7,1` / `Safari %5,7` | yok; `bars`: son 60 sn ortalamasıyla en çok CPU kullanan en fazla 5 uygulama, 5 sn'de bir |
 | `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
 
 **Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
@@ -690,3 +748,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Otomatik sayfa ve boşta ilk sayfaya dönüş (7.3): host `page.show`'u kendisi gönderebilir. Yeni mesaj yok. |
 | 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |
 | 2026-12-11 | 1 | Simge ikonlarının yuvarlağı tablodaki renkle dolu (7.4). Mesaj ve alan değişmez. |
+| 2026-12-11 | 1 | Pano: `clock` ve `mac.topApps` kutucukları, isteğe bağlı `ControlState.clock`, `raise`, `bars`, `TileRow.info` ve yerleşimde `ControlLayout.stack` (7.6). Yeni mesaj yok. |
