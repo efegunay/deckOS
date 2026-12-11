@@ -170,7 +170,7 @@ final class RemoteController: ObservableObject {
     /// the Mac never records it as held, so no `up` follows.
     func mediaPress(_ controlID: String, _ part: MediaPart, t: Double? = nil) {
         guard prompts.current == nil else { return }
-        guard connected else { return missedPress() }
+        guard connected else { return t == nil ? missedPress() : () }
         lastTouchAt = Self.uptime
         lastControlAt = Self.uptime
         DeckSounds.click()
