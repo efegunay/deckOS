@@ -130,7 +130,7 @@ final class DynamicPagesTests: XCTestCase {
         }
         let apps = layout.pages[1].controls
         XCTAssertEqual(apps.count, 15)
-        XCTAssertEqual(apps.last?.controlID, "deckos.apps.back")
+        XCTAssertEqual(apps.last?.controlID, "deckos.apps.more")
         let audio = layout.pages[2].controls
         XCTAssertEqual(audio.filter { $0.kind == .fader }.count, 5, "4 apps + system output")
         // Layout depends only on the file: lists never bump layoutRevision.
@@ -259,7 +259,7 @@ final class DynamicPagesTests: XCTestCase {
         XCTAssertEqual(state(remote, .appsMore)?.badge, "1/2")
         tap("toApps", host, remote)
         tap(DynamicSlot.appsMore.controlID, host, remote)
-        XCTAssertEqual(state(remote, .app(0))?.title, "App 13")
+        XCTAssertEqual(state(remote, .app(0))?.title, "App 14")
         XCTAssertEqual(state(remote, .app(2))?.hidden, true)
         XCTAssertEqual(state(remote, .appsMore)?.badge, "2/2")
         XCTAssertEqual(state(remote2, .app(0))?.title, "App 0", "the other iPad keeps its own group")

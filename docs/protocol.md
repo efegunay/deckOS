@@ -414,12 +414,14 @@ Slots in a 5 × 3 grid:
 
 | Page | Cells |
 |---|---|
-| Apps (`apps`) | 0-12: open apps (`deckos.apps.<n>`), 13: "More ›", 14: "‹ Back" |
+| Apps (`apps`) | 0-13: open apps (`deckos.apps.<n>`), 14: "More ›" |
 | App menu | row 0: app name, "Bring to front", "Close" (column 4); row 1: displays (`→ LG …`, hidden if not connected); row 2 column 4: "‹ Back" |
-| Audio (`audio`) | columns 0-3 each an app: fader (row 0), mute (1), output menu (2); column 4: system output fader, "More ›", "‹ Back" |
+| Audio (`audio`) | columns 0-3 each an app: fader (row 0), mute (1), output menu (2); column 4: system output fader (rows 0-1), "More ›" (row 2) |
 | Audio menu | row 0: app name, "Play/Pause" (only apps that support it), mute; rows 1-2: "System output" and output devices, "‹ Back" |
 
-The cell number is `row × column count + column`. The Audio page's list is Mixr's `apps.list`
+The cell number is `row × column count + column`. The Apps and Audio pages have no "‹ Back" key
+(since 2026-12-11): page dots, swipe and the page overview leave them (7.3). The hidden menus keep
+theirs, because a menu page has no dot and ignores `page.request`. The Audio page's list is Mixr's `apps.list`
 (section 9); an app that has stopped stays in its slot as "Not playing" as long as it stays open on the Mac. Apps that
 support play/pause (Music, Spotify) are in the list when open even if they are not playing.
 
@@ -891,3 +893,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` hold), `input` topic (9.2); actions `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). No remote message is added. |
 | 2026-12-11 | 1 | Fast drop detection and reconnecting: the remote pings at 3 s, dead at 10 s, probe on press (5.3); briefly becoming inactive does not close the connection, wait cap 3 s, last address first (8). No new messages. |
 | 2026-12-11 | 1 | Mixr API: optional `holdID` (press id) on `input.setMuted`; an ended hold is not reopened by old renewals, the 60 s counter does not reset; an input device change ends the hold (9.2, 9.4). Compatible with old clients and old Mixr. |
+| 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |

@@ -132,10 +132,10 @@ Pages whose controls deckOS generates from the Mac's current state. `controls` i
 { "pageID": "audio", "title": "Audio", "dynamic": "audio" }
 ```
 
-These pages are reached with normal page keys (e.g. `{ "type": "page", "pageID": "apps" }`);
-every dynamic page automatically has a "‹ Back" key at the bottom right.
+These pages are reached like any page: page dots, swipe, the page overview or a page key (e.g.
+`{ "type": "page", "pageID": "apps" }`). They have no "‹ Back" key; their menus do.
 
-**Apps (`apps`)**: Every open app visible in the Dock is a key (at most 13; "More ›" for the
+**Apps (`apps`)**: Every open app visible in the Dock is a key (at most 14; "More ›" for the
 rest). Pressing a key opens a menu:
 
 | Key | What it does |
@@ -152,7 +152,7 @@ changes in the meantime it does not quit a different app (security.md 5.1).
 for the rest). A column has a fader (app volume), a mute key and an output key. The output key
 opens a menu: "System Output" or one of the connected audio devices is chosen (the selected one
 carries a "Selected" badge). For Music and Spotify the menu also has "Play/Pause" (macOS asks for
-Automation permission on first use). The column on the right is the system output volume and "‹ Back".
+Automation permission on first use). The column on the right is the system output volume (two cells tall) and "More ›".
 
 - An app that stops playing stays in place as "Not playing" as long as it remains open on the Mac.
   Music and Spotify are shown while open even if they are not playing (for the play key).
@@ -268,20 +268,32 @@ Then in the menu bar choose deckOS → "Reload" (⌘R). The page order becomes:
 
 | Page | Contents |
 |---|---|
-| Home | Lock screen clock (3 × 2), the Smart Stack on the right (Now Playing, Claude sessions, weather, calendar), and at the bottom CPU, GPU, memory, network and Claude 5-hour |
-| Claude | 5-hour, weekly, session/context rings; tokens/min; session list; connection |
-| Status | CPU, GPU, memory, network graphs; Top CPU; calendar and weather |
-| Music | Full-page Now Playing |
-| Deck | Your key page (`main`, or the first non-dynamic page if there is none); keys, Mixr controls and shortcuts stay as they are |
+| Home | Lock screen clock (3 × 2) with its summary line, the Smart Stack on the right (Now Playing, Claude sessions, weather, calendar), and at the bottom the Dock: up to 5 of your keys |
+| Claude | 5-hour, weekly, session/context rings; tokens/min; session list; off-Mac usage (`claude.offMac`) |
+| Mac | CPU and memory (2 × 2), GPU and network graphs; Top CPU |
+| Music | Now Playing (4 × 3) and a system volume fader (`mixr.output.volume`, needs Mixr) |
+| Deck | Your key page (`main`, or the first non-dynamic page if there is none) |
 | … | Your other pages, then Apps and Audio (dynamic) |
 
+Each data source has one place; only Now Playing and the session list are both in the Smart
+Stack (which raises them when music plays or a session waits) and on their own page.
+
+- The Dock: on the first run, the `app.open` keys in Deck's top row (one cell each) move to Home's
+  bottom row, in the same columns. Later runs keep the Dock as it is, even when empty, so you can
+  change its keys by hand on the Home page (row 2, one-cell keys that are not page keys; anything
+  else there is dropped and listed in the output).
+- Page keys on Deck (`"type": "page"`) are removed: page dots, swipe and the page overview (long
+  press on the dots) reach every page.
+- The sample `media` page is removed when it holds only media keys and back keys: the Now Playing
+  card has previous, play/pause and next, and the Music page has the volume fader. A `media` page
+  with any other key is kept.
 - The command first writes a backup `config.json.backup-<date>` next to the file (0600). To undo,
   copy the backup back as `config.json` and reload.
 - Temporary pages added by test steps (those whose `pageID` ends with `Test`, `muzikTam`) and the
   old `pano` page are deleted; so are the page keys and `autoPages` rules that go to these pages.
   Settings and other fields are kept.
 - Running it again gives the same result (the `ana`, `claude`, `durum`, `muzik` pages are
-  rewritten; manual changes you made on these pages are lost).
+  rewritten, except the Dock; other manual changes you made on these pages are lost).
 - A full file generated from the sample layout: `docs/examples/phonebox-config.json`.
 
 ## Actions (Stage 3)

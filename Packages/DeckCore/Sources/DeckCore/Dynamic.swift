@@ -150,9 +150,9 @@ public struct StickySlots<ID: Hashable & Sendable>: Equatable, Sendable {
 
 /// One generated control. `controlID` is the slot, never a pid or name (K1).
 public enum DynamicSlot: Hashable, Sendable {
-    case app(Int), appsMore, appsBack
+    case app(Int), appsMore
     case appMenuTitle, appMenuFront, appMenuQuit, appMenuDisplay(Int), appMenuBack
-    case audioVolume(Int), audioMute(Int), audioMenu(Int), audioMaster, audioMore, audioBack
+    case audioVolume(Int), audioMute(Int), audioMenu(Int), audioMaster, audioMore
     case audioMenuTitle, audioMenuPlayPause, audioMenuMute, audioMenuDevice(Int), audioMenuBack
 
     public var controlID: String {
@@ -160,7 +160,6 @@ public enum DynamicSlot: Hashable, Sendable {
         switch self {
         case .app(let i): return "\(p)apps.\(i)"
         case .appsMore: return "\(p)apps.more"
-        case .appsBack: return "\(p)apps.back"
         case .appMenuTitle: return "\(p)appMenu.title"
         case .appMenuFront: return "\(p)appMenu.front"
         case .appMenuQuit: return "\(p)appMenu.quit"
@@ -171,7 +170,6 @@ public enum DynamicSlot: Hashable, Sendable {
         case .audioMenu(let i): return "\(p)audio.\(i).menu"
         case .audioMaster: return "\(p)audio.master"
         case .audioMore: return "\(p)audio.more"
-        case .audioBack: return "\(p)audio.back"
         case .audioMenuTitle: return "\(p)audioMenu.title"
         case .audioMenuPlayPause: return "\(p)audioMenu.playPause"
         case .audioMenuMute: return "\(p)audioMenu.mute"
@@ -193,8 +191,9 @@ public enum DynamicLayout {
         kind == .apps ? appMenuPageID : audioMenuPageID
     }
 
-    /// Apps page: every cell but the last two holds an app.
-    public static func appSlots(_ grid: Grid) -> Int { grid.columns * grid.rows - 2 }
+    /// Apps page: every cell but the last holds an app. No "‹ Back": page dots, swipe and the
+    /// overview leave a dynamic page (protocol.md 7.3, 7.5); only the hidden menus need one.
+    public static func appSlots(_ grid: Grid) -> Int { grid.columns * grid.rows - 1 }
     /// App menu: one display per column of row 1.
     public static func displaySlots(_ grid: Grid) -> Int { grid.columns }
     /// Audio page: every column but the last is an app.
@@ -213,13 +212,13 @@ public enum DynamicLayout {
             return (slot, ControlLayout(controlID: slot.controlID, kind: .key, col: cell % cols,
                                         row: cell / cols, tap: title ? nil : true))
         }
-        func fader(_ slot: DynamicSlot, col: Int) -> (DynamicSlot, ControlLayout) {
-            (slot, ControlLayout(controlID: slot.controlID, kind: .fader, col: col, row: 0))
+        func fader(_ slot: DynamicSlot, col: Int, rows: Int = 1) -> (DynamicSlot, ControlLayout) {
+            (slot, ControlLayout(controlID: slot.controlID, kind: .fader, col: col, row: 0, rowSpan: rows))
         }
         switch (kind, menu) {
         case (.apps, false):
             return (0..<appSlots(grid)).map { key(.app($0), cell: $0) }
-                + [key(.appsMore, cell: last - 1), key(.appsBack, cell: last)]
+                + [key(.appsMore, cell: last)]
         case (.apps, true):
             return [key(.appMenuTitle, cell: 0), key(.appMenuFront, cell: 1), key(.appMenuQuit, cell: cols - 1)]
                 + (0..<displaySlots(grid)).map { key(.appMenuDisplay($0), cell: cols + $0) }
@@ -228,8 +227,7 @@ public enum DynamicLayout {
             return (0..<audioColumns(grid)).flatMap { c in
                 [fader(.audioVolume(c), col: c), key(.audioMute(c), cell: cols + c),
                  key(.audioMenu(c), cell: 2 * cols + c)]
-            } + [fader(.audioMaster, col: cols - 1), key(.audioMore, cell: 2 * cols - 1),
-                 key(.audioBack, cell: last)]
+            } + [fader(.audioMaster, col: cols - 1, rows: grid.rows - 1), key(.audioMore, cell: last)]
         case (.audio, true):
             return [key(.audioMenuTitle, cell: 0), key(.audioMenuPlayPause, cell: 1), key(.audioMenuMute, cell: 2)]
                 + (0..<deviceSlots(grid)).map { key(.audioMenuDevice($0), cell: cols + $0) }

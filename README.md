@@ -58,7 +58,7 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 | `mac.topApps` | The apps using the most CPU in the last minute |
 | `push` | A value that your own script, Shortcut or cron job pushes to the Mac |
 
-![Status page: Mac stats and top CPU apps](docs/images/status.webp)
+![Mac page: Mac stats and top CPU apps](docs/images/status.webp)
 
 ![Music page: Now Playing card](docs/images/music.webp)
 
@@ -153,9 +153,10 @@ The steps it runs can also be run one by one:
    does it with `scripts/claude-settings.py` after asking) and restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
 6. **Dashboard pages:** `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]` writes the
-   Home, Claude, Status, Music and Deck pages into `config.json` (backup first), then **Reload**
-   (⌘R) in the panel. Your own keys on the Deck page are kept; the Home, Claude, Status and Music
-   pages are rewritten on every run, so edit them after the last run.
+   Home, Claude, Mac, Music and Deck pages into `config.json` (backup first), then **Reload**
+   (⌘R) in the panel. Your own keys on the Deck page are kept, except that its top-row app keys
+   move to the Home Dock on the first run and page keys go. The Home, Claude, Mac and Music pages
+   are rewritten on every run (the Dock is kept), so edit them after the last run.
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in the Mac panel and enter the shown address on the iPad under
    **Remote Access**.

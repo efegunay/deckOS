@@ -63,7 +63,7 @@ final class KeySymbolTests: XCTestCase {
         XCTAssertEqual(states["lock"]?.iconHash, core.icons.iconHash(symbol: KeySymbols.lock))
         // An app key without a rendered app icon does not fall back to a symbol.
         XCTAssertNil(states["safari"]?.iconHash)
-        XCTAssertEqual(states[DynamicSlot.appsBack.controlID]?.iconHash,
+        XCTAssertEqual(states[DynamicSlot.appMenuBack.controlID]?.iconHash,
                        core.icons.iconHash(symbol: KeySymbols.back))
     }
 

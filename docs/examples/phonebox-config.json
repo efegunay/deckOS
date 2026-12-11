@@ -55,39 +55,59 @@
           "stack": "anaYigin"
         },
         {
-          "controlID": "anaCPU",
+          "controlID": "safari",
           "kind": "key",
           "col": 0,
           "row": 2,
-          "show": "mac.cpu"
+          "title": "Safari",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Safari"
+          }
         },
         {
-          "controlID": "anaGPU",
+          "controlID": "finder",
           "kind": "key",
           "col": 1,
           "row": 2,
-          "show": "mac.gpu"
+          "title": "Finder",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.finder"
+          }
         },
         {
-          "controlID": "anaBellek",
+          "controlID": "notes",
           "kind": "key",
           "col": 2,
           "row": 2,
-          "show": "mac.memory"
+          "title": "Notes",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Notes"
+          }
         },
         {
-          "controlID": "anaAg",
+          "controlID": "music",
           "kind": "key",
           "col": 3,
           "row": 2,
-          "show": "mac.network"
+          "title": "Music",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Music"
+          }
         },
         {
-          "controlID": "anaClaude5",
+          "controlID": "calculator",
           "kind": "key",
           "col": 4,
           "row": 2,
-          "show": "claude.fiveHour"
+          "title": "Calculator",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.calculator"
+          }
         }
       ]
     },
@@ -135,18 +155,18 @@
           "rowSpan": 2
         },
         {
-          "controlID": "claudeBaglanti",
+          "controlID": "claudeMacDisi",
           "kind": "key",
           "col": 3,
           "row": 2,
-          "show": "deckos.connection",
+          "show": "claude.offMac",
           "colSpan": 2
         }
       ]
     },
     {
       "pageID": "durum",
-      "title": "Status",
+      "title": "Mac",
       "controls": [
         {
           "controlID": "durumCPU",
@@ -154,29 +174,31 @@
           "col": 0,
           "row": 0,
           "show": "mac.cpu",
-          "colSpan": 2
-        },
-        {
-          "controlID": "durumGPU",
-          "kind": "key",
-          "col": 2,
-          "row": 0,
-          "show": "mac.gpu",
-          "colSpan": 2
+          "colSpan": 2,
+          "rowSpan": 2
         },
         {
           "controlID": "durumBellek",
           "kind": "key",
-          "col": 0,
-          "row": 1,
+          "col": 2,
+          "row": 0,
           "show": "mac.memory",
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "controlID": "durumGPU",
+          "kind": "key",
+          "col": 0,
+          "row": 2,
+          "show": "mac.gpu",
           "colSpan": 2
         },
         {
           "controlID": "durumAg",
           "kind": "key",
           "col": 2,
-          "row": 1,
+          "row": 2,
           "show": "mac.network",
           "colSpan": 2
         },
@@ -187,22 +209,6 @@
           "row": 0,
           "show": "mac.topApps",
           "rowSpan": 3
-        },
-        {
-          "controlID": "durumTakvim",
-          "kind": "key",
-          "col": 0,
-          "row": 2,
-          "show": "calendar.next",
-          "colSpan": 2
-        },
-        {
-          "controlID": "durumHava",
-          "kind": "key",
-          "col": 2,
-          "row": 2,
-          "show": "weather",
-          "colSpan": 2
         }
       ]
     },
@@ -216,8 +222,19 @@
           "col": 0,
           "row": 0,
           "show": "media.nowPlaying",
-          "colSpan": 5,
+          "colSpan": 4,
           "rowSpan": 3
+        },
+        {
+          "controlID": "muzikSes",
+          "kind": "fader",
+          "col": 4,
+          "row": 0,
+          "rowSpan": 3,
+          "title": "Volume",
+          "action": {
+            "type": "mixr.output.volume"
+          }
         }
       ]
     },
@@ -225,61 +242,6 @@
       "pageID": "main",
       "title": "Deck",
       "controls": [
-        {
-          "controlID": "safari",
-          "kind": "key",
-          "col": 0,
-          "row": 0,
-          "title": "Safari",
-          "action": {
-            "type": "app.open",
-            "bundleID": "com.apple.Safari"
-          }
-        },
-        {
-          "controlID": "finder",
-          "kind": "key",
-          "col": 1,
-          "row": 0,
-          "title": "Finder",
-          "action": {
-            "type": "app.open",
-            "bundleID": "com.apple.finder"
-          }
-        },
-        {
-          "controlID": "notes",
-          "kind": "key",
-          "col": 2,
-          "row": 0,
-          "title": "Notes",
-          "action": {
-            "type": "app.open",
-            "bundleID": "com.apple.Notes"
-          }
-        },
-        {
-          "controlID": "music",
-          "kind": "key",
-          "col": 3,
-          "row": 0,
-          "title": "Music",
-          "action": {
-            "type": "app.open",
-            "bundleID": "com.apple.Music"
-          }
-        },
-        {
-          "controlID": "calculator",
-          "kind": "key",
-          "col": 4,
-          "row": 0,
-          "title": "Calculator",
-          "action": {
-            "type": "app.open",
-            "bundleID": "com.apple.calculator"
-          }
-        },
         {
           "controlID": "spotlight",
           "kind": "key",
@@ -314,39 +276,6 @@
           }
         },
         {
-          "controlID": "media",
-          "kind": "key",
-          "col": 0,
-          "row": 2,
-          "title": "Media ›",
-          "action": {
-            "type": "page",
-            "pageID": "media"
-          }
-        },
-        {
-          "controlID": "to-apps",
-          "kind": "key",
-          "col": 1,
-          "row": 2,
-          "title": "Apps ›",
-          "action": {
-            "type": "page",
-            "pageID": "apps"
-          }
-        },
-        {
-          "controlID": "to-audio",
-          "kind": "key",
-          "col": 2,
-          "row": 2,
-          "title": "Audio ›",
-          "action": {
-            "type": "page",
-            "pageID": "audio"
-          }
-        },
-        {
           "controlID": "lock",
           "kind": "key",
           "col": 3,
@@ -366,89 +295,6 @@
           "action": {
             "type": "system",
             "action": "sleep"
-          }
-        }
-      ]
-    },
-    {
-      "pageID": "media",
-      "title": "Media",
-      "controls": [
-        {
-          "controlID": "media-back",
-          "kind": "key",
-          "col": 0,
-          "row": 0,
-          "title": "‹ Back",
-          "action": {
-            "type": "page",
-            "back": true
-          }
-        },
-        {
-          "controlID": "media-prev",
-          "kind": "key",
-          "col": 1,
-          "row": 1,
-          "title": "Previous",
-          "action": {
-            "type": "media.key",
-            "key": "previous"
-          }
-        },
-        {
-          "controlID": "media-play",
-          "kind": "key",
-          "col": 2,
-          "row": 1,
-          "title": "Play/Pause",
-          "action": {
-            "type": "media.key",
-            "key": "playPause"
-          }
-        },
-        {
-          "controlID": "media-next",
-          "kind": "key",
-          "col": 3,
-          "row": 1,
-          "title": "Next",
-          "action": {
-            "type": "media.key",
-            "key": "next"
-          }
-        },
-        {
-          "controlID": "media-down",
-          "kind": "key",
-          "col": 1,
-          "row": 2,
-          "title": "Volume −",
-          "action": {
-            "type": "media.key",
-            "key": "volumeDown"
-          }
-        },
-        {
-          "controlID": "media-mute",
-          "kind": "key",
-          "col": 2,
-          "row": 2,
-          "title": "Mute",
-          "action": {
-            "type": "media.key",
-            "key": "mute"
-          }
-        },
-        {
-          "controlID": "media-up",
-          "kind": "key",
-          "col": 3,
-          "row": 2,
-          "title": "Volume +",
-          "action": {
-            "type": "media.key",
-            "key": "volumeUp"
           }
         }
       ]

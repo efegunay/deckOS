@@ -43,9 +43,11 @@ extension DynamicPagesTests {
         XCTAssertEqual(pageShows(swipe(.next, host, remote).sent), [], "no wrap at the last page")
         XCTAssertEqual(pageShows(swipe(.previous, host, remote).sent), ["apps"])
         XCTAssertEqual(remote.view?.layout.currentPageID, "apps")
-        // "‹ Back" still works after a swipe: history has the swiped pages.
-        tap(DynamicSlot.appsBack.controlID, host, remote)
-        XCTAssertEqual(remote.view?.layout.currentPageID, "audio")
+        // A menu's "‹ Back" still works after a swipe (config back keys: DynamicLayoutGridTests).
+        tap(DynamicSlot.app(0).controlID, host, remote)
+        XCTAssertEqual(remote.view?.layout.currentPageID, DynamicLayout.appMenuPageID)
+        tap(DynamicSlot.appMenuBack.controlID, host, remote)
+        XCTAssertEqual(remote.view?.layout.currentPageID, "apps")
     }
 
     func testSwipeIsIgnoredOnAMenuPage() {

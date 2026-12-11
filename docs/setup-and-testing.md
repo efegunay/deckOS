@@ -292,7 +292,7 @@ to the page, **Reload**.
 
 ### 2.7 Dynamic pages: Apps and Audio
 
-**Apps ›** (at most 13 apps, **More ›** for the rest):
+**Apps ›** (at most 14 apps, **More ›** for the rest):
 
 1. Open the page. Expected: every app open in the Dock is a key with its own icon. Open/close an app on the Mac:
    its key appears/disappears within 1 s, the others do not move.
@@ -315,7 +315,7 @@ to the page, **Reload**.
 **Audio ›** (Mixr running; play a song in Music, a video in the browser):
 
 1. Open the page. Expected: every app that is playing audio is a column (at most 4, **More ›**): app icon,
-   fader, **Mute**, output device key; at the far right the system output and **‹ Back**. The fader is like Control Center,
+   fader, **Mute**, output device key; at the far right the system output fader (two cells tall) and **More ›**; the page has no **‹ Back** (leave with the page dots or a swipe). The fader is like Control Center,
    filled from the bottom as much as the volume; the percentage and name are readable.
 2. Drag a fader. Expected: the fill follows the finger, only that app's volume changes.
 3. **Mute**. Expected: the app goes silent, the key becomes **Unmute**, the fader says "Muted".
@@ -437,7 +437,7 @@ Add 2-3 events in the next 48 hours to Calendar (one in 30 min, one tomorrow, on
 
 ### 2.12 System and Top CPU
 
-The "Status" page.
+The "Mac" page (pageID `durum`; "Status" before the Mac layout change).
 
 1. In a few seconds the four tiles fill, each with a line chart (CPU and GPU green, memory blue, network orange;
    the last 2 minutes, sliding every 2 s). Compare with Activity Monitor: CPU "14%" and "User 9% ·
@@ -475,7 +475,7 @@ The "Clock" page: the clock tile on the left, the stack on the right (Music, Cla
 Add the `autoPages` and `idleHomeMinutes: 1` settings from 1.8, **Reload**. The iPad on the first page,
 no touch for 15 s.
 
-1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page and a short "tink" plays.
+1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page (titled "Mac" after scripts/pano-layout.py) and a short "tink" plays.
    Switch to Finder: it returns to the previous page.
 2. Touch the iPad, immediately switch to Safari. Expected: the iPad does not switch right away, it switches 15 s after the last touch.
    If you switch to another page yourself while Safari is in front, when you switch to Finder it stays on your page.
