@@ -40,15 +40,20 @@ enum HostStore {
         try write(registry.encoded(), to: devicesURL)
     }
 
-    /// Reads `config.json` (format: docs/config.md). On first launch writes the example
-    /// layout. A file that does not decode or validate is left untouched; the example layout
-    /// is used in memory and `error` says what is wrong, for the menu.
+    /// Reads `config.json` at launch (format: docs/config.md). Only a missing file is a first
+    /// launch: the example layout is written. A file that exists but cannot be read (no
+    /// permission, a folder), decode or validate is left untouched; the example layout is used
+    /// in memory and `error` says what is wrong, for the menu. Reload uses `readConfigFile()`.
     static func loadConfig() -> (config: HostConfig, error: String?) {
-        guard let data = try? Data(contentsOf: configURL) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: configURL)
+        } catch {
             let config = exampleConfig()
-            if !FileManager.default.fileExists(atPath: configURL.path), let data = try? config.encoded() {
-                try? write(data, to: configURL)
-            }
+            let missing = (error as? CocoaError)?.code == .fileReadNoSuchFile
+                && !FileManager.default.fileExists(atPath: configURL.path)
+            guard missing else { return (config, describe(error)) }
+            if let data = try? config.encoded() { try? write(data, to: configURL) }
             return (config, nil)
         }
         do {
@@ -136,6 +141,10 @@ enum HostStore {
         case ConfigError.invalidPush(let id):
             return "push kutucuğu hatalı (\(id)): \"show\": \"push\" ve küçük harf/rakam/- ad gerekir; vpn yalnızca push'ta"
         case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
+        case let error as CocoaError where error.code == .fileReadNoSuchFile: return "config.json bulunamadı"
+        // A folder in its place may also report "no permission"; one message covers both.
+        case let error as CocoaError where error.isFileError:
+            return "config.json okunamadı: okuma izni yok ya da dosya değil"
         default: return error.localizedDescription
         }
     }

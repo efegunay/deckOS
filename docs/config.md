@@ -10,8 +10,9 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
   düzenleyicide açar, yoksa Finder'da gösterir; TextEdit kullanırsan akıllı tırnakları kapat,
   yoksa JSON bozulur). Kaydettikten
   sonra "Yeniden yükle" (⌘R). Bağlı iPad yeni yerleşimi hemen alır.
-- Dosya okunamaz ya da geçersizse dosyaya dokunulmaz, menüde nedeni yazar ve çalışan yapılandırma
-  korunur (açılışta ise örnek yerleşim kullanılır).
+- Dosya okunamaz (izin yok, dosya yerine klasör) ya da geçersizse dosyaya dokunulmaz, menüde
+  nedeni yazar ve çalışan yapılandırma korunur (açılışta ise örnek yerleşim yalnızca bellekte
+  kullanılır). Örnek yalnızca dosya hiç yokken yazılır.
 - Görsel düzenleyici sonraki aşamalarda gelecek.
 
 ## Biçim
