@@ -1,193 +1,194 @@
-# deckOS protokolü (v1 taslağı)
+# deckOS protocol (v1 draft)
 
-Durum: Aşama 0 tasarım belgesi. Kod henüz yok; Aşama 1'de DeckCore bu belgeye göre yazılır.
-Güvenlik kuralları ve gerekçeleri [security.md](security.md) içindedir; bu belge mesajların
-biçimini ve akışını tanımlar. İkisi çelişirse security.md kazanır ve bu belge düzeltilir.
+Status: Phase 0 design document. There is no code yet; in Phase 1 DeckCore is written from this document.
+The security rules and their rationale are in [security.md](security.md); this document defines
+the format and flow of messages. If the two conflict, security.md wins and this document is corrected.
 
-## 1. Kapsam ve roller
+## 1. Scope and roles
 
-| Rol | Uygulama | Görev |
+| Role | App | Task |
 |---|---|---|
-| Host | DeckHost (macOS 14.2+, menü çubuğu) | Yapılandırmanın, sayfaların, eylemlerin ve durumun tek sahibi. Eylemleri çalıştırır. |
-| Remote | DeckRemote (iPadOS 17+) | "Aptal ekran": host'tan gelen ızgarayı çizer, dokunuşları girdi olayı olarak gönderir. |
-| Mixr | Mixr (ayrı repo, efegunay/mixr) | Sesin tek sahibi. DeckHost ona yerel API ile komut gönderir (bölüm 9). |
+| Host | DeckHost (macOS 14.2+, menu bar) | Sole owner of the configuration, pages, actions and state. Runs the actions. |
+| Remote | DeckRemote (iPadOS 17+) | "Dumb display": draws the grid from the host and sends touches as input events. |
+| Mixr | Mixr (separate repo, efegunay/mixr) | Sole owner of audio. DeckHost sends it commands over a local API (section 9). |
 
-Temel kurallar:
+Basic rules:
 
-- Remote hiçbir zaman komut, betik, dosya yolu, URL ya da eylem tanımı göndermez. Yalnızca
-  "şu kontrol şu girdiyi aldı" der. Tek istisna, host'un açtığı bir Claude Code izin sorusuna
-  evet/hayır cevabıdır (`prompt.answer`, bölüm 7.7). Eylemin ne olduğu yalnızca host'taki yapılandırmada yaşar
-  ([security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir)).
-- Durumun doğrusu host'tadır. Remote her bağlantıda tam anlık görüntü alır, sonra yalnızca
-  değişiklikler gelir.
-- v1 yalnızca iPad'i hedefler; protokol birden çok remote'un aynı anda bağlanmasına engel olmaz
-  (bölüm 8).
+- The remote never sends a command, script, file path, URL or action definition. It only says
+  "this control received this input". The single exception is the allow/deny answer to a Claude Code
+  permission prompt that the host opened (`prompt.answer`, section 7.7). What an action is lives only in the
+  configuration on the host
+  ([security.md, K1](security.md#k1-the-remote-only-sends-input)).
+- The host holds the truth about state. On every connection the remote receives a full snapshot, then
+  only changes arrive.
+- v1 targets only the iPad; the protocol does not prevent several remotes from connecting at the same time
+  (section 8).
 
-## 2. Taşıma
+## 2. Transport
 
-- Keşif: Bonjour, servis tipi `_deckos._tcp`. TXT kayıtları: `hid` (host kimliği, bölüm 4),
-  `pv` (desteklenen protokol ana sürümleri, ör. `1`). Kullanıcı adı ya da başka kişisel veri
-  TXT'ye konmaz.
-- Bağlantı: TCP üzerinde TLS 1.3, onun üzerinde WebSocket (`wss`, yol `/v1`). İki taraf da
-  Apple Network.framework kullanır (`NWProtocolTLS` + `NWProtocolWebSocket`).
-- Sunucu kimliği: host'un kendinden imzalı sertifikası; doğrulama zincir ya da ana bilgisayar
-  adıyla değil, eşleştirmede alınan SPKI parmak iziyle yapılır (sertifika sabitleme).
-  Ayrıntı: [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama).
-- Adres: yerel ağda Bonjour ile çözülür. Bonjour'un çalışmadığı yollar (VPN) için remote,
-  eşleştirmede öğrendiği ya da kullanıcının girdiği adresi saklar (bölüm 10).
-- Port: host sabit TCP 48590'da dinler (Bonjour da bu portu ilan eder), böylece VPN üzerinden
-  bilinen bir porta bağlanılır. Port doluysa host rastgele bir portta dinler; o zaman yalnızca
-  Bonjour (yerel ağ) çalışır ve Mac menüsü bunu söyler; host sabit portu 60 s'de bir yeniden
-  dener.
-- Çerçeveler: WebSocket metin çerçevesi, UTF-8 JSON, çerçeve başına tek mesaj.
+- Discovery: Bonjour, service type `_deckos._tcp`. TXT records: `hid` (host ID, section 4),
+  `pv` (supported protocol major versions, e.g. `1`). No user name or other personal data
+  is put in the TXT.
+- Connection: TLS 1.3 over TCP, WebSocket on top of it (`wss`, path `/v1`). Both sides use
+  Apple Network.framework (`NWProtocolTLS` + `NWProtocolWebSocket`).
+- Server identity: the host's self-signed certificate; verification is done not by chain or
+  hostname but by the SPKI fingerprint obtained during pairing (certificate pinning).
+  Details: [security.md, section 4](security.md#4-pairing-and-authentication).
+- Address: resolved by Bonjour on the local network. For paths where Bonjour does not work (VPN), the remote
+  stores the address it learned during pairing or that the user entered (section 10).
+- Port: the host listens on fixed TCP 48590 (Bonjour advertises this port too), so that a
+  known port can be reached over VPN. If the port is taken, the host listens on a random port; then only
+  Bonjour (local network) works and the Mac menu says so; the host retries the fixed port every
+  60 s.
+- Frames: WebSocket text frame, UTF-8 JSON, one message per frame.
 
-### Boyut ve hız sınırları
+### Size and rate limits
 
-| Sınır | Değer | Aşılırsa |
+| Limit | Value | If exceeded |
 |---|---|---|
-| Kimlik doğrulamadan önce çerçeve boyutu | 8 KiB | bağlantı kapanır |
-| Kimlik doğrulamadan sonra çerçeve boyutu | 1 MiB | bağlantı kapanır |
-| `input` mesajı boyutu | 4 KiB | mesaj atılır, `error` döner |
-| `key` `down` hızı (bağlantı başına) | 60/s | fazla `down` atılır, `rate_limited`; host, `down`'u atılmış bir tuşun `up`/`cancel`'ını yok sayar |
-| fader `begin`/`change` ve döner `delta` hızı (kontrol başına) | 30/s | fazlası atılır |
-| `up`, `cancel`, fader `end` | sınırsız | hız sınırıyla atılmaz (takılı tuş ve kayıp son değer olmasın); `layoutRevision` kontrolü için bölüm 6 |
-| `resync` | bağlantı başına 1/s | fazlası yok sayılır |
-| `prompt.answer` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.7) |
-| `page.request` | 4 KiB, bağlantı başına 10/s | fazlası atılır (7.3) |
-| Kimlik doğrulama süresi | bağlantıdan sonra 10 s | bağlantı kapanır |
-| Eşleştirme bağlantısının süresi | `pair.request` geldikten sonra en fazla 90 s (Mac'te onay dahil) | bağlantı kapanır |
-| `icon.request` | mesaj başına 16 hash, aynı anda tek açık istek, bağlantı başına 32 MiB/dk | fazlası `rate_limited` |
-| Aynı anda kimliği doğrulanmış bağlantı | 4 | yenisi `busy` ile reddedilir |
+| Frame size before authentication | 8 KiB | connection is closed |
+| Frame size after authentication | 1 MiB | connection is closed |
+| `input` message size | 4 KiB | message is dropped, `error` is returned |
+| `key` `down` rate (per connection) | 60/s | excess `down` is dropped, `rate_limited`; the host ignores the `up`/`cancel` of a key whose `down` was dropped |
+| fader `begin`/`change` and rotary `delta` rate (per control) | 30/s | excess is dropped |
+| `up`, `cancel`, fader `end` | unlimited | not dropped by the rate limit (so there is no stuck key or lost final value); for the `layoutRevision` check see section 6 |
+| `resync` | 1/s per connection | excess is ignored |
+| `prompt.answer` | 4 KiB, 10/s per connection | excess is dropped (7.7) |
+| `page.request` | 4 KiB, 10/s per connection | excess is dropped (7.3) |
+| Authentication time | 10 s after connecting | connection is closed |
+| Pairing connection time | at most 90 s after `pair.request` arrives (including approval on the Mac) | connection is closed |
+| `icon.request` | 16 hashes per message, one open request at a time, 32 MiB/min per connection | excess gets `rate_limited` |
+| Simultaneous authenticated connections | 4 | a new one is rejected with `busy` |
 
-Performans hedefi (yerel ağ): tuşa basma ile eylemin başlaması arasında 100 ms'nin altı.
-Fader sürüklenirken remote saniyede en fazla 30 `input` gönderir (bölüm 6.2).
+Performance target (local network): under 100 ms between a key press and the start of the action.
+While a fader is being dragged, the remote sends at most 30 `input` per second (section 6.2).
 
-## 3. Mesaj zarfı
+## 3. Message envelope
 
-Her mesaj tek bir JSON nesnesidir:
+Every message is a single JSON object:
 
 ```json
 { "type": "input", "id": 42, "body": { } }
 ```
 
-| Alan | Zorunlu | Anlam |
+| Field | Required | Meaning |
 |---|---|---|
-| `type` | evet | Mesaj tipi, `alan.eylem` biçiminde (ör. `state.patch`). |
-| `id` | hayır | Gönderenin bağlantı içinde artan tamsayısı. Yanıt bekleyen mesajlarda zorunlu. |
-| `re` | hayır | Yanıtlanan mesajın `id`'si. |
-| `body` | evet | Tipe özgü içerik; boş olabilir (`{}`). |
+| `type` | yes | Message type, in the form `area.action` (e.g. `state.patch`). |
+| `id` | no | The sender's increasing integer within the connection. Required on messages that expect a reply. |
+| `re` | no | The `id` of the message being replied to. |
+| `body` | yes | Type-specific content; may be empty (`{}`). |
 
-Kurallar:
+Rules:
 
-- Bilinmeyen alanlar yok sayılır (ileri uyumluluk).
-- Kimlik doğrulamadan sonra bilinmeyen bir `type` gelirse alıcı `error` (`unknown_type`) döner
-  ve bağlantıyı sürdürür. Kimlik doğrulamadan önce gelirse bağlantıyı kapatır.
-- Sayılar JSON sayısıdır; `NaN`/sonsuz gönderilemez. Alıcı aralık dışı değerleri reddeder
-  (bölüm 6).
+- Unknown fields are ignored (forward compatibility).
+- If an unknown `type` arrives after authentication, the receiver returns `error` (`unknown_type`)
+  and keeps the connection. If it arrives before authentication, it closes the connection.
+- Numbers are JSON numbers; `NaN`/infinity cannot be sent. The receiver rejects out-of-range values
+  (section 6).
 
-### Hata mesajı
+### Error message
 
 ```json
 { "type": "error", "re": 42, "body": { "code": "unknown_control", "message": "..." } }
 ```
 
-`message` yalnızca hata ayıklama içindir; kullanıcıya gösterilecek metin remote'ta `code`'dan
-üretilir. Kodlar: `version_unsupported`, `auth_failed`, `pairing_closed`, `pairing_rejected`,
+`message` is for debugging only; the text shown to the user is generated on the remote from `code`.
+Codes: `version_unsupported`, `auth_failed`, `pairing_closed`, `pairing_rejected`,
 `busy`, `unknown_type`, `bad_message`, `unknown_control`, `unknown_icon`, `stale_layout`, `rate_limited`,
 `action_failed`, `internal`.
 
-## 4. Kimlikler
+## 4. Identifiers
 
-| Ad | Biçim | Nereden |
+| Name | Format | Source |
 |---|---|---|
-| `hostID` | 128 bit rastgele, base32 küçük harf | Host ilk açılışta üretir, kimlik sıfırlanana kadar sabit. |
-| `fingerprint` | Host sertifikasının SPKI'sinin SHA-256'sı, base64url | Host sertifikası. |
-| `deviceID` | Remote cihaz açık anahtarının SHA-256'sı, base64url | Eşleştirmede host hesaplar. |
-| `controlID` | UUID metni | Host yapılandırmasında her kontrol için. |
-| `pageID` | UUID metni | Host yapılandırmasında her sayfa için. |
-| `iconHash` | İkon baytlarının SHA-256'sı, hex | Host ikon üretince. |
+| `hostID` | 128 bits random, lowercase base32 | The host generates it on first launch; constant until the identity is reset. |
+| `fingerprint` | SHA-256 of the host certificate's SPKI, base64url | Host certificate. |
+| `deviceID` | SHA-256 of the remote device's public key, base64url | The host computes it during pairing. |
+| `controlID` | UUID text | For every control in the host configuration. |
+| `pageID` | UUID text | For every page in the host configuration. |
+| `iconHash` | SHA-256 of the icon bytes, hex | When the host generates the icon. |
 
-## 5. Bağlantı akışı ve sürümleme
+## 5. Connection flow and versioning
 
 ```
 remote                                     host
-  | --- TLS (sabitlenmiş parmak izi) -------> |
+  | --- TLS (pinned fingerprint) -----------> |
   | --- hello ------------------------------> |
-  | <-- hello ------------------------------- |   ortak ana sürüm seçildi
-  | <-- auth.challenge ---------------------- |   (eşleşmemiş cihaz: pair.* akışı, security.md)
+  | <-- hello ------------------------------- |   common major version selected
+  | <-- auth.challenge ---------------------- |   (unpaired device: pair.* flow, security.md)
   | --- auth.response ----------------------> |
   | <-- auth.ok ----------------------------- |
   | <-- snapshot ---------------------------- |
   | --- input / icon.request / resync ------> |
   | <-- state.patch / page.show / icon.data - |
-  | <-- prompt.show / prompt.clear ---------- |   yalnızca claudePrompt.v1 (7.7)
+  | <-- prompt.show / prompt.clear ---------- |   only claudePrompt.v1 (7.7)
   | --- prompt.answer ----------------------> |
-  | --- page.request -----------------------> |   yalnızca pageRequest.v1 (7.3)
+  | --- page.request -----------------------> |   only pageRequest.v1 (7.3)
   | <-> ping / pong                           |
 ```
 
 ### 5.1 `hello`
 
-Remote önce gönderir, host yanıtlar.
+The remote sends first, the host replies.
 
 ```json
 { "type": "hello", "id": 1, "body": {
   "protocol": { "min": 1, "max": 1 },
   "app": { "name": "DeckRemote", "version": "0.1.0", "build": "12" },
   "role": "remote",
-  "device": { "kind": "ipad", "name": "Efe'nin iPad'i",
+  "device": { "kind": "ipad", "name": "Efe's iPad",
               "screen": { "width": 1180, "height": 820, "scale": 2 } },
   "capabilities": ["fader", "rotary", "icons.v1"]
 } }
 ```
 
-Host yanıtı aynı biçimdedir ve `body.selected` alanında seçilen ana sürümü verir:
+The host reply has the same format and gives the selected major version in `body.selected`:
 
 ```json
 { "type": "hello", "re": 1, "body": { "selected": 1, "hostID": "…", "app": { … },
   "role": "host", "capabilities": ["icons.v1", "claudePrompt.v1", "pageRequest.v1", "pagePin.v1"] } }
 ```
 
-Sürüm kuralları:
+Version rules:
 
-- Protokol sürümü tek tamsayıdır (ana sürüm). Host iki aralığın kesişimindeki en büyük değeri
-  seçer. Kesişim yoksa `error` (`version_unsupported`, `body.host: {min,max}`) gönderip
-  kapatır; remote "Mac uygulamasını / iPad uygulamasını güncelle" mesajını hangisinin eski
-  olduğuna göre gösterir.
-- Aynı ana sürüm içinde yalnızca ekleme yapılır: yeni isteğe bağlı alan, yeni isteğe bağlı
-  mesaj tipi. Yeni mesaj tipi ancak karşı taraf ilgili yeteneği (`capabilities`) bildirmişse
-  gönderilir.
-- Alan silmek, anlamını değiştirmek ya da zorunlu yeni alan eklemek ana sürümü artırır. Host en
-  az bir önceki ana sürümü bir yayın döngüsü boyunca desteklemeye devam eder.
-- Her sürüm değişikliği bu belgede bir "Değişiklik kaydı" satırı alır (bölüm 13).
+- The protocol version is a single integer (the major version). The host picks the largest value in the
+  intersection of the two ranges. If there is no intersection, it sends `error` (`version_unsupported`,
+  `body.host: {min,max}`) and closes; the remote shows the message "Update the Mac app / Update the iPad app"
+  depending on which one is old.
+- Within the same major version only additions are made: a new optional field, a new optional
+  message type. A new message type is sent only if the other side has announced the related
+  capability (`capabilities`).
+- Removing a field, changing its meaning or adding a new required field raises the major version. The host keeps
+  supporting at least one previous major version for one release cycle.
+- Every version change gets a "Changelog" row in this document (section 13).
 
-### 5.2 Kimlik doğrulama
+### 5.2 Authentication
 
-`auth.challenge`, `auth.response`, `auth.ok` ile eşleştirme mesajlarının (`pair.*`) alanları ve
-imza kuralları [security.md, bölüm 4](security.md#4-eşleştirme-ve-kimlik-doğrulama) içinde
-tanımlıdır. `auth.ok` gelmeden önce host yalnızca `hello`, `pair.request`, `auth.response`, `ping` ve
-`pong` mesajlarını kabul eder. Remote'un kimlik doğrulamadan sonra gönderebileceği mesajların
-tam listesi [security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir) içindedir.
+The fields and signature rules of `auth.challenge`, `auth.response`, `auth.ok` and the pairing messages
+(`pair.*`) are defined in [security.md, section 4](security.md#4-pairing-and-authentication). Before `auth.ok` arrives, the host accepts only
+`hello`, `pair.request`, `auth.response`, `ping` and
+`pong` messages. The full list of messages the remote may send after authentication
+is in [security.md, K1](security.md#k1-the-remote-only-sends-input).
 
-### 5.3 Canlılık
+### 5.3 Liveness
 
-Host 15 s sessizlikten sonra `ping` gönderir; 45 s içinde hiçbir çerçeve gelmezse bağlantıyı ölü
-sayar ve kapatır. Karşı taraf `ping`'e `pong` (`re` ile) döner.
+The host sends `ping` after 15 s of silence; if no frame arrives within 45 s it considers the connection dead
+and closes it. The other side answers `ping` with `pong` (with `re`).
 
-Remote daha sık bakar, çünkü kopmayı kullanıcı onun ekranında görür: 3 s sessizlikten sonra
-`ping` gönderir, 10 s içinde hiçbir çerçeve gelmezse bağlantıyı ölü sayar, kapatır ve yeniden
-bağlanır (8). `ping`/`pong` kimlik doğrulamadan önce de izinlidir (5.2), bu yüzden Mac'te
-eşleştirme onayı beklenirken bağlantı açık kalır. Eski host'lar da `ping`'e `pong` döndüğü için
-yeni mesaj ya da yetenek gerekmez. `ping`/`pong` girdi sayılmaz (7.3).
+The remote checks more often, because the user sees a drop on its screen: it sends
+`ping` after 3 s of silence, and if no frame arrives within 10 s it considers the connection dead, closes it and
+reconnects (8). `ping`/`pong` are also allowed before authentication (5.2), so while the Mac is waiting for
+pairing approval the connection stays open. Old hosts also answer `ping` with `pong`, so
+no new message or capability is needed. `ping`/`pong` do not count as input (7.3).
 
-**Basışta yoklama.** Remote'ta bir tuş inince ve son çerçeve 1 s'den eskiyse remote hemen `ping`
-gönderir; 4 s içinde hiçbir çerçeve gelmezse bağlantı ölü sayılır. Basma yine bir kez gönderilir,
-kuyruğa alınmaz ve yeniden bağlanınca tekrarlanmaz (security.md K7); yoklama yalnızca kopmanın
-kullanıcı beklerken görünmesini sağlar.
+**Probe on press.** When a key goes down on the remote and the last frame is older than 1 s, the remote sends a `ping`
+immediately; if no frame arrives within 4 s the connection is considered dead. The press is still sent once,
+is not queued and is not repeated after reconnecting (security.md K7); the probe only makes a drop
+visible while the user is waiting.
 
-## 6. Girdi (remote → host)
+## 6. Input (remote → host)
 
-Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ham girdiyi bildirir.
+A single message type: `input`. The remote does not know what a control does; it only reports the raw input.
 
 ```json
 { "type": "input", "id": 57, "body": {
@@ -195,73 +196,72 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
 } }
 ```
 
-| Alan | Anlam |
+| Field | Meaning |
 |---|---|
-| `layoutRevision` | Remote'un çizdiği yerleşimin revizyonu (bölüm 7.1). Host'un güncel `layoutRevision`'ından farklıysa `down`, `begin`, `change` ve `delta` çalıştırılmaz, `error` (`stale_layout`) döner ve host yeni `snapshot` gönderir. Durum değişiklikleri (`state.patch`) ve sayfa geçişi bu değeri değiştirmez, yani fader sürüklerken gelen durum güncellemeleri girdiyi bayatlatmaz. Bitiren olaylar (`up`, `cancel`, `end`) bu kontrole tabi değildir: host onları kendi "basılı / sürükleniyor" kaydına göre işler (bölüm 6.4). |
-| `controlID` | Host'un verdiği kontrol kimliği. Bilinmiyorsa `unknown_control`. |
-| `kind` | `key`, `fader`, `rotary`. Kontrolün yerleşimdeki tipiyle aynı olmalıdır, değilse `bad_message`. |
-| `t` | Remote'un monoton saatinden saniye (yalnızca uzun basma ve sıralama için; host kendi saatine güvenir, bu değeri yalnızca aynı kontrolün olayları arasındaki farkı ölçmek için kullanır). |
+| `layoutRevision` | The revision of the layout the remote drew (section 7.1). If it differs from the host's current `layoutRevision`, `down`, `begin`, `change` and `delta` are not run, `error` (`stale_layout`) is returned and the host sends a new `snapshot`. State changes (`state.patch`) and page switching do not change this value, so state updates arriving while a fader is dragged do not make the input stale. Ending events (`up`, `cancel`, `end`) are not subject to this check: the host handles them according to its own "pressed / being dragged" record (section 6.4). |
+| `controlID` | The control ID given by the host. If unknown, `unknown_control`. |
+| `kind` | `key`, `fader`, `rotary`. Must match the control's type in the layout, otherwise `bad_message`. |
+| `t` | Seconds from the remote's monotonic clock (only for long press and ordering; the host trusts its own clock and uses this value only to measure the difference between events of the same control). |
 
-### 6.1 Tuş (`key`)
+### 6.1 Key (`key`)
 
 - `event`: `down` | `up` | `cancel`.
-- Kısa basma, uzun basma, basılı tutma gibi anlamları host `down`/`up` arasından çıkarır.
-- Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` varsayar (basılı tutmalı eylemler,
-  ör. bas-konuş, takılı kalmaz).
-- İsteğe bağlı `part`: yalnızca `media` taşıyan bir kutucuğun (7.6) içindeki düğme için,
-  `previous` | `playPause` | `next`. Başka değer ya da `key` dışı bir girdide `part` `bad_message`
-  olur. Yalnızca `down` bir şey çalıştırır; `part`'lı `up`/`cancel` yok sayılır (düğme basılı
-  kontroller kaydına girmez, bölüm 6.4). `media` kutucuğu olmayan bir kontrolde `part`'lı `down`
-  `action_failed` alır. Remote yine yalnızca kontrol kimliği ve bu sabit adı gönderir; hangi
-  uygulamaya gideceğini host seçer (K1). Eski host alanı yok sayar ve normal tuş basışı sayar.
-- **Dokunuş** (`ControlLayout.tap`, 7.1): host eylemi tek seferlik olan tuşa (eylem `down`'da bir
-  kez çalışır, `up`'ta bir şey olmaz; ör. uygulama aç, kısayol, sayfa, dinamik sayfa tuşları)
-  yerleşimde `"tap": true` koyar. Remote böyle bir tuşta `down`'u dokunuş anlaşılana kadar bekletir:
-  parmak 0,3 sn içinde kımıldamadan kalkarsa `down` ve hemen ardından `up`, 0,3 sn kımıldamadan
-  durursa o anda `down` (kalkınca `up`), daha önce 10 pt'den fazla kayarsa hiçbir şey göndermez; bu
-  kaydırma sayfa kaydırması (7.3) olabilir. Geç giden `down`'un `t`'si dokunuşun başladığı andır.
-  Yarıda kalan basış Mac'e hiç gitmez, bu yüzden `cancel` gerekmez; `down`'u gitmiş tuş ekrandan
-  kalkarsa yine `cancel` gider (6.4, K7). Mesajlar ve host'un kuralları değişmez (K1): bu yalnızca
-  remote'un ne zaman gönderdiğidir. Basılı tutmalı eylemlerde (bırakınca duran) alan olmaz, remote
-  `down`'u hemen gönderir; alanı bilmeyen eski remote da öyle yapar. Akıllı yığındaki kutucuklar
-  zaten böyle çalışır (7.6 "Yığın").
+- Meanings such as short press, long press and press-and-hold are derived by the host from the interval between `down` and `up`.
+- If the connection drops while a key is pressed, the host assumes `cancel` for that key (press-and-hold actions,
+  e.g. push-to-talk, do not stay stuck).
+- Optional `part`: only for a button inside a tile that carries `media` (7.6),
+  `previous` | `playPause` | `next`. Any other value, or `part` on a non-`key` input, is
+  `bad_message`. Only `down` runs anything; `up`/`cancel` with `part` are ignored (the button does not enter the
+  pressed-controls record, section 6.4). A `down` with `part` on a control that is not a `media` tile
+  gets `action_failed`. The remote still sends only the control ID and this fixed name; the host chooses which
+  app it goes to (K1). An old host ignores the field and counts it as a normal key press.
+- **Tap** (`ControlLayout.tap`, 7.1): for a key whose host action is one-shot (the action runs once on
+  `down`, nothing happens on `up`; e.g. open app, shortcut, page and dynamic page keys), the host puts
+  `"tap": true` in the layout. On such a key the remote holds back `down` until the touch is classified:
+  if the finger lifts within 0.3 s without moving, it sends `down` and immediately after `up`; if it
+  rests without moving for 0.3 s, `down` is sent at that moment (and `up` on lift); if it first slides more than 10 pt it sends nothing; this
+  slide may be a page swipe (7.3). The `t` of a `down` sent late is the moment the touch began.
+  An aborted press never reaches the Mac, so no `cancel` is needed; if a key whose `down` has been sent
+  leaves the screen, `cancel` is still sent (6.4, K7). The messages and the host's rules do not change (K1): this is only
+  about when the remote sends. For press-and-hold actions (which stop on release) there is no field, and the remote
+  sends `down` immediately; an old remote that does not know the field does the same. Tiles in a Smart Stack
+  already work like this (7.6 "Stack").
 
 ### 6.2 Fader
 
-- `value`: 0.0 ile 1.0 arası mutlak değer. Aralık dışı ya da sayı değilse `bad_message`.
-- `phase`: `begin` | `change` | `end`. Remote `change` mesajlarını en fazla 30/s gönderir ve
-  aradakileri birleştirir; parmak kalkınca son değeri `end` ile her zaman gönderir. Host,
-  `begin`'i kaydedilmemiş (ör. hız sınırıyla atılmış) bir fader'ın `change` ve `end`
-  mesajlarını yok sayar.
-- Host sayı olmayan değeri `bad_message` ile reddeder, geçerli değeri eyleme uygulamadan önce
-  0...1'e kırpar. Mixr de kendi tarafında `AppVolume.clampedVolume` ile yeniden kırpar (Mixr
-  sonsuz/NaN değeri 1'e çevirir; host böyle bir değeri Mixr'a hiç göndermez).
+- `value`: absolute value between 0.0 and 1.0. If out of range or not a number, `bad_message`.
+- `phase`: `begin` | `change` | `end`. The remote sends `change` messages at most 30/s and
+  merges the ones in between; when the finger lifts it always sends the final value with `end`. The host
+  ignores `change` and `end` messages of a fader whose `begin` was not recorded (e.g. dropped by the rate limit).
+- The host rejects a non-numeric value with `bad_message` and clamps a valid value to
+  0...1 before applying it to the action. Mixr also clamps again on its side with `AppVolume.clampedVolume` (Mixr
+  turns an infinite/NaN value into 1; the host never sends such a value to Mixr).
 
-### 6.3 Döner (`rotary`)
+### 6.3 Rotary (`rotary`)
 
-- `delta`: işaretli tamsayı adım, mesaj başına -100...100. Remote 30/s'ye kadar birleştirir.
-- Döner kontrolün basılması ayrı bir `key` kontrolü olarak yerleşimde tanımlanır.
+- `delta`: signed integer step, -100...100 per message. The remote merges up to 30/s.
+- Pressing a rotary control is defined in the layout as a separate `key` control.
 
-### 6.4 Basılı kontroller ve yerleşim değişikliği
+### 6.4 Held controls and layout changes
 
-Host her bağlantı için basılı tuşların ve sürüklenen fader'ların kaydını tutar. Bitiren olay
-(`up`, `cancel`, `end`) bu kayıtta olan bir kontrole aitse `layoutRevision`'dan bağımsız işlenir.
-Yerleşim değişikliği bir kontrolü siler ya da eylemini değiştirirse host, o kontrol için kayıtta
-bekleyen basmaya `cancel`, sürüklemeye son bilinen değerle `end` uygular ve kaydı temizler;
-sonra gelen bitiren olay yok sayılır.
+The host keeps a record of pressed keys and dragged faders for each connection. If an ending event
+(`up`, `cancel`, `end`) belongs to a control in this record, it is handled regardless of `layoutRevision`.
+If a layout change deletes a control or changes its action, the host applies `cancel` to a press
+pending in the record for that control, and `end` with the last known value to a drag, and clears the record;
+an ending event arriving afterwards is ignored.
 
-### 6.5 Teslim kuralı
+### 6.5 Delivery rule
 
-Remote bağlantı yokken girdileri kuyruğa almaz. Yeniden bağlanınca eski basmalar asla tekrar
-gönderilmez (geç çalışan bir "kilitle" ya da "betik çalıştır" tehlikelidir). Bağlantı yoksa
-kontroller devre dışı görünür.
+The remote does not queue input while there is no connection. When it reconnects, old presses are never
+sent again (a late "lock" or "run script" is dangerous). While there is no connection, the
+controls appear disabled.
 
-## 7. Durum ve yerleşim (host → remote)
+## 7. State and layout (host → remote)
 
 ### 7.1 `snapshot`
 
-Her `auth.ok`'tan hemen sonra ve gerektiğinde (`stale_layout`, `resync`, yapılandırma
-değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
+Sent right after every `auth.ok` and when needed (`stale_layout`, `resync`, configuration
+change). It replaces the remote's entire view.
 
 ```json
 { "type": "snapshot", "body": {
@@ -270,7 +270,7 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
   "layoutRevision": 7,
   "layout": {
     "grid": { "columns": 5, "rows": 3 },
-    "pages": [ { "pageID": "…", "title": "Ana",
+    "pages": [ { "pageID": "…", "title": "Home",
       "controls": [ { "controlID": "…", "kind": "key", "col": 0, "row": 0,
                       "colSpan": 1, "rowSpan": 1 } ] } ],
     "currentPageID": "…"
@@ -280,18 +280,18 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
 } }
 ```
 
-- `epoch`: host her açılışta yeni rastgele değer üretir.
-- `layoutRevision`: host genelinde tek sayaçtır; yalnızca yerleşim değişince (yapılandırma
-  düzenlendi, kontrol eklendi ya da silindi) artar. Girdiler bu değeri taşır (bölüm 6).
-- `revision`: bağlantı başına mesaj akışı sayacıdır. Her `snapshot` onu 1'e sıfırlar, aynı
-  bağlantıdaki her `state.patch` ve `page.show` 1 artırır. Bir iPad'deki sayfa geçişi diğer
-  bağlantıların sayaçlarını etkilemez.
-- `grid`: host, `hello`'daki ekran boyutuna göre seçer. Remote kendi yerleşim hesabı yapmaz,
-  yalnızca verilen ızgarayı ekrana sığdırır.
-- `states`: kontrolün görünen durumu (başlık, ikon, değer, rozet, etkin mi). Eylem tanımı,
-  komut, betik ya da yol asla bu mesajlarda bulunmaz.
-- `controls[].tap`: isteğe bağlı; `true` ise tuşun eylemi tek seferliktir ve remote dokunuşu
-  sınıflayıp gönderebilir (6.1 "Dokunuş"). Eylemin ne olduğunu söylemez.
+- `epoch`: the host generates a new random value on every launch.
+- `layoutRevision`: a single host-wide counter; it increases only when the layout changes (configuration
+  edited, control added or deleted). Inputs carry this value (section 6).
+- `revision`: the per-connection message stream counter. Every `snapshot` resets it to 1, and every
+  `state.patch` and `page.show` on the same connection increases it by 1. A page switch on one iPad
+  does not affect the counters of other connections.
+- `grid`: the host chooses it based on the screen size in `hello`. The remote does no layout computation of its own,
+  it only fits the given grid to the screen.
+- `states`: the visible state of the control (title, icon, value, badge, enabled). Action definitions,
+  commands, scripts or paths are never present in these messages.
+- `controls[].tap`: optional; if `true`, the key's action is one-shot and the remote may
+  classify the touch before sending (6.1 "Tap"). It does not say what the action is.
 
 ### 7.2 `state.patch`
 
@@ -300,293 +300,292 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
   "changes": { "6F1C…": { "value": 0.55 } } } }
 ```
 
-- `changes` içindeki her kontrolün durumu alan alan birleştirilir; `null` alanı siler.
-- Remote `epoch` farklıysa ya da `revision` bir öncekinin tam bir fazlası değilse patch'i
-  uygulamaz ve `resync { "lastRevision": n }` gönderir (`n` = son uyguladığı revizyon); host
-  o bağlantıya yeni `snapshot` ile yanıtlar.
-- Host aynı kontrol için değişiklikleri 30/s'ye kadar birleştirir.
+- The state of each control in `changes` is merged field by field; a `null` field deletes it.
+- If the `epoch` differs, or the `revision` is not exactly one more than the previous one, the remote does not
+  apply the patch and sends `resync { "lastRevision": n }` (`n` = the last revision it applied); the host
+  answers that connection with a new `snapshot`.
+- The host merges changes to the same control up to 30/s.
 
-### 7.3 Sayfa değiştirme
+### 7.3 Page switching
 
-Klasör ve sayfa geçişi host'taki eylemlerdir: remote bir tuş girdisi gönderir, host
-`page.show { "pageID": "…", "revision": n }` ile yanıtlar. `page.show` yalnızca o bağlantının
-`revision` sayacını artırır; `layoutRevision` değişmez.
+Folder and page switching are actions on the host: the remote sends a key input, and the host
+answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only increases that connection's
+`revision` counter; `layoutRevision` does not change.
 
-- Sayfa bağlantı başınadır (bölüm 8). Host her bağlantı için gösterilen sayfayı ve en fazla 32
-  sayfalık geçmişi tutar. Hedefler: belirli sayfa (`pageID`), `back` (geçmişteki son sayfa; geçmiş
-  boşsa ilk sayfa), `next`/`previous` (yapılandırmadaki sıra, uçlarda sarar). Gösterilen sayfaya
-  gitmek hiçbir şey göndermez.
-- Sayfa tuşu Mac'te eylem çalıştırmaz ve basılı kontroller kaydına (6.4) girmez: tuş sayfasıyla
-  ekrandan kalkar, `up`'ı gelmeyebilir.
-- `snapshot` bağlantının güncel sayfasını `currentPageID` olarak taşır. Yapılandırma
-  değişikliğinde sayfa korunur; sayfa silindiyse ilk sayfaya dönülür.
-- Remote sayfa değişince ekrandan kalkan basılı tuş için `cancel`, sürüklenen fader için son
-  değerle `end` gönderir (K7).
-- **Kaydırma ve sayfa noktaları** (`pageRequest.v1`): host bu yeteneği `hello`'da ilan ederse
-  remote sayfa değiştirmeyi isteyebilir:
-  `page.request { "direction": "next" | "previous" }` (yatay kaydırma) ya da
-  `page.request { "pageID": "…" }` (sayfa noktasına dokunma). Gövdede ikisinden tam biri olur,
-  değilse `bad_message`. Bu bir istektir, eylem değildir: Mac'te hiçbir şey çalışmaz, karar
-  host'undur ve sonuç yine `page.show`'dur. Host yalnızca gizli olmayan sayfalara götürür
-  (`PageLayout.hidden`; menülere kaydırılamaz), `next`/`previous` uçlarda sarmaz, menü
-  sayfasındayken ya da bağlantıda basılı tuş veya sürüklenen fader varken isteği yok sayar.
-  Bilinmeyen ya da gizli `pageID` ve uçta kaydırma sessizce yok sayılır (yerleşim az önce
-  değişmiş olabilir). İstek otomatik sayfa için dokunuş sayılır. Yetenek ilan etmeyen host'a
-  remote bu mesajı göndermez; eski host `unknown_type` döner. Remote bağlantı yokken isteği
-  kuyruğa almaz (6.5).
-- **Sabitleme** (`pagePin.v1`, "Bu sayfada kal"): host bu yeteneği de ilan ederse remote
-  `page.request { "pin": true }` ya da `{ "pin": false }` gönderebilir; gövdede `direction`,
-  `pageID` ve `pin`'den tam biri olur. `true` olunca host o bağlantıyı kendiliğinden taşımaz:
-  otomatik sayfa kuralları ve `idleHomeMinutes` dönüşü o bağlantı için durur. Sayfa tuşları,
-  kaydırma ve sayfa noktaları çalışmaya devam eder. `false` ile ya da bağlantı bitince sabitleme
-  kalkar; o an geçerli bir kural varsa bağlantı sessizleşince (15 sn) kuralın sayfasına gider.
-  Sabitleme açılıp kapanınca host kuraldan önceki sayfayı unutur: kural bitince geri dönülmez.
-  Sabitleme sayfa değiştirmez, `page.show` göndermez, dokunuş sayılır ve Mac'te hiçbir şey
-  çalıştırmaz. Remote seçimi kendinde saklar ve her bağlantıdan sonra yeniden gönderir. Yalnızca
-  `pageRequest.v1` ilan eden host `pagePin.v1` ilan edebilir; ilan etmeyen eski host'a `pin`
-  gönderilmez (gövdesi ona `bad_message` olurdu).
-- **Otomatik sayfa** (config.md `autoPages`, `settings.idleHomeMinutes`): host bir bağlantıyı
-  kendisi de taşıyabilir; mesaj aynı `page.show`'dur. Bir kural geçerli olunca host bağlantıyı
-  kuralın sayfasına götürür; kural bitince bağlantı hâlâ o sayfadaysa önceki sayfasına döner.
-  Son 15 sn'de `input`, `page.request` ya da `prompt.answer` gönderen bağlantı taşınmaz, sessizleşince taşınır.
-  Hiçbir kural geçerli değilken `idleHomeMinutes` boyunca girdi gelmeyen bağlantı ilk sayfaya
-  döner. Ping/pong girdi sayılmaz; basılı tuş ya da tutulan fader varken de taşınmaz. Kural
-  bittiğinde boşta kalma süresi zaten dolmuşsa doğrudan ilk sayfaya gidilir. Otomatik geçişler de
-  sayfa geçmişine eklenir (`back` onları da geri alır).
+- The page is per connection (section 8). The host keeps the shown page and a history of at most 32
+  pages for each connection. Targets: a specific page (`pageID`), `back` (the last page in the history; the first page if the history
+  is empty), `next`/`previous` (order in the configuration, wraps at the ends). Going to the page already shown
+  sends nothing.
+- A page key runs no action on the Mac and does not enter the pressed-controls record (6.4): it leaves the screen
+  with the key's page, and its `up` may not arrive.
+- `snapshot` carries the connection's current page as `currentPageID`. On a configuration
+  change the page is kept; if the page was deleted, it returns to the first page.
+- When the page changes, the remote sends `cancel` for a pressed key that leaves the screen, and `end` with the last
+  value for a dragged fader (K7).
+- **Swiping and page dots** (`pageRequest.v1`): if the host announces this capability in `hello`,
+  the remote may request a page change:
+  `page.request { "direction": "next" | "previous" }` (horizontal swipe) or
+  `page.request { "pageID": "…" }` (tapping a page dot). The body has exactly one of the two,
+  otherwise `bad_message`. This is a request, not an action: nothing runs on the Mac, the decision
+  is the host's, and the result is again `page.show`. The host goes only to pages that are not hidden
+  (`PageLayout.hidden`; menus cannot be swiped to), `next`/`previous` does not wrap at the ends, and it ignores the request while on a
+  menu page or while the connection has a pressed key or a dragged fader.
+  An unknown or hidden `pageID`, and a swipe at the end, are silently ignored (the layout may have
+  just changed). The request counts as a tap for the automatic page. A remote does not send this message to a host that
+  does not announce the capability; an old host returns `unknown_type`. The remote does not
+  queue the request while there is no connection (6.5).
+- **Pinning** (`pagePin.v1`, "Stay on This Page"): if the host also announces this capability, the remote
+  may send `page.request { "pin": true }` or `{ "pin": false }`; the body has exactly one of
+  `direction`, `pageID` and `pin`. When `true`, the host does not move that connection on its own:
+  automatic page rules and the `idleHomeMinutes` return stop for that connection. Page keys,
+  swiping and page dots keep working. With `false`, or when the connection ends, the pin
+  is lifted; if a rule is in effect at that moment, the connection goes to the rule's page once it has been quiet (15 s).
+  When pinning is switched on or off the host forgets the page from before the rule: it does not go back when the rule ends.
+  Pinning does not change the page, does not send `page.show`, counts as a tap and runs nothing on the Mac.
+  The remote keeps the choice itself and sends it again after every connection. Only a host that announces
+  `pageRequest.v1` may announce `pagePin.v1`; `pin` is not sent to an old host that does not announce it
+  (its body would be `bad_message` to it).
+- **Automatic page** (config.md `autoPages`, `settings.idleHomeMinutes`): the host may also
+  move a connection itself; the message is the same `page.show`. When a rule becomes active the host takes the connection
+  to the rule's page; when the rule ends, if the connection is still on that page, it returns to its previous page.
+  A connection that sent `input`, `page.request` or `prompt.answer` in the last 15 s is not moved; it is moved once it has been quiet.
+  When no rule is active, a connection that gets no input for `idleHomeMinutes` returns to the first page.
+  Ping/pong do not count as input; it is also not moved while a key is pressed or a fader is held. If the idle time has
+  already elapsed when a rule ends, it goes directly to the first page. Automatic transitions are also added to
+  the page history (`back` undoes them too).
 
-### 7.4 İkonlar
+### 7.4 Icons
 
-- Yerleşim ve durumlar ikonu yalnızca `iconHash` ile anar.
-- Remote ikonları hash ile diskte önbelleğe alır (LRU, en fazla 50 MB). Önbellekte olmayanları
-  toplu ister: `icon.request { "hashes": ["…"] }` (mesaj başına en fazla 16, aynı anda tek açık
-  istek; sınırlar bölüm 2).
-- Host her biri için `icon.data { "hash": "…", "mime": "image/png", "data": "<base64>" }`
-  gönderir. İkon başına en fazla 256 KiB. Remote gelen baytların SHA-256'sını `hash` ile
-  karşılaştırır, uymuyorsa atar. `icon.data` ve `unknown_icon` hataları `re` alanında
-  `icon.request`'in `id`'sini taşır; istenen her hash için ikisinden biri geldiğinde istek
-  kapanmış sayılır ve remote yenisini gönderebilir.
-- Bilinmeyen hash için host `error` (`unknown_icon`) döner. Bağlantının son 1 dakikadaki ikon
-  baytları 32 MiB'ı geçecekse o hash için `error` (`rate_limited`, `re` ile) döner; bu da o hash'in
-  cevabı sayılır. Remote cevabı `icon.data` olmayan hash'leri o bağlantıda yeniden istemez.
-- Hangi kontroller ikon taşır (Aşama 7): `app.open` tuşları, Uygulamalar sayfasındaki uygulama
-  tuşları ve uygulama menüsü başlığı, Ses sayfasındaki uygulama fader'ları ve ses menüsü başlığı.
-  İkon, uygulamanın Mac'teki ikonudur (en fazla 256×256 PNG); host uygulamanın yolunu ya da
-  bundle ID'sini ikon için göndermez, yalnızca baytlarını.
-- Uygulama açmayan tuşlar (config tuşları, dinamik sayfaların Geri/Daha/Öne getir/Çık/ekran/ses
-  tuşları, Mixr fader'ları) eylem türüne göre sabit bir tablodan (`KeySymbols`) seçilen bir SF
-  Symbol ikonu taşır: tablodaki renkle dolu yuvarlak (Denetim Merkezi düğmesi; medya pembe,
-  sistem gri, sayfa mavi) içinde beyaz sembol, 128×128 PNG. Renk aynı sabit tablodan gelir ve
-  yalnızca eylemin türünü (medya, sistem, sayfa) gösterir; config onu değiştiremez. Config'te ikon alanı yoktur (karar 2026-12-10). Remote yalnızca görüntüyü görür; sembol adı ya da eylem gitmez. Görüntü,
-  başlığın zaten söylediğinden fazlasını söylemez (ör. kilit tuşunda kilit simgesi; K1).
+- The layout and states refer to an icon only by `iconHash`.
+- The remote caches icons on disk by hash (LRU, at most 50 MB). It requests the ones not in the cache
+  in batches: `icon.request { "hashes": ["…"] }` (at most 16 per message, one open
+  request at a time; limits in section 2).
+- For each one the host sends `icon.data { "hash": "…", "mime": "image/png", "data": "<base64>" }`.
+  At most 256 KiB per icon. The remote compares the SHA-256 of the received bytes with `hash` and
+  discards them if they do not match. `icon.data` and `unknown_icon` errors carry the `id` of the `icon.request` in the
+  `re` field; when one of the two has arrived for every requested hash, the request counts as
+  closed and the remote may send a new one.
+- For an unknown hash the host returns `error` (`unknown_icon`). If the connection's icon bytes in the last
+  1 minute would exceed 32 MiB, it returns `error` (`rate_limited`, with `re`) for that hash; this also counts as that
+  hash's answer. The remote does not re-request on that connection the hashes whose answer was not `icon.data`.
+- Which controls carry icons (Phase 7): `app.open` keys, app keys on the Apps page and the app
+  menu header, app faders on the Audio page and the audio menu header.
+  The icon is the app's icon on the Mac (at most 256×256 PNG); the host does not send the app's path or
+  bundle ID for the icon, only its bytes.
+- Keys that do not open an app (config keys, the Back/More/Bring to front/Quit/display/audio
+  keys of dynamic pages, Mixr faders) carry an SF Symbol icon chosen by action type from a fixed table (`KeySymbols`): a white
+  symbol inside a circle filled with the table's color (Control Center button; media pink,
+  system gray, page blue), 128×128 PNG. The color comes from the same fixed table and
+  shows only the action's type (media, system, page); config cannot change it. There is no icon field in config (decision 2026-12-10). The remote sees only the image; no symbol name or action is sent. The image
+  says no more than the title already says (e.g. a lock icon on a lock key; K1).
 
-### 7.5 Dinamik sayfalar (Aşama 6)
+### 7.5 Dynamic pages (Phase 6)
 
-Yapılandırmada `"dynamic": "apps"` ya da `"dynamic": "audio"` olan bir sayfanın kontrollerini
-host üretir (config.md). Liste her zaman Mac'tedir; remote yine yalnızca `input` gönderir (K1).
+The host generates the controls of a page that has `"dynamic": "apps"` or `"dynamic": "audio"` in the configuration
+(config.md). The list is always on the Mac; the remote still sends only `input` (K1).
 
-- Yerleşim sabittir: her dinamik sayfa ızgarada sabit "yuvalar" taşır (5 × 3 için aşağıdaki
-  tablo). Açık uygulamalar ya da ses çalan uygulamalar değişince yerleşim değişmez,
-  `layoutRevision` artmaz; yuvaların başlığı, değeri ve görünürlüğü `state.patch` ile gelir.
-- Kontrol kimlikleri yuva numarasıdır (`deckos.apps.3`); süreç numarası (pid), bundle ID ya da
-  cihaz UID'si kimlikte yoktur. `deckos.` öneki host'a ayrılmıştır, yapılandırmadaki kimlikler
-  onu kullanamaz.
-- Yuvalar yapışkandır: bir uygulama listede kaldıkça yuvasını korur; yeni gelen ilk boş yuvaya
-  yerleşir. Yuvadan fazla öğe varsa "Daha ›" tuşu o bağlantıda sonraki yuva grubunu gösterir
-  (bağlantı başına, sayfa gibi).
-- Menüler gizli sayfalardır (`deckos.appMenu`, `deckos.audioMenu`; `PageLayout.hidden: true`).
-  Bir uygulama yuvasına basmak, o bağlantı için menünün hedefini o an yuvada olan uygulamaya
-  bağlar ve menüyü `page.show` ile açar. Menüdeki eylemler bu hedefe uygulanır; yuvalar sonra
-  değişse de hedef değişmez. Hedef kapanırsa menü tuşları devre dışı kalır. Eylemden sonra menü
-  açık kalır (Öne getir, ekrana taşı, oynat/duraklat, sessiz, çıkış seçimi), kullanıcı başka bir
-  eylem seçebilir ya da "‹ Geri" ile döner. Yalnızca "Kapat"tan sonra host dinamik sayfaya geri
-  döner (`page.show`), çünkü hedef artık yoktur.
-- Fader sürüklemesi `begin` anında yuvadaki uygulamaya bağlanır; yuva sürükleme sırasında başka
-  bir uygulamaya geçerse sonraki `change`/`end` yok sayılır (6.4).
+- The layout is fixed: each dynamic page carries fixed "slots" in the grid (see the table below for 5 × 3). When
+  the open apps or the apps playing audio change, the layout does not change and
+  `layoutRevision` does not increase; the slots' title, value and visibility arrive with `state.patch`.
+- Control IDs are the slot number (`deckos.apps.3`); the process number (pid), bundle ID or
+  device UID are not in the ID. The `deckos.` prefix is reserved for the host; IDs in the configuration
+  cannot use it.
+- Slots are sticky: while an app stays in the list it keeps its slot; a new arrival
+  takes the first empty slot. If there are more items than slots, the "More ›" key shows the next group of slots on that connection
+  (per connection, like a page).
+- Menus are hidden pages (`deckos.appMenu`, `deckos.audioMenu`; `PageLayout.hidden: true`).
+  Pressing an app slot binds, for that connection, the menu's target to the app currently in the slot
+  and opens the menu with `page.show`. Actions in the menu apply to this target; even if the slots
+  change later, the target does not. If the target closes, the menu keys become disabled. After an action the menu
+  stays open (bring to front, move to display, play/pause, mute, output selection), and the user may choose another
+  action or return with "‹ Back". Only after "Close" does the host go back to the dynamic page
+  (`page.show`), because the target no longer exists.
+- A fader drag is bound to the app in the slot at the moment of `begin`; if the slot switches to another
+  app during the drag, the following `change`/`end` are ignored (6.4).
 
-Yeni isteğe bağlı alanlar (eski remote yok sayar, ana sürüm değişmez):
+New optional fields (an old remote ignores them, the major version does not change):
 
-| Alan | Anlam |
+| Field | Meaning |
 |---|---|
-| `ControlState.hidden` | `true`: yuva boş; remote kontrolü çizmez ve basılamaz. Host gizli kontrolü `enabled: false` da gönderir. |
-| `PageLayout.hidden` | `true`: menü sayfası; sayfa göstergesinde nokta almaz, `next`/`previous` ile gelinmez. |
+| `ControlState.hidden` | `true`: the slot is empty; the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
+| `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
-5 × 3 ızgarada yuvalar:
+Slots in a 5 × 3 grid:
 
-| Sayfa | Hücreler |
+| Page | Cells |
 |---|---|
-| Uygulamalar (`apps`) | 0-12: açık uygulamalar (`deckos.apps.<n>`), 13: "Daha ›", 14: "‹ Geri" |
-| Uygulama menüsü | satır 0: uygulama adı, "Öne getir", "Kapat" (sütun 4); satır 1: ekranlar (`→ LG …`, bağlı olmayan gizli); satır 2 sütun 4: "‹ Geri" |
-| Ses (`audio`) | sütun 0-3 her biri bir uygulama: fader (satır 0), sessiz (1), çıkış menüsü (2); sütun 4: sistem çıkışı fader'ı, "Daha ›", "‹ Geri" |
-| Ses menüsü | satır 0: uygulama adı, "Oynat/Duraklat" (yalnızca destekleyen uygulamalar), sessiz; satır 1-2: "Sistem çıkışı" ve çıkış cihazları, "‹ Geri" |
+| Apps (`apps`) | 0-12: open apps (`deckos.apps.<n>`), 13: "More ›", 14: "‹ Back" |
+| App menu | row 0: app name, "Bring to front", "Close" (column 4); row 1: displays (`→ LG …`, hidden if not connected); row 2 column 4: "‹ Back" |
+| Audio (`audio`) | columns 0-3 each an app: fader (row 0), mute (1), output menu (2); column 4: system output fader, "More ›", "‹ Back" |
+| Audio menu | row 0: app name, "Play/Pause" (only apps that support it), mute; rows 1-2: "System output" and output devices, "‹ Back" |
 
-Hücre numarası `satır × sütun sayısı + sütun`'dur. Ses sayfasının listesi Mixr'ın `apps.list`'idir
-(bölüm 9); duran bir uygulama, Mac'te açık kaldıkça "Çalmıyor" olarak yuvasında kalır. Oynat/duraklat
-destekleyen uygulamalar (Müzik, Spotify) açıkken çalmasa da listededir.
+The cell number is `row × column count + column`. The Audio page's list is Mixr's `apps.list`
+(section 9); an app that has stopped stays in its slot as "Not playing" as long as it stays open on the Mac. Apps that
+support play/pause (Music, Spotify) are in the list when open even if they are not playing.
 
-### 7.6 Pano kutucukları
+### 7.6 Dashboard tiles
 
-Yapılandırmada `"show": "<kaynak>"` taşıyan bir `key` bir pano kutucuğudur (config.md). Durumunu
-host Mac'te okuduğu veriden doldurur; remote yine yalnızca gösterir ve tuş girdisi gönderir (K1).
-Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabilir), veri
-`state.patch` ile gelir.
+A `key` that carries `"show": "<source>"` in the configuration is a dashboard tile (config.md). The host fills its state
+from data it reads on the Mac; the remote still only displays and sends key input (K1).
+The layout is as on normal pages (it may be 2 cells wide with `colSpan`), and the data arrives
+with `state.patch`.
 
-- Yeni isteğe bağlı alan `ControlState.subtitle`: en fazla 2 satır kısa metin (`\n` ile). Remote,
-  `subtitle` taşıyan bir `key`'i kutucuk olarak çizer: başlık, ilk satır büyük, ikinci satır
-  küçük, `value` (0-1) gösterge (çubuk ya da halka). Eski remote alanı yok sayar ve normal tuş çizer.
-- Yeni isteğe bağlı alan `ControlState.series`: en fazla 60 sayı, her biri 0-1, eskiden yeniye.
-  Remote onu göstergenin yerine küçük bir çizgi grafik olarak çizer.
-- Yeni isteğe bağlı alan `ControlState.mark` (0-1): göstergenin üstünde bir çentik. Limit
-  kutucuklarında pencerenin geçen payıdır (tempo). `value > mark` ise kullanım tempodan öndedir,
-  remote göstergeyi kırmızı çizer.
-- Yeni isteğe bağlı alan `ControlState.note`: göstergenin altında tek kısa satır (ör. tempo
-  tahmini). `value > mark` ise kırmızı, değilse ikincil renkte çizilir.
-- Eylemi olmayan kutucuk yalnızca gösterir: `enabled: false`'tur, ama remote onu soluk çizmez.
-  Eylemi olan kutucuk normal tuş gibi çalışır.
-- Yeni isteğe bağlı alan `ControlState.rows`: en fazla 6 satırlık kısa liste, her satır
-  `{label, status, detail?}`. `status` `running`, `waiting` ya da `idle`; remote bilinmeyen değeri
-  `idle` gibi çizer, `waiting` kırmızıdır. Remote sığdığı kadar satır çizer.
-- Yeni isteğe bağlı alan `ControlState.media` (yalnızca `media.nowPlaying`): Apple Music kilit
-  ekranı kartı gibi çizilir. Alanlar: `title` (zorunlu), `artist`, `album` (her biri en fazla 80
-  karakter), `duration` ve `position` (saniye), `positionAt` (`position`'ın okunduğu an, Mac saatine göre Unix
-  saniyesi),
-  `playing` (bool), `artworkHash` (kapak, 7.4 ikon akışıyla), `appIconHash` (Müzik ya da Spotify
-  ikonu), `controls` (bool; `false` ise düğmeler soluk). Remote, `playing` iken konumu kendi
-  saatiyle `positionAt`'tan itibaren ilerletir (iki saat de ağ saatine bağlıdır; iPad saati gerideyse
-  konum geri gitmez) ve `duration`'da durdurur. Host konumu
-  yalnızca parça ya da çalma durumu değişince veya gerçek konum tahminden 2 sn'den fazla saptığında
-  yeniden gönderir. Düğmeler `input`'a `part` ekler (6.1). Eski remote alanı yok sayar ve
-  `subtitle`'ı (`Şarkı\nSanatçı`) normal kutucuk olarak çizer; `value` ilerlemedir.
-- Yeni isteğe bağlı alan `ControlState.weather` (yalnızca `weather`): iPadOS Hava durumu widget'ı
-  gibi çizilir. Alanlar: `city`, `temperature`, `high`, `low` (tam sayı °C), `condition` (kısa
-  Türkçe metin), `symbol`, `hours` (en fazla 6: `{label, symbol, temperature}`, ilki `Şimdi`),
-  `days` (en fazla 7: `{label, symbol, low, high}`, ilki `Bugün`). `symbol` sabit bir tablodan
-  (`WeatherSymbol`) SF Symbol adıdır; remote tabloda olmayan değeri `cloud.fill` olarak çizer
-  (adı olduğu gibi kullanmaz). Kutucuğun eylemi yoktur. Eski remote `subtitle`'ı çizer.
-- Yeni isteğe bağlı alan `ControlState.tint`: `series` grafiğinin (Aşama C'den sonra `series` yoksa göstergenin) rengi, `green`, `blue`, `orange`,
-  `pink` ya da `purple`; yoksa ya da bilinmiyorsa turuncu.
-- Yeni isteğe bağlı alan `ControlState.calendar` (yalnızca `calendar.next`): iPadOS Takvim widget'ı
-  gibi çizilir. Alanlar: `weekday` (`PERŞEMBE`), `day` (ayın günü), `items` (en fazla 3:
-  `{title, day, time, tint}`, `day` `Bugün`/`Yarın`/kısa gün, `time` `09:30 – 10:00` ya da `Tüm gün`),
-  `countdown` (ilk etkinlik için `25 dk sonra` ya da `Şimdi`). VPN bağlantısında `title` her zaman
-  `Etkinlik`'tir (security.md 5.9). Host bu kutucuğu dakikada bir yeniler.
-- Yeni isteğe bağlı alan `ControlState.clock` (yalnızca `clock`): kilit ekranı saati gibi çizilir.
-  Saati ve tarihi iPad kendi saatinden ve saat diliminden yazar (Mac saati gönderilmez). Tek alan
-  `summary`: tarihin yanında en fazla 3 kısa öğe, her biri `{symbol, text, tone}`. `symbol` sabit
-  bir tablodan (`SummarySymbol`: `sparkle`, `exclamationmark.triangle.fill`, `music.note`) SF
-  Symbol adıdır, remote tabloda olmayanı çizmez; `text` en fazla 24 karakter; `tone` `normal`,
-  `warning` (turuncu) ya da `critical` (kırmızı), bilinmeyen `normal`. Host öğeleri sabit bir
-  sırayla kendisi seçer (config bunu değiştiremez): Claude 5 saatlik kullanım (`%34`, tempodan
-  öndeyse `warning`), bekleyen izin sorusu (yalnızca soruları alan cihaza, 7.7) ya da bekleyen
-  oturum (`1 izin bekliyor`, `critical`; ikisi birden varsa izin sorusu), çalan şarkı varsa adı (`music.note`, 24 karaktere kısaltılır;
-  yalnızca yapılandırmada bir `media.nowPlaying` kutucuğu da varsa, yani Mac zaten okuyorsa:
-  saat kutucuğu tek başına Müzik/Spotify okumayı başlatmaz, security.md 5.6).
-  Veri yoksa öğe gönderilmez; `summary: []` yalnızca saat ve tarihtir. Eski remote `subtitle`'ı
-  (`10:11` yerine `Saat` / öğeler) normal kutucuk olarak çizer.
-- Yeni isteğe bağlı alan `ControlState.raise` (bool, yalnızca yığındaki kutucuklar, aşağıya bkz.):
-  host bunu yalnızca sabit iki durumda `true` yapar: `claude.sessionList`'te bekleyen oturum varken
-  ve `media.nowPlaying` çalarken; durum bitince `null` ile siler.
-- Yeni isteğe bağlı alan `TileRow.info` (yalnızca `claude.sessionList`): remote satıra
-  dokunulunca bu bilgiyi iPad'de bir sayfada (sheet) gösterir; Mac'e hiçbir şey gitmez (K1). Alanlar,
-  hepsi isteğe bağlı: `started` ve `active` (DeckHost'un o oturumdan ilk ve son hook'u aldığı an,
-  Mac saatine göre Unix saniyesi; DeckHost yeniden başlarsa `started` o andır; remote "3 sa önce"
-  gibi yazar), `model` (en fazla 32 karakter), `context` (bağlam doluluğu 0-1), `cost` (tahmini
-  USD, 0-10⁶), `tokensIn`, `tokensCached`, `tokensOut` (DeckHost'un o oturumu ilk gördüğünden
-  beri; giriş = `input` + `cacheCreation`, önbellek = `cacheRead`; her biri 0-10¹²; security.md
-  5.3). Host `info`'yu yalnızca eylemi olmayan `claude.sessionList` kutucuğunda gönderir (eylemli
-  kutucukta dokunuş zaten `input`'tur). Satırda `info` yoksa remote satırı dokunulabilir çizmez.
-  Kutucuktaki satır listesi kaydırılmaz (sığdığı kadar çizilir). Eski remote alanı yok sayar.
-- Yeni isteğe bağlı alan `ControlState.bars` (yalnızca `mac.topApps`): en fazla 5 satırlık çubuk
-  listesi (Ekran Süresi gibi), her satır `{label, value, text, iconHash?}`: `label` en fazla 32
-  karakter, `value` 0-1 (Mac'in toplam işlemci kapasitesinin payı, bütün çekirdekler = 1; en büyüğe
-  göre ölçeklenmez), `text` (`%7,1`, aynı pay), `iconHash` uygulamanın ikonu (7.4 ikon akışı).
-  Eski remote `subtitle`'ı çizer.
-- Yeni isteğe bağlı alan `ControlState.active` (bool, Aşama C): tuşun bağlı olduğu şey şu an
-  açık (OBS'te geçerli sahne, kayıt/yayın sürüyor; HomeKit ışığı açık; MIDI/OSC `toggle` tuşu açık).
-  Remote tuşu vurgulu (dolu, renkli) çizer; `false` ya da yoksa normal. Host rozeti ayrıca gönderir
-  ("Kayıtta", "Açık"); yeni remote ikisini birlikte çizer, eski remote `active`'i yok sayar ve
-  yalnızca rozeti görür.
-- `push` kutucuğu (Aşama C, security.md 5.11): Mac'teki bir betiğin `127.0.0.1:4318`'e ittiği değer.
-  Yeni alan yoktur: `text` → `subtitle`'ın ilk satırı, `detail` → ikinci satır, `value` → gösterge,
-  `tint` → `tint` (yeni remote `series` yokken göstergeyi de bu renkle çizer; eski remote rengi
-  yok sayar). Değer yoksa ya da süresi dolduysa `subtitle` `Veri yok`. Kutucuk `"vpn": "hide"`
-  taşıyorsa VPN bağlantısına yalnızca başlık ve `subtitle` olarak `Gizli` gider.
-- Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
-  `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
+- New optional field `ControlState.subtitle`: short text of at most 2 lines (with `\n`). The remote
+  draws a `key` that carries `subtitle` as a tile: title, first line large, second line
+  small, `value` (0-1) a gauge (bar or ring). An old remote ignores the field and draws a normal key.
+- New optional field `ControlState.series`: at most 60 numbers, each 0-1, oldest to newest.
+  The remote draws it as a small line chart in place of the gauge.
+- New optional field `ControlState.mark` (0-1): a notch above the gauge. On limit
+  tiles it is the elapsed share of the window (pace). If `value > mark`, usage is ahead of pace and
+  the remote draws the gauge red.
+- New optional field `ControlState.note`: a single short line below the gauge (e.g. the pace
+  forecast). Drawn red if `value > mark`, otherwise in the secondary color.
+- A tile with no action only displays: it is `enabled: false`, but the remote does not draw it dimmed.
+  A tile with an action works like a normal key.
+- New optional field `ControlState.rows`: a short list of at most 6 rows, each row
+  `{label, status, detail?}`. `status` is `running`, `waiting` or `idle`; the remote draws an unknown value
+  like `idle`, and `waiting` is red. The remote draws as many rows as fit.
+- New optional field `ControlState.media` (only `media.nowPlaying`): drawn like the Apple Music lock
+  screen card. Fields: `title` (required), `artist`, `album` (each at most 80
+  characters), `duration` and `position` (seconds), `positionAt` (the moment `position` was read, Unix
+  seconds by the Mac clock),
+  `playing` (bool), `artworkHash` (cover art, via the 7.4 icon flow), `appIconHash` (Music or Spotify
+  icon), `controls` (bool; if `false` the buttons are dimmed). While `playing`, the remote advances the position with its own
+  clock from `positionAt` (both clocks are tied to network time; if the iPad clock is behind,
+  the position does not go backwards) and stops at `duration`. The host resends the position
+  only when the track or play state changes or when the real position deviates from the estimate by more than 2 s.
+  The buttons add `part` to `input` (6.1). An old remote ignores the field and draws
+  `subtitle` (`Song\nArtist`) as a normal tile; `value` is the progress.
+- New optional field `ControlState.weather` (only `weather`): drawn like the iPadOS Weather
+  widget. Fields: `city`, `temperature`, `high`, `low` (integer °C), `condition` (short
+  text), `symbol`, `hours` (at most 6: `{label, symbol, temperature}`, the first is `Now`),
+  `days` (at most 7: `{label, symbol, low, high}`, the first is `Today`). `symbol` is an SF Symbol name
+  from a fixed table (`WeatherSymbol`); the remote draws a value not in the table as `cloud.fill`
+  (it does not use the name as is). The tile has no action. An old remote draws `subtitle`.
+- New optional field `ControlState.tint`: the color of the `series` chart (of the gauge if there is no `series`, after Phase C), `green`, `blue`, `orange`,
+  `pink` or `purple`; orange if absent or unknown.
+- New optional field `ControlState.calendar` (only `calendar.next`): drawn like the iPadOS Calendar
+  widget. Fields: `weekday` (`THURSDAY`), `day` (day of the month), `items` (at most 3:
+  `{title, day, time, tint}`, `day` is `Today`/`Tomorrow`/short day, `time` is `09:30 – 10:00` or `All day`),
+  `countdown` (for the first event, `in 25 min` or `Now`). On a VPN connection `title` is always
+  `Event` (security.md 5.9). The host refreshes this tile once a minute.
+- New optional field `ControlState.clock` (only `clock`): drawn like the lock screen clock.
+  The iPad writes the time and date from its own clock and time zone (the Mac time is not sent). A single field
+  `summary`: at most 3 short items next to the date, each `{symbol, text, tone}`. `symbol` is an SF
+  Symbol name from a fixed table (`SummarySymbol`: `sparkle`, `exclamationmark.triangle.fill`, `music.note`);
+  the remote does not draw one that is not in the table; `text` at most 24 characters; `tone` is `normal`,
+  `warning` (orange) or `critical` (red), unknown is `normal`. The host chooses the items itself in a fixed
+  order (config cannot change this): Claude 5-hour usage (`34%`, `warning` if ahead of
+  pace), a pending permission prompt (only to a device that receives prompts, 7.7) or a pending
+  session (`1 waiting for permission`, `critical`; the permission prompt if both), the name of the playing song if there is one (`music.note`, shortened to 24 characters;
+  only if the configuration also has a `media.nowPlaying` tile, i.e. the Mac is already reading it:
+  the clock tile alone does not start reading Music/Spotify, security.md 5.6).
+  If there is no data the item is not sent; `summary: []` is only the time and date. An old remote draws `subtitle`
+  (`Clock` / items instead of `10:11`) as a normal tile.
+- New optional field `ControlState.raise` (bool, only for tiles in a stack, see below):
+  the host sets this to `true` in only two fixed cases: while there is a waiting session in `claude.sessionList`
+  and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
+- New optional field `TileRow.info` (only `claude.sessionList`): when the row is tapped the remote shows this
+  information in a sheet on the iPad; nothing goes to the Mac (K1). Fields,
+  all optional: `started` and `active` (the moment DeckHost received the first and last hook from that session,
+  Unix seconds by the Mac clock; if DeckHost restarts, `started` is that moment; the remote writes it like "3h ago"),
+  `model` (at most 32 characters), `context` (context fullness 0-1), `cost` (estimated
+  USD, 0-10⁶), `tokensIn`, `tokensCached`, `tokensOut` (since DeckHost first saw that session;
+  input = `input` + `cacheCreation`, cache = `cacheRead`; each 0-10¹²; security.md
+  5.3). The host sends `info` only on a `claude.sessionList` tile that has no action (on a tile
+  with an action a tap is already an `input`). If a row has no `info`, the remote does not draw the row as tappable.
+  The row list in the tile does not scroll (as many are drawn as fit). An old remote ignores the field.
+- New optional field `ControlState.bars` (only `mac.topApps`): a bar list of at most 5 rows
+  (like Screen Time), each row `{label, value, text, iconHash?}`: `label` at most 32
+  characters, `value` 0-1 (the share of the Mac's total processor capacity, all cores = 1; not scaled
+  to the largest), `text` (`7.1%`, the same share), `iconHash` the app's icon (7.4 icon flow).
+  An old remote draws `subtitle`.
+- New optional field `ControlState.active` (bool, Phase C): the thing the key is bound to is currently
+  on (the current scene in OBS, recording/streaming in progress; a HomeKit light on; a MIDI/OSC `toggle` key on).
+  The remote draws the key highlighted (filled, colored); normal if `false` or absent. The host sends the badge separately
+  ("Recording", "On"); a new remote draws both together, an old remote ignores `active` and
+  sees only the badge.
+- `push` tile (Phase C, security.md 5.11): a value that a script on the Mac pushes to `127.0.0.1:4318`.
+  There are no new fields: `text` → the first line of `subtitle`, `detail` → the second line, `value` → gauge,
+  `tint` → `tint` (a new remote also draws the gauge with this color when there is no `series`; an old remote
+  ignores the color). If there is no value or it has expired, `subtitle` is `No data`. If the tile carries
+  `"vpn": "hide"`, only the title and a `subtitle` of `Hidden` go to a VPN connection.
+- Tile text carries no path, project name or session ID (security.md 5.2). The single exception is
+  the folder name in `claude.sessionList` rows (security.md 5.4).
 
-**Yığın (akıllı yığın):** yerleşimdeki isteğe bağlı `ControlLayout.stack` (en fazla 32 karakter,
-harf, rakam, `-`; sayfa içinde geçerli) aynı yuvayı paylaşan kutucukları birleştirir: aynı
-sayfada aynı `stack` değerini taşıyan kontroller aynı `col`, `row`, `colSpan`, `rowSpan`'dadır,
-hepsi `key`'dir, bir yığında 2-6 kontrol olur ve yığının alanıyla kısmen de olsa kesişen başka bir
-kontrol olmaz (host yapılandırmayı yüklerken bunu denetler, config.md). Remote yığından bir
-kutucuğu çizer, sağ kenarda dikey sayfa noktaları gösterir; dikey kaydırma yığında önceki /
-sonraki kutucuğa geçer. Geçiş yalnızca iPad'dedir, Mac'e mesaj gitmez ve sayfa kaydırması
-sayılmaz. Kaydırma bir basışı tetiklememeli: yığındaki kutucukta remote `down`'ı dokunuşta değil,
-dokunuş sınıflanınca gönderir. Parmak 10 pt'den az hareketle kalkarsa `down` ve hemen `up`
-(dokunma); 0,3 sn 10 pt'den az hareketle basılı kalırsa `down`, kalkınca `up` (basılı tutma);
-0,3 sn dolmadan 10 pt'den fazla hareket ederse kaydırmadır ve hiçbir girdi gitmez (dikeyse yığın
-döner, yataysa sayfa kaydırması gibi `page.request` olur). Basılı tutma başladıktan sonraki hareket
-normal tuştaki gibi basışı bozmaz. Aynı sınıflama kart düğmelerine (`part`) ve `info` satırlarına
-da uygulanır. `down`'ın `t`'si dokunuşun başladığı andır, böylece uzun basış süresi değişmez. Bu
-gecikme yalnızca yığındaki kutucuklar içindir. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
+**Stack (Smart Stack):** the optional `ControlLayout.stack` in the layout (at most 32 characters,
+letters, digits, `-`; valid within a page) merges tiles that share the same slot: controls on the
+same page that carry the same `stack` value have the same `col`, `row`, `colSpan`, `rowSpan`,
+are all `key`s, a stack has 2-6 controls, and no other control intersects the stack's area,
+even partially (the host checks this when loading the configuration, config.md). The remote draws one
+tile from the stack and shows vertical page dots on the right edge; a vertical swipe moves to the previous /
+next tile in the stack. The switch is only on the iPad, no message goes to the Mac and it does not
+count as a page swipe. A swipe must not trigger a press: on a tile in a stack the remote sends `down` not on touch
+but once the touch is classified. If the finger lifts having moved less than 10 pt, `down` and immediately `up`
+(tap); if it stays pressed for 0.3 s having moved less than 10 pt, `down`, and `up` on lift (press and hold);
+if it moves more than 10 pt before 0.3 s elapses it is a swipe and no input is sent (if vertical, the stack
+turns; if horizontal, it becomes a `page.request` like a page swipe). Movement after a press-and-hold has begun
+does not break the press, as on a normal key. The same classification also
+applies to card buttons (`part`) and `info` rows. The `t` of `down` is the moment the touch began, so the long press duration does not change. This
+delay is only for tiles in a stack. A tile that is not shown is not on screen: a key held down gets `cancel` when the stack turns
 (6.4, K7).
 
-Hangi kutucuk önde: `raise: true` olanlardan yapılandırmada ilk sıradaki; hiçbiri yoksa yığının
-ilk kutucuğu. Remote bunu açılışta, `snapshot`'ta ve yerleşim değişince uygular; sonra yalnızca
-bir kutucuğun `raise`'i yokken `true` olduğunda (yükselen kenar) o kutucuğa döner. Kullanıcının
-kaydırdığı kutucuk, `raise` kalkınca da yerinde kalır. Yığına son dokunuştan (kaydırma ya da
-basma) 15 sn geçmeden yükselen kenar gelirse remote 15 sn dolunca döner, o sırada `raise` hâlâ
-`true` ise. Eski remote `stack`'i ve `raise`'i yok sayar, kutucukları üst üste çizer: en üstteki
-(yapılandırmada sonuncu) görünür ve yalnızca o basılabilir.
+Which tile is in front: the first one in configuration order among those with `raise: true`; if none, the stack's
+first tile. The remote applies this at launch, on `snapshot` and when the layout changes; afterwards it turns to a
+tile only when that tile's `raise` becomes `true` while it was not (rising edge). The tile the user
+swiped to stays in place even when `raise` is lifted. If a rising edge arrives before 15 s have passed since the last touch on the stack (swipe or
+press), the remote turns when the 15 s are up, if `raise` is still
+`true` at that time. An old remote ignores `stack` and `raise` and draws the tiles on top of each other: the top one
+(the last in the configuration) is visible and only it can be pressed.
 
-| Kaynak | Başlık (yoksa) | `subtitle` | `value` |
+| Source | Title (if absent) | `subtitle` | `value` |
 |---|---|---|---|
-| `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay; `mark` + `note` aşağıda |
-| `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
-| `claude.offMac` | Claude bulut | `~$4,10 · ~1,2 mn token` / `Bugün %9 · pencere %3`; kalibrasyondan önce ikinci satır `Kalibrasyon bekleniyor`, ilk rapordan önce `Veri bekleniyor` | yok; Mac dışı kullanım tahmini (security.md 5.17) |
-| `codex.fiveHour` | Codex 5 saat | `claude.fiveHour` biçimi; Codex'in kısa penceresi (1 günden kısa) | kullanılan pay; `mark` + `note`, pencere uzunluğu Codex'in bildirdiği |
-| `codex.sevenDay` | Codex haftalık | aynı biçim; uzun pencere (1 gün ya da daha uzun) | kullanılan pay; `mark` + `note` |
-| `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
-| `deckos.connection` | deckOS | `Yerel ağ` ya da `VPN` / `1 eşleşmiş cihaz` | yok |
-| `claude.sessionList` | Claude oturumları | `1 bekliyor` / `2 çalışıyor · 1 boşta` (ilk satır ilk dolu durum) | yok; `rows`: bekleyen, çalışan, boşta sırasıyla `deckOS · bekliyor · 3 dk` |
-| `media.nowPlaying` | Şimdi Çalıyor | `Şarkı` / `Sanatçı`; çalan yoksa `Çalan yok` / `Müzik ya da Spotify` | ilerleme; `media` yukarıda |
-| `weather` | Hava | `9° · Parçalı bulutlu` / `İstanbul · Y:12° D:6°`; ilk veriye kadar `Veri bekleniyor` | yok; `weather` yukarıda |
-| `mac.cpu` | CPU | `%14` / `Kullanıcı %9 · Sistem %5` | yok; `series` son 2 dk (2 sn'de bir, 0-1), `tint` `green` |
-| `mac.gpu` | GPU | `%6` / `Kullanım`; ilk okumaya kadar `Veri bekleniyor`, sürücü bildirmiyorsa `Veri yok` / `Bu Mac GPU kullanımı bildirmiyor` | yok; `series`, `tint` `green` |
-| `mac.memory` | Bellek | `21,2 GB` / `64,0 GB içinden` (ikili GB, Etkinlik Monitörü gibi) | yok; `series` kullanılan / toplam, `tint` `blue` |
-| `mac.network` | Ağ | `↓ 7,9 MB/s` / `↑ 245 KB/s` | yok; `series` indirme, pencerenin en yükseğine göre 0-1, `tint` `orange` |
-| `calendar.next` | Takvim | `Sprint` / `Yarın 09:30 – 10:00`; yoksa `Yaklaşan etkinlik yok`; izin yoksa `Takvim izni gerekli` | yok; `calendar` yukarıda |
-| `clock` | Saat | `Saat` / öğeler `·` ile | yok; `clock` yukarıda. Host özeti değişince ve dakikada bir yeniler |
-| `mac.topApps` | En çok CPU | `Xcode %7,1` / `Safari %5,7` | yok; `bars`: son 60 sn ortalamasıyla en çok CPU kullanan en fazla 5 uygulama, 5 sn'de bir |
-| `claude.tokenRate` | Claude token/dk | `18,4 bin` / `çıktı 2,1 bin · önbellek 12,9 bin` (son 60 sn) | yok; `series`: son 10 dk, 30 sn'lik 20 dilim, en büyüğe göre 0-1 |
+| `claude.fiveHour` | Claude 5-hour | `42%` / `Resets 21:20` (`Mon 09:00` if more than a day away) | share used; `mark` + `note` below |
+| `claude.sevenDay` | Claude weekly | same format | share used |
+| `claude.offMac` | Claude cloud | `~$4.10 · ~1.2M tokens` / `Today 9% · window 3%`; before calibration the second line is `Waiting for calibration`, before the first report `Waiting for data` | none; estimate of non-Mac usage (security.md 5.17) |
+| `codex.fiveHour` | Codex 5-hour | format of `claude.fiveHour`; Codex's short window (shorter than 1 day) | share used; `mark` + `note`, window length as reported by Codex |
+| `codex.sevenDay` | Codex weekly | same format; long window (1 day or longer) | share used; `mark` + `note` |
+| `claude.sessions` | Claude Code | `2 active · Opus 5.5` / `Context 38% · $3.12` | context fullness |
+| `deckos.connection` | deckOS | `Local network` or `VPN` / `1 paired device` | none |
+| `claude.sessionList` | Claude sessions | `1 waiting` / `2 running · 1 idle` (the first line is the first non-empty state) | none; `rows`: waiting, running, idle in that order, `deckOS · waiting · 3 min` |
+| `media.nowPlaying` | Now Playing | `Song` / `Artist`; if nothing is playing `Nothing playing` / `Music or Spotify` | progress; `media` above |
+| `weather` | Weather | `9° · Partly cloudy` / `Istanbul · H:12° L:6°`; until the first data `Waiting for data` | none; `weather` above |
+| `mac.cpu` | CPU | `14%` / `User 9% · System 5%` | none; `series` last 2 min (every 2 s, 0-1), `tint` `green` |
+| `mac.gpu` | GPU | `6%` / `Usage`; until the first reading `Waiting for data`, if the driver does not report `No data` / `This Mac does not report GPU usage` | none; `series`, `tint` `green` |
+| `mac.memory` | Memory | `21.2 GB` / `of 64.0 GB` (binary GB, like Activity Monitor) | none; `series` used / total, `tint` `blue` |
+| `mac.network` | Network | `↓ 7.9 MB/s` / `↑ 245 KB/s` | none; `series` download, 0-1 relative to the window's highest, `tint` `orange` |
+| `calendar.next` | Calendar | `Sprint` / `Tomorrow 09:30 – 10:00`; if none `No upcoming events`; if no permission `Calendar permission needed` | none; `calendar` above |
+| `clock` | Clock | `Clock` / items joined with `·` | none; `clock` above. The host refreshes when the summary changes and once a minute |
+| `mac.topApps` | Top CPU | `Xcode 7.1%` / `Safari 5.7%` | none; `bars`: up to 5 apps using the most CPU, by the last 60 s average, every 5 s |
+| `claude.tokenRate` | Claude tokens/min | `18.4K` / `output 2.1K · cache 12.9K` (last 60 s) | none; `series`: last 10 min, 20 slices of 30 s, 0-1 relative to the largest |
 
-**Tempo (limit kutucukları):** host, pencere uzunluğunu (5 saat, 7 gün) ve `resets_at`'i
-kullanarak geçen payı hesaplar: `mark = (pencere − (resets_at − şimdi)) / pencere`, 3 basamak.
-Şimdiye kadarki ortalama hızla `%100`'e varış `şimdi + (100 − kullanılan) × geçen / kullanılan`.
-Bu sıfırlanmadan önceyse `note` = `Bu hızla 18:40 civarı dolar` (bir günden uzaksa `Çar 14:00`),
-değilse `Bu hızla yeter`; `%100`'de `Doldu`. Pencerenin ilk %5'inde ya da `%1`'in altında tahmin
-anlamsızdır: `mark` ve tahmin gönderilmez (`%100`'de yine `Doldu` yazar). Host bu kutucukları yeni veri gelmese de dakikada bir
-yeniler (değişmeyen alan gönderilmez).
+**Pace (limit tiles):** the host uses the window length (5 hours, 7 days) and `resets_at` to
+compute the elapsed share: `mark = (window − (resets_at − now)) / window`, 3 digits.
+The time of reaching `100%` at the average rate so far is `now + (100 − used) × elapsed / used`.
+If this is before the reset, `note` = `At this pace, full around 18:40` (`Wed 14:00` if more than a day away),
+otherwise `At this pace, it lasts`; at `100%` `Full`. In the first 5% of the window or below `1%`, the forecast
+is meaningless: `mark` and the forecast are not sent (at `100%` it still says `Full`). The host refreshes these tiles once a minute even if no new data arrives
+(a field that has not changed is not sent).
 
-Codex kutucukları ayrıca Codex bulunamazsa `Codex bulunamadı` / `Mac'e Codex CLI kur`, okuma hata
-verirse `Limit okunamadı` / `Codex'te ChatGPT ile giriş yap`, app-server cevap vermeden çıkarsa
-`Codex başlamadı` / `Codex CLI'ı güncelle`, hesapta o pencere yoksa `Bu hesapta yok` yazar; Codex
-sıfırlanma zamanı vermezse yalnızca yüzde yazar, tempo yoktur (security.md 5.15).
+Codex tiles also say `Codex not found` / `Install Codex CLI on the Mac` if Codex is not found, `Could not read limit` / `Sign in to Codex with ChatGPT` if reading
+fails, `Codex did not start` / `Update Codex CLI` if the app-server exits without answering, and `Not on this account` if the account does not have that window; if Codex
+gives no reset time, only the percentage is written and there is no pace (security.md 5.15).
 
-Veri yokken limit kutucukları "Veri bekleniyor", sıfırlanmış pencere "%0 · sıfırlandı",
-oturum kutucuğu "Aktif oturum yok", oturum listesi ilk hook'a kadar "Veri bekleniyor", sonra
-oturum yoksa "Oturum yok", token kutucuğu ilk veriye kadar "Veri bekleniyor" yazar.
-Claude Code verisinin kaynağı security.md 5.2 ve 5.3'tedir.
+When there is no data, limit tiles say "Waiting for data", a reset window says "0% · reset",
+the session tile says "No active sessions", the session list says "Waiting for data" until the first hook, then "No sessions"
+if there are no sessions, and the token tile says "Waiting for data" until the first data.
+The source of Claude Code data is in security.md 5.2 and 5.3.
 
-### 7.7 Claude Code izin soruları
+### 7.7 Claude Code permission prompts
 
-Claude Code Mac'te bir araç için izin sorduğunda host soruyu iPad'e gösterebilir; iPad yalnızca
-"izin ver" ya da "reddet" cevabını döner. Akış ve sınırlar security.md 5.5'tedir.
+When Claude Code asks for permission for a tool on the Mac, the host may show the prompt on the iPad; the iPad only returns
+an "allow" or "deny" answer. The flow and limits are in security.md 5.5.
 
-**Yetenek.** İki taraf da `claudePrompt.v1`'i her zaman bildirir. Taraflardan biri
-bildirmediyse `prompt.*` mesajı gönderilmez; gelirse host `unknown_type` döner. Özelliğin açık
-olup olmadığını yetenek değil Mac'teki ayar belirler: `settings.claudeApprovals` kapalıyken
-host `prompt.show` göndermez ve gelen `prompt.answer`'ı yok sayar; bağlantı sırasında açılıp
-kapanabilir, yeniden bağlanmak gerekmez.
+**Capability.** Both sides always announce `claudePrompt.v1`. If either side did not
+announce it, no `prompt.*` message is sent; if one arrives, the host returns `unknown_type`. Whether the feature is on
+is decided not by the capability but by the setting on the Mac: while `settings.claudeApprovals` is off, the
+host does not send `prompt.show` and ignores an incoming `prompt.answer`; it can be switched on and off during a connection, and
+reconnecting is not needed.
 
 **`prompt.show`** (host → remote):
 
@@ -600,297 +599,295 @@ kapanabilir, yeniden bağlanmak gerekmez.
 } }
 ```
 
-| Alan | Anlam |
+| Field | Meaning |
 |---|---|
-| `promptID` | 128 bit rastgele, 32 küçük onaltılık karakter. Tek kullanımlık. |
-| `folder` | Oturumun klasör adı (yol değil), işaretler dahil en fazla 32 karakter (işaret bölünmez); olmayabilir. |
-| `tool` | Araç adı: yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 izin listesi). |
-| `summary` | Bash: komut. WebFetch: ham `url` dizesi olduğu gibi (işaretlenmiş); onaylanabilmesi için security.md 5.5 "URL kuralı"na uymalıdır. Dosya araçları: yalnızca bilgi için yol (proje içindeyse göreli, ev klasöründeyse `~/…`, değilse mutlak). En fazla 300 karakter ve 6 satır; sınır işaretlemeden önceki ham metne uygulanır. |
-| `truncated` | `summary` kesildiyse ya da satır sınırını aştıysa `true`. |
-| `canAllow` | `false` ise remote **İzin ver**'i hiç göstermez, yalnızca "Mac'te cevapla" ve **Reddet** gösterir. Dosya araçlarında her zaman `false`; diğer durumlar security.md 5.5 "Görmeden onay yok"tadır. |
-| `reason` | `canAllow: false` iken nedeni: `file`, `url`, `long`, `characters`. Birden çoğu geçerliyse bu sıradaki ilki gönderilir. |
-| `expiresIn` | Kalan ömür, saniye (1-60). Mutlak zaman yok; saatler farklı olabilir. |
+| `promptID` | 128 bits random, 32 lowercase hexadecimal characters. Single use. |
+| `folder` | The session's folder name (not the path), at most 32 characters including markers (a marker is not split); may be absent. |
+| `tool` | Tool name: only `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` (security.md 5.5 allow list). |
+| `summary` | Bash: the command. WebFetch: the raw `url` string as is (marked); to be approvable it must comply with the security.md 5.5 "URL rule". File tools: the path, for information only (relative if inside the project, `~/…` if in the home folder, otherwise absolute). At most 300 characters and 6 lines; the limit applies to the raw text before marking. |
+| `truncated` | `true` if `summary` was cut or exceeded the line limit. |
+| `canAllow` | If `false`, the remote never shows **Allow**, only "Answer on Mac" and **Deny**. Always `false` for file tools; other cases are in security.md 5.5 "No approval without seeing". |
+| `reason` | When `canAllow: false`, the cause: `file`, `url`, `long`, `characters`. If more than one applies, the first in this order is sent. |
+| `expiresIn` | Remaining lifetime, seconds (1-60). No absolute time; clocks may differ. |
 
-Metinler host'ta işaretlenir, silinmez: Unicode Cc, Cf, Zl ve Zp sınıfındaki her karakter
-(sekme, bidi yön işaretleri, sıfır genişlikli karakterler, U+2028/2029) görünür bir işaretle
-değiştirilir (`⟨U+0009⟩`); yalnızca `summary`'deki `\n` satır sonu kalır. Bu `folder`, `tool` ve
-`summary`'nin hepsine uygulanır. `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve `\n`
-dışında tek bir karakter varsa `canAllow` `false` olur (security.md 5.5): sekme, görünmez
-boşluklar, benzer görünen harfler ve sağdan sola harfler gösterilen metni çalışacak metinden
-farklı gösterebilir (`rm -rf ./build⟨TAB⟩~`). Remote metni düz metin olarak, zorunlu soldan
-sağa yönde çizer: Markdown, bağlantı ya da veri algılama yok; uzun satırlar kaydırılır, asla
-kesilmez, gerekirse kart kaydırılır.
+Texts are marked on the host, not deleted: every character in Unicode classes Cc, Cf, Zl and Zp
+(tab, bidi direction marks, zero-width characters, U+2028/2029) is replaced with a visible marker
+(`⟨U+0009⟩`); only the `\n` line break in `summary` remains. This applies to all of `folder`, `tool` and
+`summary`. If `summary` has even a single character other than printable ASCII (U+0020-U+007E) and `\n`,
+`canAllow` becomes `false` (security.md 5.5): tabs, invisible
+spaces, look-alike letters and right-to-left letters can make the displayed text
+look different from the text that will run (`rm -rf ./build⟨TAB⟩~`). The remote draws the text as plain text in a forced left-to-right
+direction: no Markdown, links or data detection; long lines are wrapped, never
+cut, and the card is scrolled if necessary.
 
 **`prompt.clear`** (host → remote): `{ "promptID": "…", "reason": "answered" | "expired" | "cancelled" }`.
-`answered`: bir cihaz cevapladı. `expired`: süre doldu. `cancelled`: soru artık cevap
-beklemiyor (Claude Code hook'u kapattı, örneğin terminalden cevaplandığı ya da tur kesildiği için;
-ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `promptID`'yi yok sayar.
+`answered`: a device answered. `expired`: time ran out. `cancelled`: the prompt is no longer waiting
+for an answer (the Claude Code hook closed, for example because it was answered from the terminal or the turn was interrupted;
+or `claudeApprovals` was switched off). The remote closes the card; it ignores a `promptID` it does not know.
 
-**`prompt.answer`** (remote → host): `{ "promptID": "…", "allow": true }`. Yanıt yoktur.
+**`prompt.answer`** (remote → host): `{ "promptID": "…", "allow": true }`. There is no reply.
 
-- Host cevabı yalnızca o `promptID` için `prompt.show` gönderdiği, kimliği doğrulanmış ve VPN
-  üzerinden olmayan bağlantıdan kabul eder. Başka her durum (bilinmeyen, süresi geçmiş,
-  cevaplanmış, başka bağlantıya gösterilmiş, biçimsiz `promptID`) sessizce yok sayılır; hangi
-  kimliklerin açık olduğu bu yolla öğrenilemez. `allow` boolean değilse `bad_message`.
-- `canAllow: false` olan bir soruya `allow: true` gelirse yok sayılır.
-- İlk geçerli cevap kazanır; host diğer bağlantılara `prompt.clear` (`answered`) gönderir.
-  Cevaplayan cihaz kendi kartını cevap verir vermez kapatır.
-- Remote yeniden bağlandığında eski cevapları göndermez (K7). Host açık soruları kalan
-  `expiresIn` ile yeniden `prompt.show` olarak gönderir (yeni bir `promptID` üretmez).
+- The host accepts the answer only from the authenticated connection, not over VPN, to which it sent
+  `prompt.show` for that `promptID`. Every other case (unknown, expired,
+  answered, shown to another connection, malformed `promptID`) is silently ignored; which
+  IDs are open cannot be learned this way. If `allow` is not a boolean, `bad_message`.
+- If `allow: true` arrives for a prompt with `canAllow: false`, it is ignored.
+- The first valid answer wins; the host sends `prompt.clear` (`answered`) to the other connections.
+  The answering device closes its own card as soon as it answers.
+- When the remote reconnects it does not send old answers (K7). The host re-sends open prompts as
+  `prompt.show` with the remaining `expiresIn` (it does not generate a new `promptID`).
 
-**Remote kartı.**
+**Remote card.**
 
-- Hangi sayfada olursa olsun ekranın ortasında açılır ve alttaki tuşlara dokunmayı engeller.
-  Açıldığı anda basılı kontroller için `cancel`/`end` gönderilir (K7, 6.4).
-- Üstte klasör ve araç, sağda geri sayım; ortada `summary` eş aralıklı yazıyla. `truncated`
-  ise metnin sonunda "… (kesildi)". `canAllow: false` iken nedeni tek satırla yazılır
-  (`reason`: `file` "Dosya değişikliği: Mac'te onayla", `url` "Adres doğrulanamadı: Mac'te onayla",
-  `long` "Uzun metin: Mac'te onayla",
-  `characters` "Özel karakter: Mac'te onayla").
-- **Reddet** her zaman; **İzin ver** yalnızca `canAllow` iken. İzin ver, kartın gösterdiği soru
-  her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
-- Yeni sorular kuyruğa girer, görünen kartın yerine geçmez; kartta "1/2" yazar.
-- Süre dolunca remote kartı kendisi de kapatır ve cevap göndermez.
-- Uygulama etkin olmaktan çıkınca (Denetim Merkezi, uygulama değiştirici) kart örtülür, metni
-  ekranda kalmaz; arka plana geçince kart silinir (uygulama değiştirici ekran görüntüsü almasın).
-  Soru metni diske, önbelleğe ya da günlüğe yazılmaz; bildirim gösterilmez.
+- It opens in the middle of the screen whichever page is showing and blocks tapping the keys underneath.
+  At the moment it opens, `cancel`/`end` are sent for held controls (K7, 6.4).
+- Folder and tool at the top, countdown on the right; `summary` in the middle in monospaced type. If `truncated`,
+  "… (truncated)" at the end of the text. When `canAllow: false`, the cause is written on one line
+  (`reason`: `file` "File change: approve on Mac", `url` "Address could not be verified: approve on Mac",
+  `long` "Long text: approve on Mac",
+  `characters` "Special characters: approve on Mac").
+- **Deny** always; **Allow** only when `canAllow`. Allow becomes enabled 0.5 s after each time the question
+  shown on the card changes (the next question).
+- New prompts go into a queue and do not replace the card being shown; the card says "1/2".
+- When time runs out the remote also closes the card itself and sends no answer.
+- When the app stops being active (Control Center, app switcher) the card is covered and its text does not
+  stay on screen; when it goes to the background the card is deleted (so the app switcher does not take a screenshot).
+  The prompt text is not written to disk, cache or log; no notification is shown.
 
-**Sınırlar.** `prompt.answer` en fazla 4 KiB ve bağlantı başına 10/s; fazlası atılır.
+**Limits.** `prompt.answer` is at most 4 KiB and 10/s per connection; excess is dropped.
 
-## 8. Birden çok cihaz ve bağlantı kopması
+## 8. Multiple devices and connection loss
 
-- v1 tek iPad içindir, ama host her kimliği doğrulanmış bağlantıya aynı yerleşimi ve aynı durumu
-  yayınlar; sayfa seçimi bağlantı başınadır. Cihaza özel profiller (`deviceID`'ye göre) sonraki
-  sürümde eklenebilir; bu, yeni bir isteğe bağlı alan olduğu için ana sürüm gerektirmez.
-- iPadOS uygulama arka plana geçince ya da ekran kilitlenince bağlantı kapanır; bu normaldir.
-  Ön plana dönünce remote hemen yeniden bağlanır ve yeni `snapshot` alır. Kısa süre etkin
-  olmaktan çıkmak (Denetim Merkezi, bildirim, uygulama değiştirici hareketi) bağlantıyı kapatmaz;
-  basılı tuşlar `cancel`, tutulan fader'lar `end` alır (6.4).
-- Mac kapalı ya da ulaşılamıyorsa remote son çizdiği yerleşimi gri ve devre dışı gösterir,
-  üstte "Mac'e bağlanılamıyor" yazar. Gri desteye dokunmak hiçbir şey göndermez; yazı sallanır ve
-  ayrı bir "gönderilmedi" sesi çalar (K7). Yeniden deneme: 0,5 s'den başlayıp iki katına çıkan,
-  en fazla 3 s bekleme; Bonjour'da host yeniden görünürse hemen dener.
-- Remote, Mac'in son kimliği doğrulanmış bağlantıdaki adresini (IP ve port) yalnızca bellekte
-  tutar; kopunca ya da ön plana dönünce önce bu adresi 2 s bağlantı süresiyle dener, olmazsa
-  Bonjour'a (ve varsa 10'daki adrese) geçer. Bu adres de aynı sabitleme ve `hostID` denetiminden
-  geçer (security.md 4.1, T3); yanlış adres yalnızca bağlantının başarısız olmasıdır.
-- Remote son yerleşimi ve ikonları önbellekte tutabilir (yalnızca görünüm verisi; eylem
-  tanımı remote'a hiç gelmez).
+- v1 is for a single iPad, but the host broadcasts the same layout and the same state to every authenticated
+  connection; page selection is per connection. Device-specific profiles (by `deviceID`) may be added in a later
+  version; since this is a new optional field, it does not require a major version.
+- When the iPadOS app goes to the background or the screen locks, the connection closes; this is normal.
+  When it returns to the foreground, the remote reconnects immediately and receives a new `snapshot`. Briefly becoming inactive
+  (Control Center, notification, app switcher gesture) does not close the connection;
+  held keys get `cancel` and held faders get `end` (6.4).
+- If the Mac is off or unreachable, the remote shows the last layout it drew grayed out and disabled,
+  with "Can't connect to Mac" at the top. Tapping the grayed deck sends nothing; the text shakes and a
+  separate "not sent" sound plays (K7). Retry: a wait starting at 0.5 s and doubling, up to
+  3 s at most; if the host reappears in Bonjour it tries immediately.
+- The remote keeps the Mac's address (IP and port) from its last authenticated connection only in memory;
+  after a drop or on returning to the foreground it first tries this address with a 2 s connection timeout, and if that fails it
+  switches to Bonjour (and to the address in 10 if there is one). This address goes through the same pinning and `hostID` check
+  (security.md 4.1, T3); a wrong address is only a failed connection.
+- The remote may keep the last layout and the icons in cache (only display data; action
+  definitions never reach the remote).
 
-## 9. Mixr yerel kontrol API'si (DeckHost → Mixr)
+## 9. Mixr local control API (DeckHost → Mixr)
 
-Karar: sesi Mixr yönetir; DeckHost ses için process tap kurmaz. API Mixr reposunda
-`Mixr/Control/` altındadır (Aşama 4); bu bölüm onun son biçimidir. Mixr'daki her değişiklik
-menünün kullandığı denetleyicilerden geçer, yani API ikinci bir ses yolu açmaz.
+Decision: Mixr manages audio; DeckHost does not set up a process tap for audio. The API is in the Mixr repo
+under `Mixr/Control/` (Phase 4); this section is its final form. Every change in Mixr goes through
+the controllers the menu uses, so the API does not open a second audio path.
 
-### 9.1 Taşıma
+### 9.1 Transport
 
-- Unix domain socket: `~/Library/Application Support/Mixr/control.sock`. Klasör izni `0700`,
-  soket `0600`. TCP ya da loopback portu açılmaz.
-- Mixr bağlanan sürecin kullanıcı kimliğini `getpeereid` (altında `LOCAL_PEERCRED`) ile okur;
-  kendi uid'i değilse bağlantıyı kapatır. DeckHost da yalnızca kendi kullanıcısına ait bir sokete
-  bağlanır. Ayrıntı: [security.md, bölüm 8](security.md#8-mixr-yerel-api).
-- Çerçeveleme: satır başına bir JSON nesnesi (JSON Lines), satır en fazla 64 KiB; uzun satır
-  bağlantıyı kapatır. Mixr en fazla 4 istemci kabul eder; okumayan istemci (1 MiB gönderilmemiş
-  veri) kapatılır.
-- Mixr çalışmıyorsa soket yoktur; DeckHost Mixr tuşlarını `enabled: false` ve "Mixr kapalı"
-  rozetiyle gösterir, 5 s arayla yeniden dener. Mixr'ı başlatmak ayrı ve açık bir eylemdir.
-- İkinci bir Mixr canlı soketi silmez (bağlanabiliyorsa API'siz çalışır); çökmeden kalan ölü
-  soket silinip yeniden oluşturulur; yolda soket olmayan bir dosya varsa ona dokunulmaz.
+- Unix domain socket: `~/Library/Application Support/Mixr/control.sock`. Folder permission `0700`,
+  socket `0600`. No TCP or loopback port is opened.
+- Mixr reads the connecting process's user ID with `getpeereid` (under it `LOCAL_PEERCRED`);
+  if it is not its own uid, it closes the connection. DeckHost likewise connects only to a socket
+  owned by its own user. Details: [security.md, section 8](security.md#8-mixr-local-api).
+- Framing: one JSON object per line (JSON Lines), a line is at most 64 KiB; a longer line
+  closes the connection. Mixr accepts at most 4 clients; a client that does not read (1 MiB of unsent
+  data) is closed.
+- If Mixr is not running, the socket does not exist; DeckHost shows Mixr keys as `enabled: false` with the "Mixr off"
+  badge and retries every 5 s. Starting Mixr is a separate, explicit action.
+- A second Mixr does not delete a live socket (if it can connect, it runs without the API); a dead
+  socket left over from a crash is deleted and recreated; if the path holds a file that is not a socket, it is left alone.
 
-### 9.2 Mesajlar
+### 9.2 Messages
 
-İstek: `{ "type", "id", "body" }`; `id` negatif olmayan tamsayıdır ve zorunludur. Yanıt aynı
-`type` ve `re: id` taşır. Hata: `{ "type": "error", "re": id, "body": { "code" } }`. Olaylarda
-`re` yoktur. İlk mesaj `hello` olmalıdır; önce başka bir şey gelirse Mixr `bad_message` yanıtlayıp
-kapatır. `hello`'dan sonraki hatalı istekler bağlantıyı kapatmaz.
+Request: `{ "type", "id", "body" }`; `id` is a non-negative integer and is required. The reply carries the same
+`type` and `re: id`. Error: `{ "type": "error", "re": id, "body": { "code" } }`. Events have
+no `re`. The first message must be `hello`; if anything else comes first, Mixr replies `bad_message` and
+closes. Malformed requests after `hello` do not close the connection.
 
 ```json
 {"type":"hello","id":1,"body":{"api":{"min":1,"max":1},"client":"DeckHost/0.1.0"}}
 {"type":"hello","re":1,"body":{"api":1,"server":"Mixr/0.1"}}
 ```
 
-| İstek | `body` | Yanıt `body` / not |
+| Request | `body` | Reply `body` / note |
 |---|---|---|
-| `apps.list` | `{}` ya da yok | `{ "apps": [ { "appID", "name", "bundleID"?, "volume", "muted", "outputUID"? } ] }` Yalnızca şu an ses çalan uygulamalar (Mixr'ın `AudioAppMonitor` listesi). |
-| `app.setVolume` | `{ "appID", "volume" }` | `{ "app" }`. `volume` sayı; Mixr `AppVolume.clampedVolume` ile 0...1'e kırpar. |
-| `app.setMuted` | `{ "appID", "muted": bool }` | `{ "app" }`. Toggle yerine mutlak değer: tekrar gönderilse de sonuç aynıdır. |
-| `app.setOutput` | `{ "appID", "outputUID": string \| null }` | `{ "app" }`. Anahtar zorunlu; `null` = sistem varsayılanı. |
-| `output.get` | `{}` ya da yok | `{ "output": { "name"?, "volume"?, "muted", "canSetVolume", "canMute" } }` |
-| `output.setVolume` | `{ "volume" }` | `{ "output" }`. Sistem çıkış cihazı sesi, 0...1'e kırpılır. |
+| `apps.list` | `{}` or absent | `{ "apps": [ { "appID", "name", "bundleID"?, "volume", "muted", "outputUID"? } ] }` Only apps currently playing audio (Mixr's `AudioAppMonitor` list). |
+| `app.setVolume` | `{ "appID", "volume" }` | `{ "app" }`. `volume` is a number; Mixr clamps it to 0...1 with `AppVolume.clampedVolume`. |
+| `app.setMuted` | `{ "appID", "muted": bool }` | `{ "app" }`. Absolute value instead of toggle: the result is the same even if sent again. |
+| `app.setOutput` | `{ "appID", "outputUID": string \| null }` | `{ "app" }`. The key is required; `null` = system default. |
+| `output.get` | `{}` or absent | `{ "output": { "name"?, "volume"?, "muted", "canSetVolume", "canMute" } }` |
+| `output.setVolume` | `{ "volume" }` | `{ "output" }`. System output device volume, clamped to 0...1. |
 | `output.setMuted` | `{ "muted": bool }` | `{ "output" }` |
-| `devices.list` | `{}` ya da yok | `{ "devices": [ { "uid", "name" } ] }` |
-| `input.get` | `{}` ya da yok | `{ "input": { "name"?, "muted", "canMute", "held" } }` Sistem giriş cihazı (mikrofon). `held` = bas-konuş tutuşu sürüyor. |
-| `input.setMuted` | `{ "muted": bool, "holdSeconds"?, "holdID"? }` | `{ "input" }`. `holdSeconds` yalnızca `muted: false` ile, 0 < h ≤ 10; varsa bas-konuş tutuşudur (aşağıda). `holdID` yalnızca `holdSeconds` ile, negatif olmayan tamsayı: basışın kimliği. |
-| `subscribe` | `{ "topics": ["apps", "output", "devices", "input"] }` | `{ "topics" }`. Bilinmeyen konu `bad_message`. Sonrasında olaylar gelir. |
+| `devices.list` | `{}` or absent | `{ "devices": [ { "uid", "name" } ] }` |
+| `input.get` | `{}` or absent | `{ "input": { "name"?, "muted", "canMute", "held" } }` The system input device (microphone). `held` = a push-to-talk hold is in progress. |
+| `input.setMuted` | `{ "muted": bool, "holdSeconds"?, "holdID"? }` | `{ "input" }`. `holdSeconds` only with `muted: false`, 0 < h ≤ 10; if present it is a push-to-talk hold (below). `holdID` only with `holdSeconds`, a non-negative integer: the id of the press. |
+| `subscribe` | `{ "topics": ["apps", "output", "devices", "input"] }` | `{ "topics" }`. An unknown topic is `bad_message`. Events arrive afterwards. |
 
-Olaylar (Mixr → DeckHost, yalnızca abone olunan konular): `apps.changed { apps }`,
-`output.changed { output }`, `devices.changed { devices }`, `input.changed { input }`. Mixr bir
-konuyu yalnızca içeriği değiştiğinde gönderir.
+Events (Mixr → DeckHost, only for subscribed topics): `apps.changed { apps }`,
+`output.changed { output }`, `devices.changed { devices }`, `input.changed { input }`. Mixr sends a
+topic only when its content changes.
 
-Bas-konuş tutuşu (`input.setMuted` + `holdSeconds`): Mixr mikrofonu açar ve `holdSeconds`
-(0,5...10'a kırpılır) içinde aynı istemciden yeni bir tutuş gelmezse yeniden sessize alır.
-Tutuş, başladığı cihazı hatırlar: varsayılan giriş değişse de o cihazı sessize alır. Yenilemeler
-ne olursa olsun bir tutuş en fazla 60 s sürer; sonra mikrofon sessize alınır. İstemci bağlantısı
-kapanınca, Mac uykudan uyanınca, tutuşun cihazı varsayılan giriş olmaktan çıkınca ya da
-`holdSeconds`'suz bir `input.setMuted` gelince tutuş biter (kapanma, uyanma ve cihaz değişikliğinde
-mikrofon sessize alınır).
+Push-to-talk hold (`input.setMuted` + `holdSeconds`): Mixr unmutes the microphone and mutes it again if no new hold
+arrives from the same client within `holdSeconds` (clamped to 0.5...10).
+A hold remembers the device it started on: even if the default input changes it mutes that device. Whatever the
+renewals, a hold lasts at most 60 s; after that the microphone is muted. The hold ends when the client connection
+closes, when the Mac wakes from sleep, when the hold's device stops being the default input, or when an
+`input.setMuted` without `holdSeconds` arrives (on close, on wake and on a device change the microphone is muted).
 
-Biten bir tutuş aynı basışın gecikmiş yenilemeleriyle yeniden açılmaz ve 60 s sayacı baştan
-başlamaz. `holdID` basışı adlandırır: istemci her yeni basışta bağlantı içinde öncekilerden büyük
-bir `holdID` seçer, yenilemelerde aynısını gönderir. Mixr her bağlantı için gördüğü en büyük
-`holdID`'yi tutar; açık tutuşun `holdID`'siyle gelen istek yenilemedir, daha büyük `holdID` yeni
-basıştır, diğerleri (bitmiş bir basış) hiçbir şey açmaz ve hata vermeden güncel `input`'u döner.
-Tutuş biterken (uyanma, cihaz değişikliği, bağlantı kapanması ya da herhangi bir mutlak
-`input.setMuted`) onu o ana kadar tutmuş her bağlantı, tutuşu kendi mutlak isteğiyle bitiren hariç,
-`holdID`'siz tutuş isteklerinde engellenir: kendisi mutlak bir `input.setMuted` (tuş bırakma)
-gönderene kadar bunlar hiçbir şey açmaz. Böylece `holdID` göndermeyen eski istemciler de biten bir
-tutuşu yenilemeyle yeniden açamaz. Yeni basışın mikrofonu açması başarısız olursa o basışın
-yenilemeleri yeniden denemez; tuş yeniden basılmalıdır. Eski istemcinin kendi bağlantısından
-gelen mutlak sessize alma tuş bırakmadan ayırt edilemez; bu durum yalnızca `holdID` ile korunur. Eski Mixr bilinmeyen `holdID` alanını yok sayar.
+An ended hold is not reopened by late renewals of the same press, and the 60 s counter does not start over.
+`holdID` names the press: for each new press the client picks a `holdID` greater than the earlier ones on that
+connection, and sends the same one in renewals. Mixr keeps the largest `holdID` it has seen per connection; a
+request with the open hold's `holdID` is a renewal, a larger `holdID` is a new press, and any other (an ended
+press) opens nothing and returns the current `input` without an error. When a hold ends (wake, device change,
+connection close or any absolute `input.setMuted`), every connection that held it up to then, except the one
+that ended it with its own absolute request, is blocked for hold requests without `holdID`: they open nothing
+until that connection itself sends an absolute `input.setMuted` (key release). So old clients that send no
+`holdID` cannot reopen an ended hold with a renewal either. If the new press fails to unmute the microphone,
+that press's renewals do not retry; the key must be pressed again. An absolute mute from an old client's own
+connection cannot be told apart from a key release; only `holdID` protects that case. An old Mixr ignores the
+unknown `holdID` field.
 
-- `appID`, Mixr'ın `AudioApp.id` değeridir (biliniyorsa bundle ID, yoksa `pid:<n>`).
-  `appID` ve `outputUID` en fazla 512 bayt.
-- Mixr yalnızca ses çalan uygulamaları kontrol edebilir. Listede olmayan `appID` için
-  `error` (`app_not_running`) döner; DeckHost tuşu "Çalmıyor" olarak gösterir.
-- Hata kodları: `bad_message`, `unknown_type`, `app_not_running`, `device_not_found`,
-  `permission_denied` (Mixr'ın ses yakalama izni yoksa), `not_supported` (çıkış cihazında ses ya
-  da sessiz ayarı yok), `version_unsupported` (Mixr sonra kapatır).
+- `appID` is Mixr's `AudioApp.id` value (the bundle ID if known, otherwise `pid:<n>`).
+  `appID` and `outputUID` are at most 512 bytes.
+- Mixr can control only apps that are playing audio. For an `appID` not in the list,
+  `error` (`app_not_running`) is returned; DeckHost shows the key as "Not playing".
+- Error codes: `bad_message`, `unknown_type`, `app_not_running`, `device_not_found`,
+  `permission_denied` (if Mixr has no audio capture permission), `not_supported` (the output device has no volume
+  or mute control), `version_unsupported` (Mixr then closes).
 
-### 9.3 Durum akışı
+### 9.3 State flow
 
-DeckHost bağlanınca `hello`, sonra `subscribe` (üç konu), `apps.list`, `output.get` ve
-`devices.list` gönderir. Ardından `input.get` ile yoklar; yanıt gelirse `input` konusunu da içeren
-ikinci bir `subscribe` gönderir. Eski bir Mixr `unknown_type` verirse giriş eylemleri rozetsiz
-`enabled: false` olur, diğer eylemler etkilenmez. Gelen yanıt ve olayları kendi Mixr durumuna işler, kontrol durumlarına
-çevirir ve remote'a `state.patch` olarak gönderir (yalnızca değişen alanlar). Böylece ses Mixr
-menüsünden de değişse iPad aynı değeri gösterir. Mixr ayarları kendi `UserDefaults`'unda kalır;
-DeckHost onları kopyalamaz.
+When DeckHost connects it sends `hello`, then `subscribe` (three topics), `apps.list`, `output.get` and
+`devices.list`. Then it probes with `input.get`; if a reply comes, it sends a second `subscribe` that also includes the `input` topic. If an old Mixr gives `unknown_type`, input actions become `enabled: false` with no badge,
+and other actions are not affected. It processes incoming replies and events into its own copy of Mixr state, converts them into control states
+and sends them to the remote as `state.patch` (only changed fields). So even if the volume is changed from the
+Mixr menu, the iPad shows the same value. Mixr settings stay in its own `UserDefaults`;
+DeckHost does not copy them.
 
-| Eylem | Durum |
+| Action | State |
 |---|---|
-| Hepsi, Mixr kapalı | `enabled: false`, rozet "Mixr kapalı" |
-| `mixr.app.*`, uygulama çalmıyor | `enabled: false`, rozet "Çalmıyor" |
-| `mixr.app.volume` | `value` = uygulama sesi; sessizse rozet "Sessiz" |
-| `mixr.app.mute`, `mixr.output.mute` | sessizse rozet "Sessiz"; cihazda sessiz ayarı yoksa `enabled: false` |
-| `mixr.app.output` | seçilen cihaz bağlı değilse `enabled: false` |
-| `mixr.output.volume` | `value` = çıkış sesi; cihazın ses ayarı yoksa `enabled: false` |
-| `mixr.input.mute` | sessizse rozet "Sessiz"; giriş cihazı yoksa ya da sessiz ayarı yoksa `enabled: false` |
-| `mixr.input.talk` | Mixr'da bas-konuş tutuşu sürüyor ve mikrofon açıkken rozet "Açık"; yoksa / ayarı yoksa ya da `confirmOnMac` varsa `enabled: false` |
+| All, Mixr off | `enabled: false`, badge "Mixr off" |
+| `mixr.app.*`, app not playing | `enabled: false`, badge "Not playing" |
+| `mixr.app.volume` | `value` = app volume; if muted, badge "Muted" |
+| `mixr.app.mute`, `mixr.output.mute` | if muted, badge "Muted"; if the device has no mute control, `enabled: false` |
+| `mixr.app.output` | if the selected device is not connected, `enabled: false` |
+| `mixr.output.volume` | `value` = output volume; if the device has no volume control, `enabled: false` |
+| `mixr.input.mute` | if muted, badge "Muted"; if there is no input device or no mute control, `enabled: false` |
+| `mixr.input.talk` | badge "On" while a push-to-talk hold is in progress in Mixr and the microphone is on; `enabled: false` if there is none / no control or if `confirmOnMac` is set |
 
-Eksik macOS izni rozeti ("İzin gerekli") Mixr rozetinden önce gelir.
+The missing macOS permission badge ("Permission needed") takes precedence over the Mixr badge.
 
-### 9.4 Girdiden isteğe
+### 9.4 From input to request
 
-| Eylem | Tuş `down` | Fader (`begin`/`change`/`end`) | Döner (`delta`) |
+| Action | Key `down` | Fader (`begin`/`change`/`end`) | Rotary (`delta`) |
 |---|---|---|---|
-| `mixr.app.volume`, `mixr.output.volume` | `step` varsa mevcut + `step`, yoksa bir şey yapmaz | değerin kendisi | mevcut + `delta` × `step` (yoksa 0,02) |
-| `mixr.app.mute`, `mixr.output.mute` | mevcudun tersi (mutlak `setMuted`) | - | - |
+| `mixr.app.volume`, `mixr.output.volume` | if `step` is set, current + `step`, otherwise does nothing | the value itself | current + `delta` × `step` (0.02 if absent) |
+| `mixr.app.mute`, `mixr.output.mute` | the opposite of the current (absolute `setMuted`) | - | - |
 | `mixr.app.output` | `setOutput` | - | - |
-| `mixr.input.mute` | mevcudun tersi (mutlak `input.setMuted`) | - | - |
-| `mixr.input.talk` | basılı tutulur (aşağıda) | - | - |
+| `mixr.input.mute` | the opposite of the current (absolute `input.setMuted`) | - | - |
+| `mixr.input.talk` | held (below) | - | - |
 
-Sonuç her zaman 0...1'e kırpılır. Tuş `up` bir şey yapmaz. Host ses isteğini gönderir göndermez
-kendi kopyasındaki değeri günceller (hızlı döner adımları birikir); Mixr'ın yanıtı ya da olayı
-gerçek değeri yazar. Mixr isteği reddederse remote `action_failed` alır.
+The result is always clamped to 0...1. Key `up` does nothing. As soon as the host sends the volume request it
+updates the value in its own copy (fast rotary steps accumulate); Mixr's reply or event
+writes the real value. If Mixr rejects the request, the remote gets `action_failed`.
 
-`mixr.input.talk` (bas-konuş): tuş `tap` taşımaz, `down` hemen gelir. Herhangi bir oturumda
-bu eylemin tuşu basılı olduğu sürece DeckHost her 1 s'de `input.setMuted {muted: false,
-holdSeconds: 3, holdID}` gönderir. `holdID` hiçbir oturumda tuş basılı değilken gelen ilk
-basışta bir artar; başka oturumların basışları aynı tutuşu sürdürür. Mixr bağlantısı tutuş sırasında koparsa
-DeckHost yeniden bağlansa da o basışı yenilemez; mikrofon için tuş yeniden basılmalıdır. Tuş `up`/`cancel` olunca, oturum kapanınca ya da yapılandırma tuşu
-kaldırınca, kapatınca ya da tuş başka bir nedenle çalışamaz olunca (izin, VPN) `input.setMuted
-{muted: true}` gönderir. Mac onayı (`confirmOnMac`) olan bir bas-konuş tuşu hiç çalışmaz (K8). Bağlantı ya da DeckHost giderse Mixr en geç
-3 s içinde kendisi sessize alır (K7).
+`mixr.input.talk` (push-to-talk): the key does not carry `tap`, `down` arrives immediately. As long as the key of this
+action is held in any session, DeckHost sends `input.setMuted {muted: false,
+holdSeconds: 3, holdID}` every 1 s. `holdID` goes up by one on the first press that arrives while no session
+holds the key; presses from other sessions keep the same hold going. If the Mixr connection drops during a hold,
+DeckHost does not renew that press even after it reconnects; the key must be pressed again for the microphone. When the key goes `up`/`cancel`, the session closes, or the configuration removes or
+disables the key, or the key can no longer run for another reason (permission, VPN), it sends `input.setMuted
+{muted: true}`. A push-to-talk key that has Mac confirmation (`confirmOnMac`) never runs (K8). If the connection or DeckHost goes away, Mixr mutes
+itself within 3 s at most (K7).
 
-## 10. Uzaktan erişim (Aşama 5)
+## 10. Remote access (Phase 5)
 
-Varsayılan yalnızca yerel ağdır. Mac'te "VPN üzerinden erişime izin ver" açılınca aynı protokol
-Tailscale gibi bir VPN üzerinden çalışır:
+The default is the local network only. When "Allow Access over VPN" is switched on in the Mac menu, the same protocol
+works over a VPN such as Tailscale:
 
-- Kimlik doğrulama ağ yoluna bağlı değildir (sabitlenmiş sertifika + cihaz anahtarı), bu yüzden
-  VPN üzerinden aynı akış değişmeden çalışır.
-- Bonjour VPN'de çalışmadığı için remote, host için elle girilen ya da eşleştirmede öğrenilen bir
-  adres (ör. Tailscale IP'si ya da MagicDNS adı) saklar. Remote önce Bonjour'da arar; 2 s içinde
-  bulamazsa bu adresin 48590 portuna bağlanır. Her yeniden denemede aynı sıra izlenir.
-- Eşleştirme QR'ı, ayar açıksa isteğe bağlı `a=<adres>` taşır (Mac'in Tailscale adresi, IPv4
-  önce). `a` yalnızca harf, rakam, `.`, `-`, `:` içerir, en fazla 253 bayttır; geçersizse yok
-  sayılır. Adres yalnızca nereye bakılacağını söyler, kimliği `fp` belirler.
-- Port yönlendirme, UPnP ya da bulut aktarma sunucusu kullanılmaz. Hangi kaynak adreslerin
-  kabul edildiği [security.md, bölüm 9](security.md#9-uzaktan-erişim-vpn) içindedir.
+- Authentication does not depend on the network path (pinned certificate + device key), so the same flow
+  works unchanged over VPN.
+- Since Bonjour does not work on a VPN, the remote stores an address for the host that was entered by hand or learned during pairing
+  (e.g. a Tailscale IP or MagicDNS name). The remote searches Bonjour first; if it
+  finds nothing within 2 s, it connects to port 48590 of this address. The same order is followed on every retry.
+- The pairing QR carries an optional `a=<address>` if the setting is on (the Mac's Tailscale address, IPv4
+  first). `a` contains only letters, digits, `.`, `-`, `:`, is at most 253 bytes, and is ignored
+  if invalid. The address only says where to look; the identity is determined by `fp`.
+- No port forwarding, UPnP or cloud relay server is used. Which source addresses are
+  accepted is in [security.md, section 9](security.md#9-remote-access-vpn).
 
-## 11. Yapılandırma dosyası (bu belgenin dışında, not)
+## 11. Configuration file (outside this document, note)
 
-Host yapılandırması (sayfalar, kontroller, eylemler) JSON'dur ve ilk günden `schemaVersion`
-alanı ile taşıma (migration) adımları taşır. Bu dosya ağ protokolünün parçası değildir ve asla
-remote'a gönderilmez; yalnızca ondan türetilen yerleşim ve durumlar gönderilir. Şeması Aşama 1'de
-DeckCore ile tanımlanır.
+The host configuration (pages, controls, actions) is JSON and carries a `schemaVersion`
+field and migration steps from day one. This file is not part of the network protocol and is never
+sent to the remote; only the layout and states derived from it are sent. Its schema is defined with
+DeckCore in Phase 1.
 
-## 12. DeckHome yerel API'si (DeckHost → DeckHome, Aşama C)
+## 12. DeckHome local API (DeckHost → DeckHome, Phase C)
 
-DeckHome HomeKit'e erişen Mac Catalyst yardımcısıdır (security.md 5.14). Taşıma ve çerçeveleme
-Mixr API'siyle (9.1, 9.2) aynıdır: soket `~/Library/Application Support/deckOS/home/control.sock`,
-JSON Lines, `{ "type", "id", "body" }` istek, `re` taşıyan yanıt, ilk mesaj `hello`
+DeckHome is the Mac Catalyst helper that accesses HomeKit (security.md 5.14). Transport and framing
+are the same as the Mixr API (9.1, 9.2): socket `~/Library/Application Support/deckOS/home/control.sock`,
+JSON Lines, `{ "type", "id", "body" }` request, reply carrying `re`, first message `hello`
 (`{"api":{"min":1,"max":1},"client":"DeckHost/…"}` → `{"api":1,"server":"DeckHome/…"}`).
 
-| İstek | `body` | Yanıt `body` / not |
+| Request | `body` | Reply `body` / note |
 |---|---|---|
-| `home.list` | `{}` | `{ "authorized": bool, "services": [ { "id", "accessory", "name", "room"?, "kind", "on"?, "brightness"?, "reachable" } ], "scenes": [ { "id", "name" } ] }`. Liste aksesuar değil hizmet başınadır (tavan fanı + ışığı iki satırdır, çok prizli uzatma her priz için bir satır). `kind` `light`, `outlet`, `switch` ya da `fan` (security.md 5.14 izin listesi); `on` ışık/priz/anahtarda `PowerState`, fanda `Active` (eski fan hizmetinde `PowerState`); `brightness` 0-100 yalnızca ışıkta. Başka tür hiç listelenmez. En fazla 256 hizmet ve 128 sahne; fazlası atlanır. |
-| `service.setOn` | `{ "id", "on": bool }` | `{ "service" }`. Mutlak değer (toggle değil). |
-| `service.setBrightness` | `{ "id", "brightness" }` | `{ "service" }`. Tamsayı, DeckHome 0-100'e kırpar. |
-| `scene.run` | `{ "id" }` | `{}`. Güvenli aksesuara dokunan sahne `not_allowed`. |
-| `subscribe` | `{ "topics": ["home"] }` | Sonra `home.changed { services, scenes }` olayları (yalnızca değişince). |
+| `home.list` | `{}` | `{ "authorized": bool, "services": [ { "id", "accessory", "name", "room"?, "kind", "on"?, "brightness"?, "reachable" } ], "scenes": [ { "id", "name" } ] }`. The list is per service, not per accessory (a ceiling fan + light is two rows, a multi-outlet power strip is one row per outlet). `kind` is `light`, `outlet`, `switch` or `fan` (security.md 5.14 allow list); `on` is `PowerState` for light/outlet/switch and `Active` for fan (`PowerState` on an old fan service); `brightness` 0-100 only for lights. No other kind is ever listed. At most 256 services and 128 scenes; the excess is skipped. |
+| `service.setOn` | `{ "id", "on": bool }` | `{ "service" }`. Absolute value (not toggle). |
+| `service.setBrightness` | `{ "id", "brightness" }` | `{ "service" }`. Integer, DeckHome clamps to 0-100. |
+| `scene.run` | `{ "id" }` | `{}`. A scene that touches a secure accessory is `not_allowed`. |
+| `subscribe` | `{ "topics": ["home"] }` | Afterwards `home.changed { services, scenes }` events (only on change). |
 
-- `id` HomeKit hizmetinin ya da sahnenin UUID'sidir (36 karakter); `accessory`, `name` ve `room` en fazla 64
-  karakter, kontrol karakteri yok. DeckHost bunları ve `brightness`'ı (0-100) kendisi de denetler,
-  tutmayan satırı atar; DeckHome'a da güvenmez.
-- Yalnızca Ev uygulamasındaki birincil ev listelenir.
-- Hata kodları: `bad_message`, `unknown_type`, `not_found`, `not_allowed` (izin listesi dışı),
-  `unreachable` (aksesuar yanıt vermiyor), `not_authorized` (Ev izni yok), `version_unsupported`.
-- Durum ve girdi eşlemesi:
+- `id` is the UUID of the HomeKit service or scene (36 characters); `accessory`, `name` and `room` are at most 64
+  characters, no control characters. DeckHost also checks these and `brightness` (0-100) itself,
+  drops a row that does not comply, and does not trust DeckHome either.
+- Only the primary home in the Home app is listed.
+- Error codes: `bad_message`, `unknown_type`, `not_found`, `not_allowed` (outside the allow list),
+  `unreachable` (the accessory is not responding), `not_authorized` (no Home permission), `version_unsupported`.
+- State and input mapping:
 
-| Eylem | Durum | Tuş `down` | Fader / döner |
+| Action | State | Key `down` | Fader / rotary |
 |---|---|---|---|
-| Hepsi, DeckHome kapalı | `enabled: false`, rozet "Ev kapalı" | - | - |
-| Hepsi, Ev izni yok | `enabled: false`, rozet "İzin gerekli" | - | - |
-| `home.toggle` | `active` = açık; ulaşılamıyorsa `enabled: false`, rozet "Yanıt yok" | `service.setOn(!on)` | - |
-| `home.brightness` | `value` = parlaklık/100, `active` = açık | `step` varsa mevcut + `step`, yoksa bir şey yapmaz (9.4 gibi) | fader değeri; döner mevcut + `delta` × `step` (yoksa 0,05) |
-| `home.scene` | sahne yoksa `enabled: false`, rozet "Bulunamadı" | `scene.run` | - |
+| All, DeckHome off | `enabled: false`, badge "Home off" | - | - |
+| All, no Home permission | `enabled: false`, badge "Permission needed" | - | - |
+| `home.toggle` | `active` = on; if unreachable `enabled: false`, badge "No response" | `service.setOn(!on)` | - |
+| `home.brightness` | `value` = brightness/100, `active` = on | if `step` is set, current + `step`, otherwise does nothing (as in 9.4) | fader value; rotary current + `delta` × `step` (0.05 if absent) |
+| `home.scene` | if the scene does not exist `enabled: false`, badge "Not found" | `scene.run` | - |
 
-Ad çözümü (yapılandırmadaki ad → `id`) DeckHost'tadır: `accessory` aksesuar adıyla eşleşir; aksesuarın
-birden çok uygun hizmeti varsa `service` (hizmet adı, ör. "Işık") ile seçilir, yoksa ilk uygun hizmet
-kullanılır (`home.brightness` için ilk ışık). Ad birden çok aksesuara uyarsa `room` ile daraltılır
-(`"room": "Salon"`), yine birden çoksa rozet "Bulunamadı". Parlaklık isteği
-gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıtı gerçek değeri yazar.
+Name resolution (the name in the configuration → `id`) is on DeckHost: `accessory` matches the accessory name; if the accessory has
+more than one suitable service, it is chosen with `service` (the service name, e.g. "Light"), otherwise the first suitable service is
+used (the first light for `home.brightness`). If a name matches more than one accessory it is narrowed with `room`
+(`"room": "Living Room"`), and if still more than one, the badge is "Not found". As soon as a brightness request
+is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real value.
 
-## 13. Değişiklik kaydı
+## 13. Changelog
 
-| Tarih | Sürüm | Değişiklik |
+| Date | Version | Change |
 |---|---|---|
-| 2026-12-10 | 1 (taslak) | İlk sürüm. |
-| 2026-12-10 | 1 (taslak) | İmza biçimi (ham `r ‖ s`) ve transkript girdileri netleşti (security.md 4.2). Host `hello`'dan hemen sonra, eşleşmemiş cihaza da `auth.challenge` gönderir; `pair.accept`'ten sonra yeni bir `auth.challenge` gelir. |
-| 2026-12-10 | 1 (taslak) | Bölüm 9 Mixr PR'ıyla kesinleşti: `output.get`, `unknown_type`, `not_supported`, `app.changed` yerine tam liste `apps.changed`, durum tablosu ve girdi eşlemesi (9.3, 9.4). Host fader/döner girdisini işler (6.2-6.4) ve Mixr durumunu `state.patch` ile gönderir. |
-| 2026-12-10 | 1 | Aşama 5: sayfa geçişi kuralları (7.3), sabit port 48590 (2), uzaktan erişim ve QR `a` (10). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Aşama 6: dinamik sayfalar ve menüler (7.5); isteğe bağlı `ControlState.hidden` ve `PageLayout.hidden`. Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano kutucukları (7.6): isteğe bağlı `ControlState.subtitle`. Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: `claude.tokenRate` kutucuğu ve isteğe bağlı `ControlState.series` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: limit kutucuklarında tempo; isteğe bağlı `ControlState.mark` ve `note` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: `claude.sessionList` kutucuğu ve isteğe bağlı `ControlState.rows` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Claude Code izin soruları (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; yetenek `claudePrompt.v1`. İsteğe bağlı mesajlar, ana sürüm değişmez. |
-| 2026-12-10 | 1 | Pano: `media.nowPlaying` kutucuğu, isteğe bağlı `ControlState.media` (7.6) ve `input.part` (6.1). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: `weather` kutucuğu, isteğe bağlı `ControlState.weather` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` kutucukları ve isteğe bağlı `ControlState.tint` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Pano: `calendar.next` kutucuğu ve isteğe bağlı `ControlState.calendar` (7.6). Yeni mesaj yok. |
-| 2026-12-10 | 1 | Otomatik sayfa ve boşta ilk sayfaya dönüş (7.3): host `page.show`'u kendisi gönderebilir. Yeni mesaj yok. |
-| 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |
-| 2026-12-11 | 1 | Simge ikonlarının yuvarlağı tablodaki renkle dolu (7.4). Mesaj ve alan değişmez. |
-| 2026-12-11 | 1 | Pano: `clock` ve `mac.topApps` kutucukları, isteğe bağlı `ControlState.clock`, `raise`, `bars`, `TileRow.info` ve yerleşimde `ControlLayout.stack` (7.6). Yeni mesaj yok. |
-| 2026-12-11 | 1 | Tuşun üstünden kaydırma: isteğe bağlı `ControlLayout.tap` (6.1 "Dokunuş", 7.1). Yeni mesaj yok. |
-| 2026-12-11 | 1 | Aşama C: isteğe bağlı `ControlState.active`, `push` kutucuğu (7.6); DeckHome yerel API'si (12). OBS, MIDI ve OSC yalnızca Mac'te çalışır, remote mesajı eklenmez. |
-| 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |
-| 2026-12-11 | 1 | Sayfa sabitleme (7.3 "Sabitleme"): `page.request`'e isteğe bağlı `pin`; yetenek `pagePin.v1`. Yeni mesaj yok. |
-| 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |
-| 2026-12-11 | 1 | Pano: `claude.offMac` kutucuğu; Claude limitleri oturum yokken `claude -p /usage` ile (7.6, security.md 5.17). Yeni mesaj ya da alan yok. |
-| 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` tutuşu), `input` konusu (9.2); eylemler `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). Remote mesajı eklenmez. |
-| 2026-12-11 | 1 | Hızlı kopma tespiti ve yeniden bağlanma: remote 3 s'de `ping`, 10 s'de ölü, basışta yoklama (5.3); kısa etkin olmama bağlantıyı kapatmaz, bekleme tavanı 3 s, son adres önce (8). Yeni mesaj yok. |
-| 2026-12-11 | 1 | Mixr API: `input.setMuted`'a isteğe bağlı `holdID` (basış kimliği); biten tutuş eski yenilemelerle yeniden açılmaz, 60 s sayacı sıfırlanmaz; giriş cihazı değişikliği tutuşu bitirir (9.2, 9.4). Eski istemci ve eski Mixr ile uyumlu. |
+| 2026-12-10 | 1 (draft) | First version. |
+| 2026-12-10 | 1 (draft) | Signature format (raw `r ‖ s`) and transcript inputs clarified (security.md 4.2). The host sends `auth.challenge` right after `hello`, to an unpaired device too; a new `auth.challenge` follows `pair.accept`. |
+| 2026-12-10 | 1 (draft) | Section 9 finalized with the Mixr PR: `output.get`, `unknown_type`, `not_supported`, full-list `apps.changed` instead of `app.changed`, state table and input mapping (9.3, 9.4). The host handles fader/rotary input (6.2-6.4) and sends Mixr state with `state.patch`. |
+| 2026-12-10 | 1 | Phase 5: page switching rules (7.3), fixed port 48590 (2), remote access and QR `a` (10). No new messages. |
+| 2026-12-10 | 1 | Phase 6: dynamic pages and menus (7.5); optional `ControlState.hidden` and `PageLayout.hidden`. No new messages. |
+| 2026-12-10 | 1 | Dashboard tiles (7.6): optional `ControlState.subtitle`. No new messages. |
+| 2026-12-10 | 1 | Dashboard: `claude.tokenRate` tile and optional `ControlState.series` (7.6). No new messages. |
+| 2026-12-10 | 1 | Dashboard: pace on limit tiles; optional `ControlState.mark` and `note` (7.6). No new messages. |
+| 2026-12-10 | 1 | Dashboard: `claude.sessionList` tile and optional `ControlState.rows` (7.6). No new messages. |
+| 2026-12-10 | 1 | Claude Code permission prompts (7.7): `prompt.show`, `prompt.clear`, `prompt.answer`; capability `claudePrompt.v1`. Optional messages, major version does not change. |
+| 2026-12-10 | 1 | Dashboard: `media.nowPlaying` tile, optional `ControlState.media` (7.6) and `input.part` (6.1). No new messages. |
+| 2026-12-10 | 1 | Dashboard: `weather` tile, optional `ControlState.weather` (7.6). No new messages. |
+| 2026-12-10 | 1 | Dashboard: `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` tiles and optional `ControlState.tint` (7.6). No new messages. |
+| 2026-12-10 | 1 | Dashboard: `calendar.next` tile and optional `ControlState.calendar` (7.6). No new messages. |
+| 2026-12-10 | 1 | Automatic page and return to the first page when idle (7.3): the host may send `page.show` itself. No new messages. |
+| 2026-12-10 | 1 | Swiping and page dots (7.3): `page.request`; capability `pageRequest.v1`. Optional message, major version does not change. |
+| 2026-12-11 | 1 | The circle of symbol icons is filled with the table's color (7.4). Messages and fields do not change. |
+| 2026-12-11 | 1 | Dashboard: `clock` and `mac.topApps` tiles, optional `ControlState.clock`, `raise`, `bars`, `TileRow.info` and `ControlLayout.stack` in the layout (7.6). No new messages. |
+| 2026-12-11 | 1 | Swiping over a key: optional `ControlLayout.tap` (6.1 "Tap", 7.1). No new messages. |
+| 2026-12-11 | 1 | Phase C: optional `ControlState.active`, `push` tile (7.6); DeckHome local API (12). OBS, MIDI and OSC work only on the Mac, no remote message is added. |
+| 2026-12-11 | 1 | Dashboard: `codex.fiveHour` and `codex.sevenDay` tiles (7.6, security.md 5.15). No new messages or fields. |
+| 2026-12-11 | 1 | Page pinning (7.3 "Pinning"): optional `pin` in `page.request`; capability `pagePin.v1`. No new messages. |
+| 2026-12-11 | 1 | `claude.reply` and `claude.target` actions (security.md 5.16): a fixed reply to Claude with a normal `input`; the key's `subtitle` is the target folder, `note` the queue warning, `enabled: false` if there is no target; state is the same for all connections. No new messages. |
+| 2026-12-11 | 1 | Dashboard: `claude.offMac` tile; Claude limits with `claude -p /usage` when there is no session (7.6, security.md 5.17). No new messages or fields. |
+| 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` hold), `input` topic (9.2); actions `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). No remote message is added. |
+| 2026-12-11 | 1 | Fast drop detection and reconnecting: the remote pings at 3 s, dead at 10 s, probe on press (5.3); briefly becoming inactive does not close the connection, wait cap 3 s, last address first (8). No new messages. |
+| 2026-12-11 | 1 | Mixr API: optional `holdID` (press id) on `input.setMuted`; an ended hold is not reopened by old renewals, the 60 s counter does not reset; an input device change ends the hold (9.2, 9.4). Compatible with old clients and old Mixr. |

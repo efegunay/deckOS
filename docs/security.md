@@ -1,1246 +1,1323 @@
-# deckOS güvenlik tasarımı (v1 taslağı)
+# deckOS security design (v1 draft)
 
-Durum: Aşama 0 tasarım belgesi. Mesaj biçimleri [protocol.md](protocol.md) içindedir; bu belge
-tehdit modelini, eşleştirmeyi, kimlik doğrulamayı ve ağdan eylem tetiklemenin sınırlarını
-tanımlar. İki belge çelişirse bu belge kazanır.
+Status: Phase 0 design document. Message formats are in [protocol.md](protocol.md). This document
+defines the threat model, pairing, authentication and the limits of triggering actions from the
+network. If the two documents conflict, this document wins.
 
-deckOS'ta yerel ağdan gelen bir mesaj Mac'te uygulama açabilir, kısayol tuşu gönderebilir ve
-kullanıcının tanımladığı betikleri çalıştırabilir. Eşleştirme zayıfsa bu, yerel ağdaki herkese
-Mac'te komut çalıştırma imkanı demektir. Bu yüzden aşağıdaki kurallar "olsa iyi olur" değil,
-uygulamanın kabul ölçütüdür.
+In deckOS, a message from the local network can open an app on the Mac, send a shortcut key and
+run scripts the user defined. If pairing is weak, this means anyone on the local network can run
+commands on the Mac. So the rules below are not "nice to have". They are the acceptance criteria
+of the app.
 
-## 1. Varlıklar
+## 1. Assets
 
-| Varlık | Nerede | Neden önemli |
+| Asset | Where | Why it matters |
 |---|---|---|
-| Mac'te eylem çalıştırma yetkisi | DeckHost | Ele geçirilirse kullanıcı adına kod çalıştırılır. |
-| Host TLS özel anahtarı | Mac Keychain | Çalınırsa host taklit edilebilir. |
-| Cihaz özel anahtarı | iPad Secure Enclave | Çalınırsa saldırgan eşleşmiş cihaz gibi bağlanır. |
-| Eşleşmiş cihaz listesi | Mac, Application Support | Değiştirilirse yabancı cihaz eklenir. |
-| Yapılandırma (eylem tanımları, betikler) | Mac, Application Support | Değiştirilirse tuşlara keyfi komut bağlanır. |
-| Eşleştirme sırrı | Mac ekranı, QR | 120 s içinde ele geçirilirse cihaz eklenmeye çalışılır. |
+| Authority to run actions on the Mac | DeckHost | If taken over, code runs on behalf of the user. |
+| Host TLS private key | Mac Keychain | If stolen, the host can be impersonated. |
+| Device private key | iPad Secure Enclave | If stolen, an attacker connects as a paired device. |
+| Paired device list | Mac, Application Support | If changed, a foreign device is added. |
+| Configuration (action definitions, scripts) | Mac, Application Support | If changed, arbitrary commands get bound to keys. |
+| Pairing secret | Mac screen, QR | If captured within 120 s, an attempt is made to add a device. |
 
-## 2. Tehdit modeli
+## 2. Threat model
 
-### Saldırganlar
+### Attackers
 
-| # | Saldırgan / durum | Ne yapabilir | Karşı önlem |
+| # | Attacker / situation | What it can do | Countermeasure |
 |---|---|---|---|
-| T1 | Aynı yerel ağdaki herhangi bir cihaz | Host portuna doğrudan bağlanır, mesaj gönderir | Cihaz anahtarıyla kimlik doğrulama (bölüm 4.3); doğrulamadan önce yalnızca el sıkışma mesajları (K6) |
-| T2 | Ağda ortadaki adam (ARP/DNS sahteciliği, sahte Wi-Fi) | Trafiği okumaya, değiştirmeye çalışır | TLS 1.3 ve QR'daki parmak izine sabitleme (bölüm 4.1) |
-| T3 | Sahte Bonjour ilanı | iPad'i kendi sunucusuna yönlendirir | Sabitleme; `hid` eşleşse bile parmak izi tutmazsa bağlantı kesilir, iPad yeniden denemeyi sürdürür (3 başarısız denemeden sonra yalnızca yeniden eşleştirme ipucu gösterir, bölüm 4.1 göç) |
-| T4 | QR'ın fotoğrafını çeken kişi | Kendi cihazını eşleştirmeye çalışır | Tek kullanımlık, 120 s geçerli sır; Mac'te ekranda onay ve iki ekranda aynı doğrulama kodu (bölüm 4.2) |
-| T5 | Kaybolan ya da çalınan iPad | Eşleşmiş cihaz olarak bağlanır | Mac'ten cihaz iptali (bölüm 4.4); iPad yalnızca tanımlı tuşlara basabilir (K1); Mac'te işaretliyse Claude Code izin sorularını cevaplayabilir (bölüm 5.5) ve Claude'a Mac'te tanımlı sabit cevapları gönderebilir (bölüm 5.16) |
-| T6 | Kaydedilmiş trafiği yeniden oynatma | Eski bir "bas" mesajını tekrar gönderir | TLS; bağlantı başına rastgele meydan okuma ve TLS kanal bağlama (bölüm 4.3) |
-| T7 | Kötü niyetli ya da bozuk remote istemcisi | Beklenmeyen değer, bilinmeyen kontrol, sel gönderir | Sınırlar, değer kırpma, bilinmeyeni reddetme (K1, bölüm 7) |
-| T8 | Paylaşılan kötü niyetli yapılandırma dosyası | İçe aktarılınca tuşlara komut ya da Claude'a talimat bağlar | İçe aktarılan betik ve `claude.reply` eylemleri kapalı gelir (K4); cevap metninde görünmez karakter yok (bölüm 5.16) |
-| T9 | Mac'teki başka bir kullanıcı hesabı | Mixr soketine bağlanır | Soket izinleri ve uid kontrolü (bölüm 8) |
-| T10 | Gecikmiş paketler, kopan bağlantı | Eski basma geç çalışır ya da tuş basılı kalır | Kuyruksuz teslim ve kopunca `cancel` (K7) |
-| T11 | Hizmet engelleme (bağlantı ya da mesaj seli) | Host'u meşgul eder | Bağlantı, boyut, hız ve süre sınırları (bölüm 7) |
-| T12 | Mac'te çalışan bir web sayfası ya da başka kullanıcının süreci (Aşama C) | `127.0.0.1:4318`'e sahte değer iter; OBS kapalıyken 4455'i tutup OBS parolasının meydan okuma yanıtını alır; DeckHome soketine bağlanıp ev aksesuarlarını değiştirmeye çalışır | İtme token'ı ve `Host` denetimi (5.11); yanıt yalnızca parolanın tuzlu özetidir, çevrimdışı deneme riski kabul edildi, güçlü parola önerilir (5.12); soket izinleri, uid ve imza denetimi, güvenli aksesuar yok (5.14) |
+| T1 | Any device on the same local network | Connects straight to the host port, sends messages | Authentication with the device key (section 4.3); only handshake messages before authentication (K6) |
+| T2 | Man-in-the-middle on the network (ARP/DNS spoofing, fake Wi-Fi) | Tries to read or change traffic | TLS 1.3 and pinning to the fingerprint in the QR (section 4.1) |
+| T3 | Fake Bonjour advertisement | Redirects the iPad to its own server | Pinning; even if `hid` matches, the connection is dropped when the fingerprint does not match. The iPad keeps retrying (after 3 failed attempts it only shows a re-pairing hint, section 4.1 migration) |
+| T4 | Person who photographs the QR | Tries to pair their own device | Single-use secret valid for 120 s; approval on screen on the Mac and the same verification code on both screens (section 4.2) |
+| T5 | Lost or stolen iPad | Connects as a paired device | Device revocation from the Mac (section 4.4); the iPad can only press defined keys (K1); if marked on the Mac, it can answer Claude Code permission prompts (section 5.5) and send Claude the fixed replies defined on the Mac (section 5.16) |
+| T6 | Replay of recorded traffic | Sends an old "press" message again | TLS; per-connection random challenge and TLS channel binding (section 4.3) |
+| T7 | Malicious or broken remote client | Sends unexpected values, unknown controls, floods | Limits, value clamping, rejecting unknown input (K1, section 7) |
+| T8 | Shared malicious configuration file | When imported, binds commands to keys or instructions to Claude | Imported script and `claude.reply` actions come disabled (K4); no invisible characters in reply text (section 5.16) |
+| T9 | Another user account on the Mac | Connects to the Mixr socket | Socket permissions and uid check (section 8) |
+| T10 | Delayed packets, dropped connection | An old press runs late or a key stays held | Delivery without queuing, and `cancel` on disconnect (K7) |
+| T11 | Denial of service (connection or message flood) | Keeps the host busy | Connection, size, rate and time limits (section 7) |
+| T12 | A web page running on the Mac or another user's process (Phase C) | Pushes a fake value to `127.0.0.1:4318`; while OBS is off, holds 4455 and captures the challenge response for the OBS password; connects to the DeckHome socket and tries to change home accessories | Push token and `Host` check (5.11); the response is only a salted digest of the password, the offline guessing risk is accepted, a strong password is recommended (5.12); socket permissions, uid and signature check, no safety-critical accessories (5.14) |
 
-### Kapsam dışı
+### Out of scope
 
-- Mac'te aynı kullanıcı hesabıyla çalışan zararlı yazılım: DeckHost'un yapabildiği her şeyi
-  zaten kendisi yapabilir. Yine de yapılandırma ve cihaz listesi dosyaları `0600`'dür.
-- Mac'te root ya da kilidi açık Mac'e fiziksel erişim.
-- İşletim sistemi, Network.framework, CryptoKit ya da Secure Enclave hataları.
-- Kilidi açık iPad'i eline alan kişi: tanımlı tuşlara basabilir ve cihaz işaretliyse açık
-  Claude Code izin sorularını cevaplayabilir ve Claude'a sabit cevap gönderebilir (T5 iptal ile
-  sınırlanır; isteğe bağlı Mac'te onay K8; bölüm 5.5, 5.16).
+- Malware running on the Mac under the same user account: it can already do everything DeckHost
+  can do. Still, the configuration and device list files are `0600`.
+- Root on the Mac, or physical access to an unlocked Mac.
+- Bugs in the operating system, Network.framework, CryptoKit or Secure Enclave.
+- A person who picks up an unlocked iPad: they can press defined keys and, if the device is
+  marked, answer open Claude Code permission prompts and send Claude a fixed reply (limited by
+  revocation in T5; optional confirmation on the Mac K8; sections 5.5, 5.16).
 
-## 3. Kurallar
+## 3. Rules
 
-Bu kurallar kodda ve incelemede kontrol edilir. Kural numaraları PR'larda ve testlerde anılır.
+These rules are checked in code and in review. Rule numbers are cited in PRs and tests.
 
-### K1. Remote yalnızca girdi gönderir
+### K1. The remote only sends input
 
-Remote → host yönünde izinli mesajların tam listesi:
+The complete list of messages allowed in the remote → host direction:
 
-- Kimlik doğrulamadan önce: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
-- Kimlik doğrulamadan sonra: `input` (`controlID`, girdi tipi, sayısal değer), `icon.request`
-  (ikon hash'leri), `resync` (son revizyon), `prompt.answer` (`promptID`, boolean), `page.request`
-  (`next`/`previous`, host'un verdiği gizli olmayan bir `pageID` ya da sabitleme için `pin`
-  boolean'ı), `ping`, `pong`.
+- Before authentication: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
+- After authentication: `input` (`controlID`, input type, numeric value), `icon.request`
+  (icon hashes), `resync` (last revision), `prompt.answer` (`promptID`, boolean), `page.request`
+  (`next`/`previous`, a non-hidden `pageID` given by the host, or a `pin` boolean to pin the page),
+  `ping`, `pong`.
 
-Eylemi tetikleyen tek mesaj `input`'tur. Tek istisna `prompt.answer`'dır (bölüm 5.5): Mac'te o
-anda açık, host'un ürettiği tek kullanımlık bir Claude Code izin sorusuna evet ya da hayır der;
-komutu, aracı ya da kuralı taşımaz ve değiştiremez. Komut metni, betik, dosya yolu, URL, uygulama adı ya da
-eylem tanımı taşıyan hiçbir mesaj yoktur ve eklenmez. `page.request` eylem değildir: yalnızca o
-bağlantının gösterdiği sayfayı değiştirmeyi ister, Mac'te bir şey çalıştırmaz; hangi sayfanın
-gösterileceğine host karar verir ve menü (gizli) sayfalarına götürmez (protocol.md 7.3).
-`pin` yalnızca host'un o bağlantıyı kendiliğinden taşımasını (otomatik sayfa, boşta dönüş) durdurur
-ya da yeniden başlatır; sayfa seçmez, kural taşımaz, kuralları değiştirmez (K2). Bu
-listeye ekleme yapan her değişiklik bu belgeyi de günceller. Host bilinmeyen `controlID`'yi, tipi tutmayan girdiyi, aralık dışı ya da sayı
-olmayan değeri reddeder.
+The only message that triggers an action is `input`. The one exception is `prompt.answer`
+(section 5.5): it says yes or no to a single-use Claude Code permission prompt that is open on the
+Mac at that moment and was generated by the host; it does not carry the command, tool or rule and
+cannot change them. There is no message that carries command text, a script, a file path, a URL, an
+app name or an action definition, and none will be added. `page.request` is not an action: it only
+asks to change the page shown by that connection and runs nothing on the Mac; the host decides
+which page is shown, and it does not lead to menu (hidden) pages (protocol.md 7.3). `pin` only
+stops or restarts the host moving that connection by itself (Automatic Pages, return on idle); it
+does not choose a page, carry a rule or change rules (K2). Every change that adds to this list
+also updates this document. The host rejects an unknown `controlID`, input that does not match the
+type, and a value that is out of range or not a number.
 
-Dinamik sayfalarda da (bölüm 5.1) remote yalnızca host'un ürettiği bir yuva kimliği
-(`deckos.apps.3`) gönderir. Hangi uygulamanın, ekranın ya da ses cihazının kastedildiğini host
-kendi listesinden çözer; pid, bundle ID, uygulama adı ya da cihaz UID'si remote'tan hiç gelmez.
+On dynamic pages too (section 5.1), the remote only sends a slot id generated by the host
+(`deckos.apps.3`). The host resolves from its own list which app, display or audio device is
+meant; pid, bundle ID, app name or device UID never come from the remote.
 
-### K2. Eylemler yalnızca Mac'te tanımlanır
+### K2. Actions are defined only on the Mac
 
-Eylem tanımları yalnızca Mac'teki yapılandırmada yaşar ve yalnızca Mac'teki arayüzle ya da
-dosyayla değişir. v1'de ağ üzerinden yapılandırma değiştiren mesaj yoktur. İleride iPad'den
-düzenleme istenirse ayrı bir tasarım ve güvenlik incelemesi gerekir; bu belge güncellenmeden
-eklenmez.
+Action definitions live only in the configuration on the Mac and change only through the UI or the
+file on the Mac. In v1 there is no message that changes the configuration over the network. If
+editing from the iPad is wanted later, it needs a separate design and security review; it is not
+added without updating this document.
 
-### K3. Ağdan gelen veri komuta girmez
+### K3. Data from the network does not enter a command
 
-- Kabuk eylemleri `Process` ile sabit `executableURL` ve sabit argüman listesiyle çalışır.
-  Kullanıcı Mac'te bir satırlık kabuk komutu tanımlarsa `/bin/sh -c` ile çalışabilir, ama bu
-  metne ağdan gelen hiçbir değer (fader değeri, döner adımı, cihaz adı) eklenmez, şablon
-  yerine koyma yoktur.
-- AppleScript eylemleri de aynı kurala uyar: betik metni Mac'tedir, ağdan değer almaz.
-- Değer alan eylemler (ses düzeyi gibi) yalnızca tipli yerleşik eylemlerdir; değer sayı olarak
-  ilgili API'ye gider (Mixr API'si, sistem sesi), hiçbir zaman metne dönüştürülüp bir komuta
-  eklenmez.
+- Shell actions run with `Process`, with a fixed `executableURL` and a fixed argument list. If the
+  user defines a one-line shell command on the Mac, it can run with `/bin/sh -c`, but no value
+  from the network (fader value, rotary step, device name) is added to this text, and there is no
+  template substitution.
+- AppleScript actions follow the same rule: the script text is on the Mac and takes no value from
+  the network.
+- Actions that take a value (such as volume) are only typed built-in actions. The value goes to
+  the relevant API as a number (the Mixr API, system volume). It is never converted to text and
+  appended to a command.
 
-### K4. Betik eylemleri açıkça açılır
+### K4. Script actions are opened explicitly
 
-- "Betik eylemlerine izin ver" (kabuk ve AppleScript) genel ayarı varsayılan olarak kapalıdır;
-  açılırken Mac'te uyarı gösterilir.
-- İçe aktarılan bir yapılandırmadaki kabuk ve AppleScript eylemleri ile Claude'a sabit cevaplar
-  (`claude.reply`, bölüm 5.16) devre dışı gelir; Mac'te liste halinde, tam metinleriyle
-  gösterilir ve kullanıcı her birini tek tek açar. İçe aktarma, kod çalıştırmak demektir; Claude'a
-  talimat vermek de öyledir.
+- The global "Allow script actions" setting (shell and AppleScript) is off by default; a warning
+  is shown on the Mac when it is turned on.
+- Shell and AppleScript actions in an imported configuration, and fixed replies to Claude
+  (`claude.reply`, section 5.16), come disabled. They are shown on the Mac as a list with their
+  full text, and the user turns on each one individually. Importing means running code. Giving
+  Claude instructions is the same.
 
-### K5. Yetki yükseltme yok
+### K5. No privilege escalation
 
-DeckHost oturum açmış kullanıcı olarak çalışır. Root ile çalışan yardımcı (privileged helper),
-`sudo`, launchd daemon ya da SUID ikili dosya yoktur. Bir gün gerekirse ayrı tasarım ve
-CLAUDE.md "Risky areas" kapsamında ek inceleme alır.
+DeckHost runs as the logged-in user. There is no helper running as root (privileged helper),
+`sudo`, launchd daemon or SUID binary. If one is ever needed, it gets a separate design and extra
+review under CLAUDE.md "Risky areas".
 
-### K6. Kimlik doğrulamadan önce dar yüzey
+### K6. Narrow surface before authentication
 
-`auth.ok` gelmeden önce host yalnızca K1'deki kimlik doğrulama öncesi mesajları kabul eder;
-başka her mesajda bağlantıyı kapatır. Bu aşamada çerçeve sınırı 8 KiB'tır. Süre sınırı
-bağlantıdan sonra 10 s'dir; eşleştirme kipi açıkken geçerli bir `pair.request` gelen bağlantı
-için süre, Mac'teki onay beklemesini kapsayacak şekilde `pair.request` geldikten sonra en fazla
-90 s'dir.
+Before `auth.ok`, the host accepts only the pre-authentication messages in K1 and closes the
+connection on any other message. At this stage the frame limit is 8 KiB. The time limit is 10 s
+after connecting. For a connection that sends a valid `pair.request` while pairing mode is open,
+the time limit is at most 90 s after `pair.request` arrives, so that it covers waiting for
+approval on the Mac.
 
-### K7. Kuyruksuz teslim ve takılı tuş yok
+### K7. Delivery without queuing and no stuck keys
 
-Remote bağlantı yokken girdileri biriktirmez; yeniden bağlanınca eski basmaları göndermez.
-Bağlantı bir tuş basılıyken koparsa host o tuş için `cancel` uygular. Bitiren olaylar (`up`,
-`cancel`, fader `end`) ne hız sınırıyla ne de yerleşim revizyonu kontrolüyle atılır; yerleşim
-değişikliği basılı bir kontrolü silerse host ona `cancel`/`end` uygular (protocol.md 6.4).
-Bağlantıyı host kapattığında da (heartbeat zaman aşımı, cihazın kaldırılması, protokol ihlali,
-bozuk ya da fazla büyük çerçeve) aynısı olur: basılı tuşlar kapanıştan önce bırakılır, tutulan
-MIDI notası note-off alır (5.13). Kapanış tek yoldan geçer ve tekrar kapanış bir şey yapmaz;
-aynı tuşu başka bir bağlantı hâlâ basılı tutuyorsa onun notası kapanmaz.
+The remote does not accumulate input while there is no connection, and does not send old presses
+when it reconnects. If the connection drops while a key is held, the host applies `cancel` for that
+key. Finishing events (`up`, `cancel`, fader `end`) are dropped neither by the rate limit nor by
+the layout revision check. If a layout change deletes a held control, the host applies
+`cancel`/`end` to it (protocol.md 6.4). The same happens when the host closes the connection
+(heartbeat timeout, device removal, protocol violation, malformed or oversized frame): held keys
+are released before closing, and a held MIDI note gets note-off (5.13). Closing goes through a
+single path and a repeated close does nothing. If another connection still holds the same key, its
+note is not closed.
 
-### K8. Eylem sınırları
+### K8. Action limits
 
-- Bir betik eylemi en fazla 30 s çalışır, sonra sonlandırılır. Aynı eylem çalışırken gelen yeni
-  basma yok sayılır. Aynı anda en fazla 4 betik eylemi çalışır.
-- Betik çıktısı (stdout/stderr) remote'a gönderilmez; remote yalnızca başarılı/başarısız
-  durumunu görür. Çıktı Mac'te günlüğe yazılabilir.
-- Her eyleme "Mac'te onay iste" seçeneği konabilir. Açıksa eylem, Mac'teki bildirim
-  onaylanınca çalışır. Varsayılan olarak kapalıdır; yalnızca geri alınamayan sistem
-  eylemlerinde açık gelir: kapat, yeniden başlat, oturumu kapat, tüm uygulamaları kapat
-  (karar 2026-12-10). Betik eylemleri zaten K4 ile ayrıca kilitlidir.
-- Onay yalnızca tuşlarda vardır. Fader ve döner hareket boyunca değer gönderir; her değer için
-  soru açılmaz. Bu yüzden `confirmOnMac` taşıyan fader/döner yapılandırması yüklenmez, böyle bir
-  kontrol (kodda kurulmuş olsa da) hiç çalışmaz ve DeckHost'un çalıştırıcısı da aynı koşulu
-  denetler.
+- A script action runs for at most 30 s, then it is terminated. A new press that arrives while the
+  same action is running is ignored. At most 4 script actions run at the same time.
+- Script output (stdout/stderr) is not sent to the remote; the remote only sees the
+  success/failure status. The output may be written to the log on the Mac.
+- Any action can have an "Ask for confirmation on Mac" option. When it is on, the action runs
+  after the notification on the Mac is approved. It is off by default. It is on by default only
+  for irreversible system actions: shut down, restart, log out, quit all apps (decision
+  2026-12-10). Script actions are already locked separately by K4.
+- Confirmation exists only on keys. Faders and rotaries send values while moving; a prompt is not
+  opened for every value. So a fader/rotary configuration that carries `confirmOnMac` is not
+  loaded, such a control never runs (even if it was built in code), and DeckHost's runner checks
+  the same condition.
 
-## 4. Eşleştirme ve kimlik doğrulama
+## 4. Pairing and authentication
 
-### 4.1 Host kimliği ve sabitleme
+### 4.1 Host identity and pinning
 
-- Host ilk açılışta bir P-256 anahtarı ve kendinden imzalı X.509 sertifikası (10 yıl geçerli)
-  üretir. Özel anahtar Keychain'de, senkronize edilmeyen olarak saklanır. Hedef, veri koruma
-  Keychain'i (`kSecUseDataProtectionKeychain`) ve
-  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`'dir. Bu, takım kimliğiyle imzalanmış ve
-  `keychain-access-groups` yetkisi (`<takım>.com.efegunay.deckos.host`, project.yml) bir
-  provisioning profile ile onaylanmış bir uygulama ister: Developer ID kurulumu
-  (`scripts/install-host.sh`) ve aynı takımla Xcode Run. Anahtar imzaya değil bu erişim grubuna
-  bağlıdır; aynı takımın her derlemesi aynı anahtarı bulur, iPad'in sabitlemesi güncellemelerde
-  bozulmaz. Yetkisi olmayan derleme (imzasız, ad-hoc) `errSecMissingEntitlement` alır ve dosya
-  tabanlı giriş Keychain'ine düşer: orada `kSecAttrAccessible` etkisizdir, koruma yalnızca öğenin
-  erişim listesidir (yalnızca DeckHost). Bu yedek yol yalnızca yerel geliştirme içindir (bölüm 14).
-- Göç (bölüm 14, karar 2026-12-11): giriş Keychain'indeki eski anahtar taşınmaz. Veri koruma
-  Keychain'ine geçen ilk Developer ID kurulumu orada yeni bir anahtar üretir; eşleşmiş iPad bir
-  kez yeniden eşleşir. iPad üst üste 3 el sıkışmada sabitlenmiş parmak izinden başka bir sertifika
-  görürse durum satırında "Bu Mac'i unut" ile yeniden eşleştirmeyi söyler ama denemeyi bırakmaz
-  (sahte Bonjour ilanı bağlantıyı kalıcı durduramasın, T3). Otomatik güven yok: yeni anahtara
-  yalnızca Mac'te gösterilen QR ile güvenilir. Eski anahtar silinmez: giriş Keychain'inde etiketle
-  arama ve silme yapılmaz (bölüm 4.1 dersi); kullanıcı isterse Anahtar Zinciri Erişimi'nden siler.
-- Host her açılışta özel anahtarla bir deneme mesajı imzalar ve sertifikadaki anahtarla doğrular.
-  Özel anahtar bulunamazsa ya da sertifikayla eşleşmezse kimlik silinip yeniden üretilir (böyle
-  bir kimlikle TLS hiç çalışmamıştır, bozulan sabitleme yoktur). Kilitli ya da erişilemeyen
-  Keychain ve reddedilen erişim yalnızca menüde gösterilir, anahtar silinmez.
-- `fingerprint` = sertifikanın SubjectPublicKeyInfo'sunun SHA-256'sı.
-- Remote, `sec_protocol_options_set_verify_block` ile yalnızca bu parmak izini doğrular: zincir
-  ve ana bilgisayar adı kullanılmaz, parmak izi tutmazsa bağlantı hemen kesilir. Sabitlenen
-  parmak izi remote'ta Keychain'de saklanır.
-- Mac'te "Kimliği sıfırla" yeni `hostID` ve yeni anahtar üretir; bütün eşleşmiş cihazlar silinir
-  ve yeniden eşleşmelidir.
+- On first launch the host generates a P-256 key and a self-signed X.509 certificate (valid for 10
+  years). The private key is stored in the Keychain as non-synchronizable. The target is the data
+  protection Keychain (`kSecUseDataProtectionKeychain`) with
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. This requires an app signed with a team
+  identity and approved by a provisioning profile with the `keychain-access-groups` entitlement
+  (`<team>.com.efegunay.deckos.host`, project.yml): the Developer ID install
+  (`scripts/install-host.sh`) and Xcode Run with the same team. The key is tied to this access
+  group, not to the signature; every build of the same team finds the same key, so the iPad's
+  pinning does not break across updates. A build without the entitlement (unsigned, ad-hoc) gets
+  `errSecMissingEntitlement` and falls back to the file-based login Keychain: there
+  `kSecAttrAccessible` has no effect, and the only protection is the item's access list (DeckHost
+  only). This fallback path is for local development only (section 14).
+- Migration (section 14, decision 2026-12-11): the old key in the login Keychain is not migrated.
+  The first Developer ID install that moves to the data protection Keychain generates a new key
+  there; the paired iPad pairs again once. If the iPad sees a certificate other than the pinned
+  fingerprint in 3 handshakes in a row, it says in the status line to re-pair with "Forget This
+  Mac", but it does not stop trying (so a fake Bonjour advertisement cannot stop the connection
+  permanently, T3). There is no automatic trust: the new key is trusted only through the QR shown
+  on the Mac. The old key is not deleted: no label search and delete is done in the login Keychain
+  (lesson of section 4.1); the user can delete it in Keychain Access if they want.
+- On every launch the host signs a test message with the private key and verifies it with the key
+  in the certificate. If the private key is not found or does not match the certificate, the
+  identity is deleted and regenerated (TLS has never worked with such an identity, so there is no
+  pinning to break). A locked or inaccessible Keychain and denied access are only shown in the
+  menu; the key is not deleted.
+- `fingerprint` = SHA-256 of the certificate's SubjectPublicKeyInfo.
+- The remote verifies only this fingerprint, with `sec_protocol_options_set_verify_block`: the
+  chain and hostname are not used, and if the fingerprint does not match, the connection is dropped
+  immediately. The pinned fingerprint is stored in the Keychain on the remote.
+- "Reset Identity" on the Mac generates a new `hostID` and a new key; all paired devices are
+  deleted and must pair again.
 
-### 4.2 Eşleştirme
+### 4.2 Pairing
 
-1. Kullanıcı Mac'te "Cihaz eşleştir…"i seçer. Host eşleştirme kipine girer: 120 s, tek
-   kullanımlık, 32 bayt rastgele sır `s` üretir. Kip açık değilken `pair.*` mesajları
-   `pairing_closed` ile reddedilir.
-2. Mac ekranında QR gösterilir:
-   `deckos://pair?v=1&hid=<hostID>&fp=<fingerprint>&s=<s, base64url>&exp=<unix saniye>&n=<host adı>`
-   (ileride uzaktan erişim için isteğe bağlı `a=<adres>`). Sır yalnızca ekranda görünür; günlüğe,
-   panoya ya da dosyaya yazılmaz. Elle girilen kısa PIN v1'de yoktur: parmak izi taşımadığı için
-   ortadaki adama açıktır.
-3. iPad QR'ı okur, Secure Enclave'de cihaz anahtarı (P-256, dışa aktarılamaz,
-   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) üretir ve `hid`'i Bonjour'da arar.
-   Parmak izine sabitlenmiş TLS bağlantısı kurar ve `hello` gönderir.
-4. Remote, TLS dışa aktarıcısından (exporter) kanal bağlama değeri alır:
-   `cb = TLS-Exporter(label "EXPORTER-deckos-v1", context yok, 32 bayt)`
+1. The user chooses "Pair Device…" on the Mac. The host enters pairing mode: it generates a 120 s,
+   single-use, 32-byte random secret `s`. While the mode is not open, `pair.*` messages are
+   rejected with `pairing_closed`.
+2. The Mac screen shows a QR:
+   `deckos://pair?v=1&hid=<hostID>&fp=<fingerprint>&s=<s, base64url>&exp=<unix seconds>&n=<host name>`
+   (an optional `a=<address>` for remote access later). The secret is visible only on screen; it is
+   not written to the log, the clipboard or a file. There is no manually typed short PIN in v1:
+   because it does not carry the fingerprint, it is open to a man-in-the-middle.
+3. The iPad reads the QR, generates a device key in the Secure Enclave (P-256, non-exportable,
+   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) and looks up `hid` in Bonjour. It sets up a
+   TLS connection pinned to the fingerprint and sends `hello`.
+4. The remote gets a channel binding value from the TLS exporter:
+   `cb = TLS-Exporter(label "EXPORTER-deckos-v1", no context, 32 bytes)`
    (Network.framework: `sec_protocol_metadata_create_secret`).
-5. Remote `pair.request` gönderir:
+5. The remote sends `pair.request`:
    ```json
    { "type": "pair.request", "id": 2, "body": {
-     "hostID": "…", "deviceName": "Efe'nin iPad'i",
-     "publicKey": "<X9.63 sıkıştırılmamış, base64url>",
+     "hostID": "…", "deviceName": "Efe's iPad",
+     "publicKey": "<X9.63 uncompressed, base64url>",
      "proof": "<HMAC-SHA256(s, T_pair), base64url>",
-     "signature": "<ECDSA-P256-SHA256(cihaz anahtarı, T_pair), base64url>" } }
+     "signature": "<ECDSA-P256-SHA256(device key, T_pair), base64url>" } }
    ```
-   `T_pair = enc("deckos-pair-v1") ‖ enc(hostID) ‖ enc(publicKey) ‖ enc(cb)`; `enc(x)` = 4 bayt
-   büyük-endian uzunluk + `x`'in baytları. Etiketler ve `hostID` UTF-8 metin olarak; `publicKey`
-   (X9.63, 65 bayt), `nonce` ve `cb` base64url değil ham baytları olarak girer. Bütün imzalar
-   (`pair.request`, `auth.response`) ECDSA-P256-SHA256'nın ham `r ‖ s` biçimidir (64 bayt, DER
-   değil), sonra base64url (dolgusuz). Bu kodlama DeckCore'da tek bir fonksiyondur
-   (`Transcript`) ve test vektörleriyle sınanır.
-6. Host `proof`'u sabit zamanlı karşılaştırır ve imzayı doğrular. Hatalıysa `pairing_rejected`
-   döner ve bağlantıyı kapatır. Aynı kaynak adresten 3 hatalı `proof` o adresi eşleştirme
-   kipinin sonuna kadar engeller; toplam 10 hatalı `proof` sırrı geçersiz kılar ve kipi kapatır
-   (256 bit sır zaten tahmin edilemez; sınır, sırrın sonsuz denenmesini önler). Birden çok
-   kaynak adres kullanan biri kipi yine de kapatabilir; bu bilinen bir ödünleşimdir, kullanıcı
-   eşleştirmeyi yeniden başlatır ve günlükte denemeler görünür. Host aynı anda tek bir geçerli
-   `pair.request` işler; Mac'te onay beklenirken gelen diğerleri `busy` alır.
-7. Host Mac ekranında onay ister: cihaz adı ve `cb`'den türetilen 6 haneli doğrulama kodu
-   (`HMAC-SHA256(cb, "deckos-sas-v1")`'in ilk 4 baytı mod 10^6). iPad aynı kodu gösterir. Kodlar
-   aynıysa kullanıcı Mac'te "Ekle"ye basar. Onay 60 s içinde gelmezse istek reddedilir.
-8. Onaylanınca host cihaz kaydını yazar (`deviceID` = açık anahtarın SHA-256'sı, ad, açık
-   anahtar, eşleşme tarihi, son görülme), sırrı siler, kipi kapatır ve `pair.accept { deviceID }`
-   gönderir. Aynı bağlantıda hemen 4.3'teki kimlik doğrulama başlar.
+   `T_pair = enc("deckos-pair-v1") ‖ enc(hostID) ‖ enc(publicKey) ‖ enc(cb)`; `enc(x)` = 4-byte
+   big-endian length + the bytes of `x`. Labels and `hostID` enter as UTF-8 text; `publicKey`
+   (X9.63, 65 bytes), `nonce` and `cb` enter as raw bytes, not base64url. All signatures
+   (`pair.request`, `auth.response`) are in the raw `r ‖ s` form of ECDSA-P256-SHA256 (64 bytes,
+   not DER), then base64url (without padding). This encoding is a single function in DeckCore
+   (`Transcript`) and is tested with test vectors.
+6. The host compares `proof` in constant time and verifies the signature. If it is wrong, it
+   returns `pairing_rejected` and closes the connection. 3 wrong `proof`s from the same source
+   address block that address until the end of pairing mode; 10 wrong `proof`s in total invalidate
+   the secret and close the mode (the 256-bit secret cannot be guessed anyway; the limit prevents
+   the secret from being tried forever). Someone who uses many source addresses can still close
+   the mode; this is a known trade-off, the user restarts pairing, and the attempts are visible in
+   the log. The host handles only one valid `pair.request` at a time; others that arrive while
+   waiting for approval on the Mac get `busy`.
+7. The host asks for approval on the Mac screen: the device name and a 6-digit verification code
+   derived from `cb` (first 4 bytes of `HMAC-SHA256(cb, "deckos-sas-v1")` mod 10^6). The iPad
+   shows the same code. If the codes are the same, the user presses "Add" on the Mac. If approval
+   does not come within 60 s, the request is rejected.
+8. When approved, the host writes the device record (`deviceID` = SHA-256 of the public key, name,
+   public key, pairing date, last seen), deletes the secret, closes the mode and sends
+   `pair.accept { deviceID }`. On the same connection, authentication in 4.3 starts right away.
 
-### 4.3 Her bağlantıda kimlik doğrulama
+### 4.3 Authentication on every connection
 
-1. Host `auth.challenge { "nonce": "<32 bayt rastgele, base64url>" }` gönderir.
-2. Remote `auth.response { "deviceID": "…", "signature": "…" }` döner;
-   imza `T_auth = enc("deckos-auth-v1") ‖ enc(hostID) ‖ enc(nonce) ‖ enc(cb)` üzerinde
-   ECDSA-P256-SHA256'dır.
-3. Host cihazı bulur, iptal edilmemiş olduğunu ve imzayı doğrular, `auth.ok` gönderir.
-   Bilinmeyen cihaz ve yanlış imza için aynı hata (`auth_failed`) döner ve bağlantı kapanır;
-   hangisinin yanlış olduğu söylenmez.
-4. Aynı kaynak adresten 1 dakikada 5 başarısız doğrulamadan sonra o adres 1 dakika reddedilir.
+1. The host sends `auth.challenge { "nonce": "<32 random bytes, base64url>" }`.
+2. The remote returns `auth.response { "deviceID": "…", "signature": "…" }`;
+   the signature is ECDSA-P256-SHA256 over `T_auth = enc("deckos-auth-v1") ‖ enc(hostID) ‖
+   enc(nonce) ‖ enc(cb)`.
+3. The host finds the device, verifies that it is not revoked and verifies the signature, then
+   sends `auth.ok`. For an unknown device and for a wrong signature the same error (`auth_failed`)
+   is returned and the connection closes; it does not say which one was wrong.
+4. After 5 failed verifications from the same source address in 1 minute, that address is rejected
+   for 1 minute.
 
-`cb` her TLS oturumunda farklı olduğundan imza başka bir bağlantıda yeniden kullanılamaz;
-`nonce` aynı oturumda tekrar oynatmayı önler.
+Because `cb` is different in every TLS session, a signature cannot be reused on another
+connection; `nonce` prevents replay within the same session.
 
-### 4.4 İptal
+### 4.4 Revocation
 
-- Mac'teki "Cihazlar" listesi her cihazın adını, eşleşme tarihini ve son görülmesini gösterir.
-  "Kaldır" kaydı siler ve o cihazın açık bağlantılarını hemen kapatır.
-- iPad'de "Bu Mac'i unut" sabitlenen parmak izini ve cihaz anahtarını siler.
-- Cihaz anahtarı yedekten başka bir iPad'e taşınmaz (`ThisDeviceOnly`); yeni iPad yeniden
-  eşleşir.
+- The "Devices" list on the Mac shows each device's name, pairing date and last seen. "Remove"
+  deletes the record and immediately closes that device's open connections.
+- On the iPad, "Forget This Mac" deletes the pinned fingerprint and the device key.
+- The device key is not carried from a backup to another iPad (`ThisDeviceOnly`); a new iPad pairs
+  again.
 
-## 5. Ağdan eylem tetikleme
+## 5. Triggering actions from the network
 
-Tetikleme zinciri: kimliği doğrulanmış bağlantı → `input` → host `controlID`'yi kendi
-yapılandırmasında bulur → eylem tipine göre çalıştırır. Kurallar K1-K8 bu zincirin her
-halkasını sınırlar. Eylem tiplerine göre:
+Trigger chain: authenticated connection → `input` → the host finds the `controlID` in its own
+configuration → runs it according to the action type. Rules K1-K8 limit every link of this chain.
+By action type:
 
-| Eylem | Ağdan gelen ne kullanılır | Ek kural |
+| Action | What is used from the network | Extra rule |
 |---|---|---|
-| Uygulama aç, URL aç | Yalnızca "basıldı" | Hedef Mac'teki yapılandırmada |
-| Kısayol tuşu | Yalnızca "basıldı" | Erişilebilirlik izni gerekir |
-| Apple Shortcuts | Yalnızca "basıldı" | `/usr/bin/shortcuts run <ad>`, ad Mac'te; argv ile, kabuk yok |
-| Medya tuşları, sistem sesi | Basma ya da 0...1 sayı | Değer kırpılır; medya tuşu olayı göndermek Erişilebilirlik izni ister |
-| Mixr (uygulama sesi, sessiz, çıkış) | Basma ya da 0...1 sayı | Bölüm 8; değer Mixr'da da kırpılır |
-| Kabuk, AppleScript | Yalnızca "basıldı" | K3, K4, K8; varsayılan kapalı |
-| Sayfa/klasör | Yalnızca "basıldı" | Yalnızca görünümü değiştirir |
-| Uygulama aç, ekran seçerek (`display`) | Yalnızca "basıldı" | Ekran adı Mac'teki yapılandırmada; pencere taşımak Erişilebilirlik izni ister; ekran bağlı değilse yalnızca açılır |
-| Dinamik: uygulamayı öne getir, ekrana taşı, kapat | Yalnızca "basıldı" (yuva kimliği) | Bölüm 5.1 |
-| Dinamik: oynat/duraklat (Müzik, Spotify) | Yalnızca "basıldı" | Sabit AppleScript metni, izin listesindeki uygulamalar; Otomasyon izni (K3) |
-| Dinamik: uygulama sesi, sessiz, çıkış cihazı | Basma ya da 0...1 sayı | Mixr üzerinden (bölüm 8); `appID` ve `outputUID` Mixr'ın kendi listesinden |
-| OBS (sahne, kayıt, yayın, sanal kamera, giriş sessiz) | Yalnızca "basıldı" | Bölüm 5.12; sahne/giriş adı Mac'te, yalnızca `127.0.0.1` |
-| MIDI nota/CC, OSC mesajı | Basma ya da 0...1 sayı | Bölüm 5.13; sayı 0-127'ye ya da `f`'ye çevrilir, metne girmez; OSC hedefi yalnızca yerel adres |
-| HomeKit (aç/kapat, parlaklık, sahne) | Basma ya da 0...1 sayı | Bölüm 5.14; DeckHome üzerinden, kilit/garaj/güvenlik hariç |
-| Claude'a sabit cevap (`claude.reply`, `claude.target`) | Yalnızca "basıldı" | Bölüm 5.16; metin Mac'te, hedef oturumu host seçer, `settings.claudeReplies`, işaretli cihaz, VPN'de kapalı, içe aktarmada kapalı |
+| Open app, open URL | Only "pressed" | The target is in the configuration on the Mac |
+| Shortcut key | Only "pressed" | Needs Accessibility permission |
+| Apple Shortcuts | Only "pressed" | `/usr/bin/shortcuts run <name>`, the name is on the Mac; through argv, no shell |
+| Media keys, system volume | Press or a 0...1 number | Value is clamped; sending a media key event needs Accessibility permission |
+| Mixr (app volume, mute, output) | Press or a 0...1 number | Section 8; the value is clamped in Mixr too |
+| Shell, AppleScript | Only "pressed" | K3, K4, K8; off by default |
+| Page/folder | Only "pressed" | Only changes the view |
+| Open app, choosing a display (`display`) | Only "pressed" | The display name is in the configuration on the Mac; moving a window needs Accessibility permission; if the display is not connected, it only opens |
+| Dynamic: bring app to front, move to display, quit | Only "pressed" (slot id) | Section 5.1 |
+| Dynamic: play/pause (Music, Spotify) | Only "pressed" | Fixed AppleScript text, apps on the allow list; Automation permission (K3) |
+| Dynamic: app volume, mute, output device | Press or a 0...1 number | Through Mixr (section 8); `appID` and `outputUID` come from Mixr's own list |
+| OBS (scene, record, stream, virtual camera, input mute) | Only "pressed" | Section 5.12; scene/input name is on the Mac, `127.0.0.1` only |
+| MIDI note/CC, OSC message | Press or a 0...1 number | Section 5.13; the number is converted to 0-127 or to `f`, it does not enter text; the OSC target is a local address only |
+| HomeKit (on/off, brightness, scene) | Press or a 0...1 number | Section 5.14; through DeckHome, except locks/garage/security |
+| Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session, `settings.claudeReplies`, marked device, off over VPN, off on import |
 
-### 5.1 Dinamik sayfalar (Aşama 6)
+### 5.1 Dynamic pages (Phase 6)
 
-- Listeler yalnızca Mac'te oluşur: açık uygulamalar `NSWorkspace` (yalnızca Dock'ta görünen,
-  `regular` uygulamalar), ekranlar `NSScreen`, ses çalan uygulamalar ve cihazlar Mixr'ın API'si.
-- Menü hedefi basıldığı anda bağlanır (protocol.md 7.5): "Kapat" ve "taşı" yalnızca menüyü
-  açarken yuvada olan uygulamaya gider. Host eylemden önce o pid'in hâlâ çalıştığını ve aynı
-  bundle ID'yi taşıdığını denetler (pid yeniden kullanılmış olabilir); tutmazsa `action_failed`.
-- "Kapat" normal çıkıştır (`NSRunningApplication.terminate`): uygulama kaydedilmemiş iş için
-  kendi sorusunu sorar. Zorla kapatma (`forceTerminate`, `kill`) yoktur. Finder listede
-  görünür ama "Kapat" onda devre dışıdır. İki dokunuş gerekir (yuva, sonra "Kapat"); "Mac'te
-  onay iste" varsayılan olarak kapalıdır, çünkü eylem geri alınabilir (uygulama yeniden açılır)
-  ve kayıp riskini uygulamanın kendi sorusu karşılar (K8).
-- Pencere taşıma Erişilebilirlik API'siyle (`AXUIElement` konum ve boyut) yalnızca hedef
-  uygulamanın standart, küçültülmemiş pencerelerine uygulanır; tam ekran pencereler taşınmaz.
-  İzin yoksa ekran tuşları "İzin gerekli" rozetiyle devre dışıdır. Erişilebilirlik çağrıları
-  hedef uygulamanın cevabını bekler; donan bir uygulama ana kuyruğu, yani tüm tuşları
-  dondurmasın diye taşıma arka plandaki tek bir kuyrukta çalışır: her öğe en çok 0,5 s bekler
-  (`AXUIElementSetMessagingTimeout`), bir taşıma en çok 2 s sürer, biri sürerken gelen taşıma
-  sıraya girmez, `action_failed` alır (K8).
-- Oynat/duraklat yalnızca izin listesindeki uygulamalar (Müzik `com.apple.Music`, Spotify
-  `com.spotify.client`) için, sabit `tell application id "<bundle ID>" to playpause` metniyle
-  çalışır. Metin DeckCore'daki sabittir; ağdan gelen hiçbir değer içine girmez (K3). Tarayıcı ve
-  GeForce NOW gibi uygulamalar için güvenilir bir genel API olmadığından yalnızca ses ve sessiz
-  sunulur.
-- iPad'e giden yeni veri yalnızca görünüm verisidir: uygulama adları, ekran adları, ses cihazı
-  adları. VPN üzerinden de gönderilir; gizli sayılmaz ama bu belge onu açıkça kaydeder.
-- Bu eylemlerin hepsi tipli yerleşik eylemlerdir; VPN üzerinden de çalışırlar (bölüm 9).
+- Lists are built only on the Mac: open apps from `NSWorkspace` (only `regular` apps shown in the
+  Dock), displays from `NSScreen`, apps and devices playing audio from Mixr's API.
+- The menu target is bound at the moment of the press (protocol.md 7.5): "Quit" and "move" go only
+  to the app that was in the slot when the menu was opened. Before the action, the host checks that
+  the pid is still running and carries the same bundle ID (the pid may have been reused); if it
+  does not match, `action_failed`.
+- "Quit" is a normal quit (`NSRunningApplication.terminate`): the app asks its own question about
+  unsaved work. There is no force quit (`forceTerminate`, `kill`). Finder appears in the list but
+  "Quit" is disabled for it. Two taps are needed (slot, then "Quit"); "Ask for confirmation on Mac"
+  is off by default, because the action is reversible (the app is reopened) and the app's own
+  question covers the risk of loss (K8).
+- Window moving uses the Accessibility API (`AXUIElement` position and size) and applies only to
+  the standard, non-minimized windows of the target app; full-screen windows are not moved. If the
+  permission is missing, the display keys are disabled with a "Permission needed" badge.
+  Accessibility calls wait for the target app's answer; so that a frozen app does not freeze the
+  main queue, that is all keys, moving runs on a single background queue: each item waits at most
+  0.5 s (`AXUIElementSetMessagingTimeout`), a move takes at most 2 s, and a move that arrives while
+  another is running does not queue; it gets `action_failed` (K8).
+- Play/pause works only for apps on the allow list (Music `com.apple.Music`, Spotify
+  `com.spotify.client`), with the fixed text `tell application id "<bundle ID>" to playpause`. The
+  text is a constant in DeckCore; no value from the network enters it (K3). For apps such as
+  browsers and GeForce NOW there is no reliable general API, so only volume and mute are offered.
+- The new data going to the iPad is display data only: app names, display names, audio device
+  names. It is also sent over VPN; it is not considered secret, but this document records it
+  explicitly.
+- All of these actions are typed built-in actions; they also work over VPN (section 9).
 
-### 5.2 Pano kutucukları ve Claude Code verisi
+### 5.2 Dashboard tiles and Claude Code data
 
-Pano kutucukları (protocol.md 7.6) iPad'e yeni bir yönde veri götürür: Mac'ten iPad'e gösterim
-verisi. Remote'tan Mac'e yeni mesaj yoktur (K1); kutucuğa dokunmak normal `input`'tur.
+Dashboard tiles (protocol.md 7.6) carry data to the iPad in a new direction: display data from the
+Mac to the iPad. There is no new message from the remote to the Mac (K1); tapping a tile is a
+normal `input`.
 
-- Claude Code verisi, Claude Code'un belgeli status line arayüzünden gelir. DeckHost panelinde
-  "Claude Code köprüsü" satırındaki "Kur…"
-  `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
-  betiğini (0700) yazar ve `statusLine` ayarını panoya kopyalar. `~/.claude/settings.json`'ı
-  DeckHost değiştirmez; kullanıcı ekler.
-- Betik Claude Code'un stdin'e verdiği JSON'u yorumlamadan, en fazla 64 KiB,
-  `~/Library/Application Support/deckOS/claude/<oturum>.json`'a (0600, klasör 0700) yazar. Dosya
-  adı yalnızca harf, rakam ve `-`'dir; başka değer `unknown` olur, klasör dışına yazılamaz.
-  Kullanıcının kendi status line komutu varsa betiğe argüman olarak verilir ve aynı girdiyle
-  çalışır; bu, kullanıcının kendi ayarındaki komuttur, ağdan gelen bir değer değildir (K3).
-- Bu dosyalar güvenilmez girdidir: Mac'teki başka bir süreç de yazabilir. DeckHost en yeni 32
-  dosyayı, 8 günden eskiyse okumadan, dosya başına 64 KiB sınırıyla okur. `ClaudeStatusSample`
-  yalnızca limit yüzdeleri ve sıfırlanma zamanları, tahmini maliyet, bağlam yüzdesi ve model
-  adını (en fazla 32 yazdırılabilir karakter) alır; tip tutmayan, sonlu olmayan ya da aralık
-  dışı değer atılır veya kırpılır. Sahte bir dosya yalnızca ekrandaki sayıyı bozar; hiçbir eylem
-  tetiklemez.
-- Status line dosyalarından çalışma klasörü, `transcript_path` ve proje adı DeckCore'a bile
-  alınmaz, iPad'e gitmez (oturum listesinin klasör adı için bkz. 5.4). Oturum kimliği yalnızca
-  dosya adından ve yalnızca Mac'te, oturum detayı için (5.4) hook olaylarıyla eşleştirmeye
-  kullanılır; iPad'e gitmez. Konuşma metni (JSONL kayıtları) hiç okunmaz.
-- Kutucuk verisi VPN üzerinden de gider; Claude kullanım yüzdeleri ve bağlantı türü gizli
-  sayılmaz ama bu belge onu açıkça kaydeder. Takvim gibi kişisel kutucuklar eklenirken VPN
-  kuralı ayrıca belirlenir.
+- Claude Code data comes from Claude Code's documented status line interface. In the DeckHost
+  panel, "Set Up…" on the "Claude Code Bridge" row writes the script
+  `~/Library/Application Support/deckOS/bin/deckos-claude-bridge` (0700) and copies the
+  `statusLine` setting to the clipboard. DeckHost does not change `~/.claude/settings.json`; the
+  user adds it.
+- The script writes the JSON that Claude Code gives on stdin, without interpreting it, at most 64
+  KiB, to `~/Library/Application Support/deckOS/claude/<session>.json` (0600, folder 0700). The
+  file name is only letters, digits and `-`; any other value becomes `unknown`, and it cannot write
+  outside the folder. If the user has their own status line command, it is given to the script as
+  an argument and runs with the same input; this is a command in the user's own settings, not a
+  value from the network (K3).
+- These files are untrusted input: another process on the Mac can write them too. DeckHost reads
+  the newest 32 files, without reading them if older than 8 days, with a 64 KiB limit per file.
+  `ClaudeStatusSample` takes only limit percentages and reset times, estimated cost, context
+  percentage and model name (at most 32 printable characters); a value of the wrong type, a
+  non-finite value or an out-of-range value is dropped or clamped. A fake file only corrupts the
+  number on screen; it triggers no action.
+- From the status line files, the working folder, `transcript_path` and project name are not even
+  taken into DeckCore and do not go to the iPad (for the folder name in the session list see 5.4).
+  The session id is used only from the file name and only on the Mac, to match it with hook events
+  for the session detail (5.4); it does not go to the iPad. The conversation text (JSONL records)
+  is never read.
+- Tile data also goes over VPN; Claude usage percentages and connection type are not considered
+  secret, but this document records it explicitly. When personal tiles such as the calendar are
+  added, the VPN rule is set separately.
 
-### 5.3 Claude Code token ölçümleri (yerel OTLP alıcısı)
+### 5.3 Claude Code token measurements (local OTLP receiver)
 
-Token/dk kutucuğu Claude Code'un belgeli OpenTelemetry çıkışını kullanır. DeckHost bunun için
-ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgisi yoktur.
+The tokens/min tile uses Claude Code's documented OpenTelemetry output. For this, DeckHost opens a
+second, separate listener; it has nothing to do with deckOS's network listener (section 7).
 
-- Dinleyici yalnızca `127.0.0.1:4318`'e bağlanır (TCP, TLS yok). Başka bir makine, iPad ya da
-  VPN ona ulaşamaz. Port doluysa açılmaz, menü bunu söyler; deckOS'un geri kalanı etkilenmez.
-- Yalnızca `POST /v1/metrics` (ve oturum listesi için `POST /v1/claude/hooks`, bkz. 5.4; itilen değerler için token'lı `POST /v1/push/<ad>`, bkz. 5.11), `Content-Type: application/json`, `Content-Length` ile kabul
-  edilir. Başlık 8 KiB, gövde 1 MiB ile sınırlıdır; chunked ya da sıkıştırılmış gövde,
-  başka yol ya da yöntem reddedilir. `Host` başlığı `127.0.0.1:4318` ya da `localhost:4318`
-  değilse 421 döner (DNS rebinding: 127.0.0.1'e çözülen bir web sayfası kendi adını gönderir).
-  Aynı anda en fazla 16 bağlantı, her biri 10 sn sonra
-  kapanır; her yanıttan sonra bağlantı kapanır.
-- Gövdeden yalnızca `claude_code.token.usage` veri noktaları alınır (dışa aktarım başına en
-  fazla 512): tür (`input`, `output`, `cacheRead`, `cacheCreation`) ve 0-10⁹ aralığındaki sayı.
-  Oturum kimliği ve model yalnızca birikimli serileri ayırmak için Mac'te, bellekte tutulur
-  (en fazla 256 seri; dolunca 10 dakikadır görülmeyenler silinir); iPad'e yalnızca toplamlar ve 0-1 grafik değerleri gider.
-- Oturum detayı için (5.4) DeckHost ayrıca oturum başına üç birikimli toplam tutar (giriş +
-  önbellek yazma, önbellekten okuma, çıkış; her biri en fazla 10¹²). Yalnızca oturum listesinde
-  (`ClaudeSessionTracker`, en fazla 32) olan oturumlar için tutulur ve oturumla birlikte silinir;
-  10 dakikalık pencereden ve 256 serilik sınırdan bağımsızdır: birikimli seriler için oturum içinde
-  her serinin (model × tür, oturum başına en fazla 16) kendi son değerini ayrıca tutar, böylece silinen bir seri sonraki noktayı sıfır saydırmaz.
-  Yalnızca bellektedir: DeckHost yeniden başlarsa sıfırdan
-  sayar. iPad'e oturum kimliği değil, yalnızca bu üç sayı gider.
-- Zaman damgaları kullanılmaz: tokenler geliş anına yazılır, gönderen geçmişe ya da geleceğe
-  veri koyamaz. Son 10 dakikadan eskisi ve 4096'dan fazla kayıt atılır.
-- Mac'teki herhangi bir süreç bu porta sahte sayı gönderebilir; bu yalnızca ekrandaki sayıyı
-  bozar, hiçbir eylem tetiklemez. Kimlik doğrulama bu yüzden eklenmedi.
-- Claude Code ayarı (`env`) yalnızca ölçümleri açar. İstem, yanıt ve araç ayrıntıları
-  varsayılan olarak dışa aktarılmaz; deckOS bunları açan bir ayar önermez ve log ucunu
-  (`/v1/logs`) kabul etmez.
+- The listener binds only to `127.0.0.1:4318` (TCP, no TLS). No other machine, iPad or VPN can
+  reach it. If the port is taken, it does not open and the menu says so; the rest of deckOS is not
+  affected.
+- Only `POST /v1/metrics` (and `POST /v1/claude/hooks` for the session list, see 5.4; and
+  `POST /v1/push/<name>` with a token for pushed values, see 5.11), `Content-Type:
+  application/json`, with `Content-Length`, is accepted. The header is limited to 8 KiB and the
+  body to 1 MiB; a chunked or compressed body, or any other path or method, is rejected. If the
+  `Host` header is not `127.0.0.1:4318` or `localhost:4318`, 421 is returned (DNS rebinding: a web
+  page that resolves to 127.0.0.1 sends its own name). At most 16 connections at the same time,
+  each closes after 10 s; the connection closes after every response.
+- From the body, only `claude_code.token.usage` data points are taken (at most 512 per export):
+  the type (`input`, `output`, `cacheRead`, `cacheCreation`) and a number in the range 0-10⁹. The
+  session id and model are kept only on the Mac, in memory, only to separate cumulative series (at
+  most 256 series; when full, those not seen for 10 minutes are deleted); only totals and 0-1 graph
+  values go to the iPad.
+- For the session detail (5.4), DeckHost also keeps three cumulative totals per session (input +
+  cache write, cache read, output; each at most 10¹²). They are kept only for sessions in the
+  session list (`ClaudeSessionTracker`, at most 32) and are deleted with the session; they are
+  independent of the 10-minute window and the 256-series limit. For cumulative series, it also
+  keeps the last value of each series (model × type, at most 16 per session) within the session, so
+  that a deleted series does not make the next point count from zero. It is in memory only: if
+  DeckHost restarts, it counts from zero. Not the session id but only these three numbers go to the
+  iPad.
+- Timestamps are not used: tokens are written at the time of arrival, so the sender cannot put data
+  in the past or the future. Records older than 10 minutes and more than 4096 records are dropped.
+- Any process on the Mac can send fake numbers to this port; this only corrupts the number on
+  screen and triggers no action. This is why authentication was not added.
+- The Claude Code setting (`env`) only turns the measurements on. Prompt, response and tool details
+  are not exported by default; deckOS does not recommend a setting that turns them on, and does not
+  accept the log endpoint (`/v1/logs`).
 
-### 5.4 Claude Code oturum listesi (hook'lar)
+### 5.4 Claude Code session list (hooks)
 
-`claude.sessionList` kutucuğu Claude Code'un belgeli hook'larını kullanır. DeckHost panelinde
-"Claude Code köprüsü" satırındaki "Kur…" `deckos-claude-hook` betiğini de (0700, köprünün yanında)
-yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost değiştirmez.
+The `claude.sessionList` tile uses Claude Code's documented hooks. In the DeckHost panel, "Set
+Up…" on the "Claude Code Bridge" row also writes the `deckos-claude-hook` script (0700, next to the
+bridge) and copies the `hooks` block to the clipboard; DeckHost does not change
+`~/.claude/settings.json`.
 
-- Olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
-  `Stop`, `SessionEnd`. Her biri betiği **komut hook'u** olarak çalıştırır (senkron olanlarda
-  3 sn zaman aşımı).
-- **Araç çağrısı olayları arka planda:** `PreToolUse` ve `PostToolUse` her araç çağrısında
-  çalışır; bu ikisi `"async": true` ile tanımlanır, Claude Code betiği beklemez (Claude Code
-  hooks belgesi, "Run hooks in the background"). Async hook karar veremez; betik zaten hiçbir
-  şey yazdırmaz. Zaman aşımı async hook'ta uygulanmaz, süreyi `curl -m 2` sınırlar. Araç çağrısı
-  başına çalışmayan olaylar senkron kalır ki sıraları bozulmasın; `PermissionRequest` (5.5)
-  senkrondur ve değişmez. Async bir araç olayı ardından gelen `Stop`, izin `Notification`'ı ya da
-  `SessionEnd`'den sonra varabilir (süreç zamanlaması, curl'ün 2 sn'si). **Sıralama hook
-  zamanıyla:** betik ilk iş olarak `date +%s` alır ve `time` olarak gönderir; Claude Code bir
-  oturumun hook'larını sırayla çalıştırdığı için bu zaman üretim sırasını verir. DeckHost onu son
-  60 sn ile şimdi arasına sıkıştırır (güvenilmez); 60 sn'den eski zamanlı araç olayı (Mac
-  `date` ile `curl` arasında uyudu) durumu hiç değiştirmez. Bir araç olayı, oturumu `running` dışına alan
-  son araç-dışı olayın zamanından sonra değilse (aynı saniye de dahil) durumu geri çevirmez;
-  ne kadar geç gelirse gelsin. `SessionEnd` almış oturumu hiçbir zamanlı araç olayı geri
-  getirmez: kapanan oturum 2 saat (en fazla 64) hatırlanır, yalnızca senkron bir olay
-  (`SessionStart` ile devam, istem) onu yeniden açar. Gerçek yeni etkinlik takılmaz: istem ve
-  oturum başlangıcı senkrondur, `Stop`'tan sonraki saniyelerde çalışan araç olayları da durumu
-  `running` yapar. İzin verildikten sonra aynı saniye içinde biten araç oturumu sonraki olaya
-  kadar "bekliyor"da bırakabilir; Claude Code `permission_prompt`'u istem birkaç saniye
-  beklediğinde gönderdiği için bu nadirdir. `time` göndermeyen eski betikte eski kural geçerli:
-  `running` dışına çıktıktan ya da `SessionEnd`'den sonraki 1 sn içinde gelen araç olayı yok
-  sayılır (`ClaudeSessionTracker.lateToolEventWindow`); yeni kural için panelde "Kur…" betiği
-  yeniden yazar (`settings.json` değişmez).
-- **HTTP hook değil, komut hook'u:** Claude Code bir HTTP hook'un 2xx JSON yanıtını hook kararı
-  olarak okur (ör. `PreToolUse`'ta `permissionDecision: "allow"` izin sorusunu atlar). 4318'i
-  DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) tutabilir. Bu
-  yüzden hook girdisi doğrudan gönderilmez: betik Mac'te `plutil` ile yalnızca dört alanı alır ve
-  yalnızca onları (ve hook zamanını) `curl` ile `127.0.0.1:4318/v1/claude/hooks`'a yollar; yanıtı atar, hiçbir şey
-  yazdırmaz, her zaman 0 ile çıkar. Böylece portu kim tutarsa tutsun istem, komut, araç verisi
-  görmez ve Claude Code'a karar döndüremez.
-- Gönderilen alanlar: `session_id` (yalnızca harf, rakam, `-`; değilse hiçbir şey gönderilmez),
-  `hook_event_name` (yalnızca harf), `notification_type` (yalnızca `a-z` ve `_`), `cwd`'nin **son
-  bileşeni** (kontrol karakterleri, `"` ve `\` atılır); `time`, hook'un çalıştığı an (tam saniye, yalnızca rakam). Portu tutan sahte bir dinleyici en çok
-  oturum kimliklerini ve klasör adlarını görür.
-- DeckHost tarafında aynı dinleyici ve sınırlar (5.3; aynı anda en fazla 16 bağlantı). Gövde
-  güvenilmez girdidir: `ClaudeHookEvent` aynı kuralları yeniden uygular, klasör adını en fazla 32
-  karaktere kırpar. Sahte bir istek yalnızca listeyi bozar; hiçbir eylem tetiklemez.
-- iPad'e oturum başına klasör adı, durum (`running`, `waiting`, `idle`) ve o durumdaki süre gider
-  (Efe kararı, 2026-12-10); eylemi olmayan kutucukta ayrıca oturum detayı (aşağıda; Efe kararı,
-  2026-12-11). Oturum kimliği ve tam yol iPad'e gitmez. Kutucuk verisi
-  VPN üzerinden de gider; klasör adları da buna dahildir.
-- En fazla 32 oturum tutulur; 2 saattir hook gelmeyen oturum düşer (kapanan terminal
-  `SessionEnd` göndermeyebilir).
-- **Oturum detayı** (protocol.md 7.6 `TileRow.info`): iPad'e oturum başına ayrıca DeckHost'un ilk
-  ve son hook'u aldığı an, status line'dan (5.2) model adı, bağlam doluluğu ve tahmini maliyet,
-  OTLP'den (5.3) o oturumun token toplamları gider. Eşleştirme Mac'te oturum kimliğiyle yapılır;
-  kimlik iPad'e gitmez. `unknown.json` status line dosyası hiçbir oturumla eşleşmez. Araç adı,
-  komut, dosya yolu ve istem gitmez; hook betiği değişmez (dört alan). Claude'a sabit cevap
-  (5.16) bu listeyi hedef seçmek için kullanmaz.
-- Bilinen sınırlar: izin verildikten sonra araç bitene (`PostToolUse`) kadar oturum "bekliyor"
-  görünür; Esc ile kesilen tur `Stop` göndermez, oturum yaklaşık 60 sn sonraki `idle_prompt`'a
-  ya da yeni isteme kadar "çalışıyor" kalır.
+- Events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
+  `Stop`, `SessionEnd`. Each runs the script as a **command hook** (3 s timeout for the
+  synchronous ones).
+- **Tool call events run in the background:** `PreToolUse` and `PostToolUse` run on every tool call;
+  these two are defined with `"async": true`, and Claude Code does not wait for the script (Claude
+  Code hooks documentation, "Run hooks in the background"). An async hook cannot make a decision;
+  the script prints nothing anyway. The timeout does not apply to an async hook; `curl -m 2` limits
+  the time. Events that do not run per tool call stay synchronous so that their order is not
+  broken; `PermissionRequest` (5.5) is synchronous and does not change. An async tool event can
+  arrive after a following `Stop`, a permission `Notification` or `SessionEnd` (process timing,
+  curl's 2 s). **Ordering by hook time:** the script takes `date +%s` as its first step and sends it
+  as `time`; because Claude Code runs a session's hooks in order, this time gives the production
+  order. DeckHost clamps it between the last 60 s and now (untrusted); a tool event with a time
+  older than 60 s (the Mac slept between `date` and `curl`) does not change the state at all. A tool
+  event does not turn the state back unless it is later than the time of the last non-tool event
+  that took the session out of `running` (the same second included); no matter how late it
+  arrives. No timed tool event brings back a session that received `SessionEnd`: a closed session is
+  remembered for 2 hours (at most 64), and only a synchronous event (continuing with `SessionStart`,
+  a prompt) reopens it. Real new activity is not stuck: the prompt and the session start are
+  synchronous, and tool events that run in the seconds after `Stop` also set the state to
+  `running`. A tool that finishes within the same second after permission is granted can leave the
+  session in "waiting" until the next event; this is rare because Claude Code sends
+  `permission_prompt` when the prompt has waited a few seconds. For an old script that does not send
+  `time`, the old rule applies: a tool event that arrives within 1 s after leaving `running` or
+  after `SessionEnd` is ignored (`ClaudeSessionTracker.lateToolEventWindow`); for the new rule,
+  "Set Up…" in the panel rewrites the script (`settings.json` does not change).
+- **A command hook, not an HTTP hook:** Claude Code reads the 2xx JSON response of an HTTP hook as a
+  hook decision (for example, `permissionDecision: "allow"` in `PreToolUse` skips the permission
+  prompt). While DeckHost is closed, another process (including one of another macOS user) can hold
+  4318. So the hook input is not sent directly: the script takes only four fields on the Mac with
+  `plutil` and sends only those (and the hook time) to `127.0.0.1:4318/v1/claude/hooks` with
+  `curl`; it discards the response, prints nothing, and always exits with 0. This way, whoever
+  holds the port does not see the prompt, command or tool data, and cannot return a decision to
+  Claude Code.
+- Fields sent: `session_id` (only letters, digits, `-`; if not, nothing is sent), `hook_event_name`
+  (only letters), `notification_type` (only `a-z` and `_`), the **last component** of `cwd`
+  (control characters, `"` and `\` are dropped); `time`, the moment the hook ran (whole seconds,
+  digits only). A fake listener that holds the port sees at most session ids and folder names.
+- On the DeckHost side, the same listener and limits (5.3; at most 16 connections at the same
+  time). The body is untrusted input: `ClaudeHookEvent` applies the same rules again and trims the
+  folder name to at most 32 characters. A fake request only corrupts the list; it triggers no
+  action.
+- To the iPad go, per session, the folder name, the state (`running`, `waiting`, `idle`) and the
+  time in that state (Efe's decision, 2026-12-10); and, on a tile that has no action, also the
+  session detail (below; Efe's decision, 2026-12-11). The session id and the full path do not go to
+  the iPad. Tile data also goes over VPN; folder names are included.
+- At most 32 sessions are kept; a session for which no hook has arrived for 2 hours is dropped (a
+  closed terminal may not send `SessionEnd`).
+- **Session detail** (protocol.md 7.6 `TileRow.info`): to the iPad also go, per session, the time
+  DeckHost received the first and last hook, the model name, context fill and estimated cost from
+  the status line (5.2), and that session's token totals from OTLP (5.3). Matching is done on the
+  Mac by session id; the id does not go to the iPad. The `unknown.json` status line file matches no
+  session. Tool name, command, file path and prompt do not go; the hook script does not change
+  (four fields). The fixed reply to Claude (5.16) does not use this list to choose a target.
+- Known limits: after permission is granted, the session looks "waiting" until the tool finishes
+  (`PostToolUse`); a turn interrupted with Esc does not send `Stop`, and the session stays
+  "running" until the `idle_prompt` about 60 s later or until a new prompt.
 
-### 5.5 Claude Code izin soruları (iPad'den onay)
+### 5.5 Claude Code permission prompts (approval from the iPad)
 
-iPad'den "İzin ver", Mac'te Claude Code'un bir aracı (ör. bir kabuk komutu) çalıştırmasına izin
-vermek demektir. Bu yüzden deckOS'un en hassas yüzeyidir; tasarım Efe tarafından 2026-12-10'da
-onaylandı ve merge öncesi Codex incelemesi alır.
+"Allow" on the iPad means letting Claude Code run a tool (for example a shell command) on the Mac.
+So this is the most sensitive surface of deckOS; the design was approved by Efe on 2026-12-10 and
+gets a Codex review before merge.
 
-**Akış.** Claude Code'un belgeli `PermissionRequest` hook'u `deckos-claude-permission`
-betiğini çalıştırır. Claude Code ayarı: `"type": "command"`, `"timeout": 70`,
-`"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch"`. `onFailure` yazılmaz
-(`block` olsaydı zaman aşımı bir ret olurdu, terminal sorusu kaybolurdu). Betik hook girdisini
-olduğu gibi Mac içi sokete gönderir ve en fazla 65 s bekler; girdi 1 MiB'tan büyükse hiçbir şey
-göndermez ve yazmaz (terminal sorar). Metni betik değil DeckHost işler:
-`ClaudePermissionRequest` (DeckCore, Linux'ta test edilir) araç adını, `tool_input`'tan yalnızca `command`, `file_path`,
-`notebook_path` ve `url` alanlarını ve `cwd`'yi okur, `summary`'yi üretir ve temizler
-(protocol.md 7.7). Bash'in `description` alanı ve `permission_suggestions` hiç okunmaz.
+**Flow.** Claude Code's documented `PermissionRequest` hook runs the `deckos-claude-permission`
+script. The Claude Code setting: `"type": "command"`, `"timeout": 70`,
+`"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|WebFetch"`. `onFailure` is not written (if it
+were `block`, a timeout would be a denial and the terminal prompt would be lost). The script sends
+the hook input as it is to the socket inside the Mac and waits at most 65 s; if the input is
+larger than 1 MiB, it sends and writes nothing (the terminal asks). The text is processed by
+DeckHost, not by the script: `ClaudePermissionRequest` (DeckCore, tested on Linux) reads the tool
+name, from `tool_input` only the `command`, `file_path`, `notebook_path` and `url` fields, and
+`cwd`, and produces and sanitizes the `summary` (protocol.md 7.7). Bash's `description` field and
+`permission_suggestions` are never read.
 
-**İzin listesi.** Yalnızca `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch`
-iPad'e gider. Dosya araçları (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) iPad'den yalnızca
-**reddedilebilir**; onayları Mac'te kalır (Efe kararı, 2026-12-10): iPad dosya içeriğini
-göstermez, ve yol hileleri (sembolik bağ, `..`, nokta ile başlayan ayar dosyaları) bir dosya
-adını masum gösterebilir. MCP araçları, `AskUserQuestion`, `ExitPlanMode` ve diğer her araç
-terminalde kalır. Liste hem hook
-`matcher`'ında hem DeckCore'da (test edilir) uygulanır.
+**Allow list.** Only `Bash`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebFetch` go to the
+iPad. File tools (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) can only be **denied** from the
+iPad; their approval stays on the Mac (Efe's decision, 2026-12-10): the iPad does not show file
+content, and path tricks (symbolic link, `..`, settings files that start with a dot) can make a
+file name look innocent. MCP tools, `AskUserQuestion`, `ExitPlanMode` and every other tool stay in
+the terminal. The list is enforced both in the hook `matcher` and in DeckCore (tested).
 
-**İzin modu.** Hook, Claude Code'un soramadığı ve kendiliğinden reddedeceği çağrılarda da çalışır.
-DeckHost yalnızca `permission_mode` `default` ya da `acceptEdits` iken soruyu iPad'e gönderir;
-`plan`, `dontAsk`, `bypassPermissions`, `auto`, eksik ya da bilinmeyen değerde hemen `none`
-döner (`plan` modunda hook onayının etkisi açık belgelenmediği için dışarıda tutulur). Böylece
-iPad, kullanıcının seçtiği "sorma, reddet" kuralını aşamaz.
+**Permission mode.** The hook also runs on calls that Claude Code cannot ask about and would deny
+by itself. DeckHost sends the prompt to the iPad only when `permission_mode` is `default` or
+`acceptEdits`; for `plan`, `dontAsk`, `bypassPermissions`, `auto`, and a missing or unknown value,
+it returns `none` at once (`plan` mode is left out because the effect of hook approval there is not
+clearly documented). This way the iPad cannot override the user's "do not ask, deny" rule.
 
-**Görmeden onay yok.** Host şu durumların her birinde `canAllow: false` gönderir; iPad yalnızca
-**Reddet** ve "Mac'te cevapla" gösterir:
+**No approval without seeing.** In each of the following cases the host sends `canAllow: false`;
+the iPad shows only **Deny** and "Answer on Mac":
 
-- Araç bir dosya aracı (`reason: file`).
-- WebFetch URL'si "URL kuralı"na uymuyor (`reason: url`).
-- Komut ya da URL 300 karakteri ya da 6 satırı aşıyor (`reason: long`).
-- `summary`'de yazdırılabilir ASCII (U+0020-U+007E) ve satır sonu dışında herhangi bir karakter
-  var (`reason: characters`): sekme ve diğer kontrol karakterleri, bidi işaretleri, sıfır
-  genişlikli ve görünmez boşluklar, sağdan sola harfler, benzer görünen harfler. Bunlar
-  silinmez, görünür işaretle gösterilir (protocol.md 7.7). Türkçe harf içeren bir komut da bu
-  yüzden Mac'te onaylanır; bilerek seçilen bir sıkılıktır.
+- The tool is a file tool (`reason: file`).
+- The WebFetch URL does not meet the "URL rule" (`reason: url`).
+- The command or URL exceeds 300 characters or 6 lines (`reason: long`).
+- The `summary` has any character other than printable ASCII (U+0020-U+007E) and line breaks
+  (`reason: characters`): tabs and other control characters, bidi marks, zero-width and invisible
+  spaces, right-to-left letters, look-alike letters. These are not deleted; they are shown with a
+  visible marker (protocol.md 7.7). So a command that contains Turkish letters is also approved on
+  the Mac; this is a strictness chosen on purpose.
 
-**URL kuralı (WebFetch).** iPad ham `url` dizesini gösterir, DeckHost'un yeniden kurduğu bir
-URL'yi değil: Claude Code adresi kendi ayrıştırıcısıyla (WHATWG) okur ve iki ayrıştırıcı farklı
-okursa iPad başka bir sunucu gösterebilir (`https://attacker.com\x@github.com/`). `canAllow`
-yalnızca şunların hepsi doğruysa `true` olur: şema küçük harfle `http` ya da `https`; dizede `\`,
-`@`, boşluk ya da kontrol karakteri yok; dize ayrıştırılabiliyor ve host'u boş değil, host'ta `%`
-yok (WHATWG host'taki `%`'yi çözer); ayrıştırılıp yeniden kurulan URL ham dizeyle bayt bayt aynı. Biri tutmazsa `reason: url`. Her durum için DeckCore testi
-vardır.
+**URL rule (WebFetch).** The iPad shows the raw `url` string, not a URL rebuilt by DeckHost: Claude
+Code reads the address with its own parser (WHATWG), and if two parsers read it differently, the
+iPad may show another server (`https://attacker.com\x@github.com/`). `canAllow` is `true` only if
+all of the following are true: the scheme is lowercase `http` or `https`; the string has no `\`,
+`@`, space or control character; the string can be parsed and its host is not empty, and the host
+has no `%` (WHATWG decodes `%` in the host); the URL parsed and rebuilt is byte-for-byte the same
+as the raw string. If one does not hold, `reason: url`. There is a DeckCore test for each case.
 
-**Bozuk girdi.** Gövde geçerli JSON değilse, `hook_event_name` `PermissionRequest` değilse,
-`tool_name`, `permission_mode` ya da aracın beklenen alanı (`command`, `url`, `file_path`,
-`notebook_path`) yoksa, metin değilse ya da boşsa DeckHost soruyu iPad'e göndermez ve hemen
-`none` döner (terminal sorar). Bozuk girdi hiçbir zaman onay olmaz.
+**Malformed input.** If the body is not valid JSON, if `hook_event_name` is not
+`PermissionRequest`, if `tool_name`, `permission_mode` or the tool's expected field (`command`,
+`url`, `file_path`, `notebook_path`) is missing, is not text or is empty, DeckHost does not send
+the prompt to the iPad and returns `none` at once (the terminal asks). Malformed input is never an
+approval.
 
-**Mac içi kanal: Unix soketi, TCP değil.** Soket
-`~/Library/Application Support/deckOS/run/claude.sock`; klasör 0700, soket 0600. Port
-kullanılmaz: DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) bir
-portu tutup "allow" döndürebilirdi.
+**Channel inside the Mac: a Unix socket, not TCP.** The socket is
+`~/Library/Application Support/deckOS/run/claude.sock`; folder 0700, socket 0600. No port is used:
+while DeckHost is closed, another process (including one of another macOS user) could hold a port
+and return "allow".
 
-- DeckHost bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) kendi kimliğiyle karşılaştırır.
-- Betik bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait olduğunu, sembolik bağ
-  olmadığını ve soketin gerçekten soket olduğunu kontrol eder (`[ -S ]`, `[ -O ]`, `[ ! -L ]`);
-  değilse hiçbir şey yazmaz. Claude Code hook'u durdurursa betik curl'ü de durdurur, böylece
-  DeckHost soketin kapandığını görür.
-- DeckHost açılışta yalnızca kendi kullanıcısına ait, bağlantı kabul etmeyen bir soketi siler;
-  soket olmayan bir dosyayı ya da canlı bir soketi silmez, özelliği kapalı tutar ve menüde
-  söyler (Mixr soketi kuralı, bölüm 8). Yol macOS'un 104 baytlık `sun_path` sınırını aşarsa
-  özellik açılmaz.
-- İstek: HTTP/1.1 `POST /v1/permission`, gövde hook girdisi. Yanıt gövdesi tek kelime:
-  `allow`, `deny` ya da `none`. Betik `allow` için sabit
+- DeckHost compares the user id of the connecting process (`LOCAL_PEERCRED`) with its own.
+- Before connecting, the script checks that the folder and the socket belong to its own user, are
+  not a symbolic link, and that the socket really is a socket (`[ -S ]`, `[ -O ]`, `[ ! -L ]`); if
+  not, it writes nothing. If Claude Code stops the hook, the script also stops curl, so that
+  DeckHost sees that the socket closed.
+- At launch, DeckHost deletes only a socket that belongs to its own user and does not accept
+  connections; it does not delete a file that is not a socket or a live socket, it keeps the
+  feature off and says so in the menu (the Mixr socket rule, section 8). If the path exceeds
+  macOS's 104-byte `sun_path` limit, the feature does not open.
+- Request: HTTP/1.1 `POST /v1/permission`, the body is the hook input. The response body is one
+  word: `allow`, `deny` or `none`. For `allow` the script writes the fixed
   `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`,
-  `deny` için sabit ret metnini (`"message":"iPad'den reddedildi"`) yazar; başka her şeyde hiçbir
-  şey yazmaz. Her durumda 0 ile çıkar. `updatedInput` ve `updatedPermissions` hiç yazılmaz:
-  iPad yalnızca bu seferlik izin verebilir.
+  for `deny` the fixed denial text (`"message":"Denied from iPad"`); in every other case it writes
+  nothing. In every case it exits with 0. `updatedInput` and `updatedPermissions` are never
+  written: the iPad can only allow this one time.
 
-**Hiçbir hata izne dönüşmez.** Soket yoksa ya da başkasınınsa, DeckHost kapalıysa, yanıt
-bozuksa, süre dolarsa, ayar kapalıysa ya da uygun iPad yoksa betik hiçbir şey yazmaz: Claude Code
-normal sorusunu terminalde sorar. `allow` yazmanın tek yolu DeckHost'un `allow` yanıtıdır;
-DeckHost bunu yalnızca o soru için, o soruyu gösterdiği bağlantıdan gelen geçerli bir
-`prompt.answer {allow: true}` ile verir.
+**No error turns into a permission.** If the socket is missing or someone else's, DeckHost is
+closed, the response is malformed, time runs out, the setting is off or there is no eligible iPad,
+the script writes nothing: Claude Code asks its normal question in the terminal. The only way to
+write `allow` is DeckHost's `allow` response; DeckHost gives it only for that prompt, with a valid
+`prompt.answer {allow: true}` that comes from the connection to which it showed that prompt.
 
-**Hangi cihaz cevaplayabilir.**
+**Which device can answer.**
 
-- Yalnızca kimliği doğrulanmış, VPN üzerinden **olmayan** ve Mac'te "Claude'a cevap
-  verebilir" (eski adı "Claude izinlerine cevap verebilir", 5.16) olarak işaretlenmiş cihazlar soruyu görür. İşaret cihaz başınadır, yeni eşleşen
-  cihazda kapalıdır, menüden açılır (`devices.json`). Böylece eşleşmiş ikinci bir iPad (ör. aile
-  üyesininki) komut onaylayamaz.
-- VPN üzerinden bağlı cihaza soru hiç gösterilmez ve oradan cevap kabul edilmez. Bu v1'de
-  ayarla da açılmaz.
-- Çalınan ya da kaybolan iPad (T5): kilidi açıksa ve işaretliyse soruları onaylayabilir; Mac'ten
-  cihaz iptali (4.4) ya da işaretin kaldırılması bunu hemen keser.
+- Only devices that are authenticated, **not** over VPN, and marked on the Mac as "Can reply to
+  Claude" (old name "Can answer Claude permissions", 5.16) see the prompt. The mark is per device,
+  is off on a newly paired device and is turned on from the menu (`devices.json`). This way a
+  second paired iPad (for example a family member's) cannot approve commands.
+- The prompt is never shown to a device connected over VPN, and an answer from there is not
+  accepted. In v1 this is not opened by a setting either.
+- A stolen or lost iPad (T5): if it is unlocked and marked, it can approve prompts; device
+  revocation from the Mac (4.4) or removing the mark cuts this off immediately.
 
-**Sınırlar ve ayarlar.**
+**Limits and settings.**
 
-- `promptID` 128 bit rastgele, tek kullanımlık, en fazla 60 s ömürlü; aynı anda en fazla 4
-  açık soru, fazlası hemen `none` alır.
-- Özellik `settings.claudeApprovals` ile açılır (menüde anahtar, varsayılan kapalı; içe
-  aktarmada kapalı gelir, K4). Kapatılınca açık sorular `none` alır ve iPad'e `prompt.clear`
-  (`cancelled`) gider.
-- Betik soketi kapatırsa (Claude Code hook'u öldürdü: terminalden cevap, kesilen tur) DeckHost
-  soruyu kapatır ve iPad'e `prompt.clear` (`cancelled`) gönderir.
-- Günlük (Mac): zaman, cihaz adı (`.private`), araç, sonuç (`allow`, `deny`, `expired`,
-  `cancelled`, `none`). Komut, yol ve klasör adı günlüğe yazılmaz.
-- iPad'e giden metin: klasör adı, araç adı, `summary`. Komut metni gizli bilgi taşıyabilir; Efe
-  bunu iPad'de görmeyi seçti (2026-12-10). iPad bu metni diske yazmaz, bildirim göstermez,
-  etkin olmaktan çıkınca kartı örter, arka plana geçerken siler (protocol.md 7.7).
+- `promptID` is 128-bit random, single-use, lives at most 60 s; at most 4 prompts are open at the
+  same time, and any more get `none` at once.
+- The feature is turned on with `settings.claudeApprovals` (a switch in the menu, off by default;
+  it comes off on import, K4). When it is turned off, open prompts get `none` and `prompt.clear`
+  (`cancelled`) goes to the iPad.
+- If the script closes the socket (Claude Code killed the hook: answered from the terminal,
+  interrupted turn), DeckHost closes the prompt and sends `prompt.clear` (`cancelled`) to the iPad.
+- Log (Mac): time, device name (`.private`), tool, result (`allow`, `deny`, `expired`,
+  `cancelled`, `none`). The command, path and folder name are not written to the log.
+- The text that goes to the iPad: folder name, tool name, `summary`. The command text may contain
+  secrets; Efe chose to see it on the iPad (2026-12-10). The iPad does not write this text to disk,
+  does not show a notification, covers the card when it stops being active, and deletes it when it
+  goes to the background (protocol.md 7.7).
 
-**Bilinen sınırlar.**
+**Known limits.**
 
-- `folder` yalnızca `cwd`'nin son bileşenidir; bir depo kendine güven veren bir ad verebilir.
-  Kararı verdiren `summary`'dir.
-- Bash komutu ekranda görünür ama ne yapacağını anlamak kullanıcıya kalır; zararsız görünen bir
-  betik çalıştırma (`./build.sh`) betiğin içeriğini göstermez. Bu, terminaldeki soruyla aynıdır.
-- Claude Code `Bash` eşleştiricisini `Monitor` komutlarına da uygular; bunlar iPad'e `Bash`
-  olarak gelir. İzin vermenin onlarda etkisi yoktur (Claude Code kendi davranışını sürdürür),
-  reddetmek çalışır. Girdi ikisini ayırmıyorsa bu kabul edilir.
-- Hook, terminali olmayan (`-p`, SDK) çalıştırmalarda da çalışır. `default` modda çalışan böyle
-  bir çalıştırmada iPad tek onaylayan olur: cevap verilmezse Claude Code'un kendi davranışı (ret)
-  geçerlidir, onaylanırsa komut çalışır. İzin modu kuralı (yukarıda) dışında bu çalıştırmalar
-  ayrılamaz.
+- `folder` is only the last component of `cwd`; a repository can give itself a trust-inspiring
+  name. What drives the decision is the `summary`.
+- A Bash command is visible on screen, but understanding what it will do is up to the user; running
+  a script that looks harmless (`./build.sh`) does not show the content of the script. This is the
+  same as the prompt in the terminal.
+- Claude Code also applies the `Bash` matcher to `Monitor` commands; these reach the iPad as
+  `Bash`. Allowing has no effect on them (Claude Code continues its own behavior), denying works.
+  This is accepted if the input does not distinguish the two.
+- The hook also runs in runs without a terminal (`-p`, SDK). In such a run in `default` mode, the
+  iPad is the only approver: if no answer is given, Claude Code's own behavior (denial) applies, and
+  if approved, the command runs. Apart from the permission mode rule (above), these runs cannot be
+  told apart.
 
-**Açık nokta (uygulama PR'ında "bitti" şartı).** Hook çalışırken terminaldeki sorunun görünüp
-görünmediği ve terminalden cevap verilince Claude Code'un hook'u öldürüp öldürmediği belgelerde
-yazmıyor. Uygulamadan önce Mac'te ölçülür. Terminal sorusu hook bitene kadar görünmüyorsa iPad
-bağlıyken terminal en fazla 60 s bekler; o zaman süre kısaltılır ya da soru yalnızca deck
-ekranı açıkken yönlendirilir.
+**Open point ("done" condition in the implementation PR).** The documentation does not say whether
+the prompt in the terminal is visible while the hook runs, or whether Claude Code kills the hook
+when the prompt is answered from the terminal. This is measured on the Mac before implementation.
+If the terminal prompt is not visible until the hook ends, the terminal waits at most 60 s while
+the iPad is connected; then the time is shortened, or the prompt is routed only while the deck
+screen is open.
 
-### 5.6 Şimdi Çalıyor kartı
+### 5.6 Now Playing card
 
-`media.nowPlaying` kutucuğu (protocol.md 7.6) Mac'te çalan şarkıyı gösterir ve iPad'den geri,
-oynat/duraklat, ileri düğmeleriyle o uygulamayı yönetir.
-Okuma yalnızca yapılandırmada bir `media.nowPlaying` kutucuğu varken yapılır; `clock` kutucuğunun
-özetindeki şarkı adı (protocol.md 7.6) bu okumadan gelir, okumayı kendisi başlatmaz.
+The `media.nowPlaying` tile (protocol.md 7.6) shows the song playing on the Mac and, with the
+previous, play/pause and next buttons, controls that app from the iPad. Reading is done only while
+the configuration has a `media.nowPlaying` tile; the song name in the summary of the `clock` tile
+(protocol.md 7.6) comes from this reading and does not start the reading itself.
 
-- Kaynak yalnızca 5.1'deki izin listesidir: Müzik (`com.apple.Music`) ve Spotify
-  (`com.spotify.client`). Sistem geneli "Şimdi Çalıyor" (MediaRemote) özel API'dir ve macOS
-  15.4'ten beri üçüncü taraf uygulamalara kapalıdır; kullanılmaz. Tarayıcıdaki ses gösterilmez.
-- Okuma DeckCore'daki sabit AppleScript metinleriyle (`PlaybackApp.nowPlayingScript`) yapılır; ağdan ya da
-  dosyadan hiçbir değer metne girmez (K3). DeckHost betiği yalnızca uygulama zaten çalışıyorsa
-  gönderir (`tell application` kapalı uygulamayı açardı); betiğin kendisi de `running`'i denetler.
-  Çalarken 3 sn'de, duraklatılmışken 15 sn'de bir okunur; uygulamaların dağıtık bildirimleri
-  (`com.apple.Music.playerInfo`, `com.spotify.client.PlaybackStateChanged`) yalnızca "şimdi oku"
-  tetikleyicisidir, içerikleri okunmaz (herhangi bir süreç gönderebilir). Tetik en fazla saniyede
-  bir okuma başlatır.
-- macOS ilk okumada "DeckHost, Müzik'i denetlemek istiyor" iznini sorar (Otomasyon; aynı izin
-  oynat/duraklat için de gerekir). İzin yoksa kart "Çalan yok" yazar, düğmeler soluk olur.
-- AppleScript sonucu güvenilmez girdidir (başka bir uygulama aynı bundle ID'yi taşıyamaz ama
-  şarkı adını herkes yazabilir): `NowPlayingSample.parse` yalnızca beklenen tipleri alır, metni
-  kontrol karakterlerinden arındırıp 80 karaktere kırpar, süre ve konumu 0-24 saat aralığına
-  sıkıştırır.
-- Kapak: Müzik'te `raw data of artwork 1 of current track`; Spotify'da `artwork url`. URL yalnızca
-  `https://i.scdn.co/` ile başlıyorsa, çerezsiz geçici bir oturumla, 5 sn ve 2 MB sınırıyla
-  indirilir; yönlendirme izlenmez. Bu, DeckHost'un internete çıkan tek isteğidir ve yalnızca
-  kartta bir Spotify parçası gösterilirken, parça başına bir kez olur. Kapak indikten sonra
-  çalar yeniden okunur; parça bu arada değiştiyse kapak atılır. Kapak 256×256 PNG'ye çevrilir (256 KiB sınırı, 7.4) ve
-  `IconStore`'da en fazla 4 kapak tutulur; eskisi silinir. Çözülemeyen veri atılır.
-- Düğmeler: remote `input`'a yalnızca `part` (`previous`, `playPause`, `next`) ekler. Host hedef
-  uygulamayı kendi o anki durumundan seçer (en son okunan, çalışan uygulama) ve sabit metni
-  gönderir (`back track`/`previous track`, `playpause`, `next track`). Kartta parça yoksa (uygulama
-  kapalı, durdurulmuş ya da okunamıyor) `action_failed` döner ve remote düğmeleri soluk çizer;
-  DeckHost kapalı bir uygulamayı açmaz, durmuş bir çaları da karttan başlatmaz. Tuş hız sınırı (bölüm 7) geçerlidir.
-  Tipli yerleşik eylemlerdir; 5.1'deki oynat/duraklat gibi VPN üzerinden de çalışır.
-- iPad'e giden: şarkı, sanatçı, albüm adı, süre, konum, kapak görüntüsü, uygulama ikonu. VPN
-  üzerinden de gider; dinlenen müzik gizli sayılmaz ama bu belge onu açıkça kaydeder.
+- The source is only the allow list in 5.1: Music (`com.apple.Music`) and Spotify
+  (`com.spotify.client`). System-wide "Now Playing" (MediaRemote) is a private API and has been
+  closed to third-party apps since macOS 15.4; it is not used. Audio in a browser is not shown.
+- Reading is done with the fixed AppleScript texts in DeckCore (`PlaybackApp.nowPlayingScript`); no
+  value from the network or a file enters the text (K3). DeckHost sends the script only if the app
+  is already running (`tell application` would open a closed app); the script itself also checks
+  `running`. It is read every 3 s while playing and every 15 s while paused; the apps' distributed
+  notifications (`com.apple.Music.playerInfo`, `com.spotify.client.PlaybackStateChanged`) are only
+  a "read now" trigger, their content is not read (any process can send them). The trigger starts
+  at most one reading per second.
+- On the first reading, macOS asks for the "DeckHost wants to control Music" permission (Automation;
+  the same permission is also needed for play/pause). If the permission is missing, the card says
+  "Nothing playing" and the buttons are dimmed.
+- The AppleScript result is untrusted input (another app cannot carry the same bundle ID, but
+  anyone can write a song name): `NowPlayingSample.parse` takes only the expected types, strips
+  control characters from the text and trims it to 80 characters, and clamps the duration and
+  position to the range 0-24 hours.
+- Cover: in Music, `raw data of artwork 1 of current track`; in Spotify, `artwork url`. The URL is
+  downloaded only if it starts with `https://i.scdn.co/`, with an ephemeral session without cookies,
+  with a 5 s and 2 MB limit; redirects are not followed. This is the only request DeckHost makes to
+  the internet for this card, and it happens only while a Spotify track is shown on the card, once
+  per track. After the cover is downloaded, the player is read again; if the track changed in the
+  meantime, the cover is dropped. The cover is converted to a 256×256 PNG (256 KiB limit, 7.4) and
+  at most 4 covers are kept in `IconStore`; the older one is deleted. Data that cannot be decoded is
+  dropped.
+- Buttons: the remote only adds `part` (`previous`, `playPause`, `next`) to `input`. The host
+  chooses the target app from its own current state (the most recently read, running app) and sends
+  the fixed text (`back track`/`previous track`, `playpause`, `next track`). If the card has no
+  track (app closed, stopped or unreadable), `action_failed` is returned and the remote draws the
+  buttons dimmed; DeckHost does not open a closed app and does not start a stopped player from the
+  card. The key rate limit (section 7) applies. These are typed built-in actions; like play/pause
+  in 5.1, they also work over VPN.
+- What goes to the iPad: song, artist, album name, duration, position, cover image, app icon. It
+  also goes over VPN; the music being listened to is not considered secret, but this document
+  records it explicitly.
 
-### 5.7 Hava durumu kutusu
+### 5.7 Weather tile
 
-`weather` kutucuğu (protocol.md 7.6) Mac panelinde yazılan şehrin havasını gösterir. Konum izni
-yoktur, Mac'in konumu okunmaz (Efe'nin kararı, 2026-12-10).
+The `weather` tile (protocol.md 7.6) shows the weather of the city typed in the Mac panel. There is
+no location permission; the Mac's location is not read (Efe's decision, 2026-12-10).
 
-- Veri Open-Meteo'dan gelir (anahtar gerektirmez, ticari olmayan kullanım). DeckHost yalnızca iki
-  adrese, https ile gider: `geocoding-api.open-meteo.com` (şehir adı → koordinat, şehir başına bir
-  kez) ve `api.open-meteo.com` (tahmin, 30 dakikada bir; hata olursa 5 dakika sonra). Giden tek
-  kişisel veri şehir adı ve 2 basamağa yuvarlanmış koordinattır. İstekler yalnızca bir `weather`
-  kutucuğu varken yapılır; çerez, önbellek ve yönlendirme yoktur, 10 sn ve 256 KiB sınırı vardır.
-- Şehir adı `settings.weatherCity`'dedir; panel yazar, yazdırılamayan karakterler atılır, en fazla
-  64 karakter. Ağdan gelen hiçbir değer onu değiştiremez. İçe aktarma bütün `settings` gibi şehri de
-  sıfırlar (İstanbul).
-- Şehir değişince eski kart hemen silinir ("Veri bekleniyor"); 3 saatten eski kart da silinir
-  ("Şimdi" ve "Bugün" yanlış kalmasın). Yenileme zamanı duvar saatine göredir (uykudan sonra
-  hemen yenilenir).
-- Open-Meteo cevabı güvenilmez girdidir: `OpenMeteo.parseForecast` yalnızca gereken alanları tipli
-  okur, −100…100 °C dışını, sonlu olmayanı ve eksik değeri atar, en fazla 6 saat ve 7 gün alır; hava
-  kodu sabit bir tablodan simge ve metne çevrilir. Remote'a giden metinler bu tablodan ve
-  kullanıcının yazdığı şehir adından gelir.
-- Kutucuğun eylemi yoktur. Hava verisi VPN üzerinden de gider; gizli sayılmaz.
+- Data comes from Open-Meteo (needs no key, non-commercial use). DeckHost goes only to two
+  addresses, over https: `geocoding-api.open-meteo.com` (city name → coordinates, once per city)
+  and `api.open-meteo.com` (forecast, every 30 minutes; after an error, 5 minutes later). The only
+  personal data sent out is the city name and coordinates rounded to 2 digits. Requests are made
+  only while a `weather` tile exists; there are no cookies, no cache and no redirects, and there is
+  a 10 s and 256 KiB limit.
+- The city name is in `settings.weatherCity`; the panel writes it, unprintable characters are
+  dropped, at most 64 characters. No value from the network can change it. Import resets the city
+  like all of `settings` (Istanbul).
+- When the city changes, the old card is deleted at once ("Waiting for data"); a card older than 3
+  hours is also deleted (so that "Now" and "Today" do not stay wrong). The refresh time follows the
+  wall clock (it refreshes at once after sleep).
+- The Open-Meteo response is untrusted input: `OpenMeteo.parseForecast` reads only the needed
+  fields, typed, drops anything outside −100…100 °C, non-finite and missing values, and takes at
+  most 6 hours and 7 days; the weather code is converted to an icon and text from a fixed table.
+  The texts that go to the remote come from this table and the city name the user typed.
+- The tile has no action. Weather data also goes over VPN; it is not considered secret.
 
-### 5.8 Mac istatistik kutuları
+### 5.8 Mac stats tiles
 
-`mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` (protocol.md 7.6) yalnızca bir böyle kutucuk
-varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırmaz, yazmaz, ek izin istemez.
+`mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` (protocol.md 7.6) are read every 2 s only while
+such a tile exists. DeckHost only reads; it runs nothing, writes nothing and asks for no extra
+permission.
 
-- CPU `host_processor_info`, bellek `host_statistics64` (uygulama belleği + kablolu + sıkıştırılmış,
-  Etkinlik Monitörü gibi), ağ `sysctl NET_RT_IFLIST2` (loopback dışı arayüzlerin 64 bit sayaçları).
-  Hepsi genel başlık dosyalarındaki, ayrıcalık gerektirmeyen çağrılardır (`NET_RT_IFLIST2`'nin
-  Apple belgesi azdır). Ağda yalnızca açık (`IFF_UP`) arayüzler sayılır; tüneller (`utun`, `ipsec`,
-  `ppp`, `gif`, `stf`: VPN trafiği fiziksel arayüzde yeniden sayılır), köprü (`bridge`), AWDL/LLW
-  (`awdl`, `llw`), `anpi` ve kişisel erişim noktası (`ap`) arayüzleri sayılmaz.
-- GPU kullanımı IOKit kayıt defterinden, GPU sürücüsünün `PerformanceStatistics` sözlüğündeki
-  `Device Utilization %` değeridir. Okumak ayrıcalık istemez ama Apple bunu belgelememiştir; bir
-  macOS sürümünde kaybolabilir, o zaman kutu "Veri yok" der.
-- Sıcaklık (CPU/GPU) ve GPU gücü için genel API yoktur: SMC ve `IOHIDEventSystem` yolları özel
-  API'dir ya da root ister. deckOS bunları göstermez. Genel olan tek şey kaba bir ısınma düzeyidir
-  (`ProcessInfo.thermalState`: normal, orta, yüksek, kritik); bu sürümde kullanılmaz.
-- iPad'e yalnızca sayılar gider (yüzde, bayt); süreç adı, arayüz adı, adres gitmez. VPN üzerinden de
-  gider; gizli sayılmaz.
-- **İstisna, `mac.topApps`:** yalnızca bu kutucuk varken, 5 sn'de bir `proc_listallpids`,
-  `proc_pid_rusage` ve `proc_pidpath` (genel `libproc`, aynı kullanıcının süreçleri; başka
-  kullanıcınınkiler okunamaz ve atlanır) ile süreç başına işlemci süresi okunur. Bir süreç,
-  çalıştırılabilir dosyası Dock'ta görünen (`NSRunningApplication`, `activationPolicy ==
-  .regular`) bir uygulamanın paketinin içindeyse o uygulamaya sayılır (ör. Chrome'un yardımcıları);
-  paketin dışındaki XPC servisleri (ör. Safari'nin WebKit süreçleri) sayılmaz, bu yüzden bazı
-  uygulamalar düşük görünebilir. Arka plan süreçleri ve komut satırı araçları listeye girmez. Yol
-  yalnızca bu eşleştirme için Mac'te, bellekte kullanılır. iPad'e uygulamanın görünen adı (en fazla
-  32 karakter), yüzdesi ve ikonu (7.4 akışı, yol ya da bundle ID gitmez) gider; süreç kimliği,
-  yol ve argümanlar gitmez. VPN üzerinden de gider.
+- CPU is read with `host_processor_info`, memory with `host_statistics64` (app memory + wired +
+  compressed, like Activity Monitor), network with `sysctl NET_RT_IFLIST2` (64-bit counters of
+  non-loopback interfaces). All are calls in public header files that need no privilege (Apple's
+  documentation for `NET_RT_IFLIST2` is sparse). For the network, only up (`IFF_UP`) interfaces are
+  counted; tunnel interfaces (`utun`, `ipsec`, `ppp`, `gif`, `stf`: VPN traffic is counted again on
+  the physical interface), bridge (`bridge`), AWDL/LLW (`awdl`, `llw`), `anpi` and personal hotspot
+  (`ap`) interfaces are not counted.
+- GPU usage is the `Device Utilization %` value in the GPU driver's `PerformanceStatistics`
+  dictionary, from the IOKit registry. Reading it needs no privilege, but Apple has not documented
+  it; it may disappear in a macOS version, and then the tile says "No data".
+- There is no public API for temperature (CPU/GPU) and GPU power: the SMC and `IOHIDEventSystem`
+  paths are private APIs or need root. deckOS does not show them. The only public thing is a coarse
+  heat level (`ProcessInfo.thermalState`: nominal, fair, serious, critical); it is not used in this
+  version.
+- Only numbers go to the iPad (percentages, bytes); process name, interface name and address do not
+  go. It also goes over VPN; it is not considered secret.
+- **Exception, `mac.topApps`:** only while this tile exists, CPU time per process is read every 5 s
+  with `proc_listallpids`, `proc_pid_rusage` and `proc_pidpath` (public `libproc`, processes of the
+  same user; those of other users cannot be read and are skipped). A process is counted toward an
+  app if its executable is inside the bundle of an app shown in the Dock (`NSRunningApplication`,
+  `activationPolicy == .regular`) (for example Chrome's helpers); XPC services outside the bundle
+  (for example Safari's WebKit processes) are not counted, so some apps may look low. Background
+  processes and command line tools do not enter the list. The path is used only for this matching,
+  on the Mac, in memory. To the iPad go the app's display name (at most 32 characters), its
+  percentage and its icon (the 7.4 flow; no path or bundle ID goes); process id, path and arguments
+  do not go. It also goes over VPN.
 
-### 5.9 Takvim kutusu
+### 5.9 Calendar tile
 
-`calendar.next` kutucuğu (protocol.md 7.6) Mac'teki Takvim'den sıradaki etkinlikleri gösterir.
+The `calendar.next` tile (protocol.md 7.6) shows the next events from Calendar on the Mac.
 
-- DeckHost EventKit'i yalnızca bir `calendar.next` kutucuğu varken kullanır; izni (`tam erişim`,
-  macOS 14'te yalnızca okumak için de gereken tek seviye) o an ister. Hardened runtime için
-  `com.apple.security.personal-information.calendars` yetkisi vardır. Yalnızca okur, hiçbir şey
-  yazmaz; 5 dakikada bir ve Takvim değişince okur.
-- Etkinliklerden yalnızca başlık (kontrol ve satır ayırıcı karakterleri atılır, en fazla 60
-  karakter ve 240 Unicode skaler), başlangıç, bitiş, tüm gün bilgisi ve takvim rengi (sabit beş
-  renkten en yakını) alınır. Konum, notlar, URL ve takvim adı okunmaz, iPad'e gitmez; katılımcı
-  listesine yalnızca kullanıcının daveti reddedip reddetmediğine bakmak için bakılır. İptal edilen
-  ve reddedilen etkinlikler gösterilmez. En fazla 3 etkinlik, 48 saat içinde.
-- Son takvim kutucuğu kaldırılınca okunan etkinlikler bellekten silinir.
-- **VPN:** VPN bağlantısında etkinlik başlıkları gönderilmez; yerine `Etkinlik` yazar. Saat, gün ve
-  geri sayım gider (Efe'nin kararı, 2026-12-10). Kural host'ta, bağlantı başına uygulanır.
-- İzin yoksa kutucuk "Takvim izni gerekli" yazar; DeckHost tekrar sormaz (macOS da sormaz),
-  kullanıcı Sistem Ayarları'ndan açar.
+- DeckHost uses EventKit only while a `calendar.next` tile exists; it asks for the permission
+  (`full access`, the only level needed in macOS 14 even for reading only) at that moment. For the
+  hardened runtime there is the `com.apple.security.personal-information.calendars` entitlement. It
+  only reads and writes nothing; it reads every 5 minutes and when Calendar changes.
+- From events, only the title (control and line separator characters are dropped, at most 60
+  characters and 240 Unicode scalars), start, end, the all-day flag and the calendar color (the
+  nearest of five fixed colors) are taken. Location, notes, URL and calendar name are not read and
+  do not go to the iPad; the attendee list is looked at only to check whether the user declined the
+  invitation. Cancelled and declined events are not shown. At most 3 events, within 48 hours.
+- When the last calendar tile is removed, the events that were read are deleted from memory.
+- **VPN:** on a VPN connection, event titles are not sent; "Event" is written instead. The time,
+  day and countdown are sent (Efe's decision, 2026-12-10). The rule is applied on the host, per
+  connection.
+- If the permission is missing, the tile says "Calendar permission needed"; DeckHost does not ask
+  again (macOS does not either), and the user turns it on in System Settings.
 
-### 5.10 Otomatik sayfa ve gece saati
+### 5.10 Automatic Pages and night clock
 
-- Kurallar (`autoPages`) yalnızca Mac'teki yapılandırmadadır (K2) ve yalnızca bir bağlantının
-  gösterdiği sayfayı değiştirir; hiçbir eylem çalıştırmaz. iPad yalnızca kaydırma ve sayfa
-  noktalarıyla `page.request` gönderebilir; o da eylem değildir ve host karar verir (K1). "Bu
-  sayfada kal" (`pin`) yalnızca o bağlantı için otomatik geçişleri durdurur; kurallar Mac'te kalır. İçe aktarılan yapılandırmanın kuralları da yalnızca sayfa değiştirebildiği için kapatılmaz.
-- `app.front` için DeckHost öndeki uygulamanın paket kimliğini `NSWorkspace`'ten okur (ek izin
-  gerekmez); bu kimlik iPad'e gönderilmez, günlüğe yazılmaz.
-- Gece saati iPad'de yereldir, Mac'e bir şey göndermez. Bir izin sorusu kartı açıkken gösterilmez,
-  böylece soru saatin altında kalmaz.
+- The rules (`autoPages`) are only in the configuration on the Mac (K2) and only change the page
+  that a connection shows; they run no action. The iPad can only send `page.request` with swipes
+  and page dots; that is not an action either and the host decides (K1). "Stay on This Page"
+  (`pin`) stops automatic transitions only for that connection; the rules stay on the Mac. The
+  rules of an imported configuration are not disabled either, because they can only change pages.
+- For `app.front`, DeckHost reads the bundle id of the frontmost app from `NSWorkspace` (no extra
+  permission needed); this id is not sent to the iPad and is not written to the log.
+- The night clock is local on the iPad and sends nothing to the Mac. It is not shown while a
+  permission prompt card is open, so that the prompt does not stay under the clock.
 
-### 5.11 İtilen değerler (webhook)
+### 5.11 Pushed Values (webhook)
 
-`push` kutucuğu (protocol.md 7.6) Mac'teki bir betiğin, Kestirmeler'in ya da başka bir yerel
-aracın gönderdiği kısa bir değeri gösterir (ör. derleme durumu, kahve makinesi, kuyruk uzunluğu).
-Aşama C, 2026-12-11.
+The `push` tile (protocol.md 7.6) shows a short value sent by a script on the Mac, by Shortcuts or
+by another local tool (for example build status, coffee machine, queue length). Phase C,
+2026-12-11.
 
-- Uç, token/dk alıcısıyla aynı yerel dinleyicidir (5.3): `127.0.0.1:4318`, yalnızca bu Mac.
-  Başka makine, iPad ya da VPN ulaşamaz. Yerel ağa ya da internete açan bir ayar yoktur; gerekirse
-  ayrı tasarım ister.
-- Yalnızca `POST /v1/push/<ad>`; 5.3'teki başlık, `Host` (DNS rebinding), bağlantı ve süre
-  kuralları aynen geçerlidir. Gövde en fazla 4 KiB, `Content-Type: application/json`.
-- Kimlik doğrulama: `Authorization: Bearer <token>` zorunludur. Token 32 rastgele bayttır
-  (`SecRandomCopyBytes`, base64url), ilk kullanımda
-  `~/Library/Application Support/deckOS/push-auth` dosyasına (0600, klasör 0700) hazır başlık satırı
-  olarak (`Authorization: Bearer …`) yazılır; böylece `curl -H @dosya` token'ı komut satırına
-  (`ps`) koymaz. Menüdeki "İtme örneğini kopyala" bir `curl` örneğini panoya koyar, "Token'ı
-  yenile" yenisini yazar. Karşılaştırma sabit sürelidir. Denetim sırası: yöntem/yol/başlıklar, sonra
-  token (yanlışsa 401), sonra ad (404); token'sız biri hangi adların tanımlı olduğunu öğrenemez. 5.3'teki ölçüm uçları token istemez (onlar
-  yalnızca sayı bozabilir). Token, bir web sayfasının ya da aynı Mac'teki rastgele bir sürecin
-  kutucuğu sahte durumla doldurmasını zorlaştırır; aynı kullanıcının dosyayı okuyabilen süreçleri
-  kapsam dışıdır (bölüm 2).
-- `<ad>` yalnızca küçük harf, rakam ve `-`, 1-32 karakter; yapılandırmada bir `push` kutucuğu o adı
-  göstermiyorsa 404 döner ve değer saklanmaz. Böylece bellekteki ad sayısı kutucuk sayısıyla sınırlıdır.
-- Gövde güvenilmez girdidir: `PushValue.parse` yalnızca tipli alanları alır: `text` (en fazla 48
-  karakter), `detail` (en fazla 48), `value` (0-1, sonlu), `tint` (protocol.md 7.6'daki sabit renkler),
-  `ttl` (saniye, 1-86 400). Kontrol karakterleri atılır, fazlası kırpılır, tip tutmayan alan atılır;
-  bilinmeyen alan yok sayılır. Gövde bir JSON nesnesi olmalıdır; `{}` (ya da alanların hepsi atılmışsa) değeri siler.
-- Değer yalnızca gösterilir: hiçbir eylemi tetiklemez, hiçbir komuta ya da URL'ye girmez (K3).
-  Kutucuğun kendi `action`'ı varsa o, değerden bağımsız normal tuştur.
-- Yalnızca bellektedir; DeckHost yeniden başlayınca silinir. `ttl` yoksa değer bir sonraki itmeye
-  ya da yeniden başlamaya kadar durur; `ttl` dolunca silinir ve kutucuk
-  "Veri yok" der. Ad başına saniyede en fazla 10 güncelleme kabul edilir (fazlası 429).
-- iPad'e yalnızca `text`, `detail`, `value`, `tint` gider; VPN üzerinden de gider. Gizli değer
-  itmek isteyen kullanıcı `push` kutucuğuna `"vpn": "hide"` yazar (alan yalnızca `push`'ta geçerlidir): o zaman VPN bağlantısında kutucuk
-  yalnızca başlığı ve "Gizli" yazısını gösterir (5.9 gibi bağlantı başına).
+- The endpoint is the same local listener as the tokens/min receiver (5.3): `127.0.0.1:4318`, this
+  Mac only. No other machine, iPad or VPN can reach it. There is no setting that opens it to the
+  local network or the internet; if needed, it requires a separate design.
+- Only `POST /v1/push/<name>`; the header, `Host` (DNS rebinding), connection and time rules in 5.3
+  apply as they are. The body is at most 4 KiB, `Content-Type: application/json`.
+- Authentication: `Authorization: Bearer <token>` is required. The token is 32 random bytes
+  (`SecRandomCopyBytes`, base64url); on first use it is written to the file
+  `~/Library/Application Support/deckOS/push-auth` (0600, folder 0700) as a ready header line
+  (`Authorization: Bearer …`); this way `curl -H @file` does not put the token on the command line
+  (`ps`). "Copy Push Example" in the menu puts a `curl` example on the clipboard, "Renew Token"
+  writes a new one. The comparison is constant-time. Check order: method/path/headers, then the
+  token (401 if wrong), then the name (404); someone without the token cannot learn which names are
+  defined. The measurement endpoints in 5.3 do not need a token (they can only corrupt a number).
+  The token makes it harder for a web page or a random process on the same Mac to fill the tile
+  with a fake state; processes of the same user that can read the file are out of scope (section
+  2).
+- `<name>` is only lowercase letters, digits and `-`, 1-32 characters; if no `push` tile in the
+  configuration shows that name, 404 is returned and the value is not stored. This way the number
+  of names in memory is limited by the number of tiles.
+- The body is untrusted input: `PushValue.parse` takes only typed fields: `text` (at most 48
+  characters), `detail` (at most 48), `value` (0-1, finite), `tint` (the fixed colors in protocol.md
+  7.6), `ttl` (seconds, 1-86,400). Control characters are dropped, the excess is trimmed, a field of
+  the wrong type is dropped; an unknown field is ignored. The body must be a JSON object; `{}` (or
+  all fields dropped) deletes the value.
+- The value is only displayed: it triggers no action and does not enter any command or URL (K3).
+  If the tile has its own `action`, that is a normal key, independent of the value.
+- It is in memory only; it is deleted when DeckHost restarts. If there is no `ttl`, the value stays
+  until the next push or restart; when `ttl` runs out it is deleted and the tile says "No data". At
+  most 10 updates per second are accepted per name (more get 429).
+- To the iPad go only `text`, `detail`, `value`, `tint`; it also goes over VPN. A user who wants to
+  push a secret value writes `"vpn": "hide"` on the `push` tile (the field is valid only on
+  `push`): then on a VPN connection the tile shows only its title and the text "Hidden" (per
+  connection, like 5.9).
 
 ### 5.12 OBS Studio
 
-`obs.*` eylemleri (config.md) OBS'in kendi WebSocket sunucusunu (obs-websocket 5.x, OBS 28+ ile
-gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
+The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.x, shipped with OBS
+28+). DeckHost is the client; no new listener is opened.
 
-- Bağlantı yalnızca `ws://127.0.0.1:<port>`'a (varsayılan 4455, `settings.obsPort`, 1024-65535).
-  Başka bir makinedeki OBS desteklenmez: obs-websocket TLS sunmaz, parola ağda açık olmasa da
-  oturum şifresizdir.
-- Parola (OBS'te "WebSocket sunucu ayarları") Mac menüsündeki "OBS parolasını gir…" ile alınır ve
-  host anahtarı gibi veri koruma Keychain'inde (`kSecUseDataProtectionKeychain`, aynı erişim grubu,
-  genel parola, servis `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; bölüm 4.1)
-  saklanır; yetkisiz derlemede giriş Keychain'i kullanılır; config.json'a, günlüğe ya da iPad'e gitmez. Kimlik doğrulama obs-websocket'in
-  meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
-  üzerinden gitmez. Hesap DeckCore'da (`OBSProtocol.authResponse`), obs-websocket belgesindeki örnekle test edilir.
-- Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
-  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetCurrentProgramScene`,
-  `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
-  Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
-  `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
-- OBS'te kimlik doğrulama kapalıysa (`Hello`'da `authentication` yok) DeckHost yine bağlanır, ama
-  menü "OBS parolası kapalı" uyarısı gösterir: o durumda Mac'teki her süreç zaten OBS'i yönetebilir.
-- OBS kapalıyken 4455'i başka bir süreç tutabilir ve tek bir meydan okuma yanıtı alabilir; yanıt
-  parolanın tuzlu özetidir, çevrimdışı denemeye açıktır. Etki OBS'i yönetmekle sınırlı olduğu için
-  kabul edildi (T12); menü güçlü bir parola önerir. İçe aktarılan bir yapılandırmanın `obsPort`'u
-  da aynı riski taşır (yalnızca `127.0.0.1`, parola özeti); aynı kabul geçerlidir.
-- Yapılandırmadaki sahne ve giriş adları 1-256 bayt, kontrol karakteri yok (`OBSProtocol.isValidName`); tutmayan
-  yapılandırma yüklenmez.
-- OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
-  bilinmeyen op ve olay yok sayılır. Sahne adları yalnızca yapılandırmadakiyle karşılaştırılır;
-  iPad'e OBS'ten metin gitmez, yalnızca tuşun açık/kapalı durumu (`active`) ve rozeti.
-- OBS kapalıysa tuşlar "OBS kapalı" rozetiyle devre dışıdır; DeckHost, yapılandırmada bir `obs.*`
-  eylemi olduğu sürece 5 s arayla yeniden dener; yoksa bağlanmaz.
-  Parola yanlışsa menü bunu yazar, yeniden denemez (OBS'i kilitlememek için) ve tuşlar "Parola"
-  rozeti gösterir.
-- Yayını durdurmak geri alınamaz sayılmaz (yeniden başlatılabilir); `confirmOnMac` varsayılan
-  kapalıdır, kullanıcı tuş başına açabilir (K8). VPN üzerinden de çalışır (tipli eylem, bölüm 9).
+- The connection is only to `ws://127.0.0.1:<port>` (default 4455, `settings.obsPort`,
+  1024-65535). OBS on another machine is not supported: obs-websocket does not offer TLS, and even
+  if the password is not exposed on the network, the session is unencrypted.
+- The password (in OBS under "WebSocket server settings") is taken with "Enter OBS Password…" in
+  the Mac menu and, like the host key, is stored in the data protection Keychain
+  (`kSecUseDataProtectionKeychain`, the same access group, generic password, service
+  `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; section 4.1); in an unentitled build the
+  login Keychain is used; it does not go to config.json, the log or the iPad. Authentication is
+  obs-websocket's challenge (`base64(sha256(base64(sha256(password + salt)) + challenge))`); the
+  password does not go over the wire. The computation is in DeckCore (`OBSProtocol.authResponse`)
+  and is tested with the example in the obs-websocket documentation.
+- The requests sent are a fixed list: `SetCurrentProgramScene`, `ToggleRecord`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`,
+  `GetCurrentProgramScene`, `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`,
+  `GetInputMute`. Scene and input names come from the configuration on the Mac; from the network
+  (from the iPad) only "pressed" comes (K3). OBS's `CallVendorRequest`, script or setting-changing
+  requests are not used.
+- If authentication is off in OBS (no `authentication` in `Hello`), DeckHost still connects, but
+  the menu shows an "OBS password off" warning: in that case every process on the Mac can already
+  control OBS.
+- While OBS is off, another process can hold 4455 and get a single challenge response; the response
+  is a salted digest of the password and is open to offline guessing. This was accepted because the
+  impact is limited to controlling OBS (T12); the menu recommends a strong password. The `obsPort`
+  of an imported configuration carries the same risk (`127.0.0.1` only, password digest); the same
+  acceptance applies.
+- Scene and input names in the configuration are 1-256 bytes with no control characters
+  (`OBSProtocol.isValidName`); a configuration that does not meet this is not loaded.
+- Every message from OBS is untrusted input: 1 MiB limit, typed parsing (`OBSMessage`), unknown ops
+  and events are ignored. Scene names are only compared with those in the configuration; no text
+  from OBS goes to the iPad, only the key's on/off state (`active`) and its badge.
+- If OBS is off, the keys are disabled with an "OBS off" badge; DeckHost retries every 5 s as long
+  as the configuration has an `obs.*` action; if there is none, it does not connect. If the
+  password is wrong, the menu says so, it does not retry (so as not to lock OBS), and the keys show
+  a "Password" badge.
+- Stopping the stream is not considered irreversible (it can be restarted); `confirmOnMac` is off
+  by default and the user can turn it on per key (K8). It also works over VPN (typed action,
+  section 9).
 
-### 5.13 MIDI ve OSC
+### 5.13 MIDI and OSC
 
-DAW, ışık ve video yazılımlarını sürmek için iki çıkış. İkisi de yalnızca gönderir; deckOS MIDI ya
-da OSC dinlemez.
+Two outputs for driving DAW, lighting and video software. Both only send; deckOS does not listen
+for MIDI or OSC.
 
-- **MIDI:** DeckHost, CoreMIDI'de "deckOS" adlı bir sanal kaynak açar (yalnızca yapılandırmada bir
-  `midi.*` eylemi varsa). Ağ yoktur (Ağ MIDI oturumları macOS'un Audio MIDI Setup'ındadır, deckOS
-  açmaz). Kanal, nota, kontrol numarası Mac'teki yapılandırmadadır; ağdan gelen tek değer
-  fader/döner sayısıdır, 0...1'e kırpılıp 0-127 tamsayıya çevrilir (K3). Basılı nota tuşu koparsa
-  ya da iptal edilirse nota kapatılır (K7, takılı nota olmaz).
-- **OSC:** UDP ile, OSC 1.0 biçiminde tek mesaj. Hedef yapılandırmadadır ve yalnızca IP adresi
-  olarak yazılır (ad çözülmez, IPv6 bölge `%en0` yok); yalnızca loopback, özel IPv4 (`10/8`,
-  `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) ve IPv6 ULA (`fc00::/7`) kabul edilir.
-  VPN aralıkları (`100.64/10`, `fd7a:115c:a1e0::/48`, bölüm 7) ULA içinde olsa da reddedilir;
-  IPv4-mapped IPv6 IPv4 sayılır. Başkası yapılandırmayı geçersiz kılar (`OSC.isAllowedHost`, DeckHost göndermeden önce
-  yeniden denetler). Böylece içe
-  aktarılan bir yapılandırma internete paket yollatamaz. Özel bir aralık (ör. `10/8`) kullanıcının
-  ağına göre bir iş ya da VPN ağına yönlenebilir; bu, Mac'te yazılmış bir hedef olduğu için kabul
-  edildi. Port
-  1024-65535. Adres `/` ile başlar, yalnızca yazdırılabilir ASCII, OSC'nin özel karakterleri
-  (`#*,?[]{}` ve boşluk) olmadan, en fazla 128 bayt.
-- OSC argümanları yapılandırmadaki sabit, tipli değerlerdir (`i`, `f`, `s` en fazla 128 bayt ve
-  NUL/kontrol karakteri yok, `T`/`F`; en fazla 8 argüman);
-  fader ve döner yalnızca tek bir `f` (0...1, ya da `min`-`max` aralığına doğrusal) ekler. Paket en
-  fazla 1 KiB; kontrol başına saniyede 30 paket (fader sınırı, protocol.md 2).
-- Yanıt beklenmez, gelen UDP okunmaz. Hedefe yol yoksa (UDP akışı bekliyor ya da kapandı) basış tuşta "action_failed" olur ve akış
-  sonraki basışta yeniden kurulur; kayıp datagram fark edilmez.
+- **MIDI:** DeckHost opens a virtual source named "deckOS" in CoreMIDI (only if the configuration
+  has a `midi.*` action). There is no network (network MIDI sessions are in macOS's Audio MIDI
+  Setup; deckOS does not open them). Channel, note and control number are in the configuration on
+  the Mac; the only value from the network is the fader/rotary number, clamped to 0...1 and
+  converted to a 0-127 integer (K3). If a held note key disconnects or is cancelled, the note is
+  closed (K7, no stuck notes).
+- **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
+  written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
+  private IPv4 (`10/8`, `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) and IPv6 ULA
+  (`fc00::/7`) are accepted. VPN ranges (`100.64/10`, `fd7a:115c:a1e0::/48`, section 7) are rejected
+  even though they are inside ULA; IPv4-mapped IPv6 counts as IPv4. Anything else makes the
+  configuration invalid (`OSC.isAllowedHost`; DeckHost checks again before sending). This way an
+  imported configuration cannot make the Mac send packets to the internet. A private range (for
+  example `10/8`) may be routed to a workplace or VPN network, depending on the user's network;
+  this was accepted because the target is written on the Mac. The port is 1024-65535. The address
+  starts with `/`, is only printable ASCII, without OSC's special characters (`#*,?[]{}` and
+  space), at most 128 bytes.
+- OSC arguments are fixed, typed values in the configuration (`i`, `f`, `s` at most 128 bytes and no
+  NUL/control characters, `T`/`F`; at most 8 arguments); a fader and rotary add only a single `f`
+  (0...1, or linear into a `min`-`max` range). A packet is at most 1 KiB; 30 packets per second per
+  control (the fader limit, protocol.md 2).
+- No reply is awaited and incoming UDP is not read. If there is no route to the target (the UDP flow
+  is waiting or has closed), the press becomes "action_failed" on the key and the flow is set up
+  again on the next press; a lost datagram is not noticed.
 
-### 5.14 HomeKit (DeckHome yardımcısı)
+### 5.14 HomeKit (DeckHome helper)
 
-HomeKit macOS'ta yalnızca Mac Catalyst uygulamalarına açıktır. DeckHost bir AppKit uygulaması
-olduğu için aksesuarlara "DeckHome" adlı küçük bir Catalyst yardımcısı üzerinden erişir; mimari
-Mixr'la (bölüm 8) aynıdır.
+On macOS, HomeKit is open only to Mac Catalyst apps. Because DeckHost is an AppKit app, it reaches
+accessories through a small Catalyst helper named "DeckHome"; the architecture is the same as
+Mixr's (section 8).
 
-- **İmza:** Apple, HomeKit yetkisini Mac Catalyst için Developer ID profillerine vermez (yalnızca
-  App Store ve geliştirme). DeckHome bu yüzden takımın geliştirme profiliyle, profile kayıtlı bu
-  Mac için imzalanır (DeckRemote gibi, bölüm 14); `scripts/install-home.sh` kurar. Profil 1 yılda
-  biter; betik 30 günden az kaldıysa uyarır. DeckHost'un Developer ID imzası değişmez.
-- **Görünüm ve açılış:** DeckHome Dock'ta görünmez (`LSUIElement`), penceresi yoktur; ilk açılışta
-  macOS'un Ev izni sorusunu (`NSHomeKitUsageDescription`) gösterir. Notarize edilen DeckHost'un içine
-  geliştirme imzalı kod konamayacağı için ayrı bir uygulamadır (`/Applications/DeckHome.app`): kendini
-  `SMAppService.mainApp` ile giriş öğesi yapar; DeckHost da yapılandırmada `home.*` eylemi varken
-  DeckHome çalışmıyorsa onu `NSWorkspace` ile açar.
-- **App Sandbox kapalıdır:** soket `~/Library/Application Support/deckOS/home/`'da durur ve DeckHost
-  (sandbox'sız) ona bağlanır. HomeKit dışında yetki istenmez.
-- **Uygulanabilirlik (ilk HomeKit PR'ında doğrulanır):** iOS'ta HomeKit yalnızca öndeki
-  uygulamaya hizmet eder. Penceresiz `LSUIElement` Catalyst uygulamasının özellik yazıp
-  okuyabildiği önce küçük bir denemeyle Efe'nin Mac'inde sınanır. Olmazsa DeckHome menü
-  çubuğunda küçük bir simgeyle görünür kalır ve bu bölüm güncellenir.
-- **Yerel API:** DeckHome sunucudur, DeckHost istemcidir. Unix soketi
-  `~/Library/Application Support/deckOS/home/control.sock` (klasör 0700, soket 0600); bölüm 8'deki
-  `getpeereid` uid denetimi, `lstat` sahiplik denetimi, satır 64 KiB, en fazla 4 istemci, ölü soket
-  kuralları aynen geçerlidir. Ağ portu yoktur. Mesajlar protocol.md 12'dedir.
-- **İmza denetimi:** DeckHome fiziksel cihazları yönettiği için bölüm 8'deki "aynı kullanıcı kapsam
-  dışı" gerekçesine (Mixr yalnızca ses değiştirir) yaslanmaz: uid denetimine ek olarak karşı sürecin
-  denetim jetonunu (`LOCAL_PEERTOKEN`) okur ve `SecCodeCopyGuestWithAttributes` ile karşının
-  takımın imzasını taşıyan DeckHost (`com.efegunay.deckos.host`, takım kimliği) olduğunu doğrular;
-  tutmazsa bağlantıyı kapatır. Aynı kullanıcının kodu DeckHost'u başka yoldan sürebilir; bu
-  bölüm 2'deki kapsam dışı kuralıdır, denetim yalnızca düz soket bağlantısını kapatır.
-- **Kapsam (v1), izin listesi:** yalnızca ışık, priz, anahtar ve fan hizmetlerinin açık/kapalı
-  (`PowerState`, fanda `Active`) ve ışıkların parlaklık (`Brightness`) özellikleri. Denetim aksesuar
-  değil hizmet başınadır. Listede olmayan her şey (kilit, garaj kapısı, kapı/pencere/perde motoru,
-  güvenlik sistemi, kamera, termostat, vana…) listelenmez, değiştirilemez. Bir sahne (`HMActionSet`)
-  yalnızca **bütün** eylemleri izin listesindeki hizmet türlerine ve özelliklere yazıyorsa listelenir
-  ve çalıştırılır (DeckHome her çalıştırmada yeniden bakar). Sabit liste DeckCore'dadır
-  (`HomeServiceKind`), Linux testleriyle. İzin verilen bir değişikliğin tetiklediği HomeKit
-  otomasyonları (ör. "ışık açılınca kilidi aç") kullanıcının Ev'deki kendi kuralıdır, kapsam dışıdır.
-- Yalnızca Ev uygulamasındaki birincil ev kullanılır.
-- **Kimlikler:** yapılandırma aksesuarı ve sahneyi adıyla yazar (`"Salon lambası"`; 1-64 karakter,
-  kontrol karakteri yok); DeckHost adı DeckHome'un listesinden hizmetin HomeKit UUID'sine çözer. Ad bulunamazsa ya da birden çok eşleşirse
-  tuş "Bulunamadı" rozetiyle devre dışıdır. iPad'e ne UUID ne de ev/oda/aksesuar listesi gider;
-  yalnızca yapılandırmadaki başlık, açık/kapalı (`active`) ve parlaklık (`value`).
-- Ağdan gelen tek değer parlaklık sayısıdır, 0...1'e kırpılıp 0-100 tamsayıya çevrilir (K3).
-  DeckHome isteği HomeKit'e yazmadan önce hizmet türünü izin listesine göre yeniden denetler
-  (DeckHost'a da güvenmez).
-- HomeKit uzaktan erişimi (Ev merkezi) deckOS'tan bağımsızdır; DeckHome yalnızca Mac'in Ev
-  hesabındaki evi görür. VPN üzerinden de çalışır (tipli eylem, bölüm 9). "Mac'te onay iste"
-  varsayılan kapalıdır.
+- **Signing:** Apple does not give the HomeKit entitlement to Developer ID profiles for Mac
+  Catalyst (only App Store and development). So DeckHome is signed with the team's development
+  profile, for this Mac registered in the profile (like DeckRemote, section 14);
+  `scripts/install-home.sh` installs it. The profile expires in 1 year; the script warns if less
+  than 30 days remain. DeckHost's Developer ID signature does not change.
+- **Appearance and launch:** DeckHome does not appear in the Dock (`LSUIElement`) and has no window;
+  on first launch it shows macOS's Home permission prompt (`NSHomeKitUsageDescription`). Because
+  development-signed code cannot be placed inside the notarized DeckHost, it is a separate app
+  (`/Applications/DeckHome.app`): it makes itself a login item with `SMAppService.mainApp`; and when
+  the configuration has a `home.*` action and DeckHome is not running, DeckHost opens it with
+  `NSWorkspace`.
+- **App Sandbox is off:** the socket sits in `~/Library/Application Support/deckOS/home/` and
+  DeckHost (without sandbox) connects to it. No entitlement other than HomeKit is requested.
+- **Feasibility (verified in the first HomeKit PR):** on iOS, HomeKit serves only the foreground
+  app. Whether a windowless `LSUIElement` Catalyst app can write and read characteristics is first
+  tested with a small experiment on Efe's Mac. If it cannot, DeckHome stays visible in the menu bar
+  with a small icon and this section is updated.
+- **Local API:** DeckHome is the server, DeckHost is the client. Unix socket
+  `~/Library/Application Support/deckOS/home/control.sock` (folder 0700, socket 0600); the `getpeereid`
+  uid check, the `lstat` ownership check, the 64 KiB line, at most 4 clients and the dead socket
+  rules in section 8 apply as they are. There is no network port. The messages are in protocol.md
+  12.
+- **Signature check:** because DeckHome controls physical devices, it does not rely on the "same
+  user is out of scope" reasoning of section 8 (Mixr only changes audio): in addition to the uid
+  check, it reads the peer process's audit token (`LOCAL_PEERTOKEN`) and, with
+  `SecCodeCopyGuestWithAttributes`, verifies that the peer is DeckHost
+  (`com.efegunay.deckos.host`, team id) carrying the team's signature; if it does not match, it
+  closes the connection. Code of the same user can drive DeckHost in another way; this is the
+  out-of-scope rule in section 2, and the check only closes a plain socket connection.
+- **Scope (v1), allow list:** only the on/off (`PowerState`, `Active` for fans) of light, outlet,
+  switch and fan services, and the brightness (`Brightness`) characteristic of lights. Control is
+  per service, not per accessory. Everything not on the list (lock, garage door, door/window/curtain
+  motor, security system, camera, thermostat, valve…) is not listed and cannot be changed. A scene
+  (`HMActionSet`) is listed and run only if **all** of its actions write to service types and
+  characteristics on the allow list (DeckHome checks again on every run). The fixed list is in
+  DeckCore (`HomeServiceKind`), with Linux tests. HomeKit automations triggered by an allowed change
+  (for example "unlock the lock when the light turns on") are the user's own rule in Home and are out
+  of scope.
+- Only the primary home in the Home app is used.
+- **Identities:** the configuration writes the accessory and scene by name (`"Living room lamp"`;
+  1-64 characters, no control characters); DeckHost resolves the name from DeckHome's list to the
+  service's HomeKit UUID. If the name is not found or more than one matches, the key is disabled
+  with a "Not found" badge. Neither the UUID nor a home/room/accessory list goes to the iPad; only
+  the title in the configuration, on/off (`active`) and brightness (`value`).
+- The only value from the network is the brightness number, clamped to 0...1 and converted to a
+  0-100 integer (K3). Before writing the request to HomeKit, DeckHome checks the service type again
+  against the allow list (it does not trust DeckHost either).
+- HomeKit remote access (the Home hub) is independent of deckOS; DeckHome sees only the home in the
+  Mac's Home account. It also works over VPN (typed action, section 9). "Ask for confirmation on
+  Mac" is off by default.
 
-### 5.15 Codex kullanım limitleri
+### 5.15 Codex usage limits
 
-`codex.fiveHour` ve `codex.sevenDay` kutucukları (protocol.md 7.6) Codex'in kullanım limitlerini
-Claude'unkiler gibi gösterir.
+The `codex.fiveHour` and `codex.sevenDay` tiles (protocol.md 7.6) show Codex's usage limits like
+Claude's.
 
-- Kaynak yalnızca OpenAI'ın belgeli arayüzüdür: Codex CLI'ın `codex app-server` komutu (stdio
-  üzerinde satır başına bir JSON-RPC mesajı) ve onun `account/rateLimits/read` yöntemi ile
-  `account/rateLimits/updated` bildirimi. Belgesiz yollar (`~/.codex/auth.json`'daki jetonu okuyup
-  ChatGPT'nin iç uç noktasını çağırmak) kullanılmaz: DeckHost Codex'in oturum dosyalarını okumaz,
-  jeton görmez; oturumu ve ağ isteğini Codex kendisi yapar.
-- DeckHost app-server'ı yalnızca yapılandırmada bir `codex.*` kutucuğu varken başlatır, son kutucuk
-  kalkınca durdurur. DeckHost kapanınca app-server stdin'in kapandığını görüp çıkar.
-- Çalıştırılabilir dosya yalnızca sabit yollarda aranır (`CodexAppServer.executableCandidates`:
-  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app);
-  kabuk yok, PATH araması yok, argüman yalnızca `app-server`. Çocuğun PATH'i dosyanın klasörü ve
-  sabit sistem klasörleridir (npm başlatıcısı `node` arar). Bu, kullanıcının kendi kurduğu
-  programdır; ağdan ya da iPad'den gelen hiçbir değer yola, argümana ya da yazılan satıra girmez
-  (K3).
-- DeckHost'un yazdığı satırlar DeckCore'daki sabit metinlerdir: `initialize`, `initialized` ve
-  2 dakikada bir `account/rateLimits/read`. Konuşma (`thread/*`, `turn/*`) başlatılmaz, dosya ya da
-  komut yöntemi çağrılmaz, sunucudan gelen istekler cevaplanmaz. 20 sn içinde `initialize`
-  cevaplanmazsa ya da süreç çıkarsa 30 sn'den 10 dakikaya katlanan bekleyişle yeniden başlatılır.
-- App-server çıktısı güvenilmez girdidir: 256 KiB'tan uzun satır okunmadan atılır, stderr
-  okunmaz. `CodexAppServer.parse` yalnızca `primary`/`secondary` pencerelerinin `usedPercent`
-  (0-100'e sıkıştırılır), `windowDurationMins` (1 dk-31 gün, dışı atılır) ve `resetsAt`
-  (pozitif Unix saniyesi) alanlarını alır; plan, kredi, e-posta gibi alanlar çözülmez bile. Tip
-  tutmayan pencere atılır; `resetsAt` yoksa (API'de isteğe bağlı) pencere kalır, kutucuk yalnızca
-  yüzdeyi gösterir, sıfırlanma ve tempo göstermez. Sahte bir çıktı yalnızca ekrandaki sayıyı bozar.
-- Okuma hata dönerse (çoğunlukla Codex'e ChatGPT ile değil API anahtarıyla girilmiştir) kutucuk
-  "Limit okunamadı" yazar; daha önce limit okunduysa bu yazı üst üste üçüncü hatada çıkar, o
-  zamana kadar son limitler kalır. Codex bulunamazsa "Codex bulunamadı" yazar ve DeckHost 10
-  dakikada bir yeniden bakar. App-server hiç cevap vermeden çıkarsa (ör. `app-server`'ı olmayan
-  eski bir Codex CLI) "Codex başlamadı" yazar.
-- iPad'e yalnızca yüzde, sıfırlanma zamanı ve tempo gider. VPN üzerinden de gider; Claude
-  limitleri gibi gizli sayılmaz.
+- The source is only OpenAI's documented interface: the Codex CLI's `codex app-server` command (one
+  JSON-RPC message per line over stdio) and its `account/rateLimits/read` method and
+  `account/rateLimits/updated` notification. Undocumented paths (reading the token in
+  `~/.codex/auth.json` and calling ChatGPT's internal endpoint) are not used: DeckHost does not read
+  Codex's session files and sees no token; Codex itself does the session and the network request.
+- DeckHost starts the app-server only while the configuration has a `codex.*` tile, and stops it
+  when the last tile is gone. When DeckHost closes, the app-server sees stdin close and exits.
+- The executable is searched for only in fixed paths (`CodexAppServer.executableCandidates`:
+  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app); no
+  shell, no PATH search, the only argument is `app-server`. The child's PATH is the file's folder and
+  fixed system folders (the npm launcher looks for `node`). This is a program the user installed
+  themselves; no value from the network or the iPad enters the path, the argument or the line
+  written (K3).
+- The lines DeckHost writes are fixed texts in DeckCore: `initialize`, `initialized` and
+  `account/rateLimits/read` every 2 minutes. No conversation (`thread/*`, `turn/*`) is started, no
+  file or command method is called, and requests coming from the server are not answered. If
+  `initialize` is not answered within 20 s or the process exits, it is restarted with a wait that
+  doubles from 30 s up to 10 minutes.
+- The app-server output is untrusted input: a line longer than 256 KiB is dropped without being read,
+  and stderr is not read. `CodexAppServer.parse` takes only the `usedPercent` (clamped to 0-100),
+  `windowDurationMins` (1 min-31 days, outside is dropped) and `resetsAt` (positive Unix seconds)
+  fields of the `primary`/`secondary` windows; fields such as plan, credits and email are not even
+  decoded. A window of the wrong type is dropped; if `resetsAt` is missing (optional in the API), the
+  window stays, and the tile shows only the percentage, not the reset or pace. A fake output only
+  corrupts the number on screen.
+- If the reading returns an error (most often Codex was signed in with an API key and not with
+  ChatGPT), the tile says "Can't read limit"; if a limit was read before, this text appears on the
+  third error in a row, and until then the last limits stay. If Codex is not found, it says "Codex
+  not found" and DeckHost looks again every 10 minutes. If the app-server exits without ever
+  answering (for example an old Codex CLI without `app-server`), it says "Codex did not start".
+- Only the percentage, reset time and pace go to the iPad. It also goes over VPN; like the Claude
+  limits, it is not considered secret.
 
-### 5.16 iPad'den Claude'a sabit cevap (Claude Code channels)
+### 5.16 Fixed reply from the iPad to Claude (Claude Code channels)
 
-iPad'de bir tuşa basınca Mac'te açık bir Claude Code oturumuna kısa, sabit bir mesaj gider
-("Devam et", "Testleri çalıştır" gibi). Etkisi o oturuma istem yazmakla aynıdır: Claude araç
-kullanabilir. Bu yüzden izin soruları (5.5) kadar hassastır. Tasarım Efe'nin 2026-12-11 kararıyla
-Claude Code channels üzerine kuruludur; merge öncesi Codex incelemesi Efe'ye sorulur. Serbest
-metin bu bölümün dışındadır; gelirse K1'i değiştirir, ayrı tasarım ister.
+Pressing a key on the iPad sends a short, fixed message to a Claude Code session open on the Mac
+(such as "Continue", "Run the tests"). The effect is the same as typing a prompt into that session:
+Claude can use tools. So it is as sensitive as permission prompts (5.5). The design is built on
+Claude Code channels by Efe's decision of 2026-12-11; whether to get a Codex review before merge is
+asked of Efe. Free text is outside this section; if it comes, it changes K1 and needs a separate
+design.
 
-**Kaynak: belgeli channels arayüzü.** Claude Code "channels" (araştırma önizlemesi), stdio MCP
-sunucusunun çalışan oturuma `notifications/claude/channel` ile mesaj itmesidir. Claude mesajı
-`<channel source="deckos">` etiketiyle görür. Kendi kanalımız izin listesinde olmadığı için
-oturum `claude --dangerously-load-development-channels server:deckos` ile başlar; Claude Code
-açılışta bir onay sorar. Yalnızca etkileşimli oturumlar: `-p` ile bayrak yok sayılır. Pro, Max
-ve Ultra planlarında `channelsEnabled` gerekmez; Team/Enterprise'da yönetici açar. Önizleme
-olduğu için bayrak ya da sözleşme değişebilir; o zaman yalnızca bu özellik çalışmaz. Terminale
-tuş basma, Erişilebilirlik ile yazma, konuşma dosyasına yazma kullanılmaz.
+**Source: the documented channels interface.** Claude Code "channels" (research preview) is a stdio
+MCP server pushing a message to a running session with `notifications/claude/channel`. Claude sees
+the message with the `<channel source="deckos">` tag. Because our own channel is not on the allow
+list, the session starts with `claude --dangerously-load-development-channels server:deckos`;
+Claude Code asks for a confirmation at startup. Interactive sessions only: with `-p` the flag is
+ignored. On Pro, Max and Ultra plans `channelsEnabled` is not needed; on Team/Enterprise an admin
+turns it on. Because it is a preview, the flag or the contract may change; then only this feature
+stops working. Typing keys into the terminal, typing with Accessibility, and writing to the
+conversation file are not used.
 
-**Kanal yardımcısı.** Kanal sunucusu ayrı bir program değil, DeckHost'un kendisidir:
-`DeckHost.app/Contents/MacOS/DeckHost --claude-channel` uygulama arayüzü açmadan yalnızca kanal
-olarak çalışır (Node ya da Bun gerekmez).
+**Channel helper.** The channel server is not a separate program but DeckHost itself:
+`DeckHost.app/Contents/MacOS/DeckHost --claude-channel` runs only as a channel, without opening the
+app UI (no Node or Bun is needed).
 
-- MCP `initialize`'da yalnızca `experimental["claude/channel"]: {}` bildirir. Araç (`tools`)
-  sunmaz: Claude geri yazamaz, iPad'e metin gelmez. `claude/channel/permission` bildirmez: izinler
-  5.5'teki hook ile, kendi kurallarıyla kalır; kanal izin vermez, izin sorusunu ya da Claude'un
-  sorusunu (`AskUserQuestion`) cevaplamaz.
-- `instructions` sabit metindir: mesajın kullanıcının iPad'den gönderdiği, Mac'te önceden tanımlı
-  kısa bir cevap olduğunu söyler. Mesaj `content` olarak, `meta` olmadan itilir.
-- Yardımcı DeckHost'a `~/Library/Application Support/deckOS/run/channel.sock` (klasör 0700, soket
-  0600) üzerinden bağlanır. Bağlanmadan önce klasörün ve soketin kendi kullanıcısına ait
-  olduğunu, sembolik bağ olmadığını ve soketin gerçekten soket olduğunu denetler; bağlanınca
-  karşı tarafın kullanıcı kimliğini (`getpeereid`) kendi kimliğiyle karşılaştırır. Eski soket ve
-  104 baytlık `sun_path` kuralı 5.5'tekiyle aynıdır.
-- DeckHost bağlanan sürecin kullanıcı kimliğini (`LOCAL_PEERCRED`) denetler, süreç kimliğini
-  kendisi okur (`LOCAL_PEERPID`); yardımcının beyanına güvenmez. Sürecin çalıştırılabilir dosyası
-  (`proc_pidpath`) DeckHost'un kendi dosyası değilse bağlantıyı kapatır. Yardımcının üst süreci
-  (`proc_pidinfo`) Claude Code oturumudur; DeckHost o sürecin çalışma klasörünün son bileşenini
-  (kontrol karakterleri atılır, en fazla 32 karakter, 5.4 gibi) yalnızca tuşta göstermek için
-  okur. Yardımcı hiçbir şey beyan etmez.
-- Çerçeve: satır başına bir JSON, en fazla 4 KiB. DeckHost yalnızca `{"text": "..."}` gönderir;
-  yardımcı metni aynı kuralla (aşağıda) yeniden denetler, tutmazsa atar. Aynı anda en fazla 16
-  yardımcı; 17. bağlantı hemen kapatılır. Yardımcıdan gelen her bayt bağlantıyı kapatır
-  (yardımcı hiçbir şey göndermez). Aynı Claude Code sürecinden ikinci yardımcı gelirse ikisi de
-  hedef olamaz.
-- DeckHost kapalıysa yardımcı 5 sn'de bir yeniden bağlanmayı dener; stdin kapanınca (Claude Code
-  çıktı) kendisi de çıkar. `install-host.sh` güncellerken yalnızca menü uygulamasını kapatır:
-  adı DeckHost olan ve komut satırı `.../Contents/MacOS/DeckHost --claude-channel` olmayan
-  süreç kimliklerine sinyal gönderir. Açık oturumların yardımcıları kapatılmaz; 5 sn'lik
-  döngüyle yeni kopyaya bağlanmaları beklenir (Mac'te doğrulanacak). Yardımcı ağ dinlemez,
-  DeckHost'tan başka yerden metin almaz.
-- DeckHost kapalıyken soket yolunu aynı kullanıcının başka bir süreci tutup yardımcıya metin
-  verebilir. Aynı kullanıcının süreçleri `~/.claude` ayarlarını zaten değiştirebildiği için bu
-  tehdit modelinin dışındadır (bölüm 2); başka kullanıcı `run/` klasörüne yazamaz ve uid
-  denetiminden geçemez.
+- In MCP `initialize` it declares only `experimental["claude/channel"]: {}`. It offers no tools
+  (`tools`): Claude cannot write back, and no text comes to the iPad. It does not declare
+  `claude/channel/permission`: permissions stay with the hook in 5.5, with its own rules; the
+  channel does not grant permission and does not answer a permission prompt or Claude's question
+  (`AskUserQuestion`).
+- `instructions` is a fixed text: it says the message is a short reply that the user sent from the
+  iPad and that was defined in advance on the Mac. The message is pushed as `content`, without
+  `meta`.
+- The helper connects to DeckHost over `~/Library/Application Support/deckOS/run/channel.sock`
+  (folder 0700, socket 0600). Before connecting, it checks that the folder and the socket belong to
+  its own user, are not a symbolic link, and that the socket really is a socket; once connected, it
+  compares the peer's user id (`getpeereid`) with its own. The stale socket rule and the 104-byte
+  `sun_path` rule are the same as in 5.5.
+- DeckHost checks the user id of the connecting process (`LOCAL_PEERCRED`) and reads the process id
+  itself (`LOCAL_PEERPID`); it does not trust the helper's claim. If the process's executable
+  (`proc_pidpath`) is not DeckHost's own file, it closes the connection. The helper's parent process
+  (`proc_pidinfo`) is the Claude Code session; DeckHost reads the last component of that process's
+  working folder (control characters dropped, at most 32 characters, as in 5.4) only to show it on
+  the key. The helper declares nothing.
+- Frame: one JSON per line, at most 4 KiB. DeckHost sends only `{"text": "..."}`; the helper checks
+  the text again with the same rule (below) and drops it if it does not hold. At most 16 helpers at
+  the same time; the 17th connection is closed at once. Any byte coming from the helper closes the
+  connection (the helper sends nothing). If a second helper comes from the same Claude Code process,
+  neither can be the target.
+- If DeckHost is closed, the helper tries to reconnect every 5 s; when stdin closes (Claude Code
+  exited), it exits too. When `install-host.sh` updates, it closes only the menu bar app: it signals
+  the process ids named DeckHost whose command line is not `.../Contents/MacOS/DeckHost --claude-channel`.
+  The helpers of open sessions are not closed; they are expected to connect to the new copy through the
+  5 s loop (to be verified on the Mac). The helper listens on no network and takes text from nowhere
+  but DeckHost.
+- While DeckHost is closed, another process of the same user can hold the socket path and give the
+  helper text. Because processes of the same user can already change the `~/.claude` settings, this
+  is outside the threat model (section 2); another user cannot write to the `run/` folder and cannot
+  pass the uid check.
 
-**Kurulum.** Paneldeki "Claude'a cevaplara izin ver" satırının "Kur…" düğmesi panoya iki satır
-koyar (köprünün `settings.json` JSON'una karışmasın diye ayrı düğme, 5.2, 5.4): `claude mcp add --scope user deckos -- <DeckHost yolu>
---claude-channel` ve `alias claude-deck='claude --dangerously-load-development-channels
-server:deckos'`. `~/.claude.json`'ı ve kabuk dosyalarını DeckHost değiştirmez. Ayrı takma ad
-bilerek seçildi: bayrak her `claude` çağrısına eklenmez.
+**Setup.** The "Set Up…" button on the "Allow Replies to Claude" row in the panel puts two lines on
+the clipboard (a separate button so that the bridge does not get mixed into the `settings.json`
+JSON, 5.2, 5.4): `claude mcp add --scope user deckos -- <DeckHost path>
+--claude-channel` and `alias claude-deck='claude --dangerously-load-development-channels
+server:deckos'`. DeckHost does not change `~/.claude.json` or shell files. A separate alias was
+chosen on purpose: the flag is not added to every `claude` call.
 
-**Eylem: `claude.reply`.** Cevap metni yalnızca Mac'teki yapılandırmadadır (K2):
-`{ "type": "claude.reply", "text": "Devam et" }`. iPad yalnızca tuşa basıldığını bildirir
-(`input`); K1 değişmez, yeni mesaj yoktur. Metin ağdan değer almaz (K3).
+**Action: `claude.reply`.** The reply text is only in the configuration on the Mac (K2):
+`{ "type": "claude.reply", "text": "Continue" }`. The iPad only reports that the key was pressed
+(`input`); K1 does not change, there is no new message. The text takes no value from the network
+(K3).
 
-- **Metin kuralı** (yapılandırma yüklenirken ve yardımcıda): 1-500 Unicode skaleri, en fazla 6
-  satır. Yalnızca harf (L), rakam (N), noktalama (P), simge (S), U+0020 boşluk ve satır sonu
-  (U+000A). Biçim karakterleri (Cf; sıfır genişlikli, bidi, etiket karakterleri U+E0000-E007F),
-  değişken seçiciler, birleşik işaretler (M), diğer boşluklar, özel kullanım ve atanmamış
-  karakterler reddedilir; ayrıca Unicode'un `Default_Ignorable_Code_Point` karakterleri ve boş
-  görünen U+115F, U+1160, U+3164, U+FFA0, U+2800, U+1D159 da reddedilir. Böylece görünmeyen ek
-  metin taşınamaz. Türkçe harfler (L) serbesttir; renkli emoji (U+FE0F, U+200D içerir) yüklenmez.
-- **Genel anahtar:** `settings.claudeReplies` (varsayılan kapalı, menüde anahtar). Kapalıyken
-  her `claude.reply` ve `claude.target` basışı `action_failed` döner. İçe aktarılan
-  yapılandırmada bu ayar kapalı gelir (5.5'teki `claudeApprovals` gibi).
-- **İçe aktarılan** yapılandırmadaki `claude.reply` eylemleri betikler gibi kapalı gelir (K4):
-  Mac'te metnin tamamıyla listelenir, kullanıcı tek tek açar.
-- **Hangi cihaz:** yalnızca Mac'te işaretli cihazlar. 5.5'teki işaret genişler ve adı "Claude'a
-  cevap verebilir" olur: tek işaret hem izin sorularını hem sabit cevapları kapsar. Aşağıdaki
-  cihaz ve VPN kuralları `claude.target` için de geçerlidir: işaretsiz ya da VPN'den bağlı cihaz
-  hedefi değiştiremez. İşaretsiz cihazdan basış `action_failed` döner. Tuş durumu bütün bağlantılara
-  aynıdır (protocol.md 8); cihaza göre soluklaştırma yoktur.
-- **VPN:** VPN üzerinden gelen bağlantıda `action_failed` (5.5 ile aynı); v1'de açan ayar yok.
-- **Hedef oturum host'ta seçilir**, iPad'den gelmez. Adaylar yalnızca bağlı yardımcılardır; hook
-  verisi (5.4) hedef seçmede kullanılmaz, çünkü 4318'e başka kullanıcı da yazabilir. Varsayılan
-  hedef en son bağlanan yardımcının oturumudur. Birden çok oturum varsa `claude.target`
-  eylemi (`{ "type": "claude.target" }`, iPad'den yalnızca basma) hedefi sıradaki oturuma
-  geçirir; seçim host'ta tutulur, bütün cihazlar aynı hedefi görür. Hedef oturum kapanınca
-  hedef en son bağlanana döner. DeckHost yeniden başlayınca yardımcılar yeniden bağlanır ve
-  varsayılan hedef rastgele olabilir; tuş hedefi gösterdiği ve basış gösterilene gittiği için
-  yanlış oturuma gitmez.
-- **Gördüğün hedefe gider:** tuşun `subtitle`'ı hedefi gösterir (`→ deckOS`; klasör adı aynı olan
-  iki oturumda `→ deckOS (2)`), hedef yoksa `Açık oturum yok` ve `enabled: false`. Host her
-  bağlantıya en son gönderdiği hedefi tutar; basış anında hedef değişmişse gönderilmez,
-  `action_failed` döner ve yeni hedef gider.
-- **Zamanlama:** channels teslim onayı vermez; başarı "yardımcı yazdı" demektir. Claude çalışıyorsa
-  ya da bir izin sorusunda bekliyorsa mesaj Claude Code'da sıraya girer ve tur bitince yeni bir
-  talimat olarak okunur; izin sorusunu cevaplamaz. Bu sırayı deckOS değil Claude Code tutar;
-  deckOS'un kendisi basışı biriktirmez (K7). Tuşun `note`'u bunu söyler: "Claude meşgulse tur
-  bitince okur".
-- **Hız:** oturum başına 3 sn'de en fazla bir cevap; arada gelen basış yok sayılır. Basılı tutma
-  tekrarlamaz.
-- **Günlük:** yalnızca "claude.reply gönderildi/başarısız" ve `controlID`; metin ve klasör adı
-  günlüğe yazılmaz (5.5 ve bölüm 11 ile aynı).
+- **Text rule** (when loading the configuration and in the helper): 1-500 Unicode scalars, at most 6
+  lines. Only letters (L), digits (N), punctuation (P), symbols (S), U+0020 space and line break
+  (U+000A). Format characters (Cf; zero-width, bidi, tag characters U+E0000-E007F), variation
+  selectors, combining marks (M), other spaces, private use and unassigned characters are rejected;
+  Unicode's `Default_Ignorable_Code_Point` characters and the blank-looking U+115F, U+1160, U+3164,
+  U+FFA0, U+2800, U+1D159 are also rejected. This way invisible extra text cannot be carried.
+  Turkish letters (L) are allowed; color emoji (containing U+FE0F, U+200D) are not loaded.
+- **Global switch:** `settings.claudeReplies` (off by default, a switch in the menu). While it is
+  off, every `claude.reply` and `claude.target` press returns `action_failed`. In an imported
+  configuration this setting comes off (like `claudeApprovals` in 5.5).
+- **Imported** `claude.reply` actions in a configuration come disabled like scripts (K4): they are
+  listed on the Mac with their full text, and the user turns them on one by one.
+- **Which device:** only devices marked on the Mac. The mark in 5.5 is widened and its name becomes
+  "Can Reply to Claude": one mark covers both permission prompts and fixed replies. The device and
+  VPN rules below also apply to `claude.target`: an unmarked device or one connected over VPN cannot
+  change the target. A press from an unmarked device returns `action_failed`. The key state is the
+  same for all connections (protocol.md 8); there is no per-device dimming.
+- **VPN:** on a connection that comes over VPN, `action_failed` (same as 5.5); in v1 there is no
+  setting that turns it on.
+- **The target session is chosen on the host**, not sent from the iPad. Candidates are only
+  connected helpers; hook data (5.4) is not used to choose a target, because another user can also
+  write to 4318. The default target is the session of the most recently connected helper. If there
+  is more than one session, the `claude.target` action (`{ "type": "claude.target" }`, only a press
+  from the iPad) moves the target to the next session; the choice is kept on the host, and all
+  devices see the same target. When the target session closes, the target returns to the most
+  recently connected one. When DeckHost restarts, the helpers reconnect and the default target may
+  be random; because the key shows the target and the press goes to what is shown, it does not go
+  to the wrong session.
+- **It goes to the target you see:** the key's `subtitle` shows the target (`→ deckOS`; for two
+  sessions with the same folder name `→ deckOS (2)`); if there is no target, `No open session` and
+  `enabled: false`. The host keeps the last target it sent to each connection; if the target has
+  changed at the moment of the press, it is not sent, `action_failed` is returned and the new target
+  goes out.
+- **Timing:** channels give no delivery confirmation; success means "the helper wrote it". If Claude
+  is working or waiting on a permission prompt, the message is queued in Claude Code and is read as
+  a new instruction when the turn ends; it does not answer the permission prompt. This queue is
+  kept by Claude Code, not deckOS; deckOS itself does not accumulate presses (K7). The key's `note`
+  says this: "If Claude is busy, it reads this when the turn ends".
+- **Rate:** at most one reply per 3 s per session; a press in between is ignored. Holding does not
+  repeat.
+- **Log:** only "claude.reply sent/failed" and the `controlID`; the text and folder name are not
+  written to the log (same as 5.5 and section 11).
 
-**Bilinen sınırlar.** Bayrakla başlatılmamış oturum aday değildir. Kanal Claude'un cevabını geri
-getirmez; sonucu iPad oturum listesinde durum olarak görür. Channels önizlemeden çıkarsa ya da
-kanal izin listesine eklenmek eklenti paketlemesi isterse kurulum değişir.
+**Known limits.** A session not started with the flag is not a candidate. The channel does not bring
+back Claude's answer; the iPad sees the result as a state in the session list. If channels leave
+preview, or if being added to the channel allow list requires plugin packaging, the setup changes.
 
-**Bitti şartı (kod PR'ı).** Mac'te doğrulanacaklar: Claude Code stdio MCP sunucusunu kabuk
-olmadan doğrudan başlatıyor (yardımcının üst süreci Claude Code); `--dangerously-load-development-channels
-server:deckos` user kapsamındaki sunucuyu yüklüyor; mesaj boşta oturumda hemen, çalışan
-oturumda tur sonunda okunuyor; bir izin sorusu ya da `AskUserQuestion` açıkken gelen cevap o
-sorunun cevabı sayılmıyor (terminalde soru açık kalıyor). Biri tutmazsa kod PR'ı açılmadan bu bölüm güncellenir.
+**Done condition (code PR).** To verify on the Mac: Claude Code starts the stdio MCP server directly
+without a shell (the helper's parent process is Claude Code); `--dangerously-load-development-channels
+server:deckos` loads the user-scope server; the message is read at once in an idle session and at the
+end of the turn in a running session; a reply that arrives while a permission prompt or
+`AskUserQuestion` is open is not counted as the answer to that question (the question stays open in
+the terminal). If one does not hold, this section is updated before the code PR is opened.
 
-### 5.17 Claude limitleri `/usage` ile ve Mac dışı kullanım tahmini
+### 5.17 Claude limits via `/usage` and off-Mac usage estimate
 
-Claude limit kutucukları (`claude.fiveHour`, `claude.sevenDay`) Mac'te açık bir Claude Code oturumu
-yokken de güncel kalır; `claude.offMac` kutucuğu Mac dışındaki (bulut oturumları, claude.ai
-sohbetleri, başka bilgisayarlar) kullanımın tahminini gösterir (protocol.md 7.6).
+The Claude limit tiles (`claude.fiveHour`, `claude.sevenDay`) stay current even when no Claude Code
+session is open on the Mac; the `claude.offMac` tile shows an estimate of usage outside the Mac
+(cloud sessions, claude.ai chats, other computers) (protocol.md 7.6).
 
-- Kaynak Claude Code'un belgeli arayüzüdür: `claude -p /usage --output-format stream-json`
-  çıktısındaki assistant mesajının `usage_report` alanı (Agent SDK `SDKUsageReport`). `/usage`
-  yerel bir komuttur: model isteği yapmaz, token harcamaz (Mac'te 2026-12-11'de doğrulandı:
-  `total_cost_usd` 0, `num_turns` 0). Belgesiz uç nokta, cookie ya da Claude Code'un oturum
-  dosyaları kullanılmaz; oturumu ve ağ isteğini Claude Code kendisi yapar.
-- DeckHost komutu yalnızca yapılandırmada bu üç kutucuktan biri varken, 10 dakikada bir çalıştırır
-  (kullanım uç noktasının kendi hız sınırı var). Rapor gelmezse bekleyiş bir saate kadar katlanır;
-  kutucuk son değeri gösterir. Çalıştırma 60 sn'de, 1 MiB çıktıda kesilir (önce SIGTERM, 3 sn
-  sonra SIGKILL; çıktı borusu kapanmasa da okuma süre dolunca biter); stderr okunmaz.
-- Çalıştırılabilir dosya yalnızca sabit yollarda aranır (`ClaudeUsageCommand.executableCandidates`:
+- The source is Claude Code's documented interface: the `usage_report` field of the assistant
+  message in the output of `claude -p /usage --output-format stream-json` (Agent SDK
+  `SDKUsageReport`). `/usage` is a local command: it makes no model request and spends no tokens
+  (verified on the Mac on 2026-12-11: `total_cost_usd` 0, `num_turns` 0). An undocumented endpoint,
+  cookies or Claude Code's session files are not used; Claude Code itself does the session and the
+  network request.
+- DeckHost runs the command every 10 minutes, only while the configuration has one of these three
+  tiles (the usage endpoint has its own rate limit). If no report arrives, the wait doubles up to
+  one hour; the tile shows the last value. A run is cut off at 60 s and at 1 MiB of output (first
+  SIGTERM, 3 s later SIGKILL; even if the output pipe does not close, reading ends when the time is
+  up); stderr is not read.
+- The executable is searched for only in fixed paths (`ClaudeUsageCommand.executableCandidates`:
   `~/.local/bin`, `~/.claude/local`, Homebrew, `/usr/local/bin`, `~/.npm-global/bin`,
-  `~/.bun/bin`); kabuk yok, PATH araması yok, argümanlar sabit (K3). Çalışma klasörü DeckHost'un
-  Application Support klasörüdür (bir projenin ayarı okunmaz). `--no-session-persistence` dökümü
-  diske yazdırmaz; `--strict-mcp-config` hiçbir MCP sunucusunu (5.16'daki `deckos` yardımcısı
-  dahil) başlatmaz; çocuğa `DISABLE_AUTOUPDATER=1` verilir; `--settings {"disableAllHooks":true}` bu çalıştırmanın oturum listesine (5.4)
-  ve izin hook'una (5.5) düşmesini önler.
-- Çıktı güvenilmez girdidir: `ClaudeUsageCommand.parse` yalnızca `rate_limits.limits[]`
-  satırlarının `kind` (`session` = 5 saat, `weekly_all` = haftalık; diğerleri atılır), `percent`
-  (0-100'e sıkıştırılır) ve `resets_at` (ISO 8601, 2000-2100) alanlarını alır; en fazla 16 satır.
-  Oturum toplamları, kredi ve hesap bilgisi çözülmez bile. Sahte bir çıktı yalnızca ekrandaki
-  sayıyı bozar.
-- Statusline köprüsü (5.2) ve `/usage` raporundan hangisi daha yeniyse kutucuk onu gösterir.
-- **Tahmin.** 5 saatlik yüzdenin iki rapor arasındaki artışından, aynı arada Mac'teki oturumların
-  harcadığı (statusline `cost.total_cost_usd`, oturum başına artış) düşülür. Yüzde başına dolar,
-  yalnızca Mac'in harcadığı aralıklardan öğrenilir (en az %3 ve $0,10); Mac dışı kullanım karışan
-  aralık oranı düşürdüğü için son 24 oranın üst çeyreği kullanılır. Oranlar (yalnızca sayılar)
-  UserDefaults'ta saklanır. Token tahmini Mac oturumlarının token/dolar oranıyla yapılır. Hepsi
-  liste fiyatıyla kaba tahmindir; planın gerçek token bütçesi yayımlanmaz, yüzdeler tam sayıdır.
-- iPad'e yalnızca yüzdeler, sıfırlanma zamanı, tempo ve tahmin sayıları gider; VPN üzerinden de.
+  `~/.bun/bin`); no shell, no PATH search, fixed arguments (K3). The working folder is DeckHost's
+  Application Support folder (a project's settings are not read). `--no-session-persistence` does
+  not write the transcript to disk; `--strict-mcp-config` starts no MCP server (including the
+  `deckos` helper in 5.16); `DISABLE_AUTOUPDATER=1` is given to the child; `--settings
+  {"disableAllHooks":true}` keeps this run from falling into the session list (5.4) and the
+  permission hook (5.5).
+- The output is untrusted input: `ClaudeUsageCommand.parse` takes only the `kind` (`session` = 5
+  hours, `weekly_all` = weekly; others are dropped), `percent` (clamped to 0-100) and `resets_at`
+  (ISO 8601, 2000-2100) fields of the `rate_limits.limits[]` rows; at most 16 rows. Session totals,
+  credits and account information are not even decoded. A fake output only corrupts the number on
+  screen.
+- The tile shows whichever is newer, the status line bridge (5.2) or the `/usage` report.
+- **Estimate.** From the rise of the 5-hour percentage between two reports, what the sessions on the
+  Mac spent in the same interval (status line `cost.total_cost_usd`, rise per session) is
+  subtracted. Dollars per percent are learned only from intervals in which only the Mac spent (at
+  least 3% and $0.10); because an interval mixed with off-Mac usage lowers the ratio, the upper
+  quartile of the last 24 ratios is used. The ratios (numbers only) are stored in UserDefaults. The
+  token estimate is made with the Mac sessions' tokens-per-dollar ratio. All of it is a rough
+  estimate at list prices; the plan's real token budget is not published, and percentages are
+  integers.
+- Only percentages, reset time, pace and estimate numbers go to the iPad; also over VPN.
 
-## 6. Anahtar ve veri saklama
+## 6. Key and data storage
 
-| Veri | Yer | Koruma |
+| Data | Place | Protection |
 |---|---|---|
-| Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; takım imzasında (Developer ID, Xcode Run) veri koruma Keychain'i, `keychain-access-groups` ve `AfterFirstUnlockThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
-| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude'a cevap verebilir" işareti (bölüm 5.5, 5.16) |
-| Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
-| Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
-| Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
-| İtme token'ı (bölüm 5.11) | `~/Library/Application Support/deckOS/push-auth` (hazır `Authorization` başlık satırı) | Dosya `0600`, klasör `0700`; yalnızca bu Mac'teki betikler için |
-| OBS WebSocket parolası (bölüm 5.12) | Mac Keychain, servis `com.efegunay.deckos.obs` | Host anahtarı gibi (bölüm 4.1): veri koruma Keychain'i, erişim grubu, `WhenUnlockedThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i; config.json'a yazılmaz |
-| Önbellek (yerleşim, ikonlar) | iPad Caches | Gizli değil; eylem tanımı içermez |
+| Host private key | Mac Keychain (section 4.1) | Not synchronized; with the team signature (Developer ID, Xcode Run) the data protection Keychain, `keychain-access-groups` and `AfterFirstUnlockThisDeviceOnly`; in an unentitled build the login Keychain and an access list open only to DeckHost |
+| Device list | `~/Library/Application Support/deckOS/devices.json` | File `0600`, folder `0700`; public keys and the per-device "Can Reply to Claude" mark (sections 5.5, 5.16) |
+| Configuration | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` field |
+| Device private key | iPad Secure Enclave | Non-exportable, `ThisDeviceOnly` |
+| Pinned fingerprint, `hostID`, address | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
+| Push token (section 5.11) | `~/Library/Application Support/deckOS/push-auth` (ready `Authorization` header line) | File `0600`, folder `0700`; only for scripts on this Mac |
+| OBS WebSocket password (section 5.12) | Mac Keychain, service `com.efegunay.deckos.obs` | Like the host key (section 4.1): data protection Keychain, access group, `WhenUnlockedThisDeviceOnly`; login Keychain in an unentitled build; not written to config.json |
+| Cache (layout, icons) | iPad Caches | Not secret; contains no action definition |
 
-## 7. Ağ yüzeyi ve sınırlar
+## 7. Network surface and limits
 
-- Host yalnızca en az bir eşleşmiş cihaz varken ya da eşleştirme kipi açıkken dinler.
-- Kaynak adres süzgeci (derinlemesine savunma, kimlik doğrulamanın yerine geçmez): varsayılan
-  olarak yalnızca loopback, link-local (`169.254/16`, `fe80::/10`) ve host'un fiziksel ağ
-  arayüzlerinden (Wi-Fi, Ethernet) birine doğrudan bağlı bir önekteki adresler kabul edilir.
-  Böylece evdeki global IPv6 adresleri de çalışır, ama yönlendirilen uzak adresler girmez. VPN
-  arayüzleri (`utun*`) ve onlara ait aralıklar (ör. `100.64.0.0/10`, `fd7a:115c:a1e0::/48`)
-  varsayılan olarak reddedilir. Reddedilen bağlantı TLS'den önce kapatılır. VPN için bölüm 9.
-  Uygulama (Aşama 5): `SourceAddressFilter` (DeckCore, Linux'ta testli) her bağlantıda Mac'in
-  güncel arayüz öneklerine (`getifaddrs`) göre karar verir. Fiziksel arayüz `en*` ve `bridge*`;
-  VPN arayüzü `utun*`, `ipsec*`, `ppp*`, `tun*`, `tap*`, `wg*`. IPv4-mapped IPv6 adresi IPv4
-  sayılır. VPN aralığı, onunla çakışan fiziksel bir önekten önce gelir: VPN adresi hiçbir zaman
-  yerel sayılmaz. Adı çözülmemiş ya da ayrıştırılamayan kaynak reddedilir. Dinleyici ayrıca
-  hücresel arayüzleri, ayar kapalıyken VPN (`other`) arayüzlerini de dinlemez.
-- Bağlantı, çerçeve boyutu, mesaj hızı ve süre sınırları protocol.md bölüm 2'deki tablodadır.
-  Kimliği doğrulanmamış yarım bağlantılar en fazla 8 tanedir; fazlası hemen kapatılır.
-- Bonjour TXT kaydı yalnızca `hid` ve `pv` taşır.
+- The host listens only while there is at least one paired device or pairing mode is open.
+- Source address filter (defense in depth, not a replacement for authentication): by default only
+  loopback, link-local (`169.254/16`, `fe80::/10`) and addresses in a prefix directly attached to
+  one of the host's physical network interfaces (Wi-Fi, Ethernet) are accepted. This way global IPv6
+  addresses at home also work, but routed remote addresses do not get in. VPN interfaces (`utun*`)
+  and the ranges that belong to them (for example `100.64.0.0/10`, `fd7a:115c:a1e0::/48`) are
+  rejected by default. A rejected connection is closed before TLS. For VPN see section 9.
+  Implementation (Phase 5): `SourceAddressFilter` (DeckCore, tested on Linux) decides on every
+  connection by the Mac's current interface prefixes (`getifaddrs`). Physical interfaces are `en*`
+  and `bridge*`; VPN interfaces are `utun*`, `ipsec*`, `ppp*`, `tun*`, `tap*`, `wg*`. An
+  IPv4-mapped IPv6 address counts as IPv4. A VPN range takes precedence over a physical prefix that
+  overlaps it: a VPN address is never counted as local. A source whose name is not resolved or that
+  cannot be parsed is rejected. The listener also does not listen on cellular interfaces, and on
+  VPN (`other`) interfaces while the setting is off.
+- Connection, frame size, message rate and time limits are in the table in protocol.md section 2.
+  Unauthenticated half-open connections are at most 8; any more are closed at once.
+- The Bonjour TXT record carries only `hid` and `pv`.
 
-## 8. Mixr yerel API
+## 8. Mixr local API
 
-- Unix domain socket `~/Library/Application Support/Mixr/control.sock`; klasör `0700`,
-  soket `0600`. Ağ portu yok.
-- Mixr her bağlantıda `getpeereid` (`LOCAL_PEERCRED`) ile karşı uid'i okur; kendi uid'inden farklıysa
-  kapatır. Aynı kullanıcının diğer süreçleri kapsam dışıdır (bölüm 2): Mixr zaten yalnızca ses
-  düzeyi ve çıkış cihazı değiştirir.
-- Mixr ad-hoc imzalıdır; bu yüzden karşı sürecin imzasına göre kimlik doğrulama güvenilir değildir
-  ve kullanılmaz.
-- API yalnızca tipli komutlar içerir (protocol.md bölüm 9); dosya yolu, komut ya da betik almaz.
-  Değerler Mixr'ın mevcut `AppVolume.clampedVolume` kuralıyla kırpılır.
-- DeckHost yalnızca kendi kullanıcısına ait bir sokete bağlanır (`lstat`: soket ve sahibi aynı
-  uid). Gönderdiği `appID`/`outputUID` Mac'teki yapılandırmadan gelir (1...512 bayt, kontrol
-  karakteri yok); ağdan gelen tek şey 0...1'e kırpılmış sayıdır (K3).
-- Mixr tarafı sınırları: satır 64 KiB, en fazla 4 istemci, okumayan istemci 1 MiB'ta kapatılır,
-  `hello` önce gelmezse bağlantı kapanır. Canlı başka bir soket ya da soket olmayan bir dosya
-  silinmez.
-- Mikrofon (2026-12-11): API sistem giriş cihazını sessize alıp açabilir. Aynı kullanıcının bir
-  süreci bunu yapabilir; mikrofonun sesini okuyamaz, yalnızca sessiz ayarını değiştirir. Bas-konuş
-  tutuşu bir kiralamadır: en fazla 10 s, yenilenmezse ve her durumda 60 s sonunda, bağlantı
-  kapanınca, uykudan uyanınca ya da giriş cihazı değişince mikrofon yeniden sessize alınır. Biten
-  bir tutuşu (mutlak sessize alma, uyanma, cihaz değişikliği) aynı basışın gecikmiş yenilemeleri
-  yeniden açamaz; yalnızca yeni bir basış (`holdID`, protocol.md 9.2) açar. iPad bu eylemi yalnızca
-  Mac'te tanımlı bir tuşla tetikler (K2); ağdan değer gelmez.
+- Unix domain socket `~/Library/Application Support/Mixr/control.sock`; folder `0700`, socket
+  `0600`. No network port.
+- On every connection, Mixr reads the peer uid with `getpeereid` (`LOCAL_PEERCRED`); if it differs
+  from its own uid, it closes. Other processes of the same user are out of scope (section 2): Mixr
+  only changes the volume level and the output device anyway.
+- Mixr is ad-hoc signed; so authentication by the peer process's signature is not reliable and is
+  not used.
+- The API contains only typed commands (protocol.md section 9); it takes no file path, command or
+  script. Values are clamped with Mixr's existing `AppVolume.clampedVolume` rule.
+- DeckHost connects only to a socket that belongs to its own user (`lstat`: a socket, and its owner
+  is the same uid). The `appID`/`outputUID` it sends come from the configuration on the Mac (1...512
+  bytes, no control characters); the only thing from the network is the number clamped to 0...1
+  (K3).
+- Mixr-side limits: line 64 KiB, at most 4 clients, a client that does not read is closed at 1 MiB,
+  if `hello` does not come first the connection closes. Another live socket or a file that is not a
+  socket is not deleted.
+- Microphone (2026-12-11): the API can mute and unmute the system input device. A process of the
+  same user can do this; it cannot read the microphone's audio, only change its mute setting. A
+  push-to-talk hold is a lease: at most 10 s; the microphone is muted again if it is not renewed,
+  in every case at the end of 60 s, when the connection closes, on wake from sleep, or when the input
+  device changes. Late renewals of the same press cannot reopen an ended hold (absolute mute, wake,
+  device change); only a new press (`holdID`, protocol.md 9.2) opens it. The iPad
+  triggers this action only with a key defined on the Mac (K2); no value comes from the network.
 
-## 9. Uzaktan erişim (VPN)
+## 9. Remote access (VPN)
 
-Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
+Added in Phase 5; the setting on the Mac is off by default:
 
-- Yalnızca kullanıcının kendi VPN'i (ör. Tailscale) üzerinden. Port yönlendirme, UPnP, NAT
-  delme ya da üçüncü taraf aktarma sunucusu kullanılmaz ve önerilmez.
-- Kimlik doğrulama ağ yolundan bağımsızdır (bölüm 4); VPN üzerinden aynı sabitleme ve cihaz
-  anahtarı kullanılır, ek güvenlik katmanı gerekmez.
-- Mac'te "VPN üzerinden erişime izin ver" ayarı kapalıyken VPN arayüzlerinden gelen bağlantılar
-  reddedilir (bölüm 7). Açılınca `utun*` arayüzlerinin önekleri (Tailscale için `100.64.0.0/10`
-  ve `fd7a:115c:a1e0::/48`) kaynak süzgecine eklenir.
-- VPN üzerinden gelen bağlantılarda kabuk ve AppleScript eylemleri varsayılan olarak
-  çalışmaz (`action_failed`, Mac'te günlük kaydı). Tipli eylemler (Mixr, uygulama aç, kısayol,
-  Shortcuts) çalışır. Kullanıcı bunu Mac'te ayrı bir "uzaktan bağlantılarda betik çalıştır"
-  ayarıyla açabilir (karar 2026-12-10).
-- VPN üzerinden bağlı iPad'e Claude Code izin soruları gösterilmez ve oradan cevap kabul
-  edilmez; v1'de bunu açan bir ayar yoktur (bölüm 5.5).
-- Uygulama (Aşama 5): ayarlar `config.json` içinde `settings.allowVPN` ve
-  `settings.allowScriptsOverVPN`; içe aktarmada ikisi de kapalı gelir (K4). "VPN üzerinden
-  erişime izin ver" menüden açılır, "uzaktan bağlantılarda betik çalıştır" yalnızca dosyadan.
-  Kaynak süzgeci bağlantıyı VPN olarak işaretler (`HostConnection.overVPN`); bu bağlantıda
-  betik kontrolleri devre dışı görünür ve basılırsa `action_failed` döner. Ayar kapatılınca açık
-  VPN bağlantıları hemen kapatılır.
-- Host sabit TCP 48590'da dinler (protocol.md 2). Port yalnızca Mac'in kendi arayüzlerinde
-  açılır; internete açılması için kullanıcının yönlendirici ayarı gerekir, deckOS bunu yapmaz ve
-  süzgeç internet adreslerini zaten reddeder.
-- Remote'un sakladığı uzak adres (QR `a` ya da elle) yalnızca nereye bağlanılacağını söyler.
-  Sahte bir adres ya da DNS yanıtı saldırgana bağlantı açtırsa da sabitleme (4.1) TLS'yi keser.
-  Eşleştirme VPN üzerinden de aynıdır: QR'ı görmek ve Mac'te onay gerekir.
+- Only through the user's own VPN (for example Tailscale). Port forwarding, UPnP, NAT punching or a
+  third-party relay server is not used and is not recommended.
+- Authentication is independent of the network path (section 4); over VPN the same pinning and
+  device key are used, and no extra security layer is needed.
+- While the "Allow Access over VPN" setting on the Mac is off, connections coming from VPN
+  interfaces are rejected (section 7). When it is turned on, the prefixes of `utun*` interfaces
+  (`100.64.0.0/10` and `fd7a:115c:a1e0::/48` for Tailscale) are added to the source filter.
+- On connections coming over VPN, shell and AppleScript actions do not run by default
+  (`action_failed`, log entry on the Mac). Typed actions (Mixr, open app, shortcut, Shortcuts) run.
+  The user can turn this on on the Mac with a separate "run scripts on remote connections" setting
+  (decision 2026-12-10).
+- Claude Code permission prompts are not shown to an iPad connected over VPN and an answer from
+  there is not accepted; in v1 there is no setting that turns this on (section 5.5).
+- Implementation (Phase 5): the settings are `settings.allowVPN` and `settings.allowScriptsOverVPN`
+  in `config.json`; on import both come off (K4). "Allow Access over VPN" is turned on from the
+  menu, "run scripts on remote connections" only from the file. The source filter marks the
+  connection as VPN (`HostConnection.overVPN`); on this connection script controls appear disabled,
+  and if pressed, `action_failed` is returned. When the setting is turned off, open VPN connections
+  are closed at once.
+- The host listens on fixed TCP 48590 (protocol.md 2). The port opens only on the Mac's own
+  interfaces; opening it to the internet needs the user's router settings, deckOS does not do this,
+  and the filter already rejects internet addresses.
+- The remote address the remote stores (QR `a` or manual) only says where to connect. Even if a
+  fake address or DNS response makes the remote open a connection to an attacker, pinning (4.1)
+  cuts the TLS. Pairing over VPN is the same: seeing the QR and approval on the Mac are required.
 
-## 10. İzinler
+## 10. Permissions
 
 ### macOS (DeckHost)
 
-| İzin / ayar | Neden | Nasıl |
+| Permission / setting | Why | How |
 |---|---|---|
-| Yerel Ağ (macOS 15+) | Dinleme ve Bonjour; ev ağındaki bir OSC hedefine gönderim (bölüm 5.13) | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
-| Erişilebilirlik | Kısayol ve medya tuşu olayı göndermek, pencereyi başka ekrana taşımak (bölüm 5.1) | TCC; ayar yoksa tuş "izin gerekli" rozeti gösterir |
-| Otomasyon (Apple Events) | AppleScript; Müzik ve Spotify'da oynat/duraklat (bölüm 5.1), hedef uygulama başına | `NSAppleEventsUsageDescription` ve hardened runtime yetkisi `com.apple.security.automation.apple-events` |
-| Keychain | Host anahtarı | Kendi öğeleri; ek yetki yok |
-| Hardened runtime | Notarize ve kod enjeksiyonuna karşı | Açık |
-| App Sandbox | Kapalı | Erişilebilirlik ile olay gönderme, keyfi Apple Events ve kabuk eylemleri sandbox ile çalışmaz. Bu, K1-K8'i daha önemli kılar. |
+| Local Network (macOS 15+) | Listening and Bonjour; sending to an OSC target on the home network (section 5.13) | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
+| Accessibility | Sending shortcut and media key events, moving a window to another display (section 5.1) | TCC; if the setting is missing, the key shows a "Permission needed" badge |
+| Automation (Apple Events) | AppleScript; play/pause in Music and Spotify (section 5.1), per target app | `NSAppleEventsUsageDescription` and the hardened runtime entitlement `com.apple.security.automation.apple-events` |
+| Keychain | Host key | Its own items; no extra entitlement |
+| Hardened runtime | Notarization and against code injection | On |
+| App Sandbox | Off | Sending events with Accessibility, arbitrary Apple Events and shell actions do not work with the sandbox. This makes K1-K8 more important. |
 
-DeckHost ses yakalama izni istemez; ses Mixr'dadır.
+DeckHost does not ask for audio capture permission; audio is in Mixr.
 
-DeckHost Ev (HomeKit) izni istemez; o DeckHome'dadır (bölüm 5.14): `NSHomeKitUsageDescription`,
-`com.apple.developer.homekit` yetkisi, geliştirme profili. MIDI ve OSC ek izin istemez (OSC yerel
-ağ adresine giderse macOS 15+ Yerel Ağ izni zaten DeckHost'ta vardır).
+DeckHost does not ask for the Home (HomeKit) permission; that is in DeckHome (section 5.14):
+`NSHomeKitUsageDescription`, the `com.apple.developer.homekit` entitlement, development profile.
+MIDI and OSC ask for no extra permission (if OSC goes to a local network address, DeckHost already
+has the macOS 15+ Local Network permission).
 
 ### iPadOS (DeckRemote)
 
-| İzin | Neden | Nasıl |
+| Permission | Why | How |
 |---|---|---|
-| Yerel Ağ | Bonjour ve bağlantı | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
-| Kamera | Eşleştirme QR'ı | `NSCameraUsageDescription` |
+| Local Network | Bonjour and connection | `NSLocalNetworkUsageDescription`, `NSBonjourServices` = `_deckos._tcp` |
+| Camera | Pairing QR | `NSCameraUsageDescription` |
 
-## 11. Günlükler
+## 11. Logs
 
-- `os.Logger` kullanılır. Eşleştirme sırrı, QR içeriği, `nonce`, imzalar, `cb`, özel anahtarlar
-  ve betik içeriği hiçbir zaman günlüğe yazılmaz.
-- Başarısız doğrulama, eşleştirme reddi, sınır aşımı ve iptal edilen cihazın bağlanma denemesi
-  kaynak adresle birlikte günlüğe yazılır (cihaz adı `privacy: .private`).
+- `os.Logger` is used. The pairing secret, QR content, `nonce`, signatures, `cb`, private keys and
+  script content are never written to the log.
+- Failed authentication, pairing rejection, limit violations and a connection attempt by a revoked
+  device are written to the log with the source address (device name `privacy: .private`).
 
-## 12. Uygulama ve inceleme kuralları
+## 12. Implementation and review rules
 
-- Eşleştirme, kimlik doğrulama, dinleyici, eylem çalıştırıcı, Keychain ve Mixr soket istemcisi
-  kodu eklendiğinde yolları CLAUDE.md "Risky areas" altına yazılır. Bu koda dokunan her PR,
-  proje talimatlarının 4. kuralına göre (`.claude/lead-instructions.md`, kural 4) merge öncesi
-  ek bir Codex incelemesi alır.
-- Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL kuralı,
-  karakter işaretleme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
-  testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
-- Claude'a sabit cevap (bölüm 5.16): metin kuralı, hedef seçimi ve sırası, "hedef değişti"
-  denetimi, ayar/cihaz/VPN kapıları DeckCore'da Linux testleriyle kapsanır; yardımcı modu ve
-  soket sunucusu CLAUDE.md "Risky areas"a yazılır.
-- Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
-  `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
-  Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host
-  anahtarı atar; özel anahtar DeckCore'dan geçmez.
-- Aşama 2 (ince dilim) durumu: eşleştirme, kimlik doğrulama, kimlik doğrulama öncesi sınırlar,
-  `key` `down` hız sınırı ve basılı tuş kaydı uygulandı. Kaynak adres süzgecinin (bölüm 7) yalnızca
-  VPN ve hücresel arayüzleri dinlememe kısmı var (`prohibitedInterfaceTypes`); önek denetimi
-  Aşama 5'te, `icon.request` bayt bütçesi (bağlantı başına 32 MiB/dk) Aşama 7'de eklendi. Fader/döner hız sınırı
-  (kontrol başına 30/s) ve sürüklenen fader kaydı Aşama 4'te eklendi. WebSocket yolu
-  (`/v1`) host'ta denetlenmez. WebSocket ileti sınırı bağlantı başına tek değer olduğu için kimlik doğrulama
-  öncesinde de 1 MiB'a kadar çerçeve tamponlanır, sonra 8 KiB denetimiyle bağlantı kapanır. Host
-  anahtarı için veri koruma Keychain'i `keychain-access-groups` yetkisi ister; Aşama A'da (imzalı
-  dağıtım) eklendi (bölüm 4.1, 14).
-- Aşama 3 (temel eylemler) durumu: `app.open`, `keyboard.shortcut`, `shortcuts.run` ve `system`
-  eylemleri çalışır (`Apps/DeckHost/ActionRunner.swift`). Kestirmeler ve `pmset` K8'in 30 s,
-  tek-çalışma ve en fazla 4 sınırına uyar (`RunningActions`). "Mac'te onay iste" engellemeyen bir
-  uyarı penceresidir; varsayılan düğme "Vazgeç", 30 s'de yanıt yoksa iptal. Erişilebilirlik izni
-  her saniye okunur; eksikse ilgili tuşlar devre dışı ve "İzin gerekli" rozetlidir (bölüm 10).
-  Otomasyon izni soru sormadan okunamadığı için verilmiş sayılır; macOS ilk kullanımda sorar.
-  Yapılandırma menüden yeniden yüklenir; eylemi değişen basılı tuşlar iptal edilir (protocol.md
-  6.4). Biçim: [config.md](config.md).
-- Aşama 5 (sayfalar, medya tuşları, uzaktan erişim) durumu: sayfa tuşları bağlantı başına
-  görünümü değiştirir, Mac'te bir şey çalıştırmaz (bölüm 5, protocol.md 7.3). Medya tuşları
-  (`media.key`: oynat/duraklat, sonraki/önceki, ses aç/kıs/kapat) Mac klavyesinin sistem olayını
-  gönderir ve Erişilebilirlik izni ister; ağdan yalnızca "basıldı" gelir (K3). Kaynak adres
-  süzgeci (bölüm 7) ve VPN erişimi (bölüm 9) uygulandı.
-- Aşama 6 (dinamik sayfalar) durumu: uygulama ve ses sayfaları, menüler, ekrana taşıma, normal
-  çıkış ve Müzik/Spotify oynat/duraklat bölüm 5.1'e göre uygulandı
-  (`DeckCore/DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`).
-  `app.open`'ın isteğe bağlı `display` alanı ekran adıyla eşleşir; eşleşen ekran yoksa uygulama
-  yalnızca açılır.
-- DeckCore'da (Linux CI) en az şu testler olur: `enc` ve `T_pair`/`T_auth` test vektörleri;
-  kimlik doğrulamadan önce izinli olmayan mesajın bağlantıyı kapatması; boyut ve hız sınırları
-  (`up`/`cancel`/`end`'in hiç atılmaması dahil); basılı tuş varken yerleşim değişince `cancel`
-  uygulanması; kaynak adres süzgeci;
-  aralık dışı ve sayı olmayan değerlerin reddi; bilinmeyen `controlID`; `stale_layout`;
-  kopan bağlantıda `cancel`; içe aktarılan betik eylemlerinin kapalı gelmesi.
+- When pairing, authentication, listener, action runner, Keychain and Mixr socket client code is
+  added, its paths are written under CLAUDE.md "Risky areas". Every PR that touches this code gets
+  an extra Codex review before merge, per rule 4 of the project instructions
+  (`.claude/lead-instructions.md`, rule 4).
+- Claude Code permission prompts (section 5.5): the allow list, permission mode, `summary` and URL
+  rule, character marking and `canAllow` rules are covered in DeckCore (`ClaudePermissionRequest`)
+  with Linux tests; the socket server and script are written under CLAUDE.md "Risky areas".
+- Fixed reply to Claude (section 5.16): the text rule, target choice and its order, the "target
+  changed" check, and the setting/device/VPN gates are covered in DeckCore with Linux tests; the
+  helper mode and the socket server are written under CLAUDE.md "Risky areas".
+- Cryptography is done with CryptoKit; on Linux, `swift-crypto`, which gives the same API, is used
+  for DeckCore tests (linked only on Linux). We do not write our own cryptographic primitives. The
+  host certificate is built as DER in DeckCore (`HostCertificate`); the signature is made by the
+  host key in the Keychain; the private key does not pass through DeckCore.
+- Phase 2 (thin slice) status: pairing, authentication, pre-authentication limits, the `key` `down`
+  rate limit and the held key record are implemented. Of the source address filter (section 7), only
+  the part that does not listen on VPN and cellular interfaces exists (`prohibitedInterfaceTypes`);
+  the prefix check was added in Phase 5, and the `icon.request` byte budget (32 MiB/min per
+  connection) in Phase 7. The fader/rotary rate limit (30/s per control) and the record of a dragged
+  fader were added in Phase 4. The WebSocket path (`/v1`) is not checked on the host. Because the
+  WebSocket message limit is a single value per connection, frames up to 1 MiB are buffered before
+  authentication too, then the connection closes with the 8 KiB check. The data protection Keychain
+  for the host key needs the `keychain-access-groups` entitlement; it was added in Phase A (signed
+  distribution) (sections 4.1, 14).
+- Phase 3 (basic actions) status: the `app.open`, `keyboard.shortcut`, `shortcuts.run` and `system`
+  actions work (`Apps/DeckHost/ActionRunner.swift`). Shortcuts and `pmset` follow K8's 30 s,
+  single-run and at-most-4 limits (`RunningActions`). "Ask for confirmation on Mac" is a
+  non-blocking alert window; the default button is "Cancel", and if there is no answer in 30 s, it
+  is cancelled. The Accessibility permission is read every second; if it is missing, the related
+  keys are disabled and have a "Permission needed" badge (section 10). The Automation permission
+  cannot be read without asking, so it is counted as granted; macOS asks on first use. The
+  configuration is reloaded from the menu; held keys whose action changed are cancelled (protocol.md
+  6.4). Format: [config.md](config.md).
+- Phase 5 (pages, media keys, remote access) status: page keys change the view per connection and run
+  nothing on the Mac (section 5, protocol.md 7.3). Media keys (`media.key`: play/pause, next/previous,
+  volume up/down/mute) send the Mac keyboard's system event and need the Accessibility permission;
+  only "pressed" comes from the network (K3). The source address filter (section 7) and VPN access
+  (section 9) are implemented.
+- Phase 6 (dynamic pages) status: app and audio pages, menus, moving to a display, normal quit and
+  Music/Spotify play/pause are implemented per section 5.1 (`DeckCore/DynamicPages.swift`,
+  `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`). The optional `display` field of
+  `app.open` matches by display name; if there is no matching display, the app is only opened.
+- In DeckCore (Linux CI) there are at least these tests: `enc` and `T_pair`/`T_auth` test vectors;
+  a message that is not allowed before authentication closing the connection; size and rate limits
+  (including `up`/`cancel`/`end` never being dropped); `cancel` being applied when the layout changes
+  while a key is held; the source address filter;
+  rejection of out-of-range and non-numeric values; unknown `controlID`; `stale_layout`;
+  `cancel` on a dropped connection; imported script actions coming disabled.
 
-## 13. Plan belgesindeki güvenlik notlarının karşılığı
+## 13. Mapping of the security notes in the plan document
 
-Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler bölümleri.
+Source: "deckOS: brief review and development plan", Security and Permissions sections.
 
-| Plan notu | Karşılığı |
+| Plan note | Where it is covered |
 |---|---|
-| Shell ve AppleScript ağdan tetiklenebilir; "şifreli trafik" yetmez, somut tasarım gerekir | Bölüm 3 (K3, K4, K8), bölüm 5 |
-| Eşleştirmede QR içinde Mac'in sertifika parmak izi | Bölüm 4.2 adım 2 |
-| TLS ile sertifika sabitleme | Bölüm 4.1 |
-| Cihaz başına iptal edilebilir anahtar | Bölüm 4.2 adım 3 ve 8, bölüm 4.4 |
-| iPad yalnızca "tuş X basıldı" gönderir, asla komut metni göndermez; komutlar Mac'te yaşar | K1, K2; protocol.md bölüm 6. Tek istisna: Mac'in açtığı Claude Code izin sorusuna evet/hayır (bölüm 5.5) |
-| Kod "Risky areas" kapsamında, proje kuralı 4'e göre ek inceleme | Bölüm 12 |
-| AppleScript için hedef uygulama başına Automation izni ve `com.apple.security.automation.apple-events` | Bölüm 10, macOS |
-| iOS Yerel Ağ izni (`NSLocalNetworkUsageDescription`, `NSBonjourServices`) | Bölüm 10, iPadOS |
-| Kısayol tuşu Accessibility ister | Bölüm 10, macOS |
-| Uzaktan erişim sonra, VPN (Tailscale gibi) ile çalışabilir tasarım | Bölüm 9; protocol.md bölüm 10 |
-| Mixr sesi sahiplenir, Deck komut yollar | Bölüm 8; protocol.md bölüm 9 |
+| Shell and AppleScript can be triggered from the network; "encrypted traffic" is not enough, a concrete design is needed | Section 3 (K3, K4, K8), section 5 |
+| The Mac's certificate fingerprint inside the QR during pairing | Section 4.2 step 2 |
+| Certificate pinning with TLS | Section 4.1 |
+| A revocable key per device | Section 4.2 steps 3 and 8, section 4.4 |
+| The iPad only sends "key X pressed", never command text; commands live on the Mac | K1, K2; protocol.md section 6. The one exception: yes/no to the Claude Code permission prompt that the Mac opens (section 5.5) |
+| Code is under "Risky areas", extra review per project rule 4 | Section 12 |
+| For AppleScript, Automation permission per target app and `com.apple.security.automation.apple-events` | Section 10, macOS |
+| iOS Local Network permission (`NSLocalNetworkUsageDescription`, `NSBonjourServices`) | Section 10, iPadOS |
+| Shortcut key needs Accessibility | Section 10, macOS |
+| Remote access later, a design that can work with a VPN (like Tailscale) | Section 9; protocol.md section 10 |
+| Mixr owns the audio, Deck sends commands | Section 8; protocol.md section 9 |
 
-## 14. Kararlar (2026-12-10, Efe)
+## 14. Decisions (2026-12-10, Efe)
 
-- Dağıtım imzası: DeckHost Developer ID ile imzalanır ve notarize edilir; DeckRemote aynı ücretli
-  Apple Developer hesabıyla imzalanır (ücretsiz hesapla iPad'e kurulan uygulama 7 günde sona
-  erer). Bu yüzden host anahtarı veri koruma Keychain'inde tutulur (bölüm 4.1); ad-hoc yedek yol
-  yalnızca yerel geliştirme içindir. macOS izinleri güncellemeler arasında korunur.
-- Uygulama (2026-12-11): `scripts/install-host.sh` arşivler, Developer ID ile dışa aktarır,
-  .dmg'yi imzalar, `notarytool` ile notarize eder, damgalar (staple) ve Gatekeeper'a sordurur;
-  imza Developer ID değilse ya da erişim grubu yoksa kurmaz. Apple Development kopyasından geçiş
-  bir kez `--new-identity` ister: macOS izinleri yalnızca DeckHost için sıfırlanır
-  (`tccutil reset All com.efegunay.deckos.host`), iPad bir kez yeniden eşleşir (bölüm 4.1 göç).
-  Notarization bilgileri Mac'in Keychain'indeki `notarytool` profilinde durur, repoda değil.
-  Adımlar: [release.md](release.md). DeckRemote'u `scripts/install-remote.sh` kurar: takımın
-  geliştirme profiliyle imzalar, profilin takımı farklıysa ya da 30 günden önce bitiyorsa
-  (ücretsiz hesap) kurmaz.
-- "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
-- Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
-- iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,
-  VPN'de kapalı, soru ömrü 60 s, yalnızca bu seferlik izin, merge öncesi Codex incelemesi.
-  İnceleme sonrası eklenenler (daha sıkı): araç izin listesi; dosya araçları iPad'den yalnızca
-  reddedilir (Efe, 2026-12-10); kesilen ya da ASCII dışı karakter içeren istekte "İzin ver" yok;
-  yalnızca `default` ve `acceptEdits` modlarında yönlendirme; cevap verebilecek cihaz Mac'te
-  tek tek işaretlenir.
-- Aşama C (2026-12-11): Efe HomeKit kullanıyor; Home Assistant, Spotify Web API ve Plex şimdilik
-  plan dışı. HomeKit Developer ID ile imzalanamadığından DeckHome geliştirme profiliyle imzalanır
-  (bölüm 5.14). İtilen değerler, OBS ve OSC yalnızca bu Mac'e ya da yerel adreslere bağlanır;
-  yerel ağa açılan yeni bir dinleyici yoktur.
-- iPad'den Claude'a sabit cevap (bölüm 5.16, Efe 2026-12-11): Claude Code channels üzerinden;
-  cevaplar Mac'te tanımlı `claude.reply` eylemleri (K1 değişmez), serbest metin sonra ve ayrı
-  tasarımla.
+- Distribution signing: DeckHost is signed with Developer ID and notarized; DeckRemote is signed
+  with the same paid Apple Developer account (an app installed on the iPad with a free account
+  expires in 7 days). So the host key is kept in the data protection Keychain (section 4.1); the
+  ad-hoc fallback path is for local development only. macOS permissions are kept across updates.
+- Implementation (2026-12-11): `scripts/install-host.sh` archives, exports with Developer ID, signs
+  the .dmg, notarizes with `notarytool`, staples, and has Gatekeeper assess it; it does not install
+  if the signature is not Developer ID or if there is no access group. Moving from an Apple
+  Development copy needs `--new-identity` once: macOS permissions are reset only for DeckHost
+  (`tccutil reset All com.efegunay.deckos.host`), and the iPad pairs again once (section 4.1
+  migration). The notarization credentials live in the `notarytool` profile in the Mac's Keychain,
+  not in the repo. Steps: [release.md](release.md). `scripts/install-remote.sh` installs DeckRemote:
+  it signs with the team's development profile, and does not install if the profile's team is
+  different or if it expires in less than 30 days (free account).
+- "Ask for confirmation on Mac" (K8): off by default, on only for irreversible system actions.
+- Script actions do not run on remote access by default (section 9).
+- Claude Code permission from the iPad (section 5.5): the design is approved; the command text is
+  visible on the iPad, off over VPN, prompt lifetime 60 s, allow for this one time only, Codex
+  review before merge. Added after review (stricter): the tool allow list; file tools can only be
+  denied from the iPad (Efe, 2026-12-10); no "Allow" for a truncated request or one that contains
+  non-ASCII characters; routing only in `default` and `acceptEdits` modes; the devices that can
+  answer are marked one by one on the Mac.
+- Phase C (2026-12-11): Efe uses HomeKit; Home Assistant, Spotify Web API and Plex are outside the
+  plan for now. Because HomeKit cannot be signed with Developer ID, DeckHome is signed with the
+  development profile (section 5.14). Pushed Values, OBS and OSC connect only to this Mac or to local
+  addresses; there is no new listener open to the local network.
+- Fixed reply from the iPad to Claude (section 5.16, Efe 2026-12-11): through Claude Code channels;
+  the replies are `claude.reply` actions defined on the Mac (K1 does not change), free text later and
+  with a separate design.
 
-### 14.1 Çökünce yeniden başlama (2026-12-11)
+### 14.1 Restart after a crash (2026-12-11)
 
-- "Girişte aç" açıkken DeckHost kullanıcı başına bir launch agent olarak çalışır
-  (`SMAppService.agent`, plist uygulama paketinde `Contents/Library/LaunchAgents`): `RunAtLoad`,
-  `KeepAlive` = `SuccessfulExit: false`, `ThrottleInterval` 10 s, yalnızca Aqua oturumu. Çöken
-  ya da öldürülen DeckHost'u launchd yeniden açar; normal çıkış (menü, ⌘Q, SIGTERM) 0 ile çıkar
-  ve kapalı kalır. Root, yeni yetki ya da yeni izin yoktur; Keychain anahtarı ve eşleşmeler aynı
-  imzalı ikili dosyada kaldığı için değişmez. Önceki `SMAppService.mainApp` kaydı bir kez agent'a
-  taşınır.
-- Tek kopya: kurulu kopya açılırken başka bir DeckHost hâlâ çalışıyorsa en çok 5 s bekler,
-  çalışmaya devam ederse 0 ile çıkar (agent kopyası da; launchd döngüye girmez). Agent açıkken
-  launchd dışında açılan kopya (anahtar yeni açıldı ya da ⌘Q sonrası Finder'dan açıldı), açıldıktan
-  sonra launchd'nin kopyası çalışıyorsa ya da `/bin/launchctl kickstart
-  gui/<uid>/com.efegunay.deckos.host.agent` onu başlatırsa çıkar; başlatamazsa kalır (DeckHost
-  hiç kaybolmaz, yalnızca o oturum korumasızdır). `launchctl` sabit argümanlarla, kabuksuz
-  çalışır (K3). Anahtar kapatılınca agent kopyası önce Launch Services ile yeni bir düz kopya açar,
-  sonra kaydı siler. Sistem Ayarları'ndan sonradan onaylanan agent, düz kopya çalışırken açılırsa
-  çıkar; koruma bir sonraki açılışta başlar. Xcode'dan çalışan kopya bu kurallara girmez.
-- `DECKOS_LAUNCH_AGENT` ortam değişkeni yalnızca hangi kopyanın kalacağını seçer; yetki vermez.
-- Donma (ana kuyruk takılır ama süreç yaşar) yeniden başlatılmaz; bunun için ayrı bir izleyici
-  gerekir. Bilinen donma kaynağı pencere taşıma bölüm 5.1'de sınırlandı.
+- While "Open at Login" is on, DeckHost runs as a per-user launch agent (`SMAppService.agent`, the
+  plist is in the app bundle at `Contents/Library/LaunchAgents`): `RunAtLoad`, `KeepAlive` =
+  `SuccessfulExit: false`, `ThrottleInterval` 10 s, Aqua session only. If DeckHost crashes or is
+  killed, launchd reopens it; a normal quit (menu, ⌘Q, SIGTERM) exits with 0 and stays closed. There
+  is no root, no new entitlement and no new permission; the Keychain key and pairings do not change
+  because they stay in the same signed binary. The previous `SMAppService.mainApp` registration is
+  moved to the agent once.
+- Single copy: when the installed copy is opened and another DeckHost is still running, it waits at
+  most 5 s, and if that one keeps running, it exits with 0 (the agent copy too; launchd does not
+  loop). A copy opened outside launchd while the agent is on (the switch was just turned on, or it
+  was opened from Finder after ⌘Q) exits if, after it opens, launchd's copy is running or
+  `/bin/launchctl kickstart gui/<uid>/com.efegunay.deckos.host.agent` starts it; if it cannot start
+  it, it stays (DeckHost is never lost, only that session is unprotected). `launchctl` runs with
+  fixed arguments, without a shell (K3). When the switch is turned off, the agent copy first opens a
+  new plain copy with Launch Services, then deletes the registration. If an agent that was later
+  approved in System Settings is opened while a plain copy is running, it exits; protection starts
+  at the next launch. A copy run from Xcode does not fall under these rules.
+- The `DECKOS_LAUNCH_AGENT` environment variable only chooses which copy stays; it grants no
+  authority.
+- A freeze (the main queue hangs but the process lives) is not restarted; a separate watcher is
+  needed for that. The known source of freezes, window moving, was bounded in section 5.1.
