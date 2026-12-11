@@ -45,7 +45,7 @@ final class AppUpdater: NSObject, SPUStandardUserDriverDelegate {
     }
 
     // A menu bar app: a daily check never steals focus (a game or a stream may be in front);
-    // Sparkle shows its alert behind. Only a check from the menu comes to the front.
+    // Sparkle shows its alert behind. Only a check from Settings comes to the front.
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool,

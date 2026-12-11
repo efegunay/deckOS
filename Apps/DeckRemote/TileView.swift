@@ -85,10 +85,12 @@ struct TileView: View {
                         plain
                     }
                 }
-                .padding(18)
+                .padding(Self.padding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }
+            // Content never spills over the next card, whatever the cell's size.
+            .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         }
         // Tappable rows stay separate accessibility elements.
         .accessibilityElement(children: hasInfoRows ? .contain : .combine)
@@ -101,6 +103,9 @@ struct TileView: View {
                            onCancel: onCancel, mask: enabled || isDown ? .all : .subviews))
         .allowsHitTesting(enabled || isDown || hasInfoRows)
     }
+
+    /// Inner margin: tighter on the iPhone's smaller cards.
+    private static let padding: CGFloat = DeckStyle.isPhone ? 14 : 18
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -160,8 +165,11 @@ struct TileView: View {
         VStack(alignment: .leading, spacing: 4) {
             header
             Spacer(minLength: 0)
+            // A number reads large; on the iPhone a status sentence ("Waiting for data") stays a heading.
             Text(lines.main)
-                .font(.system(.largeTitle, design: .default).weight(.semibold))
+                .font(!DeckStyle.isPhone || lines.main.rangeOfCharacter(from: .decimalDigits) != nil
+                      ? .system(.largeTitle, design: .default).weight(.semibold)
+                      : .title3.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(DeckStyle.text)
                 .lineLimit(1)
@@ -182,10 +190,16 @@ struct TileView: View {
         let color: Color = ahead ? DeckStyle.danger
             : tint != nil && mark == nil ? chartColor
             : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
-        let diameter = max(40, min(size.width - 36, size.height - 130))
         // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
         // shows the value as a percentage.
         let inside = lines.main.count <= 6
+        // On the iPhone the ring takes what the header and the text lines under it leave.
+        let textLines = (inside ? 0 : 1) + (note == nil ? 0 : 1) + (lines.detail == nil ? 0 : 1)
+        let reserved = 2 * Self.padding + 24 + 12 + 18 * CGFloat(textLines)
+        // The iPad keeps its earlier ring size.
+        let diameter = DeckStyle.isPhone
+            ? max(28, min(size.width - 2 * Self.padding, size.height - reserved))
+            : max(40, min(size.width - 36, size.height - 130))
         return VStack(spacing: 6) {
             header
             Spacer(minLength: 0)
