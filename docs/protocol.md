@@ -487,7 +487,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   Yeni alan yoktur: `text` → `subtitle`'ın ilk satırı, `detail` → ikinci satır, `value` → gösterge,
   `tint` → `tint` (yeni remote `series` yokken göstergeyi de bu renkle çizer; eski remote rengi
   yok sayar). Değer yoksa ya da süresi dolduysa `subtitle` `Veri yok`. Kutucuk `"vpn": "hide"`
-  taşıyorsa VPN bağlantısına yalnızca başlık gider.
+  taşıyorsa VPN bağlantısına yalnızca başlık ve `subtitle` olarak `Gizli` gider.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 

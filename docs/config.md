@@ -35,7 +35,7 @@ görmez; host ondan yalnızca yerleşimi ve tuş durumlarını gönderir (protoc
 | `title` | Tuşta görünen yazı. |
 | `action` | Aşağıdaki eylemlerden biri. Yoksa tuş boş ve devre dışıdır. |
 | `enabled` | İsteğe bağlı, varsayılan `true`. |
-| `vpn` | İsteğe bağlı, yalnızca `push` kutucuğunda: `"hide"` ise VPN'den bağlı iPad yalnızca başlığı görür (security.md 5.11). |
+| `vpn` | İsteğe bağlı, yalnızca `push` kutucuğunda: `"hide"` ise VPN'den bağlı iPad yalnızca başlığı ve "Gizli" yazısını görür (security.md 5.11). |
 | `confirmOnMac` | İsteğe bağlı. `true` ise eylem Mac'te "Çalıştır" denince çalışır (K8). Yazılmazsa geri alınamayan sistem eylemlerinde `true`, diğerlerinde `false`. |
 
 `pages` birden çok sayfa tutabilir; iPad önce ilk sayfayı gösterir. Sayfalar arasında sayfa
@@ -412,6 +412,8 @@ cihaz da aynı tailnet'te olmalı). Port yönlendirme ya da internete açık por
 vurgulu çizer.
 
 ### İtilen değerler (`push` kutucuğu)
+
+**Durum: çalışıyor.**
 
 Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.md 5.11):
 

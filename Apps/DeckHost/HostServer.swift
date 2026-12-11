@@ -145,6 +145,9 @@ final class HostServer {
             self.broadcastStates()
         }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
+        // Values pushed by local scripts (security.md 5.11).
+        tokens.onPush = { [weak self] name, value in self?.pushed(name, value) ?? 404 }
+        configurePush(core.config)
         tokens.start()
         // Claude Code permission prompts on the iPad (security.md 5.5).
         permissions.onRequest = { [weak self] client, request in self?.claudeRequest(client, request) }
@@ -202,6 +205,59 @@ final class HostServer {
 
     static func hasTopAppsTile(_ config: HostConfig) -> Bool {
         config.pages.contains { $0.controls.contains { $0.show == .macTopApps } }
+    }
+
+    // MARK: Pushed values (security.md 5.11)
+
+    private var pushTimer: Timer?
+
+    /// Configured names, and the token once a `push` tile exists (first use writes `push-auth`).
+    private func configurePush(_ config: HostConfig) {
+        tokens.pushNames = config.pushNames
+        if !config.pushNames.isEmpty, tokens.pushToken == nil { tokens.pushToken = HostStore.pushToken() }
+        prunePushed()
+    }
+
+    /// The curl example for the menu; writes the token file if it does not exist yet.
+    func pushExample(renew: Bool = false) -> String? {
+        guard let token = HostStore.pushToken(renew: renew) else { return nil }
+        tokens.pushToken = token
+        let name = core.config.pushNames.sorted().first ?? "ornek"
+        return """
+            curl -s -X POST http://127.0.0.1:\(OTLPReceiver.port)\(PushEndpoint.pathPrefix)\(name) \\
+              -H @"$HOME/Library/Application Support/deckOS/push-auth" \\
+              -H 'Content-Type: application/json' \\
+              -d '{"text":"Geçti","detail":"main","value":1,"tint":"green","ttl":3600}'
+            """
+    }
+
+    private func pushed(_ name: String, _ value: PushValue) -> Int {
+        let now = Date().timeIntervalSince1970
+        let status = core.dashboard.pushed.apply(value, name: name, now: now)
+        guard status == 200 else { return status }
+        core.dashboard.pushNow = now
+        schedulePushExpiry()
+        broadcastStates()
+        return status
+    }
+
+    /// Drops expired values and names no tile shows; refreshes tiles if any went.
+    private func prunePushed() {
+        let now = Date().timeIntervalSince1970
+        core.dashboard.pushNow = now
+        if core.dashboard.pushed.prune(now: now, keep: core.config.pushNames) { broadcastStates() }
+        schedulePushExpiry()
+    }
+
+    private func schedulePushExpiry() {
+        pushTimer?.invalidate()
+        pushTimer = nil
+        guard let next = core.dashboard.pushed.nextExpiry else { return }
+        let t = Timer(timeInterval: max(0.5, next - Date().timeIntervalSince1970 + 0.1), repeats: false) {
+            [weak self] _ in self?.prunePushed()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        pushTimer = t
     }
 
     private func configureWeather(_ config: HostConfig) {
@@ -271,6 +327,7 @@ final class HostServer {
         core.replaceConfig(config)
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
         configureWeather(config)
+        configurePush(config)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)
