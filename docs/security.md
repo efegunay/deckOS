@@ -250,6 +250,9 @@ halkasını sınırlar. Eylem tiplerine göre:
 | Dinamik: uygulamayı öne getir, ekrana taşı, kapat | Yalnızca "basıldı" (yuva kimliği) | Bölüm 5.1 |
 | Dinamik: oynat/duraklat (Müzik, Spotify) | Yalnızca "basıldı" | Sabit AppleScript metni, izin listesindeki uygulamalar; Otomasyon izni (K3) |
 | Dinamik: uygulama sesi, sessiz, çıkış cihazı | Basma ya da 0...1 sayı | Mixr üzerinden (bölüm 8); `appID` ve `outputUID` Mixr'ın kendi listesinden |
+| OBS (sahne, kayıt, yayın, sanal kamera, giriş sessiz) | Yalnızca "basıldı" | Bölüm 5.12; sahne/giriş adı Mac'te, yalnızca `127.0.0.1` |
+| MIDI nota/CC, OSC mesajı | Basma ya da 0...1 sayı | Bölüm 5.13; sayı 0-127'ye ya da `f`'ye çevrilir, metne girmez; OSC hedefi yalnızca yerel adres |
+| HomeKit (aç/kapat, parlaklık, sahne) | Basma ya da 0...1 sayı | Bölüm 5.14; DeckHome üzerinden, kilit/garaj/güvenlik hariç |
 
 ### 5.1 Dinamik sayfalar (Aşama 6)
 
@@ -311,7 +314,7 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 
 - Dinleyici yalnızca `127.0.0.1:4318`'e bağlanır (TCP, TLS yok). Başka bir makine, iPad ya da
   VPN ona ulaşamaz. Port doluysa açılmaz, menü bunu söyler; deckOS'un geri kalanı etkilenmez.
-- Yalnızca `POST /v1/metrics` (ve oturum listesi için `POST /v1/claude/hooks`, bkz. 5.4), `Content-Type: application/json`, `Content-Length` ile kabul
+- Yalnızca `POST /v1/metrics` (ve oturum listesi için `POST /v1/claude/hooks`, bkz. 5.4; itilen değerler için token'lı `POST /v1/push/<ad>`, bkz. 5.11), `Content-Type: application/json`, `Content-Length` ile kabul
   edilir. Başlık 8 KiB, gövde 1 MiB ile sınırlıdır; chunked ya da sıkıştırılmış gövde,
   başka yol ya da yöntem reddedilir. `Host` başlığı `127.0.0.1:4318` ya da `localhost:4318`
   değilse 421 döner (DNS rebinding: 127.0.0.1'e çözülen bir web sayfası kendi adını gönderir).
@@ -620,6 +623,120 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 - Gece saati iPad'de yereldir, Mac'e bir şey göndermez. Bir izin sorusu kartı açıkken gösterilmez,
   böylece soru saatin altında kalmaz.
 
+### 5.11 İtilen değerler (webhook)
+
+`push` kutucuğu (protocol.md 7.6) Mac'teki bir betiğin, Kestirmeler'in ya da başka bir yerel
+aracın gönderdiği kısa bir değeri gösterir (ör. derleme durumu, kahve makinesi, kuyruk uzunluğu).
+Aşama C, 2026-12-11.
+
+- Uç, token/dk alıcısıyla aynı yerel dinleyicidir (5.3): `127.0.0.1:4318`, yalnızca bu Mac.
+  Başka makine, iPad ya da VPN ulaşamaz. Yerel ağa ya da internete açan bir ayar yoktur; gerekirse
+  ayrı tasarım ister.
+- Yalnızca `POST /v1/push/<ad>`; 5.3'teki başlık, `Host` (DNS rebinding), bağlantı ve süre
+  kuralları aynen geçerlidir. Gövde en fazla 4 KiB, `Content-Type: application/json`.
+- Kimlik doğrulama: `Authorization: Bearer <token>` zorunludur. Token 32 rastgele bayttır
+  (`SecRandomCopyBytes`, base64url), ilk kullanımda
+  `~/Library/Application Support/deckOS/push-token` dosyasına (0600, klasör 0700) yazılır; menüdeki
+  "İtme token'ını kopyala" onu ve bir `curl` örneğini panoya koyar, "Yenile" yenisini yazar.
+  Karşılaştırma sabit sürelidir. Token yanlışsa 401; 5.3'teki ölçüm uçları token istemez (onlar
+  yalnızca sayı bozabilir). Token, bir web sayfasının ya da aynı Mac'teki rastgele bir sürecin
+  kutucuğu sahte durumla doldurmasını zorlaştırır; aynı kullanıcının dosyayı okuyabilen süreçleri
+  kapsam dışıdır (bölüm 2).
+- `<ad>` yalnızca küçük harf, rakam ve `-`, 1-32 karakter; yapılandırmada bir `push` kutucuğu o adı
+  göstermiyorsa 404 döner ve değer saklanmaz. Böylece bellekteki ad sayısı kutucuk sayısıyla sınırlıdır.
+- Gövde güvenilmez girdidir: `PushValue.parse` yalnızca tipli alanları alır: `text` (en fazla 48
+  karakter), `detail` (en fazla 48), `value` (0-1, sonlu), `tint` (protocol.md 7.6'daki sabit renkler),
+  `ttl` (saniye, 1-86 400). Kontrol karakterleri atılır, fazlası kırpılır, tip tutmayan alan atılır;
+  bilinmeyen alan yok sayılır. Hepsi boşsa değer silinir.
+- Değer yalnızca gösterilir: hiçbir eylemi tetiklemez, hiçbir komuta ya da URL'ye girmez (K3).
+  Kutucuğun kendi `action`'ı varsa o, değerden bağımsız normal tuştur.
+- Yalnızca bellektedir; DeckHost yeniden başlayınca silinir. `ttl` dolunca da silinir ve kutucuk
+  "Veri yok" der. Ad başına saniyede en fazla 10 güncelleme kabul edilir (fazlası 429).
+- iPad'e yalnızca `text`, `detail`, `value`, `tint` gider; VPN üzerinden de gider. Gizli değer
+  itmek isteyen kullanıcı kutucuğa `"vpn": "hide"` yazar: o zaman VPN bağlantısında kutucuk
+  yalnızca başlığı gösterir (5.9 gibi bağlantı başına).
+
+### 5.12 OBS Studio
+
+`obs.*` eylemleri (config.md) OBS'in kendi WebSocket sunucusunu (obs-websocket 5.x, OBS 28+ ile
+gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
+
+- Bağlantı yalnızca `ws://127.0.0.1:<port>`'a (varsayılan 4455, `settings.obsPort`, 1024-65535).
+  Başka bir makinedeki OBS desteklenmez: obs-websocket TLS sunmaz, parola ağda açık olmasa da
+  oturum şifresizdir.
+- Parola (OBS'te "WebSocket sunucu ayarları") Mac menüsündeki "OBS parolasını gir…" ile alınır ve
+  Keychain'de (genel parola, servis `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`)
+  saklanır; config.json'a, günlüğe ya da iPad'e gitmez. Kimlik doğrulama obs-websocket'in
+  meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
+  üzerinden gitmez. Hesap DeckCore'da (`OBSAuth`), test vektörüyle.
+- Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetSceneList`,
+  `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
+  Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
+  `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
+- OBS'ten gelen her mesaj güvenilmez girdidir: 1 MiB sınırı, tipli ayrıştırma (`OBSMessage`),
+  bilinmeyen op ve olay yok sayılır. Sahne adları yalnızca yapılandırmadakiyle karşılaştırılır;
+  iPad'e OBS'ten metin gitmez, yalnızca tuşun açık/kapalı durumu (`active`) ve rozeti.
+- OBS kapalıysa tuşlar "OBS kapalı" rozetiyle devre dışıdır; DeckHost 5 s arayla yeniden dener.
+  Parola yanlışsa menü bunu yazar, yeniden denemez (OBS'i kilitlememek için) ve tuşlar "Parola"
+  rozeti gösterir.
+- Yayını durdurmak geri alınamaz sayılmaz (yeniden başlatılabilir); `confirmOnMac` varsayılan
+  kapalıdır, kullanıcı tuş başına açabilir (K8). VPN üzerinden de çalışır (tipli eylem, bölüm 9).
+
+### 5.13 MIDI ve OSC
+
+DAW, ışık ve video yazılımlarını sürmek için iki çıkış. İkisi de yalnızca gönderir; deckOS MIDI ya
+da OSC dinlemez.
+
+- **MIDI:** DeckHost, CoreMIDI'de "deckOS" adlı bir sanal kaynak açar (yalnızca yapılandırmada bir
+  `midi.*` eylemi varsa). Ağ yoktur (Ağ MIDI oturumları macOS'un Audio MIDI Setup'ındadır, deckOS
+  açmaz). Kanal, nota, kontrol numarası Mac'teki yapılandırmadadır; ağdan gelen tek değer
+  fader/döner sayısıdır, 0...1'e kırpılıp 0-127 tamsayıya çevrilir (K3). Basılı nota tuşu koparsa
+  ya da iptal edilirse nota kapatılır (K7, takılı nota olmaz).
+- **OSC:** UDP ile, OSC 1.0 biçiminde tek mesaj. Hedef yapılandırmadadır ve yalnızca IP adresi
+  olarak yazılır (ad çözülmez); yalnızca loopback, özel IPv4 (`10/8`, `172.16/12`, `192.168/16`),
+  link-local ve ULA (`fc00::/7`) adresleri kabul edilir, başkası yapılandırmayı geçersiz kılar
+  (`OSCTarget`). Böylece içe aktarılan bir yapılandırma internete paket yollatamaz. Port
+  1024-65535. Adres `/` ile başlar, yalnızca yazdırılabilir ASCII, OSC'nin özel karakterleri
+  (`#*,?[]{}` ve boşluk) olmadan, en fazla 128 bayt.
+- OSC argümanları yapılandırmadaki sabit, tipli değerlerdir (`i`, `f`, `s` en fazla 128 bayt, `T`/`F`);
+  fader ve döner yalnızca tek bir `f` (0...1, ya da `min`-`max` aralığına doğrusal) ekler. Paket en
+  fazla 1 KiB; kontrol başına saniyede 30 paket (fader sınırı, protocol.md 2).
+- Yanıt beklenmez, gelen UDP okunmaz. Gönderim hatası tuşta "action_failed" olur.
+
+### 5.14 HomeKit (DeckHome yardımcısı)
+
+HomeKit macOS'ta yalnızca Mac Catalyst uygulamalarına açıktır. DeckHost bir AppKit uygulaması
+olduğu için aksesuarlara "DeckHome" adlı küçük bir Catalyst yardımcısı üzerinden erişir; mimari
+Mixr'la (bölüm 8) aynıdır.
+
+- **İmza:** Apple, HomeKit yetkisini Mac Catalyst için Developer ID profillerine vermez (yalnızca
+  App Store ve geliştirme). DeckHome bu yüzden takımın geliştirme profiliyle, profile kayıtlı bu
+  Mac için imzalanır (DeckRemote gibi, bölüm 14); `scripts/install-home.sh` kurar. Profil 1 yılda
+  biter; betik 30 günden az kaldıysa uyarır. DeckHost'un Developer ID imzası değişmez.
+- **Görünüm:** DeckHome Dock'ta görünmez (`LSUIElement`), penceresi yoktur; ilk açılışta macOS'un
+  Ev izni sorusunu (`NSHomeKitUsageDescription`) gösterir. Giriş öğesi olarak DeckHost'la açılır.
+- **Yerel API:** DeckHome sunucudur, DeckHost istemcidir. Unix soketi
+  `~/Library/Application Support/deckOS/home/control.sock` (klasör 0700, soket 0600); bölüm 8'deki
+  `getpeereid` uid denetimi, `lstat` sahiplik denetimi, satır 64 KiB, en fazla 4 istemci, ölü soket
+  kuralları aynen geçerlidir. Ağ portu yoktur. Mesajlar protocol.md 13'tedir.
+- **Kapsam (v1):** yalnızca ışık, priz, anahtar ve fan hizmetlerinin `power` (açık/kapalı) ve
+  ışıkların `brightness` (parlaklık) özellikleri, bir de sahneler (`HMActionSet`). Kilitler,
+  garaj kapıları, kapı/pencere/perde motorları, güvenlik sistemleri ve kameralar listelenmez,
+  değiştirilemez. Bu "güvenli" aksesuarlardan birine dokunan bir sahne de listelenmez ve
+  çalıştırılmaz (DeckHome sahnenin eylemlerindeki hizmet türlerine bakar). Sabit izin listesi
+  DeckCore'dadır (`HomeServiceKind`), Linux testleriyle.
+- **Kimlikler:** yapılandırma aksesuarı ve sahneyi adıyla yazar (`"Salon lambası"`); DeckHost
+  adı DeckHome'un listesinden HomeKit UUID'sine çözer. Ad bulunamazsa ya da birden çok eşleşirse
+  tuş "Bulunamadı" rozetiyle devre dışıdır. iPad'e ne UUID ne de ev/oda/aksesuar listesi gider;
+  yalnızca yapılandırmadaki başlık, açık/kapalı (`active`) ve parlaklık (`value`).
+- Ağdan gelen tek değer parlaklık sayısıdır, 0...1'e kırpılıp 0-100 tamsayıya çevrilir (K3).
+  DeckHome isteği HomeKit'e yazmadan önce hizmet türünü izin listesine göre yeniden denetler
+  (DeckHost'a da güvenmez).
+- HomeKit uzaktan erişimi (Ev merkezi) deckOS'tan bağımsızdır; DeckHome yalnızca Mac'in Ev
+  hesabındaki evi görür. VPN üzerinden de çalışır (tipli eylem, bölüm 9). "Mac'te onay iste"
+  varsayılan kapalıdır.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
@@ -629,6 +746,8 @@ varken, 2 sn'de bir okunur. DeckHost yalnızca okur; hiçbir şey çalıştırma
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
+| İtme token'ı (bölüm 5.11) | `~/Library/Application Support/deckOS/push-token` | `0600`; yalnızca bu Mac'teki betikler için |
+| OBS WebSocket parolası (bölüm 5.12) | Mac Keychain, servis `com.efegunay.deckos.obs` | `WhenUnlockedThisDeviceOnly`; config.json'a yazılmaz |
 | Önbellek (yerleşim, ikonlar) | iPad Caches | Gizli değil; eylem tanımı içermez |
 
 ## 7. Ağ yüzeyi ve sınırlar
@@ -712,6 +831,10 @@ Aşama 5'te eklendi; Mac'teki ayar varsayılan olarak kapalıdır:
 | App Sandbox | Kapalı | Erişilebilirlik ile olay gönderme, keyfi Apple Events ve kabuk eylemleri sandbox ile çalışmaz. Bu, K1-K8'i daha önemli kılar. |
 
 DeckHost ses yakalama izni istemez; ses Mixr'dadır.
+
+DeckHost Ev (HomeKit) izni istemez; o DeckHome'dadır (bölüm 5.14): `NSHomeKitUsageDescription`,
+`com.apple.developer.homekit` yetkisi, geliştirme profili. MIDI ve OSC ek izin istemez (OSC yerel
+ağ adresine giderse macOS 15+ Yerel Ağ izni zaten DeckHost'ta vardır).
 
 ### iPadOS (DeckRemote)
 
@@ -815,3 +938,7 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   reddedilir (Efe, 2026-12-10); kesilen ya da ASCII dışı karakter içeren istekte "İzin ver" yok;
   yalnızca `default` ve `acceptEdits` modlarında yönlendirme; cevap verebilecek cihaz Mac'te
   tek tek işaretlenir.
+- Aşama C (2026-12-11): Efe HomeKit kullanıyor; Home Assistant, Spotify Web API ve Plex şimdilik
+  plan dışı. HomeKit Developer ID ile imzalanamadığından DeckHome geliştirme profiliyle imzalanır
+  (bölüm 5.14). İtilen değerler, OBS ve OSC yalnızca bu Mac'e ya da yerel adreslere bağlanır;
+  yerel ağa açılan yeni bir dinleyici yoktur.

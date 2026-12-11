@@ -48,6 +48,7 @@ tuşlarıyla geçilir (aşağıda). Her sayfa aynı 5 × 3 ızgarayı kullanır.
 | `allowVPN` | `false` | VPN üzerinden erişime izin ver (security.md 9). Menüdeki anahtar bu alanı yazar. |
 | `allowScriptsOverVPN` | `false` | Uzaktan (VPN) bağlantılarda betik çalıştır (security.md 9). Yalnızca dosyadan açılır. |
 | `claudeApprovals` | `false` | Claude Code izin sorularını iPad'e gönder (security.md 5.5). Menüdeki anahtar bu alanı yazar. Hangi iPad'in cevaplayabileceği cihaz başına, menüden seçilir. |
+| `obsPort` | `4455` | OBS WebSocket portu (yalnızca `127.0.0.1`, security.md 5.12). |
 | `idleHomeMinutes` | `5` | Bu kadar dakika dokunulmayan iPad ilk sayfaya döner. `0` kapatır, en fazla 240. Bir otomatik sayfa kuralı geçerliyken dönülmez. |
 
 İçe aktarılan bir yapılandırmada bu dört ayar her zaman kapalı gelir (K4).
@@ -173,6 +174,7 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `clock` | Kilit ekranı saati: tarih, büyük saat (iPad'in kendi saati) ve tarihin yanında kısa durum özeti: Claude 5 saatlik kullanım, bekleyen izin ya da oturum, çalan şarkı (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` önerilir |
 | `mac.topApps` | Son 1 dakikada en çok işlemci kullanan en fazla 5 uygulama, ikonları ve yüzdeleriyle (Ekran Süresi gibi). Yalnızca Dock'ta görünen uygulamalar sayılır, arka plan süreçleri değil (security.md 5.8). `rowSpan: 2` önerilir |
 | `claude.tokenRate` | Mac'teki Claude Code oturumlarının son 60 saniyede harcadığı token (tümü; çıktı ve önbellekten okuma ayrıca) ve son 10 dakikanın küçük grafiği |
+| `push` | Mac'teki bir betiğin `127.0.0.1:4318`'e ittiği değer; ad `"push": "<ad>"` alanında (aşağıda, Ev ve stüdyo araçları) |
 
 **Akıllı yığın:** aynı hücreye birden çok kutucuk koymak için onlara aynı `stack` adını ver ve
 hepsine aynı `col`, `row`, `colSpan`, `rowSpan`'ı yaz. iPad bir tanesini gösterir; yukarı / aşağı
@@ -373,6 +375,126 @@ cihaz da aynı tailnet'te olmalı). Port yönlendirme ya da internete açık por
   `settings.allowScriptsOverVPN` (betikler henüz zaten yok). Diğer eylemler çalışır.
 - Ayar kapatılınca VPN bağlantıları hemen kapanır. 48590 portu başka bir uygulamadaysa menü bunu
   yazar; yerel ağ yine çalışır, uzaktan erişim çalışmaz.
+
+## Ev ve stüdyo araçları (Aşama C)
+
+Bu bölümdeki eylemler aşama aşama gelir; henüz çalışmayan tip yapılandırmayı geçersiz kılmaz,
+kontrol devre dışı görünür. Açık/kapalı olan şeyler (OBS sahnesi, kayıt, ışık) iPad'de tuşu
+vurgulu çizer.
+
+### İtilen değerler (`push` kutucuğu)
+
+Mac'teki bir betik, Kestirmeler ya da cron kutucuğa değer gönderir (security.md 5.11):
+
+```json
+{ "controlID": "derleme", "kind": "key", "col": 0, "row": 1, "title": "Derleme",
+  "show": "push", "push": "derleme" }
+```
+
+```sh
+curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
+  -H "Authorization: Bearer $(cat ~/Library/Application\ Support/deckOS/push-token)" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Geçti","detail":"main · 2 dk","value":1,"tint":"green","ttl":3600}'
+```
+
+- `push`: ad, küçük harf, rakam ve `-`, en fazla 32 karakter. Yapılandırmada olmayan ada itilen
+  değer reddedilir (404).
+- Gövde alanları hepsi isteğe bağlı: `text` (büyük satır), `detail` (küçük satır), her biri en
+  fazla 48 karakter; `value` 0-1 gösterge; `tint` `green`, `blue`, `orange`, `pink`, `purple`;
+  `ttl` saniye (en fazla 1 gün), dolunca kutucuk "Veri yok" der. Boş gövde değeri siler.
+- Token menüde "İtme token'ını kopyala" ile alınır; yalnızca bu Mac'ten (`127.0.0.1`) çalışır.
+- `"vpn": "hide"`: VPN'den bağlı iPad yalnızca başlığı görür.
+
+### OBS Studio
+
+OBS'te Araçlar → WebSocket Sunucu Ayarları'nda sunucuyu aç ve parola belirle; deckOS menüsünde
+"OBS parolasını gir…" ile aynı parolayı gir (Keychain'de durur). OBS bu Mac'te çalışmalı.
+
+```json
+{ "controlID": "sahne-kamera", "kind": "key", "col": 0, "row": 0, "title": "Kamera",
+  "action": { "type": "obs.scene", "scene": "Kamera" } },
+{ "controlID": "kayit", "kind": "key", "col": 1, "row": 0, "title": "Kayıt",
+  "action": { "type": "obs.record" } },
+{ "controlID": "mikrofon", "kind": "key", "col": 2, "row": 0, "title": "Mikrofon",
+  "action": { "type": "obs.input.mute", "input": "Mic/Aux" } }
+```
+
+| `type` | Alanlar | Ne yapar | Vurgulu |
+|---|---|---|---|
+| `obs.scene` | `scene` | Program sahnesini değiştirir | Sahne geçerliyken |
+| `obs.record` | - | Kaydı başlatır / durdurur | Kayıt sürerken |
+| `obs.recordPause` | - | Kaydı duraklatır / sürdürür | Duraklatılmışken |
+| `obs.stream` | - | Yayını başlatır / durdurur | Yayındayken |
+| `obs.virtualCam` | - | Sanal kamerayı açar / kapatır | Açıkken |
+| `obs.input.mute` | `input` | Ses girişini sessize alır / açar | Sessizken |
+
+- `settings.obsPort`: OBS WebSocket portu, varsayılan 4455.
+- OBS kapalıyken tuşlar "OBS kapalı", parola yanlışsa "Parola" yazar.
+- Yayını yanlışlıkla durdurmamak için tuşa `"confirmOnMac": true` ekleyebilirsin.
+
+### MIDI
+
+deckOS, Mac'te "deckOS" adlı bir MIDI kaynağı açar; DAW'da (Logic, Ableton…) giriş olarak seç.
+
+```json
+{ "controlID": "kayit-arm", "kind": "key", "col": 0, "row": 2, "title": "Arm",
+  "action": { "type": "midi.note", "channel": 1, "note": 60 } },
+{ "controlID": "filtre", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Filtre",
+  "action": { "type": "midi.cc", "channel": 1, "controller": 74 } }
+```
+
+| `type` | Alanlar | Kontrol | Ne yapar |
+|---|---|---|---|
+| `midi.note` | `channel` 1-16, `note` 0-127, `velocity`? 1-127 (100) | `key` | Basınca nota açılır, bırakınca kapanır |
+| `midi.cc` | `channel`, `controller` 0-127, `value`? 0-127, `toggle`? | `key`, `fader`, `rotary` | Fader 0-127 gönderir; döner her adımda `step` (yoksa 1/127) kadar değiştirir; tuş `value`'yu gönderir, `toggle: true` ise 127 ile 0 arasında geçer (vurgulu = 127) |
+| `midi.program` | `channel`, `program` 0-127 | `key` | Program değiştirir |
+
+### OSC
+
+```json
+{ "controlID": "isik", "kind": "key", "col": 1, "row": 2, "title": "Sahne 1",
+  "action": { "type": "osc.send", "host": "127.0.0.1", "port": 8000,
+              "address": "/cue/1/go", "args": [] } },
+{ "controlID": "osc-fader", "kind": "fader", "col": 3, "row": 0, "rowSpan": 3, "title": "Master",
+  "action": { "type": "osc.send", "host": "192.168.1.20", "port": 7000,
+              "address": "/master/level", "min": 0, "max": 1 } }
+```
+
+- `host`: yalnızca IP adresi; bu Mac (`127.0.0.1`) ya da ev ağındaki bir adres (`192.168.x.x`,
+  `10.x.x.x`, `172.16-31.x.x`, IPv6 link-local/ULA). İnternet adresi yapılandırmayı geçersiz kılar
+  (security.md 5.13). `port` 1024-65535.
+- `address`: `/` ile başlar, boşluk ve `#*,?[]{}` içermez, en fazla 128 karakter.
+- `args`: tuşa basınca gönderilen sabit değerler, ör. `[1, 0.5, "go", true]` (tamsayı, ondalık,
+  metin, bool). Fader ve döner bunlara ek olarak `min`-`max` (varsayılan 0-1) aralığında tek bir
+  ondalık sayı gönderir; döner her adımda `step` (yoksa 0,02) kadar değiştirir.
+- `toggle: true` (yalnızca tuş): her basışta sonuna `true` / `false` ekleyip geçer (vurgulu = `true`).
+
+### HomeKit (Ev)
+
+Ev aksesuarları DeckHome yardımcısıyla çalışır (security.md 5.14); `scripts/install-home.sh` kurar,
+ilk açılışta Ev izni sorar. Aksesuar ve sahne adları Ev uygulamasındakiyle aynı yazılır.
+
+```json
+{ "controlID": "salon", "kind": "key", "col": 0, "row": 0, "title": "Salon",
+  "action": { "type": "home.toggle", "accessory": "Tavan lambası", "room": "Salon" } },
+{ "controlID": "salon-parlaklik", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Parlaklık",
+  "action": { "type": "home.brightness", "accessory": "Tavan lambası", "room": "Salon" } },
+{ "controlID": "aksam", "kind": "key", "col": 1, "row": 0, "title": "Akşam",
+  "action": { "type": "home.scene", "scene": "Akşam" } }
+```
+
+| `type` | Alanlar | Kontrol | Ne yapar |
+|---|---|---|---|
+| `home.toggle` | `accessory`, `room`? | `key` | Işığı, prizi, anahtarı ya da fanı açar / kapatır (vurgulu = açık) |
+| `home.brightness` | `accessory`, `room`?, `step`? | `key`, `fader`, `rotary` | Işık parlaklığı; tuş `step` kadar değiştirir |
+| `home.scene` | `scene` | `key` | Ev sahnesini çalıştırır |
+
+- Kilitler, garaj kapısı, perde/kapı motorları, alarm ve kameralar deckOS'ta yoktur; bunlara
+  dokunan sahneler de çalışmaz (güvenlik, security.md 5.14).
+- Aynı adda iki aksesuar varsa `room` ekle; yine birden çoksa tuş "Bulunamadı" yazar.
+- DeckHome kapalıysa tuşlar "Ev kapalı" yazar. Yalnızca sahne çalıştırmak istiyorsan Kestirmeler
+  (`shortcuts.run`) de çalışır, ama durum göstermez.
 
 ## Bu aşamada çalışmayanlar
 

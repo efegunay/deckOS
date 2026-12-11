@@ -465,6 +465,14 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   karakter, `value` 0-1 (Mac'in toplam işlemci kapasitesinin payı, bütün çekirdekler = 1; en büyüğe
   göre ölçeklenmez), `text` (`%7,1`, aynı pay), `iconHash` uygulamanın ikonu (7.4 ikon akışı).
   Eski remote `subtitle`'ı çizer.
+- Yeni isteğe bağlı alan `ControlState.active` (bool, Aşama C): tuşun bağlı olduğu şey şu an
+  açık (OBS'te geçerli sahne, kayıt/yayın sürüyor; HomeKit ışığı açık; MIDI/OSC `toggle` tuşu açık).
+  Remote tuşu vurgulu (dolu, renkli) çizer; `false` ya da yoksa normal. Eski remote alanı yok sayar,
+  durum yine rozette yazar ("Kayıtta", "Açık").
+- `push` kutucuğu (Aşama C, security.md 5.11): Mac'teki bir betiğin `127.0.0.1:4318`'e ittiği değer.
+  Yeni alan yoktur: `text` → `subtitle`'ın ilk satırı, `detail` → ikinci satır, `value` → gösterge,
+  `tint` → `tint`. Değer yoksa ya da süresi dolduysa `subtitle` `Veri yok`. Kutucuk `"vpn": "hide"`
+  taşıyorsa VPN bağlantısına yalnızca başlık gider.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
@@ -727,6 +735,38 @@ alanı ile taşıma (migration) adımları taşır. Bu dosya ağ protokolünün 
 remote'a gönderilmez; yalnızca ondan türetilen yerleşim ve durumlar gönderilir. Şeması Aşama 1'de
 DeckCore ile tanımlanır.
 
+## 13. DeckHome yerel API'si (DeckHost → DeckHome, Aşama C)
+
+DeckHome HomeKit'e erişen Mac Catalyst yardımcısıdır (security.md 5.14). Taşıma ve çerçeveleme
+Mixr API'siyle (9.1, 9.2) aynıdır: soket `~/Library/Application Support/deckOS/home/control.sock`,
+JSON Lines, `{ "type", "id", "body" }` istek, `re` taşıyan yanıt, ilk mesaj `hello`
+(`{"api":{"min":1,"max":1},"client":"DeckHost/…"}` → `{"api":1,"server":"DeckHome/…"}`).
+
+| İstek | `body` | Yanıt `body` / not |
+|---|---|---|
+| `home.list` | `{}` | `{ "authorized": bool, "accessories": [ { "id", "name", "room"?, "kind", "on"?, "brightness"?, "reachable" } ], "scenes": [ { "id", "name" } ] }`. `kind` `light`, `outlet`, `switch` ya da `fan` (security.md 5.14 izin listesi); `brightness` 0-100 yalnızca ışıkta. Başka tür hiç listelenmez. |
+| `accessory.setOn` | `{ "id", "on": bool }` | `{ "accessory" }`. Mutlak değer (toggle değil). |
+| `accessory.setBrightness` | `{ "id", "brightness" }` | `{ "accessory" }`. Tamsayı, DeckHome 0-100'e kırpar. |
+| `scene.run` | `{ "id" }` | `{}`. Güvenli aksesuara dokunan sahne `not_allowed`. |
+| `subscribe` | `{ "topics": ["home"] }` | Sonra `home.changed { accessories, scenes }` olayları (yalnızca değişince). |
+
+- `id` HomeKit UUID'sidir (36 karakter); `name` ve `room` en fazla 64 karakter, kontrol karakteri yok.
+- Hata kodları: `bad_message`, `unknown_type`, `not_found`, `not_allowed` (izin listesi dışı),
+  `unreachable` (aksesuar yanıt vermiyor), `not_authorized` (Ev izni yok), `version_unsupported`.
+- Durum ve girdi eşlemesi:
+
+| Eylem | Durum | Tuş `down` | Fader / döner |
+|---|---|---|---|
+| Hepsi, DeckHome kapalı | `enabled: false`, rozet "Ev kapalı" | - | - |
+| Hepsi, Ev izni yok | `enabled: false`, rozet "İzin gerekli" | - | - |
+| `home.toggle` | `active` = açık; ulaşılamıyorsa `enabled: false`, rozet "Yanıt yok" | `setOn(!on)` | - |
+| `home.brightness` | `value` = parlaklık/100, `active` = açık | `step` varsa mevcut + `step` | fader değeri; döner mevcut + `delta` × `step` (yoksa 0,05) |
+| `home.scene` | sahne yoksa `enabled: false`, rozet "Bulunamadı" | `scene.run` | - |
+
+Ad çözümü (yapılandırmadaki ad → `id`) DeckHost'tadır; ad birden çok aksesuara uyarsa `room`
+ile daraltılır (`"room": "Salon"`), yine birden çoksa rozet "Bulunamadı". Parlaklık isteği
+gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıtı gerçek değeri yazar.
+
 ## 12. Değişiklik kaydı
 
 | Tarih | Sürüm | Değişiklik |
@@ -749,3 +789,4 @@ DeckCore ile tanımlanır.
 | 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |
 | 2026-12-11 | 1 | Simge ikonlarının yuvarlağı tablodaki renkle dolu (7.4). Mesaj ve alan değişmez. |
 | 2026-12-11 | 1 | Pano: `clock` ve `mac.topApps` kutucukları, isteğe bağlı `ControlState.clock`, `raise`, `bars`, `TileRow.info` ve yerleşimde `ControlLayout.stack` (7.6). Yeni mesaj yok. |
+| 2026-12-11 | 1 | Aşama C: isteğe bağlı `ControlState.active`, `push` kutucuğu (7.6); DeckHome yerel API'si (13). OBS, MIDI ve OSC yalnızca Mac'te çalışır, remote mesajı eklenmez. |
