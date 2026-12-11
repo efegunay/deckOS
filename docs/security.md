@@ -352,7 +352,19 @@ ikinci, ayrı bir dinleyici açar; deckOS'un ağ dinleyicisiyle (bölüm 7) ilgi
 yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost değiştirmez.
 
 - Olaylar: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
-  `Stop`, `SessionEnd`. Her biri betiği **komut hook'u** olarak çalıştırır (3 sn zaman aşımı).
+  `Stop`, `SessionEnd`. Her biri betiği **komut hook'u** olarak çalıştırır (senkron olanlarda
+  3 sn zaman aşımı).
+- **Araç çağrısı olayları arka planda:** `PreToolUse` ve `PostToolUse` her araç çağrısında
+  çalışır; bu ikisi `"async": true` ile tanımlanır, Claude Code betiği beklemez (Claude Code
+  hooks belgesi, "Run hooks in the background"). Async hook karar veremez; betik zaten hiçbir
+  şey yazdırmaz. Zaman aşımı async hook'ta uygulanmaz, süreyi `curl -m 2` sınırlar. Araç çağrısı
+  başına çalışmayan olaylar senkron kalır ki sıraları bozulmasın; `PermissionRequest` (5.5)
+  senkrondur ve değişmez. Async bir araç olayı ardından gelen `Stop` ya da izin `Notification`'ından
+  sonra varabilir: oturum `running` dışına çıktıktan sonraki 1 sn içinde gelen `PreToolUse`/
+  `PostToolUse` durumu geri çevirmez, `SessionEnd`'den sonraki 1 sn içinde gelen de oturumu geri
+  getirmez (`ClaudeSessionTracker.lateToolEventWindow`). İzin verildikten 1 sn içinde biten bir
+  araç oturumu sonraki olaya kadar "bekliyor"da bırakabilir; Claude Code `permission_prompt`'u
+  istem birkaç saniye beklediğinde gönderdiği için bu nadirdir.
 - **HTTP hook değil, komut hook'u:** Claude Code bir HTTP hook'un 2xx JSON yanıtını hook kararı
   olarak okur (ör. `PreToolUse`'ta `permissionDecision: "allow"` izin sorusunu atlar). 4318'i
   DeckHost kapalıyken başka bir süreç (başka bir macOS kullanıcısınınki dahil) tutabilir. Bu

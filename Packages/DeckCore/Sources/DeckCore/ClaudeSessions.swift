@@ -103,19 +103,33 @@ public struct ClaudeSessionInfo: Equatable, Sendable {
 public struct ClaudeSessionTracker: Equatable, Sendable {
     public static let maxSessions = 32
     public static let staleAfter: Double = 2 * 3_600
+    /// `PreToolUse`/`PostToolUse` hooks run async (security.md 5.4), so one can arrive just after
+    /// the `Stop` or permission `Notification` that followed it. Within this window after a
+    /// session left `running`, such a late event does not move it back.
+    public static let lateToolEventWindow: Double = 1
 
     public private(set) var sessions: [String: ClaudeSessionInfo] = [:]
     /// True once any hook arrived, so the tile can tell "no data yet" from "no sessions".
     public private(set) var hasData = false
+    /// When each recently ended session got its `SessionEnd`, so a late async tool event does
+    /// not bring it back (security.md 5.4). Entries older than `lateToolEventWindow` are dropped.
+    private var ended: [String: Double] = [:]
 
     public init() {}
 
     public mutating func apply(_ e: ClaudeHookEvent, at now: Double) {
         hasData = true
         prune(now: now)
+        ended = ended.filter { now >= $0.value && now - $0.value < Self.lateToolEventWindow }
+        let toolEvent = e.kind == .preToolUse || e.kind == .postToolUse
         if e.kind == .sessionEnd {
             sessions[e.sessionID] = nil
+            if ended.count < Self.maxSessions { ended[e.sessionID] = now }
             return
+        }
+        if ended[e.sessionID] != nil {
+            if toolEvent { return }
+            ended[e.sessionID] = nil
         }
         let new: ClaudeSessionStatus?
         switch e.kind {
@@ -131,7 +145,9 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         case .sessionEnd: new = nil
         }
         if var s = sessions[e.sessionID] {
-            if let new, new != s.status {
+            let late = toolEvent && s.status != .running
+                && now >= s.since && now - s.since < Self.lateToolEventWindow
+            if let new, new != s.status, !late {
                 s.status = new
                 s.since = now
             }
