@@ -80,6 +80,7 @@ final class StateAndConfigTests: XCTestCase {
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
+            .claudeReply(text: "Devam et"), .claudeTarget,
             .obs(.scene("Kamera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),
             .obs(.inputMute("Mic/Aux")),
             .midi(.note(channel: 1, note: 60, velocity: 100)),

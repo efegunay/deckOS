@@ -12,7 +12,10 @@ import os
 /// K1, K2, K3, section 5). Main queue only.
 final class ActionRunner {
     static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
-                                                               .system, .mediaKey])
+                                                               .system, .mediaKey,
+                                                               // Sent by HostServer to a channel helper,
+                                                               // never run here (security.md 5.16).
+                                                               .claudeReply, .claudeTarget])
         .union(HostCore.mixrActions)
         .union(HostCore.obsActions)
         .union(HostCore.outputActions)

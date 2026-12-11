@@ -31,6 +31,10 @@ public enum Action: Equatable, Sendable {
     case system(SystemAction)
     case shell(command: String)
     case appleScript(source: String)
+    /// A fixed reply into the target Claude Code session over channels (security.md 5.16).
+    case claudeReply(text: String)
+    /// Moves the Claude reply target to the next session (security.md 5.16).
+    case claudeTarget
     /// OBS Studio through obs-websocket on 127.0.0.1 (security.md 5.12).
     case obs(OBSAction)
     /// MIDI out through the "deckOS" virtual source (security.md 5.13).
@@ -57,6 +61,8 @@ public enum Action: Equatable, Sendable {
         case system = "system"
         case shell = "script.shell"
         case appleScript = "script.applescript"
+        case claudeReply = "claude.reply"
+        case claudeTarget = "claude.target"
         case obsScene = "obs.scene"
         case obsRecord = "obs.record"
         case obsRecordPause = "obs.recordPause"
@@ -89,6 +95,8 @@ public enum Action: Equatable, Sendable {
         case .system: return .system
         case .shell: return .shell
         case .appleScript: return .appleScript
+        case .claudeReply: return .claudeReply
+        case .claudeTarget: return .claudeTarget
         case .obs(let a):
             switch a {
             case .scene: return .obsScene
@@ -104,6 +112,10 @@ public enum Action: Equatable, Sendable {
         case .osc: return .oscSend
         }
     }
+
+    /// `claude.reply` and `claude.target`: need `settings.claudeReplies`, a device marked on the
+    /// Mac and the local network (security.md 5.16).
+    public var isClaudeChannel: Bool { kind == .claudeReply || kind == .claudeTarget }
 
     /// Shell and AppleScript: off unless the user enables scripts (K4), off by default over
     /// VPN (security.md 9), and disabled when imported.
@@ -126,7 +138,8 @@ public enum Action: Equatable, Sendable {
         case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
              .mixrOutputMute, .mixrInputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
-             .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend:
+             .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend,
+             .claudeReply, .claudeTarget:
             return true
         // Held: the note sounds, or the microphone is open, until `up`/`cancel`.
         case .midiNote, .mixrInputTalk:
@@ -186,6 +199,8 @@ public enum Action: Equatable, Sendable {
             return Self.isMixrID(appID) && (outputUID.map(Self.isMixrID) ?? true)
         case .mixrOutputVolume(let step), .systemVolume(let step):
             return Self.isValidStep(step)
+        case .claudeReply(let text):
+            return ClaudeReplyText.isValid(text)
         case .obs(.scene(let name)), .obs(.inputMute(let name)):
             // Sent to OBS as a JSON string, never into a command (security.md 5.12).
             return OBSProtocol.isValidName(name)
@@ -297,7 +312,7 @@ extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
              direction, action, command, source, scene, input, channel, note, velocity, controller, value,
-             toggle, program, host, port, address, args, min, max
+             toggle, program, host, port, address, args, min, max, text
     }
 
     public init(from decoder: Decoder) throws {
@@ -342,6 +357,8 @@ extension Action: Codable {
         case .system: self = .system(try c.decode(SystemAction.self, forKey: .action))
         case .shell: self = .shell(command: try c.decode(String.self, forKey: .command))
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
+        case .claudeReply: self = .claudeReply(text: try c.decode(String.self, forKey: .text))
+        case .claudeTarget: self = .claudeTarget
         case .obsScene: self = .obs(.scene(try c.decode(String.self, forKey: .scene)))
         case .obsRecord: self = .obs(.record)
         case .obsRecordPause: self = .obs(.recordPause)
@@ -401,6 +418,7 @@ extension Action: Codable {
         case .system(let a): try c.encode(a, forKey: .action)
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)
+        case .claudeReply(let text): try c.encode(text, forKey: .text)
         case .obs(.scene(let name)): try c.encode(name, forKey: .scene)
         case .obs(.inputMute(let name)): try c.encode(name, forKey: .input)
         case .midi(.note(let ch, let note, let velocity)):
@@ -425,7 +443,7 @@ extension Action: Codable {
             if o.max != 1 { try c.encode(o.max, forKey: .max) }
             try c.encodeIfPresent(o.step, forKey: .step)
             if o.toggle { try c.encode(true, forKey: .toggle) }
-        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs: break
+        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs, .claudeTarget: break
         }
     }
 }
