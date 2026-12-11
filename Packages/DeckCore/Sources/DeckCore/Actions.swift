@@ -22,6 +22,11 @@ public enum Action: Equatable, Sendable {
     case mixrAppOutput(appID: String, outputUID: String?)
     case mixrOutputVolume(step: Double?)
     case mixrOutputMute
+    /// Mutes or unmutes the Mac's default microphone through Mixr (protocol.md 9.2 `input.*`).
+    case mixrInputMute
+    /// Push-to-talk: the default microphone is open only while the key is held; Mixr mutes it
+    /// again by itself if the renewals stop (security.md 8, K7).
+    case mixrInputTalk
     case page(PageTarget)
     case system(SystemAction)
     case shell(command: String)
@@ -46,6 +51,8 @@ public enum Action: Equatable, Sendable {
         case mixrAppOutput = "mixr.app.output"
         case mixrOutputVolume = "mixr.output.volume"
         case mixrOutputMute = "mixr.output.mute"
+        case mixrInputMute = "mixr.input.mute"
+        case mixrInputTalk = "mixr.input.talk"
         case page = "page"
         case system = "system"
         case shell = "script.shell"
@@ -76,6 +83,8 @@ public enum Action: Equatable, Sendable {
         case .mixrAppOutput: return .mixrAppOutput
         case .mixrOutputVolume: return .mixrOutputVolume
         case .mixrOutputMute: return .mixrOutputMute
+        case .mixrInputMute: return .mixrInputMute
+        case .mixrInputTalk: return .mixrInputTalk
         case .page: return .page
         case .system: return .system
         case .shell: return .shell
@@ -116,11 +125,11 @@ public enum Action: Equatable, Sendable {
         switch kind {
         case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
-             .mixrOutputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
+             .mixrOutputMute, .mixrInputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
              .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend:
             return true
-        // The note sounds while the key is held; `up` ends it.
-        case .midiNote:
+        // Held: the note sounds, or the microphone is open, until `up`/`cancel`.
+        case .midiNote, .mixrInputTalk:
             return false
         }
     }
@@ -314,6 +323,8 @@ extension Action: Codable {
         case .mixrOutputVolume:
             self = .mixrOutputVolume(step: try c.decodeIfPresent(Double.self, forKey: .step))
         case .mixrOutputMute: self = .mixrOutputMute
+        case .mixrInputMute: self = .mixrInputMute
+        case .mixrInputTalk: self = .mixrInputTalk
         case .page:
             if try c.decodeIfPresent(Bool.self, forKey: .back) == true {
                 self = .page(.back)
@@ -414,7 +425,7 @@ extension Action: Codable {
             if o.max != 1 { try c.encode(o.max, forKey: .max) }
             try c.encodeIfPresent(o.step, forKey: .step)
             if o.toggle { try c.encode(true, forKey: .toggle) }
-        case .systemMute, .mixrOutputMute, .obs: break
+        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs: break
         }
     }
 }

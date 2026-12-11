@@ -397,6 +397,8 @@ DeckHost Mixr'ı 5 s arayla yeniden arar.
 | `mixr.app.output` | `appID`, `outputUID`? | `key` | Uygulamanın sesini bu cihaza yollar; `outputUID` yoksa sistem çıkışını izler. |
 | `mixr.output.volume` | `step`? | `key`, `fader`, `rotary` | Sistem çıkış sesi, aynı kurallarla. |
 | `mixr.output.mute` | yok | `key` | Sistem çıkışını sessize alır / açar. |
+| `mixr.input.mute` | yok | `key` | Mikrofonu (sistem girişi) sessize alır / açar. |
+| `mixr.input.talk` | yok | `key` | Bas-konuş: tuş basılıyken mikrofon açık, bırakınca sessiz. Mixr 3 s yenileme gelmezse, en geç 60 s sonra kendisi kapatır. `confirmOnMac` ile çalışmaz. |
 
 - `appID`: Mixr'ın uygulama kimliği, yani bundle ID (`osascript -e 'id of app "Music"'`).
 - `outputUID`: çıkış cihazının Core Audio UID'si. `step`: -1...1, sıfır olamaz.

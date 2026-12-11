@@ -75,7 +75,7 @@ final class StateAndConfigTests: XCTestCase {
             .mixrAppVolume(appID: "com.spotify.client", step: nil),
             .mixrAppMute(appID: "123"),
             .mixrAppOutput(appID: "a", outputUID: nil), .mixrAppOutput(appID: "a", outputUID: "BuiltIn"),
-            .mixrOutputVolume(step: -0.1), .mixrOutputMute,
+            .mixrOutputVolume(step: -0.1), .mixrOutputMute, .mixrInputMute, .mixrInputTalk,
             .page(.go(pageID: "p2")), .page(.back),
             .system(.restart),
             .shell(command: "open -a Terminal"),
