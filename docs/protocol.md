@@ -295,9 +295,9 @@ change). It replaces the remote's entire view.
 
 **Compact remotes.** An iPhone in portrait draws each page as a scrolling column, like the iOS Home
 Screen (`DeckCore/PhoneLayout.swift`): controls in reading order (row, then column); runs of plain keys
-become app-style icons, four to a row; a card at least three columns wide, a one-column list three or
+become app-style icons, four to a row (three larger ones on a page of keys only); a card at least three columns wide, a one-column list three or
 more rows tall, Now Playing, clock, weather, calendar, session lists and smart stacks take the full
-width; other tiles and faders go two to a row. Keys in the column classify the touch first (6.1
+width; a fader is a full-width horizontal bar; other tiles go two to a row. Keys and tiles in the column classify the touch first (6.1
 "Tap"), so a scroll that starts on a key sends nothing. A narrow iPad window (compact width, regular
 height) instead reflows the grid into four columns (`DeckCore/CompactGrid.swift`). Only where a control
 is drawn changes: inputs carry the same `controlID`s and nothing new is sent (security.md K1). In
