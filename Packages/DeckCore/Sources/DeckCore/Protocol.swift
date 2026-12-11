@@ -40,6 +40,12 @@ public enum Limits {
     public static let unauthenticatedConnections = 8
     public static let pingAfterSilenceSeconds: Double = 15
     public static let deadAfterSilenceSeconds: Double = 45
+    /// The remote's own, faster liveness (protocol.md 5.3): it pings after 3 s of silence and
+    /// gives up after 10 s, so a lost Mac shows in seconds, not after 45 s.
+    public static let remotePingAfterSilenceSeconds: Double = 3
+    public static let remoteDeadAfterSilenceSeconds: Double = 10
+    /// A key press after silence sends a ping at once; no frame within this time means dead.
+    public static let remoteProbeSeconds: Double = 4
     public static let faderRange: ClosedRange<Double> = 0...1
     public static let rotaryDeltaRange: ClosedRange<Int> = -100...100
 }

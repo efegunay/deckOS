@@ -18,11 +18,14 @@ struct PromptOverlay: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {}
-                PromptCard(item: item, position: controller.prompts.position, queue: controller.prompts,
-                           onAllow: { controller.answerPrompt(allow: true) },
-                           onDeny: { controller.answerPrompt(allow: false) })
-                    .padding(32)
-                    .id(item.body.promptID)
+                // Inactive (app switcher, Control Center): the text is not on screen (7.7).
+                if !controller.promptsCovered {
+                    PromptCard(item: item, position: controller.prompts.position, queue: controller.prompts,
+                               onAllow: { controller.answerPrompt(allow: true) },
+                               onDeny: { controller.answerPrompt(allow: false) })
+                        .padding(32)
+                        .id(item.body.promptID)
+                }
             }
             .transition(.opacity)
         }

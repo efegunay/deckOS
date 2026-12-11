@@ -417,8 +417,9 @@ final class HostSessionTests: XCTestCase {
         XCTAssertEqual(host.receive(pong, now: 15), [])
         XCTAssertEqual(host.tick(now: 16), [])
         XCTAssertEqual(host.tick(now: 60), [.close])
-        XCTAssertEqual(remote.tick(now: 59), [])
-        XCTAssertEqual(remote.tick(now: 60), [.close(.timeout)])
+        // The remote's own liveness is faster (protocol.md 5.3): 10 s without any frame.
+        XCTAssertEqual(remote.tick(now: 17.9), [])
+        XCTAssertEqual(remote.tick(now: 25), [.close(.timeout)])
     }
 
     func testListenOnlyWhenPairedOrPairing() {
