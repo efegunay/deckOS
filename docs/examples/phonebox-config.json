@@ -109,7 +109,72 @@
             "bundleID": "com.apple.calculator"
           }
         }
-      ]
+      ],
+      "layouts": {
+        "padPortrait": {
+          "anaSaat": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 3
+          },
+          "anaMuzik": {
+            "col": 0,
+            "row": 1,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaOturumlar": {
+            "col": 0,
+            "row": 1,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaHava": {
+            "col": 0,
+            "row": 1,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaTakvim": {
+            "col": 0,
+            "row": 1,
+            "colSpan": 3,
+            "rowSpan": 2
+          }
+        },
+        "phonePortrait": {
+          "anaSaat": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 4,
+            "rowSpan": 2
+          },
+          "anaMuzik": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 4,
+            "rowSpan": 2
+          },
+          "anaOturumlar": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 4,
+            "rowSpan": 2
+          },
+          "anaHava": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 4,
+            "rowSpan": 2
+          },
+          "anaTakvim": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 4,
+            "rowSpan": 2
+          }
+        }
+      }
     },
     {
       "pageID": "claude",
@@ -162,7 +227,75 @@
           "show": "claude.offMac",
           "colSpan": 2
         }
-      ]
+      ],
+      "layouts": {
+        "padPortrait": {
+          "claude5Saat": {
+            "col": 0,
+            "row": 0
+          },
+          "claudeHafta": {
+            "col": 1,
+            "row": 0
+          },
+          "claudeBaglam": {
+            "col": 2,
+            "row": 0
+          },
+          "claudeToken": {
+            "col": 0,
+            "row": 1,
+            "colSpan": 3
+          },
+          "claudeOturumlar": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "claudeMacDisi": {
+            "col": 0,
+            "row": 4,
+            "colSpan": 3
+          }
+        },
+        "phonePortrait": {
+          "claude5Saat": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "claudeHafta": {
+            "col": 2,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "claudeToken": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "claudeBaglam": {
+            "col": 2,
+            "row": 2,
+            "colSpan": 2
+          },
+          "claudeMacDisi": {
+            "col": 2,
+            "row": 3,
+            "colSpan": 2
+          },
+          "claudeOturumlar": {
+            "col": 0,
+            "row": 4,
+            "colSpan": 4,
+            "rowSpan": 2
+          }
+        }
+      }
     },
     {
       "pageID": "durum",
@@ -210,7 +343,69 @@
           "show": "mac.topApps",
           "rowSpan": 3
         }
-      ]
+      ],
+      "layouts": {
+        "padPortrait": {
+          "durumCPU": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "durumEnCokCPU": {
+            "col": 2,
+            "row": 0,
+            "rowSpan": 2
+          },
+          "durumBellek": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 3
+          },
+          "durumGPU": {
+            "col": 0,
+            "row": 3,
+            "colSpan": 3
+          },
+          "durumAg": {
+            "col": 0,
+            "row": 4,
+            "colSpan": 3
+          }
+        },
+        "phonePortrait": {
+          "durumCPU": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "durumBellek": {
+            "col": 2,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "durumGPU": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "durumAg": {
+            "col": 2,
+            "row": 2,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "durumEnCokCPU": {
+            "col": 0,
+            "row": 4,
+            "colSpan": 4,
+            "rowSpan": 2
+          }
+        }
+      }
     },
     {
       "pageID": "muzik",
@@ -236,7 +431,35 @@
             "type": "mixr.output.volume"
           }
         }
-      ]
+      ],
+      "layouts": {
+        "padPortrait": {
+          "muzikKart": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 3,
+            "rowSpan": 4
+          },
+          "muzikSes": {
+            "col": 0,
+            "row": 4,
+            "colSpan": 3
+          }
+        },
+        "phonePortrait": {
+          "muzikKart": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 4,
+            "rowSpan": 5
+          },
+          "muzikSes": {
+            "col": 0,
+            "row": 5,
+            "colSpan": 4
+          }
+        }
+      }
     },
     {
       "pageID": "main",

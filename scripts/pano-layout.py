@@ -84,6 +84,62 @@ PANO_PAGES = [
 ]
 
 
+def at(col, row, cs=1, rs=1):
+    slot = {"col": col, "row": row}
+    if cs != 1:
+        slot["colSpan"] = cs
+    if rs != 1:
+        slot["rowSpan"] = rs
+    return slot
+
+
+STACK_IDS = ["anaMuzik", "anaOturumlar", "anaHava", "anaTakvim"]
+
+
+def stack_at(slot):
+    # Every member of a Smart Stack sits at the same place (docs/config.md "Layouts").
+    return {cid: dict(slot) for cid in STACK_IDS}
+
+
+# Own layouts for iPad portrait (3 x 5) and iPhone portrait (4 x 6), drawn after the approved
+# redesign (deckos/yeni-arayuz): widget sizes on the Home Screen grid, no gaps. iPhone landscape
+# (5 x 3) uses the base grid as it is. Controls a layout does not name (the Dock keys) go to the
+# first free cells in base order (docs/config.md "Layouts"). A layout the user already has on one
+# of these pages (Mac page editor) is kept.
+PANO_LAYOUTS = {
+    "ana": {
+        "padPortrait": {"anaSaat": at(0, 0, 3, 1), **stack_at(at(0, 1, 3, 2))},
+        "phonePortrait": {"anaSaat": at(0, 0, 4, 2), **stack_at(at(0, 2, 4, 2))},
+    },
+    "claude": {
+        "padPortrait": {
+            "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
+            "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
+            "claudeMacDisi": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
+            "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
+            "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+        },
+    },
+    "durum": {
+        "padPortrait": {
+            "durumCPU": at(0, 0, 2, 2), "durumEnCokCPU": at(2, 0, 1, 2),
+            "durumBellek": at(0, 2, 3, 1), "durumGPU": at(0, 3, 3, 1), "durumAg": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "durumCPU": at(0, 0, 2, 2), "durumBellek": at(2, 0, 2, 2),
+            "durumGPU": at(0, 2, 2, 2), "durumAg": at(2, 2, 2, 2), "durumEnCokCPU": at(0, 4, 4, 2),
+        },
+    },
+    "muzik": {
+        "padPortrait": {"muzikKart": at(0, 0, 3, 4), "muzikSes": at(0, 4, 3, 1)},
+        "phonePortrait": {"muzikKart": at(0, 0, 4, 5), "muzikSes": at(0, 5, 4, 1)},
+    },
+}
+
+
 def is_temporary(page):
     pid = page.get("pageID", "")
     return pid in OLD_IDS or pid.endswith("Test")
@@ -137,6 +193,7 @@ def arrange(config):
     report = []
     rest = []
     dock = None  # the Dock of an earlier run, kept as it is
+    own_layouts = {}  # layouts the user made for these pages (Mac page editor), kept
     for page in pages:
         if not isinstance(page, dict):
             raise ValueError("a page is not a JSON object")
@@ -150,6 +207,8 @@ def arrange(config):
                     if not is_dock_key(c, DOCK_ROW):
                         report.append("removed: %s from the Home Dock (not a one-cell key)"
                                       % c.get("controlID"))
+        if pid in PANO_IDS and isinstance(page.get("layouts"), dict) and page["layouts"]:
+            own_layouts[pid] = page["layouts"]
         if pid in PANO_IDS:
             report.append("rewritten: %s (%s)" % (pid, page.get("title", "")))
             continue  # replaced below
@@ -218,6 +277,13 @@ def arrange(config):
     if len(dock_ids) != len(dock) or len({c["col"] for c in dock}) != len(dock):
         raise ValueError("the Home Dock has two keys with the same controlID or column")
     new_pages[0]["controls"] += dock
+    for page in new_pages:
+        pid = page["pageID"]
+        if pid in own_layouts:
+            page["layouts"] = own_layouts[pid]
+            report.append("kept: your own layouts on %s" % pid)
+        elif pid in PANO_LAYOUTS:
+            page["layouts"] = json.loads(json.dumps(PANO_LAYOUTS[pid]))
     new_pages += ([deck] if deck is not None else []) + others + dynamic
     config["pages"] = new_pages
 

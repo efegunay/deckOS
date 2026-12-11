@@ -312,6 +312,10 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 | Deck | Your key page (`main`, or the first non-dynamic page if there is none) |
 | … | Your other pages, then Apps and Audio (dynamic) |
 
+The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
+widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
+for one of these pages in the Mac page editor is kept on later runs.
+
 Each data source has one place; only Now Playing and the session list are both in the Smart
 Stack (which raises them when music plays or a session waits) and on their own page.
 
