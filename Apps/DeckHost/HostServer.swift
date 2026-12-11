@@ -103,6 +103,11 @@ final class HostServer {
         }
         runner.releaseOutput = { [weak self] controlID in
             guard let self else { return }
+            // Another iPad still holds the same key: its note keeps sounding until its own
+            // up, cancel or close (K7).
+            if self.connections.values.contains(where: { $0.session?.isPressing(controlID) == true }) {
+                return
+            }
             let messages = self.core.releaseOutput(controlID: controlID)
             guard !messages.isEmpty else { return }
             _ = self.outputs.send(messages)
