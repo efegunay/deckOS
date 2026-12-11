@@ -48,6 +48,10 @@ targets:
       path: Apps/DeckHost/Info.plist
       properties:
         CFBundleDisplayName: deckOS
+        # XcodeGen writes 1.0 / 1 unless set: take the build settings, so the scripts' version and
+        # build number reach the app (Sparkle compares CFBundleVersion, security.md 14.2).
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         NSLocalNetworkUsageDescription: deckOS listens on the local network so your paired iPad can control this Mac, and sends OSC messages to devices you set up.
         NSBonjourServices: [_deckos._tcp]
@@ -94,6 +98,8 @@ targets:
       path: Apps/DeckRemote/Info.plist
       properties:
         CFBundleDisplayName: deckOS
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIRequiresFullScreen: false
         # iPhone: portrait reflows the page into four columns, landscape is the desk mode with
