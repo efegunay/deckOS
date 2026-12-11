@@ -7,13 +7,13 @@ file; the host sends it only the layout and the key states (protocol.md 7.1, sec
   security.md 6).
 - On first launch a sample layout is written. If the file is missing it is written again; deleting
   it brings the sample back.
-- Editing: in the menu bar, deckOS → "Open Configuration…" (opens the file in the default JSON
-  editor, or shows it in Finder if there is none; if you use TextEdit, turn off smart quotes,
+- Editing: in the menu bar, deckOS → **Settings…** (⌘,) → **General** → config.json → **Open…** (opens
+  the file in the default JSON editor, or shows it in Finder if there is none; if you use TextEdit, turn off smart quotes,
   otherwise the JSON breaks). After saving,
-  choose "Reload" (⌘R). A connected iPad receives the new layout immediately.
+  choose **Reload** (⌘R, in the panel or in Settings → General). A connected iPad receives the new layout immediately.
 - If the file cannot be read (no permission, a folder instead of a file) or is invalid, the file is
-  left untouched, the menu shows the reason and the running configuration is kept (at launch the
-  sample layout is used in memory only). The sample is written only when the file does not exist at all.
+  left untouched and the running configuration is kept (at launch the sample layout is used in memory
+  only). The panel warns, and Settings → General shows the reason ("Not loaded: …"). The sample is written only when the file does not exist at all.
 - A visual editor will come in later stages.
 
 ## Format
@@ -48,10 +48,10 @@ page keys (below). Every page uses the same 5 × 3 grid.
 | Field | Default | Meaning |
 |---|---|---|
 | `allowScripts` | `false` | Allow shell and AppleScript actions (K4). Scripts do not run yet. |
-| `allowVPN` | `false` | Allow access over VPN (security.md 9). The switch in the menu writes this field. |
+| `allowVPN` | `false` | Allow access over VPN (security.md 9). The switch in Settings → Devices writes this field. |
 | `allowScriptsOverVPN` | `false` | Run scripts on remote (VPN) connections (security.md 9). Can only be turned on in the file. |
-| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16). The switch in the menu writes this field. |
-| `claudeApprovals` | `false` | Send Claude Code permission prompts to the iPad (security.md 5.5). The switch in the menu writes this field. Which iPad may answer is chosen per device, from the menu. |
+| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16). The switch in Settings → Claude writes this field. |
+| `claudeApprovals` | `false` | Send Claude Code permission prompts to the iPad (security.md 5.5). The switch in Settings → Claude writes this field. Which iPad may answer is chosen per device, under **Can Reply to Claude** in Settings → Claude. |
 | `obsPort` | `4455` | OBS WebSocket port, 1024-65535 (`127.0.0.1` only, security.md 5.12). Kept on import. |
 | `idleHomeMinutes` | `5` | An iPad left untouched for this many minutes returns to the first page. `0` turns it off, at most 240. It does not return while an automatic page rule is in effect. |
 
@@ -88,9 +88,9 @@ In an imported configuration, `allowScripts`, `allowVPN`, `allowScriptsOverVPN` 
 Rules that take the iPad to a page when something happens on the Mac. The rules exist only in this
 file; the iPad can only request a page by swiping and with the page dots (protocol.md 7.3, K1).
 
-You do not need to write the rules by hand: in the Mac panel the **Automatic Pages → Edit…**
-window adds rules, deletes them, changes their order and chooses `settings.idleHomeMinutes`. Every
-change is written to the file immediately and takes effect without a reload. As with the menu
+You do not need to write the rules by hand: in the Mac app, **Settings → Pages**
+adds rules, deletes them, changes their order and chooses `settings.idleHomeMinutes`. Every
+change is written to the file immediately and takes effect without a reload. As with the Settings
 switches, the file is rewritten in a tidy format: unknown fields and broken rules skipped while
 reading are dropped; nothing is written to a file that failed to load or to rules that were changed
 by hand and not reloaded (Reload first). The window rejects a second rule for the same condition
@@ -186,7 +186,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
 | `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
 | `media.nowPlaying` | The Now Playing card: the song playing in Music or Spotify, cover, progress; the back, play/pause and forward buttons control that app (security.md 5.6). `colSpan: 2`, `rowSpan: 2` is recommended for the card; no `action` needed |
-| `weather` | Weather: temperature, condition, high/low; if the tile is at least 2 cells wide and 2 rows tall, an hourly strip, and with 3 rows a 7-day list too. The city is chosen in the Mac panel with "Weather → City" or with `settings.weatherCity` (default Istanbul). Data comes from Open-Meteo (security.md 5.7) |
+| `weather` | Weather: temperature, condition, high/low; if the tile is at least 2 cells wide and 2 rows tall, an hourly strip, and with 3 rows a 7-day list too. The city is chosen in Settings → **Integrations** with "Weather → City" or with `settings.weatherCity` (default Istanbul). Data comes from Open-Meteo (security.md 5.7) |
 | `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` | This Mac's processor, graphics processor, memory and network usage; a stock-chart-style graph of the last 2 minutes. Temperature and power are not shown (no public API, security.md 5.8). `colSpan: 2` is recommended |
 | `calendar.next` | Calendar: today's date, the next 3 events at most (within 48 hours) and a countdown to the first. On first launch macOS asks for calendar permission. While connected over VPN, event titles are hidden (security.md 5.9). `colSpan: 2` is recommended |
 | `clock` | Lock screen clock: date, large time (the iPad's own clock) and, next to the date, a short status summary: Claude 5-hour usage, a pending permission prompt or session, the song playing (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` is recommended |
@@ -201,7 +201,7 @@ or `media.nowPlaying`, the stack automatically rotates to that tile when a Claud
 or a song starts playing (15 s after the last touch). Rules: 2-6 tiles in a stack, all of them
 `key` (no faders or rotaries), all in the same cell; no other control can enter the stack's area,
 even partially. The name is valid within the page. A configuration that does not follow these rules
-is not loaded, and the menu shows the error. Overlap among controls that do not carry `stack` is
+is not loaded, and Settings → General shows the error. Overlap among controls that do not carry `stack` is
 still not checked, as before.
 
 ```json
@@ -213,7 +213,7 @@ still not checked, as before.
   "stack": "sag", "show": "weather" }
 ```
 
-**Claude Code connection:** in the DeckHost panel, press "Set Up…" on the "Claude Code Bridge" row.
+**Claude Code connection:** in DeckHost, Settings → **Claude**, press **Set Up…** on the **Claude Code Bridge** row.
 These lines are copied to the clipboard; add them inside the outermost `{ }` in `~/.claude/settings.json`
 (if you already have an `env` block, add its lines to it; do not write a second `env`):
 
@@ -238,10 +238,10 @@ These lines are copied to the clipboard; add them inside the outermost `{ }` in 
 ```
 
 `statusLine` feeds the limit and session tiles, `env` the tokens/min tile, `hooks` the session list
-(the menu copies the full text; if you already have a `hooks` block, add the events to it). An `env`
+(Settings copies the full text; if you already have a `hooks` block, add the events to it). An `env`
 change takes effect in newly started Claude Code sessions. Token data goes to DeckHost's
 `127.0.0.1:4318` address, which is reachable only from this Mac (security.md 5.3); if another
-OpenTelemetry collector of yours already uses this port, the menu says "in use".
+OpenTelemetry collector of yours already uses this port, the panel says "in use".
 
 Because `PreToolUse` and `PostToolUse` run on every tool call, they run in the background with
 `"async": true` and Claude Code does not wait for them (security.md 5.4). If you copied the block
@@ -264,7 +264,7 @@ To arrange the Dashboard pages in the phonebox order, in Terminal on the Mac, in
 python3 scripts/pano-layout.py            # to see it first: --dry-run
 ```
 
-Then in the menu bar choose deckOS → "Reload" (⌘R). The page order becomes:
+Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes:
 
 | Page | Contents |
 |---|---|
@@ -314,7 +314,7 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
 ```
 
 - `display`: a part of the display name (case-insensitive), or `builtin` for the Mac's own display.
-  The names of connected displays are listed in the deckOS menu under "Displays".
+  The names of connected displays are listed in deckOS Settings → Devices → Displays.
 - If the display is not connected (e.g. the MacBook lid is closed) the app is only opened, and
   macOS puts it on the main display.
 - Moving a window needs the Accessibility permission; without it the key says "Permission needed".
@@ -333,7 +333,7 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
   F5 96, F6 97, ← 123, → 124, ↓ 125, ↑ 126.
 - `modifiers`: `command`, `option`, `control`, `shift`, `function`.
 - Needs the Accessibility permission (security.md 10). Without it the key says "Permission needed"
-  on the iPad and cannot be pressed; "Allow…" on the "Accessibility Permission Needed" row of the menu opens the
+  on the iPad and cannot be pressed; "Allow…" on the "Accessibility Permission Needed" row of the panel opens the
   setting. Once permission is granted the key becomes active by itself.
 
 ### Apple Shortcuts (including home automation)
@@ -386,15 +386,15 @@ go to (`→ deckOS`); if there is no open session it says `No open session`. If 
 is open, the `claude.target` key moves the target to the next one; the default target is the most
 recently opened session.
 
-- Once: in the deckOS panel, **Set Up…** on the "Allow Replies to Claude" row copies to the clipboard
+- Once: in Settings → **Claude**, **Set Up…** on the **Allow Replies to Claude** row copies to the clipboard
   the `claude mcp add` command that adds the channel and the `claude-deck` alias; run both in
   Terminal (add the alias to `~/.zshrc`).
 - Start the sessions that should receive replies with `claude-deck` (`claude --dangerously-load-development-channels
   server:deckos`; a research preview, it asks for confirmation on launch). Sessions opened with plain
   `claude` or with `-p` do not receive replies. On Team/Enterprise plans an administrator must
   enable channels.
-- In the menu turn on "Allow Replies to Claude" (`settings.claudeReplies`) and mark the iPad as "Can
-  reply to Claude". It works only from the local network (not over VPN).
+- In Settings → **Claude** turn on **Allow Replies to Claude** (`settings.claudeReplies`) and turn on the
+  switch of the iPad under **Can Reply to Claude**. It works only from the local network (not over VPN).
 - `text`: 1-500 Unicode characters, at most 6 lines; letters, digits, punctuation, symbols, spaces and
   line breaks. Text with invisible characters and color emoji (e.g. ❤️) is not loaded.
 - If Claude is working, the message is read when the turn ends. A reply does not answer a permission
@@ -460,9 +460,9 @@ When you are away from home, the iPad can connect to the Mac only over your own 
 both devices must be on the same tailnet). There is no port forwarding or port open to the internet
 (security.md 9).
 
-1. On the Mac, turn on "Allow Access over VPN" in the deckOS menu. The menu shows the Mac's
+1. On the Mac, turn on **Allow Access over VPN** in Settings → **Devices**. The note below it shows the Mac's
    Tailscale address (e.g. `100.101.102.103`). The setting is written to `config.json` as
-   `settings.allowVPN` (the menu rewrites the file in a tidy format; unknown fields are not kept).
+   `settings.allowVPN` (Settings rewrites the file in a tidy format; unknown fields are not kept).
 2. On the iPad, type this address or the MagicDNS name (e.g. `mac.tailnet.ts.net`) into "Remote
    Access". A pairing QR created while the setting is on already carries the address.
 3. The iPad first searches the local network (Bonjour); if it does not find it within 2 seconds, it
@@ -472,12 +472,12 @@ both devices must be on the same tailnet). There is no port forwarding or port o
 - On connections that come over VPN, shell and AppleScript scripts do not run; to enable them use
   `settings.allowScriptsOverVPN` (there are no scripts yet anyway). Other actions run.
 - When the setting is turned off, VPN connections close immediately. If port 48590 is taken by
-  another app the menu says so; the local network still works, remote access does not.
+  another app Settings says so; the local network still works, remote access does not.
 
 ## Home and Studio Tools (Stage C)
 
 **Status: design.** The actions in this section arrive in separate PRs; each subsection works once its
-code is merged. Until then, writing these types makes the configuration invalid (the menu shows the
+code is merged. Until then, writing these types makes the configuration invalid (Settings → General shows the
 error). Things that are on/off (an OBS scene, recording, a light) are drawn highlighted on the iPad.
 
 ### Pushed Values (`push` tile)
@@ -505,15 +505,15 @@ curl -s -X POST http://127.0.0.1:4318/v1/push/derleme \
   `ttl` in seconds (at most 1 day), when it runs out the tile says "No data"; if there is no `ttl`
   the value stays until the next push or until DeckHost restarts. A `{}` value clears it.
 - The `push-auth` file holds the token as a header line (`-H @file`, the token does not appear on
-  the command line). "Copy Push Example" in the menu puts this example on the clipboard, "Renew
-  Token" writes a new one. It works only from this Mac (`127.0.0.1`).
+  the command line). **Copy Push Example** in Settings → Integrations puts this example on the clipboard, **Renew
+  Token** writes a new one. It works only from this Mac (`127.0.0.1`).
 
 ### OBS Studio
 
 **Status: working.**
 
-In OBS, under Tools → WebSocket Server Settings, turn the server on and set a password; in the
-deckOS menu enter the same password with "Enter OBS Password…" (it is kept in the Keychain). OBS
+In OBS, under Tools → WebSocket Server Settings, turn the server on and set a password; in
+Settings → **Integrations** enter the same password with **Enter OBS Password…** (it is kept in the Keychain). OBS
 must be running on this Mac.
 
 ```json
@@ -535,7 +535,7 @@ must be running on this Mac.
 | `obs.input.mute` | `input` | Mutes / unmutes an audio input | While muted |
 
 - `settings.obsPort`: the OBS WebSocket port, default 4455. Scene and input names are 1-256 bytes.
-- If authentication is off in OBS it still connects, and the menu warns.
+- If authentication is off in OBS it still connects, and DeckHost warns.
 - When OBS is off the keys say "OBS off", and "Password" if the password is wrong.
 - To avoid stopping the stream by accident, you can add `"confirmOnMac": true` to the key.
 

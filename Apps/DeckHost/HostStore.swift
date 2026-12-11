@@ -73,7 +73,7 @@ enum HostStore {
         return config
     }
 
-    /// Writes `config.json` (a setting changed from the menu). The file is rewritten in the
+    /// Writes `config.json` (a setting changed in Settings). The file is rewritten in the
     /// canonical format (sorted keys); unknown fields are not kept.
     static func saveConfig(_ config: HostConfig) throws {
         try write(config.encoded(), to: configURL)

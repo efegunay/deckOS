@@ -427,8 +427,8 @@ struct SetupView: View {
             Text("deckOS turns your iPad into a control deck for this Mac. This short setup gives deckOS "
                  + "the permissions it needs, connects Claude Code and pairs your iPad.")
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Every step can be skipped and done later from the deckOS menu bar item "
-                 + "(Setup Assistant…).")
+            Text("Every step can be skipped and done later from deckOS Settings "
+                 + "(General → Setup Assistant).")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -566,7 +566,7 @@ struct SetupView: View {
 
     private var finish: some View {
         VStack(alignment: .leading, spacing: 14) {
-            header("All set", "You can open this window again from the deckOS menu bar item.")
+            header("All set", "You can open this window again from deckOS Settings → General.")
             SetupRow(symbol: "power", tint: .green, title: "Open at Login",
                      detail: controller.loginItem == .notInstalled
                          ? "Only for the installed copy in Applications (scripts/setup.sh)."
