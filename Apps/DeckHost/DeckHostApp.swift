@@ -164,14 +164,17 @@ final class HostController: ObservableObject {
     }
 
     /// Reads `config.json` again. A bad file keeps the running configuration.
+    /// No fallback here: a missing, unreadable or invalid file never replaces the running
+    /// configuration and is never written over (docs/config.md).
     func reloadConfig() {
-        guard FileManager.default.fileExists(atPath: HostStore.configURL.path) else {
-            configError = "config.json bulunamadı"
+        let config: HostConfig
+        do {
+            config = try HostStore.readConfigFile()
+        } catch {
+            configError = HostStore.describe(error)
             return
         }
-        let (config, error) = HostStore.loadConfig()
-        configError = error
-        guard error == nil else { return }
+        configError = nil
         server?.replaceConfig(config)
         updatePermissions()
         updateRemoteAccess()
