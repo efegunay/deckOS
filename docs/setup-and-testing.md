@@ -394,7 +394,7 @@ Add 2-3 events in the next 48 hours to Calendar (one in 30 min, one tomorrow, on
 
 ### 2.12 System and Top CPU
 
-The "Status" page.
+The "Mac" page (pageID `durum`; "Status" before the Mac layout change).
 
 1. In a few seconds the four tiles fill, each with a line chart (CPU and GPU green, memory blue, network orange;
    the last 2 minutes, sliding every 2 s). Compare with Activity Monitor: CPU "14%" and "User 9% ·
@@ -432,7 +432,7 @@ The "Clock" page: the clock tile on the left, the stack on the right (Music, Cla
 Add the `autoPages` and `idleHomeMinutes: 1` settings from 1.8, **Reload**. The iPad on the first page,
 no touch for 15 s.
 
-1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page and a short "tink" plays.
+1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page (titled "Mac" after scripts/pano-layout.py) and a short "tink" plays.
    Switch to Finder: it returns to the previous page.
 2. Touch the iPad, immediately switch to Safari. Expected: the iPad does not switch right away, it switches 15 s after the last touch.
    If you switch to another page yourself while Safari is in front, when you switch to Finder it stays on your page.

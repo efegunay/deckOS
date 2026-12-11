@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Puts the iPad pages of config.json in the phonebox order (docs/config.md "Phonebox layout").
 
-Pages after the run: Home, Claude, Status, Music, Deck, the user's other pages, then the dynamic
-Apps / Audio pages. Deck is the user's own key page ("main"); its keys, Mixr controls and
-shortcuts are kept as they are. Temporary test pages (pageID ending in "Test", "muzikTam") and
-the old "pano" page are removed, together with page keys and autoPages rules that pointed to
-them. Settings and unknown fields are kept. A backup is written next to the file first.
+Pages after the run: Home, Claude, Mac, Music, Deck, the user's other pages, then the dynamic
+Apps / Audio pages. Deck is the user's own key page ("main"). Each data source has one place
+(docs/config.md "Phonebox layout"): Home's bottom row is a Dock of up to 5 keys, moved from
+Deck's top row the first time (app.open keys only) and kept on later runs. Page keys on Deck are
+removed (page dots, swipe and the overview reach every page), and so is the old "media" page when
+it holds only media keys. Temporary test pages (pageID ending in "Test", "muzikTam") and the old
+"pano" page are removed, together with page keys and autoPages rules that pointed to them.
+Settings and unknown fields are kept. A backup is written next to the file first.
 
 Usage: python3 scripts/pano-layout.py [--dry-run] [path/to/config.json]
 Then: deckOS menu -> Reload (⌘R). Running it again gives the same result.
@@ -24,6 +27,10 @@ DEFAULT_PATH = "~/Library/Application Support/deckOS/config.json"
 PANO_IDS = ["ana", "claude", "durum", "muzik"]
 # Pages that earlier test steps added (pano/test-sirasi-*.md) or that the Dashboard pages replace.
 OLD_IDS = {"pano", "muzikTam"}
+# The sample config's media-key page: its keys are on the Now Playing card and the Music fader.
+MEDIA_ID = "media"
+# Home's bottom row: the Dock (docs/config.md "Phonebox layout").
+DOCK_ROW = 2
 
 
 def tile(cid, col, row, show, cs=1, rs=1, stack=None):
@@ -44,17 +51,13 @@ def stacked(cid, show):
 
 # The 5 x 3 grid of each Dashboard page, drawn after the phonebox screens (tasarim/9-*.png).
 PANO_PAGES = [
+    # Row 2 is the Dock: filled by arrange() with the user's own keys.
     {"pageID": "ana", "title": "Home", "controls": [
         tile("anaSaat", 0, 0, "clock", cs=3, rs=2),
         stacked("anaMuzik", "media.nowPlaying"),
         stacked("anaOturumlar", "claude.sessionList"),
         stacked("anaHava", "weather"),
         stacked("anaTakvim", "calendar.next"),
-        tile("anaCPU", 0, 2, "mac.cpu"),
-        tile("anaGPU", 1, 2, "mac.gpu"),
-        tile("anaBellek", 2, 2, "mac.memory"),
-        tile("anaAg", 3, 2, "mac.network"),
-        tile("anaClaude5", 4, 2, "claude.fiveHour"),
     ]},
     {"pageID": "claude", "title": "Claude", "controls": [
         tile("claude5Saat", 0, 0, "claude.fiveHour"),
@@ -62,19 +65,19 @@ PANO_PAGES = [
         tile("claudeBaglam", 2, 0, "claude.sessions"),
         tile("claudeToken", 3, 0, "claude.tokenRate", cs=2, rs=2),
         tile("claudeOturumlar", 0, 1, "claude.sessionList", cs=3, rs=2),
-        tile("claudeBaglanti", 3, 2, "deckos.connection", cs=2),
+        tile("claudeMacDisi", 3, 2, "claude.offMac", cs=2),
     ]},
-    {"pageID": "durum", "title": "Status", "controls": [
-        tile("durumCPU", 0, 0, "mac.cpu", cs=2),
-        tile("durumGPU", 2, 0, "mac.gpu", cs=2),
-        tile("durumBellek", 0, 1, "mac.memory", cs=2),
-        tile("durumAg", 2, 1, "mac.network", cs=2),
+    {"pageID": "durum", "title": "Mac", "controls": [
+        tile("durumCPU", 0, 0, "mac.cpu", cs=2, rs=2),
+        tile("durumBellek", 2, 0, "mac.memory", cs=2, rs=2),
+        tile("durumGPU", 0, 2, "mac.gpu", cs=2),
+        tile("durumAg", 2, 2, "mac.network", cs=2),
         tile("durumEnCokCPU", 4, 0, "mac.topApps", rs=3),
-        tile("durumTakvim", 0, 2, "calendar.next", cs=2),
-        tile("durumHava", 2, 2, "weather", cs=2),
     ]},
     {"pageID": "muzik", "title": "Music", "controls": [
-        tile("muzikKart", 0, 0, "media.nowPlaying", cs=5, rs=3),
+        tile("muzikKart", 0, 0, "media.nowPlaying", cs=4, rs=3),
+        {"controlID": "muzikSes", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Volume",
+         "action": {"type": "mixr.output.volume"}},
     ]},
 ]
 
@@ -82,6 +85,39 @@ PANO_PAGES = [
 def is_temporary(page):
     pid = page.get("pageID", "")
     return pid in OLD_IDS or pid.endswith("Test")
+
+
+def is_media_page(page):
+    """The sample config's media page: only media keys and a back key, nothing of the user's."""
+    if page.get("pageID") != MEDIA_ID or page.get("dynamic"):
+        return False
+    controls = page.get("controls")
+    if not isinstance(controls, list) or not controls:
+        return False
+    for c in controls:
+        action = c.get("action") if isinstance(c, dict) else None
+        if not isinstance(action, dict):
+            return False
+        if action.get("type") == "media.key":
+            continue
+        if action.get("type") == "page" and action.get("back") is True:
+            continue
+        return False
+    return True
+
+
+def is_page_key(control):
+    action = control.get("action") or {}
+    return isinstance(action, dict) and action.get("type") == "page"
+
+
+def is_dock_key(control, row):
+    """A plain one-cell key in `row` that is not a tile, a stack member or a page key."""
+    return (isinstance(control, dict) and control.get("kind") == "key" and control.get("row") == row
+            and "show" not in control and "stack" not in control
+            and control.get("colSpan", 1) == 1 and control.get("rowSpan", 1) == 1
+            and isinstance(control.get("col"), int) and 0 <= control["col"] < 5
+            and not is_page_key(control))
 
 
 def page_target(control):
@@ -98,14 +134,24 @@ def arrange(config):
         raise ValueError("config.json has no pages")
     report = []
     rest = []
+    dock = None  # the Dock of an earlier run, kept as it is
     for page in pages:
         if not isinstance(page, dict):
             raise ValueError("a page is not a JSON object")
         pid = page.get("pageID")
+        if pid == "ana" and isinstance(page.get("controls"), list):
+            row2 = [c for c in page["controls"] if isinstance(c, dict) and c.get("row") == DOCK_ROW]
+            # Tiles in row 2 = the layout before the Dock: fill the Dock from Deck this time.
+            if not any("show" in c for c in row2):
+                dock = [c for c in row2 if is_dock_key(c, DOCK_ROW)]
+                for c in row2:
+                    if not is_dock_key(c, DOCK_ROW):
+                        report.append("removed: %s from the Home Dock (not a one-cell key)"
+                                      % c.get("controlID"))
         if pid in PANO_IDS:
             report.append("rewritten: %s (%s)" % (pid, page.get("title", "")))
             continue  # replaced below
-        if is_temporary(page):
+        if is_temporary(page) or is_media_page(page):
             report.append("removed: %s (%s)" % (pid, page.get("title", "")))
             continue
         rest.append(page)
@@ -137,6 +183,22 @@ def arrange(config):
     dynamic = [p for p in rest if p.get("dynamic")]
     if deck is not None:
         deck["title"] = "Deck"
+        controls = deck.get("controls") if isinstance(deck.get("controls"), list) else []
+        # Page dots, swipe and the overview reach every page; page keys only took key space.
+        for c in [c for c in controls if isinstance(c, dict) and is_page_key(c)]:
+            report.append("removed: key %s (page key on Deck)" % c.get("controlID"))
+        controls = [c for c in controls if not (isinstance(c, dict) and is_page_key(c))]
+        if dock is None:
+            # First run: Deck's top-row app keys move to the Dock, in the same columns.
+            moved = [c for c in controls if is_dock_key(c, 0)
+                     and (c.get("action") or {}).get("type") == "app.open"]
+            controls = [c for c in controls if not any(c is m for m in moved)]
+            dock = []
+            for c in moved:
+                c["row"] = DOCK_ROW
+                dock.append(c)
+                report.append("moved: key %s from Deck to the Home Dock" % c.get("controlID"))
+        deck["controls"] = controls
 
     used = {c.get("controlID") for p in rest for c in (p.get("controls") or [])}
     for page in PANO_PAGES:
@@ -145,6 +207,15 @@ def arrange(config):
                 raise ValueError("controlID already in use: %s" % c["controlID"])
 
     new_pages = json.loads(json.dumps(PANO_PAGES))  # fresh copies
+    dock = dock or []
+    dock_ids = {c.get("controlID") for c in dock}
+    pano_ids = {c["controlID"] for page in PANO_PAGES for c in page["controls"]}
+    for c in dock:
+        if c.get("controlID") in used or c.get("controlID") in pano_ids:
+            raise ValueError("controlID already in use: %s" % c.get("controlID"))
+    if len(dock_ids) != len(dock) or len({c["col"] for c in dock}) != len(dock):
+        raise ValueError("the Home Dock has two keys with the same controlID or column")
+    new_pages[0]["controls"] += dock
     new_pages += ([deck] if deck is not None else []) + others + dynamic
     config["pages"] = new_pages
 
