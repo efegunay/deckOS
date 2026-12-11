@@ -94,7 +94,7 @@ Pano'daki Claude kutucukları (limitler, token, oturumlar, izin kartı) tek bir 
 3. Claude Code'u yeniden başlat (`env` yalnızca yeni oturumlarda geçerli). Betikler değişirse
    (güncelleme sonrası) **Kur…**'e yeniden bas.
 4. İzin kartı için (isteğe bağlı, varsayılan kapalı): panelde Cihazlar listesinde iPad'in altındaki
-   **Claude izinlerine cevap verebilir** kutusunu işaretle ve **Claude izin sorularını iPad'e
+   **Claude'a cevap verebilir** kutusunu işaretle ve **Claude izin sorularını iPad'e
    gönder** anahtarını aç. Hook yalnızca `default` ve `acceptEdits` izin modunda iPad'e sorar.
 
 ### 1.7 Uzaktan erişim (VPN, isteğe bağlı)
@@ -468,6 +468,36 @@ Takvim'e önümüzdeki 48 saate 2-3 etkinlik ekle (biri 30 dk sonra, biri yarın
 2. Mac'te VPN anahtarını kapat. Beklenen: uzaktaki iPad hemen kopar ve bağlanamaz. iPad'de Tailscale'i
    kapat: "Mac'e bağlanılamıyor". Yanlış bir Tailscale cihazının adresini yaz: bağlanmaz (sertifika
    sabitleme).
+
+### 2.17 Claude'a sabit cevap (channels)
+
+Bir kez: panelde **Claude'a cevaplara izin ver** satırında **Kur…**; panodaki iki satırı Terminal'de
+çalıştır (`claude mcp add …` ve `alias claude-deck=…`), alias'ı `~/.zshrc`'ye de ekle. Anahtarı aç,
+Cihazlar listesinde iPad'in altındaki **Claude'a cevap verebilir**'i işaretle. `config.json`'da bir
+sayfaya ekle, **Yeniden yükle**:
+
+```json
+{ "controlID": "devam", "kind": "key", "col": 0, "row": 0, "title": "Devam",
+  "action": { "type": "claude.reply", "text": "Devam et" } },
+{ "controlID": "hedef", "kind": "key", "col": 1, "row": 0, "title": "Oturum",
+  "action": { "type": "claude.target" } }
+```
+
+1. Bir proje klasöründe `claude-deck`. Beklenen: açılışta development channels onayı; onaylayınca
+   panelde "1 oturum bağlı"; iPad'de **Devam** tuşunda `→ <klasör adı>`. `ps -o ppid= -p $(pgrep -f
+   'DeckHost --claude-channel')` çıktısı `claude` sürecinin pid'i olmalı (`ps -p <pid> -o comm=`).
+2. Claude boştayken **Devam**'a bas. Beklenen: terminalde `<channel source="deckos">Devam et` görünür,
+   Claude hemen devam eder.
+3. Claude uzun bir iş yaparken bas. Beklenen: mesaj tur bitince okunur; 3 sn içinde ikinci basış
+   gitmez.
+4. Claude bir izin sorusu (ya da çoktan seçmeli soru) açmışken bas. Beklenen: soru terminalde açık
+   kalır, cevap sayılmaz; soruyu cevaplayınca mesaj sonra okunur.
+5. İkinci bir klasörde ikinci `claude-deck`. Beklenen: hedef yeni oturum; **Oturum** tuşu "2 oturum"
+   der, basınca hedef değişir ve **Devam** yeni klasörü gösterir. Bir oturumdan çık (`/exit`):
+   panel "1 oturum bağlı", hedef kalan oturuma döner.
+6. Düz `claude` ile açılan oturum aday olmaz. Anahtarı kapat: tuşlar "Mac'te kapalı", basılamaz.
+   iPad'in işaretini kaldır: basış hata verir. VPN'den bağlıyken: basış hata verir.
+7. DeckHost'tan çık, 10 sn sonra aç. Beklenen: oturumlar ~5 sn içinde yeniden bağlanır.
 
 ## 3. Sorun giderme
 

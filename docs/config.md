@@ -360,8 +360,8 @@ gibi okur (security.md 5.16). Tuş cevabın gideceği oturumun klasör adını g
 açık oturum yoksa `Açık oturum yok` yazar. Birden çok oturum açıksa `claude.target` tuşu hedefi sıradakine
 geçirir; varsayılan hedef en son açılan oturumdur.
 
-- Bir kez: deckOS menüsündeki "Claude Code köprüsünü kur…", kanalı ekleyen `claude mcp add`
-  komutunu ve `claude-deck` takma adını panoya kopyalar; ikisini de Terminal'de çalıştır (takma
+- Bir kez: deckOS panelinde "Claude'a cevaplara izin ver" satırındaki **Kur…**, kanalı ekleyen
+  `claude mcp add` komutunu ve `claude-deck` takma adını panoya kopyalar; ikisini de Terminal'de çalıştır (takma
   adı `~/.zshrc`'ye ekle).
 - Cevap gönderilecek oturumları `claude-deck` ile başlat (`claude --dangerously-load-development-channels
   server:deckos`; araştırma önizlemesi, açılışta bir onay sorar). Düz `claude` ile ya da `-p` ile
@@ -373,6 +373,8 @@ geçirir; varsayılan hedef en son açılan oturumdur.
 - Claude çalışıyorsa mesaj tur bitince okunur. Cevap bir izin sorusunu cevaplamaz; onlar için
   izin kartı var (security.md 5.5). Basış "gönderildi" demektir, Claude'un okuduğunu değil.
 - İçe aktarılan yapılandırmada kapalı gelir.
+- Bu iki tuşta `show` ve `"confirmOnMac": true` kullanılamaz (yapılandırma yüklenmez): tuş hedef
+  oturumu göstermeli, onayı Mac'te değil tuşun hedefinde görürsün.
 
 ## Mixr eylemleri (Aşama 4)
 

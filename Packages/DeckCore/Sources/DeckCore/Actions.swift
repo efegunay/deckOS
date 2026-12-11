@@ -26,6 +26,10 @@ public enum Action: Equatable, Sendable {
     case system(SystemAction)
     case shell(command: String)
     case appleScript(source: String)
+    /// A fixed reply into the target Claude Code session over channels (security.md 5.16).
+    case claudeReply(text: String)
+    /// Moves the Claude reply target to the next session (security.md 5.16).
+    case claudeTarget
 
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case openApp = "app.open"
@@ -44,6 +48,8 @@ public enum Action: Equatable, Sendable {
         case system = "system"
         case shell = "script.shell"
         case appleScript = "script.applescript"
+        case claudeReply = "claude.reply"
+        case claudeTarget = "claude.target"
     }
 
     public var kind: Kind {
@@ -64,8 +70,14 @@ public enum Action: Equatable, Sendable {
         case .system: return .system
         case .shell: return .shell
         case .appleScript: return .appleScript
+        case .claudeReply: return .claudeReply
+        case .claudeTarget: return .claudeTarget
         }
     }
+
+    /// `claude.reply` and `claude.target`: need `settings.claudeReplies`, a device marked on the
+    /// Mac and the local network (security.md 5.16).
+    public var isClaudeChannel: Bool { kind == .claudeReply || kind == .claudeTarget }
 
     /// Shell and AppleScript: off unless the user enables scripts (K4), off by default over
     /// VPN (security.md 9), and disabled when imported.
@@ -87,7 +99,7 @@ public enum Action: Equatable, Sendable {
         switch kind {
         case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
-             .mixrOutputMute, .page, .system, .shell, .appleScript:
+             .mixrOutputMute, .page, .system, .shell, .appleScript, .claudeReply, .claudeTarget:
             return true
         }
     }
@@ -144,6 +156,8 @@ public enum Action: Equatable, Sendable {
             return Self.isMixrID(appID) && (outputUID.map(Self.isMixrID) ?? true)
         case .mixrOutputVolume(let step), .systemVolume(let step):
             return Self.isValidStep(step)
+        case .claudeReply(let text):
+            return ClaudeReplyText.isValid(text)
         default:
             return true
         }
@@ -246,7 +260,7 @@ public enum SystemAction: String, Codable, Sendable, CaseIterable {
 extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
-             direction, action, command, source
+             direction, action, command, source, text
     }
 
     public init(from decoder: Decoder) throws {
@@ -289,6 +303,8 @@ extension Action: Codable {
         case .system: self = .system(try c.decode(SystemAction.self, forKey: .action))
         case .shell: self = .shell(command: try c.decode(String.self, forKey: .command))
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
+        case .claudeReply: self = .claudeReply(text: try c.decode(String.self, forKey: .text))
+        case .claudeTarget: self = .claudeTarget
         }
     }
 
@@ -319,7 +335,8 @@ extension Action: Codable {
         case .system(let a): try c.encode(a, forKey: .action)
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)
-        case .systemMute, .mixrOutputMute: break
+        case .claudeReply(let text): try c.encode(text, forKey: .text)
+        case .systemMute, .mixrOutputMute, .claudeTarget: break
         }
     }
 }

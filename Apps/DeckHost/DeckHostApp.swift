@@ -6,7 +6,7 @@ import SwiftUI
 /// Mac host: menu bar item, pairing window, device list and the automatic page rules window.
 /// The rest of the configuration is `config.json` (docs/config.md), edited by hand and reloaded
 /// from the menu.
-@main
+/// Started by `DeckHostMain` (ClaudeChannelHelper.swift) unless DeckHost runs as a channel helper.
 struct DeckHostApp: App {
     @StateObject private var controller = HostController()
 
@@ -64,6 +64,12 @@ final class HostController: ObservableObject {
     /// security.md 5.5) and why the hook's socket is not open, if it is not.
     @Published var claudeApprovals = false
     @Published var claudePermissionError: String?
+    /// "Allow replies to Claude" (`settings.claudeReplies`, security.md 5.16), its socket error
+    /// and how many sessions were started with the channel.
+    @Published var claudeReplies = false
+    @Published var claudeChannelError: String?
+    @Published var claudeChannelCount = 0
+    @Published var claudeChannelNote: String?
     /// Automatic page rules and the idle return as the running config has them (config.md
     /// "Otomatik sayfa"), the pages they may show, and why the last edit was refused.
     @Published var autoPageRules: [AutoPageRule] = []
@@ -297,6 +303,16 @@ final class HostController: ObservableObject {
     /// same way as the VPN switch: the file is read again and only this setting changes.
     /// Turning it off answers open prompts `none` and closes the iPad's cards.
     func setClaudeApprovals(_ on: Bool) {
+        setClaudeSetting { $0.settings.claudeApprovals = on }
+    }
+
+    /// The "Allow replies to Claude" switch (`settings.claudeReplies`, security.md 5.16), saved
+    /// like the approvals switch. Off: every reply and target key is disabled at once.
+    func setClaudeReplies(_ on: Bool) {
+        setClaudeSetting { $0.settings.claudeReplies = on }
+    }
+
+    private func setClaudeSetting(_ change: (inout HostConfig) -> Void) {
         guard let server else { return }
         let loaded: HostConfig
         do {
@@ -307,7 +323,7 @@ final class HostController: ObservableObject {
         }
         configError = nil
         var config = loaded
-        config.settings.claudeApprovals = on
+        change(&config)
         do {
             try HostStore.saveConfig(config)
         } catch {
@@ -328,6 +344,9 @@ final class HostController: ObservableObject {
     private func updateClaudeApprovals() {
         claudeApprovals = server?.core.config.settings.claudeApprovals ?? false
         claudePermissionError = server?.claudePermissionFailure
+        claudeReplies = server?.core.config.settings.claudeReplies ?? false
+        claudeChannelError = server?.claudeChannelFailure
+        claudeChannelCount = server?.claudeChannelCount ?? 0
     }
 
     private func updateRemoteAccess() {
@@ -385,6 +404,20 @@ final class HostController: ObservableObject {
         }
     }
 
+    /// Copies the two Terminal lines that register DeckHost as the `deckos` channel and add the
+    /// `claude-deck` alias (security.md 5.16). DeckHost never edits `~/.claude.json` or shell files.
+    func copyClaudeChannelSetup() {
+        let path = (Bundle.main.executablePath ?? "/Applications/DeckHost.app/Contents/MacOS/DeckHost")
+            .replacingOccurrences(of: "'", with: "'\\''")
+        let lines = "claude mcp add --scope user deckos -- '\(path)' \(ClaudeChannelHelper.argument)\n"
+            + "alias claude-deck='claude --dangerously-load-development-channels server:deckos'\n"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lines, forType: .string)
+        claudeChannelNote = "Komutlar panoya kopyalandı: Terminal'de çalıştır, alias'ı ~/.zshrc'ye ekle."
+        // The note gives way to the live state (sessions, errors) after a while.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.claudeChannelNote = nil }
+    }
+
     func openAutomationSettings() {
         Permissions.openSettings(.automation)
     }
@@ -416,7 +449,7 @@ final class HostController: ObservableObject {
         case .tokenReceiverChanged:
             tokenReceiverError = server?.tokenReceiverFailure
         case .claudePermissionsChanged:
-            claudePermissionError = server?.claudePermissionFailure
+            updateClaudeApprovals()
         case .weatherChanged:
             weatherError = server?.weatherFailure
         case .remoteAccessChanged:
@@ -561,9 +594,9 @@ struct HostPanel: View {
                     .help("Bu cihazı kaldır")
                     .accessibilityLabel("\(device.name) kaldır")
                 }
-                // Per device, off for a new device (security.md 5.5): a second paired iPad (e.g. a
-                // family member's) cannot approve commands unless it is marked here.
-                Toggle("Claude izinlerine cevap verebilir", isOn: Binding(
+                // Per device, off for a new device (security.md 5.5, 5.16): a second paired iPad
+                // (e.g. a family member's) cannot approve commands or send replies unless marked.
+                Toggle("Claude'a cevap verebilir", isOn: Binding(
                     get: { device.claudeApprovals }, set: { controller.setClaudeApprovals(device, $0) }))
                     .toggleStyle(.checkbox)
                     .controlSize(.small)
@@ -677,8 +710,33 @@ struct HostPanel: View {
                     .controlSize(.mini)
                     .labelsHidden()
             }
+            // security.md 5.16: off by default; fixed texts from config.json, marked devices only,
+            // never over VPN; sessions must start with `claude-deck`.
+            PanelRow(symbol: "text.bubble.fill", tint: .orange,
+                     title: "Claude'a cevaplara izin ver", subtitle: claudeRepliesNote) {
+                Button("Kur…") { controller.copyClaudeChannelSetup() }
+                Toggle("Claude'a cevaplara izin ver", isOn: Binding(
+                    get: { controller.claudeReplies }, set: { controller.setClaudeReplies($0) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+            }
         }
         .modifier(Grouped())
+    }
+
+    /// What the replies row says under its title (security.md 5.16).
+    private var claudeRepliesNote: String {
+        if let note = controller.claudeChannelNote { return note }
+        guard controller.claudeReplies else { return "Kapalı" }
+        if let error = controller.claudeChannelError { return error }
+        if !controller.devices.contains(where: \.claudeApprovals) {
+            return "Hiçbir cihaz işaretli değil; Cihazlar listesinde işaretle."
+        }
+        switch controller.claudeChannelCount {
+        case 0: return "Açık oturum yok: Claude Code'u claude-deck ile başlat. VPN'de kapalı."
+        default: return "\(controller.claudeChannelCount) oturum bağlı. VPN'de kapalı."
+        }
     }
 
     /// What the approvals row says under its title (security.md 5.5).

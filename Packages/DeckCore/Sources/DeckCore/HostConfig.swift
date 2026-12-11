@@ -48,6 +48,9 @@ public struct HostSettings: Codable, Equatable, Sendable {
     /// Send Claude Code permission prompts to the iPad (security.md 5.5, config.md). Off by
     /// default; the menu switch writes it; an import turns it off (K4).
     public var claudeApprovals: Bool
+    /// Fixed replies to Claude Code from the iPad (`claude.reply`, security.md 5.16). Off by
+    /// default; the menu switch writes it; an import turns it off (K4).
+    public var claudeReplies: Bool
     /// City of the weather tile (security.md 5.7); nil = İstanbul. Set in the Mac panel.
     public var weatherCity: String?
     /// Minutes without a touch before an iPad goes back to the first page (protocol.md 7.3);
@@ -55,17 +58,20 @@ public struct HostSettings: Codable, Equatable, Sendable {
     public var idleHomeMinutes: Int?
 
     public init(allowScripts: Bool = false, allowVPN: Bool = false, allowScriptsOverVPN: Bool = false,
-                claudeApprovals: Bool = false, weatherCity: String? = nil, idleHomeMinutes: Int? = nil) {
+                claudeApprovals: Bool = false, weatherCity: String? = nil, idleHomeMinutes: Int? = nil,
+                claudeReplies: Bool = false) {
         self.allowScripts = allowScripts
         self.allowVPN = allowVPN
         self.allowScriptsOverVPN = allowScriptsOverVPN
         self.claudeApprovals = claudeApprovals
+        self.claudeReplies = claudeReplies
         self.weatherCity = weatherCity
         self.idleHomeMinutes = idleHomeMinutes
     }
 
     private enum CodingKeys: String, CodingKey {
-        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity, idleHomeMinutes
+        case allowScripts, allowVPN, allowScriptsOverVPN, claudeApprovals, weatherCity, idleHomeMinutes,
+             claudeReplies
     }
 
     public init(from decoder: Decoder) throws {
@@ -74,6 +80,7 @@ public struct HostSettings: Codable, Equatable, Sendable {
         allowVPN = try c.decodeIfPresent(Bool.self, forKey: .allowVPN) ?? false
         allowScriptsOverVPN = try c.decodeIfPresent(Bool.self, forKey: .allowScriptsOverVPN) ?? false
         claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
+        claudeReplies = try c.decodeIfPresent(Bool.self, forKey: .claudeReplies) ?? false
         // A city of the wrong type is ignored, not a config error (the default city is used).
         weatherCity = (try? c.decodeIfPresent(String.self, forKey: .weatherCity)) ?? nil
         // Negative or of the wrong type: ignored (the default is used).
@@ -293,6 +300,11 @@ extension HostConfig {
                     guard action.hasValidFields else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
+                    // A Claude key shows its target and is sent by the host, not the action runner:
+                    // no tile on it, and no "confirm on Mac" that would be skipped (security.md 5.16).
+                    if action.isClaudeChannel, control.show != nil || control.confirmOnMac {
+                        throw ConfigError.invalidAction(controlID: control.controlID)
+                    }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {
                         throw ConfigError.unknownPage(controlID: control.controlID, pageID: target)
                     }
@@ -312,7 +324,8 @@ extension HostConfig {
         for p in copy.pages.indices {
             for i in copy.pages[p].controls.indices {
                 guard let action = copy.pages[p].controls[i].action else { continue }
-                if action.isScript { copy.pages[p].controls[i].enabled = false }
+                // Claude replies too: a reply is an instruction to Claude (security.md K4, 5.16).
+                if action.isScript || action.kind == .claudeReply { copy.pages[p].controls[i].enabled = false }
                 // A file cannot switch off "confirm on Mac" for irreversible actions (K8).
                 if action.confirmsOnMacByDefault { copy.pages[p].controls[i].confirmOnMac = true }
             }
@@ -322,9 +335,12 @@ extension HostConfig {
         return copy
     }
 
-    /// Controls whose script action an import disabled, for the Mac's review list (K4).
+    /// Controls whose script action or Claude reply an import disabled, for the Mac's review
+    /// list with the full text (K4, security.md 5.16).
     public var disabledScriptControls: [ControlConfig] {
-        pages.flatMap(\.controls).filter { $0.action?.isScript == true && !$0.enabled }
+        pages.flatMap(\.controls).filter {
+            ($0.action?.isScript == true || $0.action?.kind == .claudeReply) && !$0.enabled
+        }
     }
 
     /// The layout sent to remotes: positions only, no actions (K1, K2). Dynamic pages get their

@@ -71,6 +71,8 @@ final class HostServer {
     private let calendar = CalendarMonitor()
     /// Codex usage limits from `codex app-server` (security.md 5.15).
     private let codex = CodexUsageMonitor()
+    /// Claude Code channel helpers for fixed replies from the iPad (security.md 5.16).
+    private let channels = ClaudeChannelServer()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -156,6 +158,23 @@ final class HostServer {
         permissions.onClosed = { [weak self] client in self?.claudeClientClosed(client) }
         permissions.onFailureChange = { [weak self] in self?.onEvent(.claudePermissionsChanged) }
         permissions.start()
+        // Fixed replies into Claude Code sessions (security.md 5.16): the target is chosen here,
+        // only among helpers DeckHost verified; every key shows it.
+        channels.onConnect = { [weak self] id, pid, cwd in
+            guard let self,
+                  self.core.claudeChannels.add(ClaudeChannel(id: id, claudePID: pid, cwd: cwd)) else { return false }
+            self.broadcastStates()
+            self.onEvent(.claudePermissionsChanged)
+            return true
+        }
+        channels.onDisconnect = { [weak self] id in
+            guard let self else { return }
+            self.core.claudeChannels.remove(id: id)
+            self.broadcastStates()
+            self.onEvent(.claudePermissionsChanged)
+        }
+        channels.onFailureChange = { [weak self] in self?.onEvent(.claudePermissionsChanged) }
+        channels.start()
         // What Music or Spotify plays drives the Now Playing card (security.md 5.6).
         nowPlaying.onSample = { [weak self] app, sample in self?.nowPlayingRead(app, sample) }
         nowPlaying.enabled = Self.hasNowPlayingTile(core.config)
@@ -326,6 +345,9 @@ final class HostServer {
 
     /// Why Claude permission prompts cannot reach the iPad (socket not open), for the menu.
     var claudePermissionFailure: String? { permissions.failure }
+    var claudeChannelFailure: String? { channels.failure }
+    /// Claude Code sessions with a verified channel helper, for the menu.
+    var claudeChannelCount: Int { core.claudeChannels.candidates.count }
 
     /// Devices with an authenticated connection now, for the menu.
     var connectedDeviceIDs: Set<String> {
@@ -623,6 +645,9 @@ final class HostServer {
         }
         let driver = ConnectionDriver(nw: nw, core: core, runner: runner, log: log, overVPN: verdict == .vpn)
         let key = ObjectIdentifier(driver)
+        driver.sendClaudeReply = { [weak self] channelID, text in
+            self?.channels.send(text, to: channelID) ?? false
+        }
         driver.onEvent = { [weak self] output in self?.handle(output) }
         driver.onClose = { [weak self] in
             self?.connections[key] = nil
@@ -642,7 +667,11 @@ final class HostServer {
             onEvent(.connectionsChanged)
         case .promptAnswered(let id, let answer, let deviceID):
             claudeAnswered(id, answer, deviceID: deviceID)
-        case .send, .close, .runAction, .runInput, .runDynamic:
+        case .claudeTargetChanged:
+            // Every device sees the same target (security.md 5.16).
+            broadcastStates()
+            onEvent(.claudePermissionsChanged)
+        case .send, .close, .runAction, .runInput, .runDynamic, .claudeReply:
             break   // handled by the driver
         }
     }
@@ -721,6 +750,8 @@ final class ConnectionDriver {
     let overVPN: Bool
     private var wasAuthenticated = false
     var onEvent: (HostOutput) -> Void = { _ in }
+    /// Writes a fixed reply to a channel helper (`ClaudeChannelServer.send`); false = failed.
+    var sendClaudeReply: (_ channelID: Int, _ text: String) -> Bool = { _, _ in false }
     var onClose: () -> Void = {}
     private var closed = false
 
@@ -806,7 +837,16 @@ final class ConnectionDriver {
                     self.log.error("dynamic action failed")
                     self.perform(self.session?.actionFailed(inputID: inputID) ?? [])
                 }
-            case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered:
+            case .claudeReply(let channelID, let text, let controlID, let inputID):
+                // Only "sent" or "failed" and the controlID are logged, never the text or folder
+                // (security.md 5.16). Success means the helper got it; channels have no ack.
+                if sendClaudeReply(channelID, text) {
+                    log.notice("claude.reply sent: \(controlID, privacy: .public)")
+                } else {
+                    log.error("claude.reply failed: \(controlID, privacy: .public)")
+                    perform(session?.actionFailed(inputID: inputID) ?? [])
+                }
+            case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered, .claudeTargetChanged:
                 if case .authenticated = output { wasAuthenticated = true }
                 onEvent(output)
             }

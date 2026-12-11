@@ -464,8 +464,8 @@ DeckHost bunu yalnızca o soru için, o soruyu gösterdiği bağlantıdan gelen 
 
 **Hangi cihaz cevaplayabilir.**
 
-- Yalnızca kimliği doğrulanmış, VPN üzerinden **olmayan** ve Mac'te "Claude izinlerine cevap
-  verebilir" olarak işaretlenmiş cihazlar soruyu görür. İşaret cihaz başınadır, yeni eşleşen
+- Yalnızca kimliği doğrulanmış, VPN üzerinden **olmayan** ve Mac'te "Claude'a cevap
+  verebilir" (eski adı "Claude izinlerine cevap verebilir", 5.16) olarak işaretlenmiş cihazlar soruyu görür. İşaret cihaz başınadır, yeni eşleşen
   cihazda kapalıdır, menüden açılır (`devices.json`). Böylece eşleşmiş ikinci bir iPad (ör. aile
   üyesininki) komut onaylayamaz.
 - VPN üzerinden bağlı cihaza soru hiç gösterilmez ve oradan cevap kabul edilmez. Bu v1'de
@@ -863,8 +863,8 @@ olarak çalışır (Node ya da Bun gerekmez).
   tehdit modelinin dışındadır (bölüm 2); başka kullanıcı `run/` klasörüne yazamaz ve uid
   denetiminden geçemez.
 
-**Kurulum.** Menüdeki "Claude Code köprüsünü kur…" panoya, statusline ve hook bloklarına (5.2,
-5.4) ek olarak iki satır koyar: `claude mcp add --scope user deckos -- <DeckHost yolu>
+**Kurulum.** Paneldeki "Claude'a cevaplara izin ver" satırının "Kur…" düğmesi panoya iki satır
+koyar (köprünün `settings.json` JSON'una karışmasın diye ayrı düğme, 5.2, 5.4): `claude mcp add --scope user deckos -- <DeckHost yolu>
 --claude-channel` ve `alias claude-deck='claude --dangerously-load-development-channels
 server:deckos'`. `~/.claude.json`'ı ve kabuk dosyalarını DeckHost değiştirmez. Ayrı takma ad
 bilerek seçildi: bayrak her `claude` çağrısına eklenmez.

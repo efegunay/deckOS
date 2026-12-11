@@ -45,6 +45,9 @@ public final class HostCore {
     /// Open Claude Code permission prompts (protocol.md 7.7, security.md 5.5). DeckHost opens,
     /// expires and cancels them; connections answer them (`HostConnection`).
     public internal(set) var claudePrompts = ClaudePromptRegistry()
+    /// Connected Claude Code channel helpers and the reply target (security.md 5.16). DeckHost
+    /// adds and removes helpers, then calls `HostConnection.statesChanged`.
+    public var claudeChannels = ClaudeChannelRegistry()
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
@@ -176,6 +179,11 @@ public final class HostCore {
         guard supported, !action.isScript, !needsPermission(control) else {
             return false
         }
+        // Claude replies: the Mac switch, and a session to send to (security.md 5.16). Device
+        // and VPN are checked per connection on the press.
+        if action.isClaudeChannel {
+            guard config.settings.claudeReplies, claudeChannels.target != nil else { return false }
+        }
         // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
         return mixr.display(for: action)?.available ?? true
     }
@@ -205,6 +213,9 @@ public final class HostCore {
             }
             var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
+            if let action = control.action, action.isClaudeChannel {
+                claudeKeyState(&state, action)
+            }
             // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
             if let source = control.show {
                 let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
@@ -247,6 +258,26 @@ public final class HostCore {
             states[control.controlID] = state
         }
         return states
+    }
+
+    /// A Claude reply or target key shows where a reply goes (security.md 5.16 "Gördüğün hedefe
+    /// gider"). The same for every connection (protocol.md 8).
+    func claudeKeyState(_ state: inout ControlState, _ action: Action) {
+        guard config.settings.claudeReplies else {
+            state.subtitle = "Mac'te kapalı"
+            return
+        }
+        guard let target = claudeChannels.target else {
+            state.subtitle = "Açık oturum yok"
+            return
+        }
+        let label = claudeChannels.label(target)
+        if action.kind == .claudeTarget {
+            state.subtitle = label + "\n\(claudeChannels.candidates.count) oturum"
+        } else {
+            state.subtitle = label
+            state.note = "Claude meşgulse tur bitince okur"
+        }
     }
 
     /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
@@ -307,6 +338,11 @@ public enum HostOutput: Equatable, Sendable {
     /// A valid `prompt.answer` closed this prompt (security.md 5.5): reply `answer` (`allow` or
     /// `deny`) to the waiting hook and send `prompt.clear` (`answered`) to the other connections.
     case promptAnswered(promptID: String, answer: ClaudeHookAnswer, deviceID: String)
+    /// Send this fixed reply to the channel helper `channelID` (security.md 5.16). Report a
+    /// failed write with `actionFailed(inputID:)`.
+    case claudeReply(channelID: Int, text: String, controlID: String, inputID: Int?)
+    /// `claude.target` moved the target: send `statesChanged` to every connection.
+    case claudeTargetChanged
 }
 
 /// One remote connection on the host: handshake, pairing, auth and input checks
@@ -341,6 +377,9 @@ public final class HostConnection {
     private var continuous: [String: [Double]] = [:]
     /// The states the remote has, and the stream counter it has seen (protocol.md 7.2).
     private var sentStates: [String: ControlState] = [:]
+    /// The reply target as of the last states this connection was sent (security.md 5.16): a
+    /// press goes only to the target the key showed.
+    private var sentReplyTarget: Int?
     private var revision = 1
     private var keyDowns: [Double] = []
     /// Icon bytes sent in the last minute, for the 32 MiB/min limit (protocol.md 2, 7.4).
@@ -555,6 +594,8 @@ public final class HostConnection {
     public func statesChanged() -> [HostOutput] {
         guard isAuthenticated else { return [] }
         let now = core.controlStates(overVPN: overVPN, view: view, promptsShown: shownPrompts.count)
+        // Same label means the same target for the user, so this follows even without a patch.
+        sentReplyTarget = core.claudeChannels.target?.id
         var changes: [String: ControlStatePatch] = [:]
         for (id, state) in now {
             let old = sentStates[id] ?? ControlState()
@@ -682,6 +723,9 @@ public final class HostConnection {
             // are not recorded as pressed: the key leaves the screen with its page, so its `up`
             // may never come, and nothing is held that a `cancel` would have to release.
             if case .page(let target)? = control.action { return showPage(target) }
+            if let action = control.action, action.isClaudeChannel {
+                return claudeKeyDown(control.controlID, action, id: id, now: now)
+            }
             pressed.insert(body.controlID)
             return [.runAction(controlID: body.controlID, inputID: id)]
         case .key(.up), .key(.cancel):
@@ -898,6 +942,39 @@ public final class HostConnection {
         return [sendSnapshot()]
     }
 
+    // MARK: Claude replies (security.md 5.16)
+
+    /// This connection may send Claude replies and move the target: not over VPN (never in v1),
+    /// and the device is marked on the Mac (the same mark as permission prompts, 5.5).
+    public var canReplyToClaude: Bool {
+        guard let id = deviceID, !overVPN, core.config.settings.claudeReplies else { return false }
+        return core.registry.device(id: id)?.claudeApprovals == true
+    }
+
+    private func claudeKeyDown(_ controlID: String, _ action: Action, id: Int?, now: Double) -> [HostOutput] {
+        guard canReplyToClaude, let target = core.claudeChannels.target else {
+            return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+        switch action {
+        case .claudeTarget:
+            core.claudeChannels.cycle()
+            return [.claudeTargetChanged]
+        case .claudeReply(let text):
+            // The target changed since this iPad was told: nothing goes, the new one is shown.
+            guard target.id == sentReplyTarget else {
+                return [send(.error(ErrorBody(code: .actionFailed)), re: id)] + statesChanged()
+            }
+            // One per session per 3 s; a held key does not repeat (pressed until `up`).
+            guard !pressed.contains(controlID), core.claudeChannels.allowSend(to: target, now: now) else {
+                return []
+            }
+            pressed.insert(controlID)
+            return [.claudeReply(channelID: target.id, text: text, controlID: controlID, inputID: id)]
+        default:
+            return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+    }
+
     // MARK: Claude Code permission prompts (protocol.md 7.7, security.md 5.5)
 
     /// This connection may see and answer prompts: authenticated, not over VPN (never in v1),
@@ -963,6 +1040,7 @@ public final class HostConnection {
         let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: view,
                                      promptsShown: shownPrompts.count)
         sentStates = snapshot.states
+        sentReplyTarget = core.claudeChannels.target?.id
         revision = snapshot.revision
         return send(.snapshot(snapshot))
     }

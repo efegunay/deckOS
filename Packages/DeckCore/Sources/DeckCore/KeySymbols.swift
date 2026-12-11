@@ -49,12 +49,14 @@ public enum KeySymbols {
     static let front = KeySymbol("macwindow", .blue)
     static let quit = KeySymbol("xmark", .red)
     static let display = KeySymbol("display", .teal)
+    static let claudeReply = KeySymbol("text.bubble.fill", .orange)
+    static let claudeTarget = KeySymbol("arrow.triangle.2.circlepath", .orange)
 
     /// Every symbol a key can show; DeckHost renders these once at launch.
     public static let all: [KeySymbol] = [
         back, forward, more, page, link, command, shortcut, speaker, speakerMuted, output, playPause,
         next, previous, volumeUp, volumeDown, mediaMute, shutDown, restart, logOut, quitAll, sleep, lock,
-        shell, appleScript, front, quit, display,
+        shell, appleScript, front, quit, display, claudeReply, claudeTarget,
     ]
 
     /// The symbol of a config key. Nil for `app.open`: that key shows the app's own icon.
@@ -96,6 +98,8 @@ public enum KeySymbols {
             }
         case .shell: return shell
         case .appleScript: return appleScript
+        case .claudeReply: return claudeReply
+        case .claudeTarget: return claudeTarget
         }
     }
 }

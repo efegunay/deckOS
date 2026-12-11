@@ -80,6 +80,7 @@ final class StateAndConfigTests: XCTestCase {
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
+            .claudeReply(text: "Devam et"), .claudeTarget,
         ]
         XCTAssertEqual(Set(actions.map(\.kind)), Set(Action.Kind.allCases), "every kind covered")
         for a in actions {
