@@ -231,6 +231,34 @@ ver, terminaldeki görünüm aynı kalır, ör.
   yalnızca Mac'te bir Claude Code oturumu istek attığında tazelenir.
 - Status line, Claude Code'un terminal (CLI) özelliğidir.
 
+### Phonebox düzeni
+
+Pano sayfalarını phonebox sırasına dizmek için Mac Terminal'de, repo klasöründe:
+
+```sh
+python3 scripts/pano-layout.py            # önce görmek için: --dry-run
+```
+
+Sonra menü çubuğunda deckOS → "Yeniden yükle" (⌘R). Sayfa sırası şöyle olur:
+
+| Sayfa | İçerik |
+|---|---|
+| Ana | Kilit ekranı saati (3 × 2), sağda akıllı yığın (Şimdi Çalıyor, Claude oturumları, hava, takvim), altta CPU, GPU, bellek, ağ ve Claude 5 saatlik |
+| Claude | 5 saatlik, haftalık, oturum/bağlam halkaları; token/dk; oturum listesi; bağlantı |
+| Durum | CPU, GPU, bellek, ağ grafikleri; En çok CPU; takvim ve hava |
+| Müzik | Tam sayfa Şimdi Çalıyor |
+| Deck | Senin tuş sayfan (`main`); tuşlar, Mixr kontrolleri ve kısayollar olduğu gibi kalır |
+| … | Diğer kendi sayfaların, sonra Uygulamalar ve Ses (dinamik) |
+
+- Komut önce dosyanın yanına `config.json.yedek-<tarih>` yedeğini yazar (0600). Geri almak için
+  yedeği `config.json` adıyla geri kopyala ve yeniden yükle.
+- Test adımlarının eklediği geçici sayfalar (`pageID`'si `Test` ile biten, `muzikTam`) ve eski
+  `pano` sayfası silinir; bu sayfalara giden sayfa tuşları ve `autoPages` kuralları da. Ayarlar
+  ve diğer alanlar korunur.
+- Yeniden çalıştırmak aynı sonucu verir (`ana`, `claude`, `durum`, `muzik` sayfaları yeniden
+  yazılır; bu sayfalarda elle yaptığın değişiklik kaybolur).
+- Örnek yerleşimden üretilmiş tam dosya: `docs/examples/phonebox-config.json`.
+
 ## Eylemler (Aşama 3)
 
 ### Uygulama aç / uygulamaya geç
