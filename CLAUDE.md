@@ -70,6 +70,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   weather tile (security.md 5.7).
 - `DeckCore/CalendarTile.swift`, `Apps/DeckHost/CalendarMonitor.swift`: calendar data, titles hidden
   over VPN (security.md 5.9).
+- `DeckCore/Codex.swift`, `Apps/DeckHost/CodexUsageMonitor.swift`: runs the user's `codex app-server`,
+  fixed paths and lines, untrusted JSON-RPC output (security.md 5.15).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
