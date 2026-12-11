@@ -422,8 +422,9 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
 - Control IDs are the slot number (`deckos.apps.3`); the process number (pid), bundle ID or
   device UID are not in the ID. The `deckos.` prefix is reserved for the host; IDs in the configuration
   cannot use it.
-- Slots are sticky: while an app stays in the list it keeps its slot; a new arrival
-  takes the first empty slot. If there are more items than slots, the "More ›" key shows the next group of slots on that connection
+- Slots keep their order and have no holes: when an app leaves the list, the apps after it move up
+  one slot in the same order and the empty slots stay at the end; a new arrival takes the first slot
+  after the last app. If there are more items than slots, the "More ›" key shows the next group of slots on that connection
   (per connection, like a page).
 - Menus are hidden pages (`deckos.appMenu`, `deckos.audioMenu`; `PageLayout.hidden: true`).
   Pressing an app slot binds, for that connection, the menu's target to the app currently in the slot
@@ -929,3 +930,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Mixr API: optional `holdID` (press id) on `input.setMuted`; an ended hold is not reopened by old renewals, the 60 s counter does not reset; an input device change ends the hold (9.2, 9.4). Compatible with old clients and old Mixr. |
 | 2026-12-11 | 1 | Layout variants (7.1): optional `ControlLayout.variants`, the page's own iPad portrait, iPhone portrait and iPhone landscape layouts. No new messages. |
 | 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |
+| 2026-12-11 | 1 | Apps and Audio slots compact (7.5): when an app leaves, the later apps move up in order and empty slots stay at the end (before: the slot stayed empty). Host only; no new messages or fields. |
