@@ -122,7 +122,7 @@ enum HostLaunch {
         // A no-op handler, not SIG_IGN: a caught signal goes back to default in child processes
         // (exec), an ignored one would stay ignored and `Process.terminate()` would stop working.
         // The dispatch source still sees the signal.
-        signal(SIGTERM) { _ in }
+        _ = signal(SIGTERM) { _ in }
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
         source.setEventHandler {
             DispatchQueue.main.async { NSApplication.shared.terminate(nil) }
