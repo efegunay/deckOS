@@ -57,6 +57,10 @@ final class HostServer {
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
     private let claude = ClaudeUsageMonitor()
+    /// `claude -p /usage` for the limit tiles without a session (security.md 5.17).
+    private let plan = ClaudePlanMonitor()
+    /// What this Mac's Claude Code sessions spent, for the off-Mac estimate (security.md 5.17).
+    private var localCost = ClaudeLocalCostMeter()
     /// Claude Code token metrics over OTLP on 127.0.0.1 (protocol.md 7.6, security.md 5.3).
     private let tokens = OTLPReceiver()
     /// Bundle IDs whose icon could not be rendered (not installed); not tried again.
@@ -155,10 +159,25 @@ final class HostServer {
         claude.onChange = { [weak self] usage in
             guard let self else { return }
             self.core.dashboard.claude = usage
+            self.localCost.update(usage.bySession)
             self.core.dashboard.timeZone = .current
             self.core.dashboard.now = Date().timeIntervalSince1970
             self.broadcastStates()
         }
+        // Limits from `claude -p /usage`, and the off-Mac estimate (security.md 5.17).
+        core.dashboard.offMac = ClaudeOffMacEstimator(ratios: ClaudeOffMacStore.load())
+        plan.onReport = { [weak self] limits in
+            guard let self else { return }
+            self.core.dashboard.plan = limits
+            if let w = limits.fiveHour {
+                self.core.dashboard.offMac.add(fiveHour: w, localTotal: self.localCost.total, at: limits.updatedAt)
+                ClaudeOffMacStore.save(self.core.dashboard.offMac.ratios)
+            }
+            self.core.dashboard.timeZone = .current
+            self.core.dashboard.now = Date().timeIntervalSince1970
+            self.broadcastStates()
+        }
+        plan.enabled = Self.hasClaudeLimitTile(core.config)
         calendar.onDisable = { [weak self] in
             guard let self else { return }
             self.core.dashboard.calendarEvents = nil
@@ -251,6 +270,11 @@ final class HostServer {
         }
         codex.enabled = Self.hasCodexTile(core.config)
         loadIcons()
+    }
+
+    static func hasClaudeLimitTile(_ config: HostConfig) -> Bool {
+        let tiles: Set<DashboardSource> = [.claudeFiveHour, .claudeSevenDay, .claudeOffMac]
+        return config.pages.contains { $0.controls.contains { $0.show.map(tiles.contains) == true } }
     }
 
     static func hasCodexTile(_ config: HostConfig) -> Bool {
@@ -417,6 +441,7 @@ final class HostServer {
         topApps.enabled = Self.hasTopAppsTile(config)
         calendar.enabled = Self.hasCalendarTile(config)
         codex.enabled = Self.hasCodexTile(config)
+        plan.enabled = Self.hasClaudeLimitTile(config)
         loadIcons()
         broadcastChange(previous: previous)
         updateTalk()
