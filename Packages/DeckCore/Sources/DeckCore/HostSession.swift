@@ -227,6 +227,16 @@ public final class HostCore {
                 state.calendar = tile.calendar
                 state.clock = tile.clock
                 state.bars = tile.bars
+                if source == .push {
+                    // Pushed values by name; `"vpn": "hide"` sends only the title over VPN (5.11).
+                    let push = PushValue.state(control.push.flatMap(dashboard.pushed.value),
+                                               title: tile.title ?? source.defaultTitle,
+                                               hidden: overVPN && control.vpn == .hide,
+                                               now: dashboard.pushNow)
+                    state.subtitle = push.subtitle
+                    state.value = push.value
+                    state.tint = push.tint
+                }
                 // Only two fixed cases lift a stacked tile to the front (protocol.md 7.6 "Yığın").
                 if control.stack != nil, dashboard.raises(source) { state.raise = true }
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).

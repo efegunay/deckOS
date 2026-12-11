@@ -36,6 +36,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case codexFiveHour = "codex.fiveHour"
     /// Codex: share of the longer usage limit window (normally weekly) used (security.md 5.15).
     case codexSevenDay = "codex.sevenDay"
+    /// A value a local script pushed to 127.0.0.1:4318 (security.md 5.11); the name is the
+    /// control's `push` field.
+    case push = "push"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -60,6 +63,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .macTopApps: return "En çok CPU"
         case .codexFiveHour: return "Codex 5 saat"
         case .codexSevenDay: return "Codex haftalık"
+        case .push: return "Değer"
         }
     }
 }
@@ -261,6 +265,10 @@ public struct DashboardState: Equatable, Sendable {
     public var topApps: [TopAppUsage]?
     /// Nil until DeckHost has asked Codex (security.md 5.15).
     public var codex: CodexStatus?
+    /// Values pushed by local scripts (security.md 5.11).
+    public var pushed = PushStore()
+    /// When `pushed` last changed or was pruned (Unix seconds), to hide an expired value.
+    public var pushNow: Double = 0
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
                 tokens: ClaudeTokenRate? = nil, sessions: [ClaudeSessionInfo]? = nil) {
@@ -355,6 +363,9 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
         case .macTopApps:
             return TopAppsTracker.state(apps: topApps, title: title, iconHash: appIcon)
+        case .push:
+            // Filled per control from `pushed` (`pushState`); the source alone names no value.
+            return ControlState(title: title, subtitle: "Veri yok")
         case .codexFiveHour, .codexSevenDay:
             return codexState(long: source == .codexSevenDay, title: title)
         }

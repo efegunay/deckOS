@@ -658,7 +658,7 @@ Aşama C, 2026-12-11.
   "Veri yok" der. Ad başına saniyede en fazla 10 güncelleme kabul edilir (fazlası 429).
 - iPad'e yalnızca `text`, `detail`, `value`, `tint` gider; VPN üzerinden de gider. Gizli değer
   itmek isteyen kullanıcı `push` kutucuğuna `"vpn": "hide"` yazar (alan yalnızca `push`'ta geçerlidir): o zaman VPN bağlantısında kutucuk
-  yalnızca başlığı gösterir (5.9 gibi bağlantı başına).
+  yalnızca başlığı ve "Gizli" yazısını gösterir (5.9 gibi bağlantı başına).
 
 ### 5.12 OBS Studio
 

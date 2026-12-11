@@ -80,6 +80,18 @@ public enum Action: Equatable, Sendable {
         }
     }
 
+    /// The action runs once on `down` and nothing happens on `up`, so the remote may wait to
+    /// tell a tap from a swipe (protocol.md 6.1 "Dokunuş", `ControlLayout.tap`). A held action
+    /// (one that stops on `up`) must return false here.
+    public var runsOnce: Bool {
+        switch kind {
+        case .openApp, .openURL, .keyboardShortcut, .appleShortcut, .mediaKey, .systemVolume,
+             .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
+             .mixrOutputMute, .page, .system, .shell, .appleScript:
+            return true
+        }
+    }
+
     /// Control kinds this action can be bound to.
     public var supportedControlKinds: Set<ControlKind> {
         acceptsValue ? [.key, .fader, .rotary] : [.key]

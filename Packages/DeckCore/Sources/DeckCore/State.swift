@@ -22,9 +22,13 @@ public struct ControlLayout: Codable, Equatable, Sendable {
     public var rowSpan: Int
     /// Smart stack name, valid within the page (protocol.md 7.6 "Yığın"). Absent: not stacked.
     public var stack: String?
+    /// A key whose action runs once (protocol.md 6.1 "Dokunuş"): the remote may wait until the
+    /// touch is a tap or a hold before it sends `down`, and sends nothing for a swipe. Absent:
+    /// `down` as soon as the finger lands (held actions, older hosts).
+    public var tap: Bool?
 
     public init(controlID: String, kind: ControlKind, col: Int, row: Int,
-                colSpan: Int = 1, rowSpan: Int = 1, stack: String? = nil) {
+                colSpan: Int = 1, rowSpan: Int = 1, stack: String? = nil, tap: Bool? = nil) {
         self.controlID = controlID
         self.kind = kind
         self.col = col
@@ -32,6 +36,7 @@ public struct ControlLayout: Codable, Equatable, Sendable {
         self.colSpan = colSpan
         self.rowSpan = rowSpan
         self.stack = stack
+        self.tap = tap
     }
 }
 

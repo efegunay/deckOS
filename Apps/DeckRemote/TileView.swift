@@ -20,7 +20,7 @@ struct TileView: View {
     let note: String?
     /// A short list, e.g. Claude Code sessions (protocol.md 7.6).
     let rows: [TileRow]?
-    /// Chart colour (protocol.md 7.6); orange when absent.
+    /// Chart colour, or the meter's without a chart (protocol.md 7.6); orange when absent.
     var tint: TileTint? = nil
     /// Apps by CPU share (protocol.md 7.6 `bars`, `mac.topApps`).
     var bars: [TileBar]? = nil
@@ -31,7 +31,10 @@ struct TileView: View {
     let enabled: Bool
     /// The iPad is connected; a disconnected deck dims everything.
     let connected: Bool
-    let onDown: () -> Void
+    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Dokunuş").
+    var tap = false
+    /// `down`, with the touch's start time when it was sent late.
+    let onDown: (Double?) -> Void
     let onUp: () -> Void
     let onCancel: () -> Void
     /// A tap on a row with `info` (protocol.md 7.6). Rows without `info` are not tappable.
@@ -94,25 +97,9 @@ struct TileView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
         // The tile's own press only when it may run; rows with `info` take their own taps.
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard enabled, !isDown else { return }
-                    isDown = true
-                    onDown()
-                }
-                .onEnded { _ in
-                    guard isDown else { return }
-                    isDown = false
-                    onUp()
-                }, including: enabled || isDown ? .all : .subviews
-        )
+        .modifier(KeyPress(tap: tap, enabled: enabled, isDown: $isDown, onDown: onDown, onUp: onUp,
+                           onCancel: onCancel, mask: enabled || isDown ? .all : .subviews))
         .allowsHitTesting(enabled || isDown || hasInfoRows)
-        .onDisappear {
-            guard isDown else { return }
-            isDown = false
-            onCancel()
-        }
     }
 
     private var header: some View {
@@ -150,7 +137,10 @@ struct TileView: View {
 
     /// Like the Batteries widget: a ring with the value in it, the note under it.
     private func ring(_ value: Double, size: CGSize) -> some View {
-        let color: Color = ahead ? DeckStyle.danger : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
+        // A tint without a chart colours the meter (protocol.md 7.6 `push`).
+        let color: Color = ahead ? DeckStyle.danger
+            : tint != nil && mark == nil ? chartColor
+            : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
         let diameter = max(40, min(size.width - 36, size.height - 130))
         // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
         // shows the value as a percentage.

@@ -542,8 +542,9 @@ struct ContentView: View {
         }
     }
 
-    /// Left swipe = next page, right swipe = previous, like the Home Screen. Starts only off
-    /// keys and faders (empty cells, gaps, tiles without an action, the dots).
+    /// Left swipe = next page, right swipe = previous, like the Home Screen. Starts off keys and
+    /// faders (empty cells, gaps, tiles without an action, the dots) and on `tap` keys whose touch
+    /// became a swipe before anything was sent (protocol.md 6.1 "Dokunuş").
     private var pageSwipe: some Gesture {
         DragGesture(minimumDistance: 30)
             .onChanged { value in
@@ -822,16 +823,16 @@ struct DeckGrid: View {
                          tint: state?.tint, bars: state?.bars,
                          icons: state?.bars == nil ? [:] : controller.icons,
                          badge: state?.badge, enabled: enabled,
-                         connected: controller.connected,
-                         onDown: { controller.press(control.controlID, .down) },
+                         connected: controller.connected, tap: control.tap == true,
+                         onDown: { controller.press(control.controlID, .down, t: $0) },
                          onUp: { controller.press(control.controlID, .up) },
                          onCancel: { controller.press(control.controlID, .cancel) },
                          // Rows open the detail only on a tile without an action (7.6 `TileRow.info`).
                          onRowInfo: enabled ? nil : showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                        enabled: enabled,
-                        onDown: { controller.press(control.controlID, .down) },
+                        enabled: enabled, tap: control.tap == true,
+                        onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
                         onCancel: { controller.press(control.controlID, .cancel) })
             }

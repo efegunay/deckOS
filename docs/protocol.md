@@ -203,6 +203,17 @@ Tek mesaj tipi: `input`. Remote kontrolün ne yaptığını bilmez; yalnızca ha
   kontroller kaydına girmez, bölüm 6.4). `media` kutucuğu olmayan bir kontrolde `part`'lı `down`
   `action_failed` alır. Remote yine yalnızca kontrol kimliği ve bu sabit adı gönderir; hangi
   uygulamaya gideceğini host seçer (K1). Eski host alanı yok sayar ve normal tuş basışı sayar.
+- **Dokunuş** (`ControlLayout.tap`, 7.1): host eylemi tek seferlik olan tuşa (eylem `down`'da bir
+  kez çalışır, `up`'ta bir şey olmaz; ör. uygulama aç, kısayol, sayfa, dinamik sayfa tuşları)
+  yerleşimde `"tap": true` koyar. Remote böyle bir tuşta `down`'u dokunuş anlaşılana kadar bekletir:
+  parmak 0,3 sn içinde kımıldamadan kalkarsa `down` ve hemen ardından `up`, 0,3 sn kımıldamadan
+  durursa o anda `down` (kalkınca `up`), daha önce 10 pt'den fazla kayarsa hiçbir şey göndermez; bu
+  kaydırma sayfa kaydırması (7.3) olabilir. Geç giden `down`'un `t`'si dokunuşun başladığı andır.
+  Yarıda kalan basış Mac'e hiç gitmez, bu yüzden `cancel` gerekmez; `down`'u gitmiş tuş ekrandan
+  kalkarsa yine `cancel` gider (6.4, K7). Mesajlar ve host'un kuralları değişmez (K1): bu yalnızca
+  remote'un ne zaman gönderdiğidir. Basılı tutmalı eylemlerde (bırakınca duran) alan olmaz, remote
+  `down`'u hemen gönderir; alanı bilmeyen eski remote da öyle yapar. Akıllı yığındaki kutucuklar
+  zaten böyle çalışır (7.6 "Yığın").
 
 ### 6.2 Fader
 
@@ -268,6 +279,8 @@ değişikliği) gönderilir. Remote'un bütün görünümünü yerine koyar.
   yalnızca verilen ızgarayı ekrana sığdırır.
 - `states`: kontrolün görünen durumu (başlık, ikon, değer, rozet, etkin mi). Eylem tanımı,
   komut, betik ya da yol asla bu mesajlarda bulunmaz.
+- `controls[].tap`: isteğe bağlı; `true` ise tuşun eylemi tek seferliktir ve remote dokunuşu
+  sınıflayıp gönderebilir (6.1 "Dokunuş"). Eylemin ne olduğunu söylemez.
 
 ### 7.2 `state.patch`
 
@@ -474,7 +487,7 @@ Yerleşim normal sayfalardaki gibidir (`colSpan` ile 2 hücre genişlikte olabil
   Yeni alan yoktur: `text` → `subtitle`'ın ilk satırı, `detail` → ikinci satır, `value` → gösterge,
   `tint` → `tint` (yeni remote `series` yokken göstergeyi de bu renkle çizer; eski remote rengi
   yok sayar). Değer yoksa ya da süresi dolduysa `subtitle` `Veri yok`. Kutucuk `"vpn": "hide"`
-  taşıyorsa VPN bağlantısına yalnızca başlık gider.
+  taşıyorsa VPN bağlantısına yalnızca başlık ve `subtitle` olarak `Gizli` gider.
 - Kutucuk metni yol, proje adı ya da oturum kimliği taşımaz (security.md 5.2). Tek istisna
   `claude.sessionList` satırlarındaki klasör adıdır (security.md 5.4).
 
@@ -803,5 +816,6 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-10 | 1 | Kaydırma ve sayfa noktaları (7.3): `page.request`; yetenek `pageRequest.v1`. İsteğe bağlı mesaj, ana sürüm değişmez. |
 | 2026-12-11 | 1 | Simge ikonlarının yuvarlağı tablodaki renkle dolu (7.4). Mesaj ve alan değişmez. |
 | 2026-12-11 | 1 | Pano: `clock` ve `mac.topApps` kutucukları, isteğe bağlı `ControlState.clock`, `raise`, `bars`, `TileRow.info` ve yerleşimde `ControlLayout.stack` (7.6). Yeni mesaj yok. |
+| 2026-12-11 | 1 | Tuşun üstünden kaydırma: isteğe bağlı `ControlLayout.tap` (6.1 "Dokunuş", 7.1). Yeni mesaj yok. |
 | 2026-12-11 | 1 | Aşama C: isteğe bağlı `ControlState.active`, `push` kutucuğu (7.6); DeckHome yerel API'si (12). OBS, MIDI ve OSC yalnızca Mac'te çalışır, remote mesajı eklenmez. |
 | 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |

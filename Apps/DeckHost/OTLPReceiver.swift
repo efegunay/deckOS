@@ -6,7 +6,8 @@ import os
 /// A tiny OTLP/HTTP JSON receiver for Claude Code's metrics (protocol.md 7.6, security.md 5.3).
 /// Listens on 127.0.0.1:4318 only, accepts `POST /v1/metrics`, keeps only
 /// `claude_code.token.usage`, and `POST /v1/claude/hooks` from the Claude Code hook script (session
-/// list, security.md 5.4). Answers every request with an empty JSON object. Separate from the
+/// list, security.md 5.4) and token-checked `POST /v1/push/<name>` (push tiles, security.md 5.11).
+/// Answers every request with an empty JSON object. Separate from the
 /// deckOS listener; nothing here reaches the network. Main queue only.
 final class OTLPReceiver {
     static let port: UInt16 = 4318
@@ -21,6 +22,13 @@ final class OTLPReceiver {
     /// Called on the main queue with the session list after each Claude Code hook
     /// (security.md 5.4), and when stale sessions drop out.
     var onSessionsChange: ([ClaudeSessionInfo]) -> Void = { _ in }
+    /// A pushed value for a configured name (security.md 5.11). Returns the HTTP status (200,
+    /// or 429 past the rate limit).
+    var onPush: (String, PushValue) -> Int = { _, _ in 404 }
+    /// Names `push` tiles show; any other name gets 404.
+    var pushNames: Set<String> = []
+    /// The push token from `push-auth`; nil refuses every push (401).
+    var pushToken: String?
     /// Why the listener is not running (port taken), for the menu.
     private(set) var failure: String?
     var onFailureChange: () -> Void = {}
@@ -100,6 +108,15 @@ final class OTLPReceiver {
     }
 
     private func handle(_ r: LocalHTTPRequest) -> Int {
+        if r.path.hasPrefix(PushEndpoint.pathPrefix) {
+            // Token before name: without it nobody learns which names exist (security.md 5.11).
+            if let status = PushEndpoint.check(r, port: Self.port, token: pushToken, configured: pushNames) {
+                return status
+            }
+            guard let name = PushEndpoint.name(fromPath: r.path),
+                  let value = PushValue.parse(r.body, now: Date().timeIntervalSince1970) else { return 400 }
+            return onPush(name, value)
+        }
         let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath]
         if let status = LocalHTTP.checkLocalRequest(r, port: Self.port, paths: paths) { return status }
         if r.path == LocalHTTP.hooksPath {

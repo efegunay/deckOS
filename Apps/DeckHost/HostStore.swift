@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import DeckCore
 import Foundation
 
@@ -132,9 +133,37 @@ enum HostStore {
         case ConfigError.dashboardNeedsKey(let id): return "show yalnızca key kontrollerinde olabilir: \(id)"
         case ConfigError.invalidStack(let page, let stack):
             return "Yığın kurallara uymuyor (\(page) sayfası, \(stack)): 2-6 key, aynı hücre, başka kontrol girmez"
+        case ConfigError.invalidPush(let id):
+            return "push kutucuğu hatalı (\(id)): \"show\": \"push\" ve küçük harf/rakam/- ad gerekir; vpn yalnızca push'ta"
         case is DecodingError: return "JSON okunamadı ya da bir alan eksik/hatalı"
         default: return error.localizedDescription
         }
+    }
+
+    /// `push-auth`: the push token as a header line for `curl -H @file` (security.md 5.11).
+    static var pushAuthURL: URL { folder.appendingPathComponent("push-auth") }
+
+    /// The push token, written on first use; `renew` writes a new one. Nil if no random bytes
+    /// or the file cannot be written (pushes then get 401).
+    static func pushToken(renew: Bool = false) -> String? {
+        if !renew, let text = try? String(contentsOf: pushAuthURL, encoding: .utf8),
+           let token = PushEndpoint.token(fromAuthFile: text) {
+            // Keep the file private even if someone loosened it (security.md 5.11).
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: pushAuthURL.path)
+            return token
+        }
+        var bytes = Data(count: PushEndpoint.tokenBytes)
+        let ok = bytes.withUnsafeMutableBytes {
+            SecRandomCopyBytes(kSecRandomDefault, PushEndpoint.tokenBytes, $0.baseAddress!) == errSecSuccess
+        }
+        guard ok else { return nil }
+        let token = PushEndpoint.encodeToken(bytes)
+        do {
+            try write(Data(PushEndpoint.authFileContents(token: token).utf8), to: pushAuthURL)
+        } catch {
+            return nil
+        }
+        return token
     }
 
     /// Writes through a 0600 temp file and an atomic replace, so the file is never readable by
