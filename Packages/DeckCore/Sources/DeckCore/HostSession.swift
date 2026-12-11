@@ -188,9 +188,13 @@ public final class HostCore {
 
     /// Current state of every control (protocol.md 7.1). Mixr controls carry Mixr's value and
     /// badge, if their action is supported and enabled (protocol.md 9.3).
-    /// - Parameter view: this connection's dynamic page view (protocol.md 7.5).
-    public func controlStates(overVPN: Bool = false, view: DynamicView = DynamicView()) -> [String: ControlState] {
+    /// - Parameters:
+    ///   - view: this connection's dynamic page view (protocol.md 7.5).
+    ///   - promptsShown: permission prompts shown to this connection (clock summary, 7.6, 7.7).
+    public func controlStates(overVPN: Bool = false, view: DynamicView = DynamicView(),
+                              promptsShown: Int = 0) -> [String: ControlState] {
         var states = dynamicStates(view: view)
+        let readsNowPlaying = config.pages.contains { $0.controls.contains { $0.show == .mediaNowPlaying } }
         for control in config.pages.flatMap(\.controls) {
             var badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
             var value: Double?
@@ -204,7 +208,8 @@ public final class HostCore {
             // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
             if let source = control.show {
                 let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
-                                           pairedDevices: registry.devices.count)
+                                           pairedDevices: registry.devices.count,
+                                           promptsShown: promptsShown, readsNowPlaying: readsNowPlaying)
                 state.title = tile.title
                 state.subtitle = tile.subtitle
                 state.value = tile.value
@@ -216,6 +221,7 @@ public final class HostCore {
                 state.weather = tile.weather
                 state.tint = tile.tint
                 state.calendar = tile.calendar
+                state.clock = tile.clock
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
                 if state.media != nil, let app = dashboard.nowPlaying.app {
                     state.media?.appIconHash = icons.iconHash(bundleID: app.bundleID)
@@ -253,10 +259,10 @@ public final class HostCore {
     /// - Parameter currentPageID: the page this connection shows (protocol.md 7.3); nil or a
     ///   page that no longer exists means the first page.
     public func snapshot(currentPageID: String? = nil, overVPN: Bool = false,
-                         view: DynamicView = DynamicView()) -> SnapshotBody {
+                         view: DynamicView = DynamicView(), promptsShown: Int = 0) -> SnapshotBody {
         SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
                      layout: config.layout(grid: grid, currentPageID: currentPageID),
-                     states: controlStates(overVPN: overVPN, view: view))
+                     states: controlStates(overVPN: overVPN, view: view, promptsShown: promptsShown))
     }
 }
 
@@ -530,7 +536,7 @@ public final class HostConnection {
     /// 9.3). Sends one `state.patch` with the fields that differ from what the remote has.
     public func statesChanged() -> [HostOutput] {
         guard isAuthenticated else { return [] }
-        let now = core.controlStates(overVPN: overVPN, view: view)
+        let now = core.controlStates(overVPN: overVPN, view: view, promptsShown: shownPrompts.count)
         var changes: [String: ControlStatePatch] = [:]
         for (id, state) in now {
             let old = sentStates[id] ?? ControlState()
@@ -889,14 +895,15 @@ public final class HostConnection {
     public func showPrompt(_ prompt: ClaudeOpenPrompt, now: Double) -> [HostOutput] {
         guard canShowPrompts, let body = prompt.showBody(now: now) else { return [] }
         shownPrompts.insert(prompt.promptID)
-        return [send(.promptShow(body))]
+        // The clock summary counts prompts shown to this device (protocol.md 7.6).
+        return [send(.promptShow(body))] + statesChanged()
     }
 
     /// Sends `prompt.clear` if this connection was shown the prompt. Others get nothing, so a
     /// remote never learns about prompts it was not shown.
     public func clearPrompt(_ promptID: String, reason: PromptClearReason) -> [HostOutput] {
         guard shownPrompts.remove(promptID) != nil, isAuthenticated else { return [] }
-        return [send(.promptClear(PromptClearBody(promptID: promptID, reason: reason)))]
+        return [send(.promptClear(PromptClearBody(promptID: promptID, reason: reason)))] + statesChanged()
     }
 
     /// After auth and whenever eligibility may have changed (setting, device switch): an
@@ -922,7 +929,7 @@ public final class HostConnection {
               shownPrompts.contains(body.promptID),
               let answer = core.claudePrompts.answer(body.promptID, allow: body.allow, now: now) else { return [] }
         shownPrompts.remove(body.promptID)
-        return [.promptAnswered(promptID: body.promptID, answer: answer, deviceID: device)]
+        return [.promptAnswered(promptID: body.promptID, answer: answer, deviceID: device)] + statesChanged()
     }
 
     // MARK: Helpers
@@ -935,7 +942,8 @@ public final class HostConnection {
 
     /// A full `snapshot` restarts the stream counter at 1 (protocol.md 7.2).
     private func sendSnapshot() -> HostOutput {
-        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: view)
+        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: view,
+                                     promptsShown: shownPrompts.count)
         sentStates = snapshot.states
         revision = snapshot.revision
         return send(.snapshot(snapshot))

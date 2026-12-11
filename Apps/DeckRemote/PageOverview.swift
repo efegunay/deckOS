@@ -164,6 +164,16 @@ struct PageThumbnail: View {
                             .padding(cell * 0.12)
                     }
                 }
+            } else if state?.clock != nil {
+                // The Lock Screen clock has no card: a big time on the wallpaper.
+                TimelineView(.everyMinute) { context in
+                    Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                        .font(.system(size: cell * 0.9, weight: .semibold, design: .rounded))
+                        .minimumScaleFactor(0.3)
+                        .lineLimit(1)
+                        .foregroundStyle(DeckStyle.text)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                }
             } else if state?.weather != nil {
                 card.fill(LinearGradient(colors: [Color(red: 0.22, green: 0.45, blue: 0.78),
                                                   Color(red: 0.38, green: 0.6, blue: 0.86)],

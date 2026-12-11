@@ -100,6 +100,8 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var tint: TileTint?
     /// Calendar card (protocol.md 7.6, `calendar.next` tiles only).
     public var calendar: CalendarCard?
+    /// Clock summary (protocol.md 7.6, `clock` tiles only).
+    public var clock: ClockCard?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -109,7 +111,7 @@ public struct ControlState: Codable, Equatable, Sendable {
                 subtitle: String? = nil, series: [Double]? = nil, mark: Double? = nil,
                 note: String? = nil, rows: [TileRow]? = nil, media: NowPlaying? = nil,
                 weather: WeatherCard? = nil, tint: TileTint? = nil,
-                calendar: CalendarCard? = nil) {
+                calendar: CalendarCard? = nil, clock: ClockCard? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -125,6 +127,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.weather = weather
         self.tint = tint
         self.calendar = calendar
+        self.clock = clock
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -145,6 +148,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.weather.apply(to: &s.weather)
         patch.tint.apply(to: &s.tint)
         patch.calendar.apply(to: &s.calendar)
+        patch.clock.apply(to: &s.clock)
         return s
     }
 }
@@ -195,6 +199,7 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var weather: PatchField<WeatherCard>
     public var tint: PatchField<TileTint>
     public var calendar: PatchField<CalendarCard>
+    public var clock: PatchField<ClockCard>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
@@ -203,7 +208,8 @@ public struct ControlStatePatch: Equatable, Sendable {
                 mark: PatchField<Double> = .unchanged, note: PatchField<String> = .unchanged,
                 rows: PatchField<[TileRow]> = .unchanged, media: PatchField<NowPlaying> = .unchanged,
                 weather: PatchField<WeatherCard> = .unchanged, tint: PatchField<TileTint> = .unchanged,
-                calendar: PatchField<CalendarCard> = .unchanged) {
+                calendar: PatchField<CalendarCard> = .unchanged,
+                clock: PatchField<ClockCard> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -219,6 +225,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.weather = weather
         self.tint = tint
         self.calendar = calendar
+        self.clock = clock
     }
 }
 
@@ -236,12 +243,12 @@ extension ControlStatePatch {
                   mark: field(old.mark, new.mark), note: field(old.note, new.note),
                   rows: field(old.rows, new.rows), media: field(old.media, new.media),
                   weather: field(old.weather, new.weather), tint: field(old.tint, new.tint),
-                  calendar: field(old.calendar, new.calendar))
+                  calendar: field(old.calendar, new.calendar), clock: field(old.clock, new.clock))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -265,6 +272,7 @@ extension ControlStatePatch: Codable {
         weather = try field(.weather)
         tint = try field(.tint)
         calendar = try field(.calendar)
+        clock = try field(.clock)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -291,6 +299,7 @@ extension ControlStatePatch: Codable {
         try put(weather, .weather)
         try put(tint, .tint)
         try put(calendar, .calendar)
+        try put(clock, .clock)
     }
 }
 
