@@ -211,7 +211,9 @@ public final class HostCore {
                                            pairedDevices: registry.devices.count,
                                            promptsShown: promptsShown, readsNowPlaying: readsNowPlaying,
                                            // With an action a tap is `input`, so no detail (7.6).
-                                           rowInfo: control.action == nil)
+                                           rowInfo: control.action == nil,
+                                           // Bars show each app's own icon (protocol.md 7.4, 7.6).
+                                           appIcon: { icons.iconHash(bundleID: $0) })
                 state.title = tile.title
                 state.subtitle = tile.subtitle
                 state.value = tile.value
@@ -224,6 +226,7 @@ public final class HostCore {
                 state.tint = tile.tint
                 state.calendar = tile.calendar
                 state.clock = tile.clock
+                state.bars = tile.bars
                 // Only two fixed cases lift a stacked tile to the front (protocol.md 7.6 "Yığın").
                 if control.stack != nil, dashboard.raises(source) { state.raise = true }
                 // The card shows the playing app's own icon (protocol.md 7.4, 7.6).
@@ -248,12 +251,13 @@ public final class HostCore {
     }
 
     /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`
-    /// keys, open apps (apps page) and apps on the audio page.
+    /// keys, open apps (apps page), apps on the audio page and `mac.topApps` bars.
     public var appsMissingIcons: Set<String> {
         var ids = Set<String>()
         for control in config.pages.flatMap(\.controls) {
             if case .openApp(let bundleID, _)? = control.action { ids.insert(bundleID) }
             if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
+            if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }
         ids.formUnion(desktop.apps.compactMap(\.bundleID))
         ids.formUnion(audioKnown.values.compactMap(\.bundleID))
