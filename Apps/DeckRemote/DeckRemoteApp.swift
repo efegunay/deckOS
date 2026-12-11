@@ -680,6 +680,9 @@ struct DeckGrid: View {
                                                enabled: controller.connected && media.controls != false,
                                                connected: controller.connected,
                                                onPart: { controller.mediaPress(control.controlID, $0) })
+                            } else if let clock = state?.clock {
+                                // Lock Screen clock (protocol.md 7.6).
+                                ClockTileView(clock: clock, connected: controller.connected)
                             } else if let calendar = state?.calendar {
                                 // Calendar card (protocol.md 7.6).
                                 CalendarCardView(calendar: calendar, connected: controller.connected)

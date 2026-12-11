@@ -28,6 +28,8 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case macNetwork = "mac.network"
     /// The next events from the Mac's Calendar, with a countdown (security.md 5.9).
     case calendarNext = "calendar.next"
+    /// Lock Screen clock: the iPad's own time and date, plus a short host summary (protocol.md 7.6).
+    case clock = "clock"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -48,6 +50,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .macMemory: return "Bellek"
         case .macNetwork: return "Ağ"
         case .calendarNext: return "Takvim"
+        case .clock: return "Saat"
         }
     }
 }
@@ -235,8 +238,12 @@ public struct DashboardState: Equatable, Sendable {
     }
 
     /// What the tile shows. `value` is a 0...1 meter; text is short and has no paths (7.6).
+    /// - Parameters:
+    ///   - promptsShown: permission prompts this connection was shown (clock summary, 7.7).
+    ///   - readsNowPlaying: the config has a `media.nowPlaying` tile (clock summary, security.md 5.6).
     public func state(for source: DashboardSource, title: String?, overVPN: Bool,
-                      pairedDevices: Int) -> ControlState {
+                      pairedDevices: Int, promptsShown: Int = 0,
+                      readsNowPlaying: Bool = false) -> ControlState {
         let title = title ?? source.defaultTitle
         switch source {
         case .claudeFiveHour, .claudeSevenDay:
@@ -312,6 +319,11 @@ public struct DashboardState: Equatable, Sendable {
             let first = card.items.first
             let subtitle = first.map { "\($0.title)\n\($0.day) \($0.time)" } ?? "Yaklaşan etkinlik yok"
             return ControlState(title: title, subtitle: subtitle, calendar: card)
+        case .clock:
+            // An older remote draws `subtitle` as a plain tile (protocol.md 7.6).
+            let card = clockCard(promptsShown: promptsShown, readsNowPlaying: readsNowPlaying)
+            let items = card.summary.map(\.text).joined(separator: " · ")
+            return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
         }
     }
 
