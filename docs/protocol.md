@@ -478,8 +478,11 @@ sonraki kutucuğa geçer. Geçiş yalnızca iPad'dedir, Mac'e mesaj gitmez ve sa
 sayılmaz. Kaydırma bir basışı tetiklememeli: yığındaki kutucukta remote `down`'ı dokunuşta değil,
 dokunuş sınıflanınca gönderir. Parmak 10 pt'den az hareketle kalkarsa `down` ve hemen `up`
 (dokunma); 0,3 sn 10 pt'den az hareketle basılı kalırsa `down`, kalkınca `up` (basılı tutma);
-0,3 sn dolmadan 10 pt'den fazla hareket ederse kaydırmadır ve hiçbir girdi gitmez. Bu gecikme
-yalnızca yığındaki kutucuklar içindir. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
+0,3 sn dolmadan 10 pt'den fazla hareket ederse kaydırmadır ve hiçbir girdi gitmez (dikeyse yığın
+döner, yataysa sayfa kaydırması gibi `page.request` olur). Basılı tutma başladıktan sonraki hareket
+normal tuştaki gibi basışı bozmaz. Aynı sınıflama kart düğmelerine (`part`) ve `info` satırlarına
+da uygulanır. `down`'ın `t`'si dokunuşun başladığı andır, böylece uzun basış süresi değişmez. Bu
+gecikme yalnızca yığındaki kutucuklar içindir. Gösterilmeyen kutucuk ekranda değildir: basılı tutulan tuş yığın dönerken `cancel` alır
 (6.4, K7).
 
 Hangi kutucuk önde: `raise: true` olanlardan yapılandırmada ilk sıradaki; hiçbiri yoksa yığının
