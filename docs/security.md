@@ -313,7 +313,7 @@ Mac to the iPad. There is no new message from the remote to the Mac (K1); tappin
 normal `input`.
 
 - Claude Code data comes from Claude Code's documented status line interface. The DeckHost setup
-  window's "Claude Code" step (also "Set Up…" on the panel's "Claude Code Bridge" row) shows the
+  window's "Claude Code" step (also "Set Up…" on the "Claude Code Bridge" row in Settings → Claude) shows the
   change to `~/.claude/settings.json` as a diff. Only when the user presses "Add to settings.json"
   does DeckHost write the script `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
   (0700) and the settings, with the same rules as `scripts/claude-settings.py` below (DeckCore
@@ -356,7 +356,7 @@ The tokens/min tile uses Claude Code's documented OpenTelemetry output. For this
 second, separate listener; it has nothing to do with deckOS's network listener (section 7).
 
 - The listener binds only to `127.0.0.1:4318` (TCP, no TLS). No other machine, iPad or VPN can
-  reach it. If the port is taken, it does not open and the menu says so; the rest of deckOS is not
+  reach it. If the port is taken, it does not open and the panel says so; the rest of deckOS is not
   affected.
 - Only `POST /v1/metrics` (and `POST /v1/claude/hooks` for the session list, see 5.4; and
   `POST /v1/push/<name>` with a token for pushed values, see 5.11), `Content-Type:
@@ -417,7 +417,7 @@ writes the `deckos-claude-hook` script (0700, next to the bridge) and adds the `
   `permission_prompt` when the prompt has waited a few seconds. For an old script that does not send
   `time`, the old rule applies: a tool event that arrives within 1 s after leaving `running` or
   after `SessionEnd` is ignored (`ClaudeSessionTracker.lateToolEventWindow`); for the new rule,
-  "Set Up…" in the panel rewrites the script (`settings.json` does not change).
+  "Set Up…" in Settings → Claude rewrites the script (`settings.json` does not change).
 - **A command hook, not an HTTP hook:** Claude Code reads the 2xx JSON response of an HTTP hook as a
   hook decision (for example, `permissionDecision: "allow"` in `PreToolUse` skips the permission
   prompt). While DeckHost is closed, another process (including one of another macOS user) can hold
@@ -518,7 +518,7 @@ and return "allow".
   DeckHost sees that the socket closed.
 - At launch, DeckHost deletes only a socket that belongs to its own user and does not accept
   connections; it does not delete a file that is not a socket or a live socket, it keeps the
-  feature off and says so in the menu (the Mixr socket rule, section 8). If the path exceeds
+  feature off and says so in Settings → Claude (the Mixr socket rule, section 8). If the path exceeds
   macOS's 104-byte `sun_path` limit, the feature does not open.
 - Request: HTTP/1.1 `POST /v1/permission`, the body is the hook input. The response body is one
   word: `allow`, `deny` or `none`. For `allow` the script writes the fixed
@@ -537,7 +537,7 @@ write `allow` is DeckHost's `allow` response; DeckHost gives it only for that pr
 
 - Only devices that are authenticated, **not** over VPN, and marked on the Mac as "Can reply to
   Claude" (old name "Can answer Claude permissions", 5.16) see the prompt. The mark is per device,
-  is off on a newly paired device and is turned on from the menu (`devices.json`). This way a
+  is off on a newly paired device and is turned on in Settings → Claude, under "Can Reply to Claude" (`devices.json`). This way a
   second paired iPad (for example a family member's) cannot approve commands.
 - The prompt is never shown to a device connected over VPN, and an answer from there is not
   accepted. In v1 this is not opened by a setting either.
@@ -548,7 +548,7 @@ write `allow` is DeckHost's `allow` response; DeckHost gives it only for that pr
 
 - `promptID` is 128-bit random, single-use, lives at most 60 s; at most 4 prompts are open at the
   same time, and any more get `none` at once.
-- The feature is turned on with `settings.claudeApprovals` (a switch in the menu, off by default;
+- The feature is turned on with `settings.claudeApprovals` (a switch in Settings → Claude, off by default;
   it comes off on import, K4). When it is turned off, open prompts get `none` and `prompt.clear`
   (`cancelled`) goes to the iPad.
 - If the script closes the socket (Claude Code killed the hook: answered from the terminal,
@@ -627,7 +627,7 @@ the configuration has a `media.nowPlaying` tile; the song name in the summary of
 
 ### 5.7 Weather tile
 
-The `weather` tile (protocol.md 7.6) shows the weather of the city typed in the Mac panel. There is
+The `weather` tile (protocol.md 7.6) shows the weather of the city typed in Settings → Integrations. There is
 no location permission; the Mac's location is not read (Efe's decision, 2026-12-10).
 
 - Data comes from Open-Meteo (needs no key, non-commercial use). DeckHost goes only to two
@@ -636,7 +636,7 @@ no location permission; the Mac's location is not read (Efe's decision, 2026-12-
   personal data sent out is the city name and coordinates rounded to 2 digits. Requests are made
   only while a `weather` tile exists; there are no cookies, no cache and no redirects, and there is
   a 10 s and 256 KiB limit.
-- The city name is in `settings.weatherCity`; the panel writes it, unprintable characters are
+- The city name is in `settings.weatherCity`; Settings writes it, unprintable characters are
   dropped, at most 64 characters. No value from the network can change it. Import resets the city
   like all of `settings` (Istanbul).
 - When the city changes, the old card is deleted at once ("Waiting for data"); a card older than 3
@@ -730,7 +730,7 @@ by another local tool (for example build status, coffee machine, queue length). 
   (`SecRandomCopyBytes`, base64url); on first use it is written to the file
   `~/Library/Application Support/deckOS/push-auth` (0600, folder 0700) as a ready header line
   (`Authorization: Bearer …`); this way `curl -H @file` does not put the token on the command line
-  (`ps`). "Copy Push Example" in the menu puts a `curl` example on the clipboard, "Renew Token"
+  (`ps`). "Copy Push Example" in Settings → Integrations puts a `curl` example on the clipboard, "Renew Token"
   writes a new one. The comparison is constant-time. Check order: method/path/headers, then the
   token (401 if wrong), then the name (404); someone without the token cannot learn which names are
   defined. The measurement endpoints in 5.3 do not need a token (they can only corrupt a number).
@@ -764,7 +764,7 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
   1024-65535). OBS on another machine is not supported: obs-websocket does not offer TLS, and even
   if the password is not exposed on the network, the session is unencrypted.
 - The password (in OBS under "WebSocket server settings") is taken with "Enter OBS Password…" in
-  the Mac menu and, like the host key, is stored in the data protection Keychain
+  Settings → Integrations and, like the host key, is stored in the data protection Keychain
   (`kSecUseDataProtectionKeychain`, the same access group, generic password, service
   `com.efegunay.deckos.obs`, `WhenUnlockedThisDeviceOnly`; section 4.1); in an unentitled build the
   login Keychain is used; it does not go to config.json, the log or the iPad. Authentication is
@@ -778,11 +778,11 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
   (from the iPad) only "pressed" comes (K3). OBS's `CallVendorRequest`, script or setting-changing
   requests are not used.
 - If authentication is off in OBS (no `authentication` in `Hello`), DeckHost still connects, but
-  the menu shows an "OBS password off" warning: in that case every process on the Mac can already
+  Settings shows an "OBS password off" warning: in that case every process on the Mac can already
   control OBS.
 - While OBS is off, another process can hold 4455 and get a single challenge response; the response
   is a salted digest of the password and is open to offline guessing. This was accepted because the
-  impact is limited to controlling OBS (T12); the menu recommends a strong password. The `obsPort`
+  impact is limited to controlling OBS (T12); Settings recommends a strong password. The `obsPort`
   of an imported configuration carries the same risk (`127.0.0.1` only, password digest); the same
   acceptance applies.
 - Scene and input names in the configuration are 1-256 bytes with no control characters
@@ -792,7 +792,7 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
   from OBS goes to the iPad, only the key's on/off state (`active`) and its badge.
 - If OBS is off, the keys are disabled with an "OBS off" badge; DeckHost retries every 5 s as long
   as the configuration has an `obs.*` action; if there is none, it does not connect. If the
-  password is wrong, the menu says so, it does not retry (so as not to lock OBS), and the keys show
+  password is wrong, DeckHost says so, it does not retry (so as not to lock OBS), and the keys show
   a "Password" badge.
 - Stopping the stream is not considered irreversible (it can be restarted); `confirmOnMac` is off
   by default and the user can turn it on per key (K8). It also works over VPN (typed action,
@@ -981,7 +981,7 @@ app UI (no Node or Bun is needed).
   is outside the threat model (section 2); another user cannot write to the `run/` folder and cannot
   pass the uid check.
 
-**Setup.** The "Set Up…" button on the "Allow Replies to Claude" row in the panel puts two lines on
+**Setup.** The "Set Up…" button on the "Allow Replies to Claude" row in Settings → Claude puts two lines on
 the clipboard (a separate button so that the bridge does not get mixed into the `settings.json`
 JSON, 5.2, 5.4): `claude mcp add --scope user deckos -- <DeckHost path>
 --claude-channel` and `alias claude-deck='claude --dangerously-load-development-channels
@@ -1001,7 +1001,7 @@ chosen on purpose: the flag is not added to every `claude` call.
   Unicode's `Default_Ignorable_Code_Point` characters and the blank-looking U+115F, U+1160, U+3164,
   U+FFA0, U+2800, U+1D159 are also rejected. This way invisible extra text cannot be carried.
   Turkish letters (L) are allowed; color emoji (containing U+FE0F, U+200D) are not loaded.
-- **Global switch:** `settings.claudeReplies` (off by default, a switch in the menu). While it is
+- **Global switch:** `settings.claudeReplies` (off by default, a switch in Settings → Claude). While it is
   off, every `claude.reply` and `claude.target` press returns `action_failed`. In an imported
   configuration this setting comes off (like `claudeApprovals` in 5.5).
 - **Imported** `claude.reply` actions in a configuration come disabled like scripts (K4): they are
@@ -1192,7 +1192,7 @@ Added in Phase 5; the setting on the Mac is off by default:
 | Hardened runtime | Notarization and against code injection | On |
 | App Sandbox | Off | Sending events with Accessibility, arbitrary Apple Events and shell actions do not work with the sandbox. This makes K1-K8 more important. |
 
-The setup window (first launch with no paired device, or "Setup Assistant…" in the menu) shows each
+The setup window (first launch with no paired device, or Settings → General → Setup Assistant → "Open…") shows each
 permission's live state and asks for it only when the user presses its button. Automation is checked
 against loginwindow with `AEDeterminePermissionToAutomateTarget` (asking only on the button).
 
@@ -1250,7 +1250,7 @@ has the macOS 15+ Local Network permission).
   is cancelled. The Accessibility permission is read every second; if it is missing, the related
   keys are disabled and have a "Permission needed" badge (section 10). The Automation permission
   cannot be read without asking, so it is counted as granted; macOS asks on first use. The
-  configuration is reloaded from the menu; held keys whose action changed are cancelled (protocol.md
+  configuration is reloaded from the panel or Settings; held keys whose action changed are cancelled (protocol.md
   6.4). Format: [config.md](config.md).
 - Phase 5 (pages, media keys, remote access) status: page keys change the view per connection and run
   nothing on the Mac (section 5, protocol.md 7.3). Media keys (`media.key`: play/pause, next/previous,
@@ -1381,7 +1381,7 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   update themselves (`AppUpdater.swift`).
 - Sparkle checks once a day and asks before it installs (`SUAutomaticallyUpdate` and
   `SUAllowsAutomaticUpdates` off, so its alert has no "install automatically" box). A daily alert
-  does not take focus; only "Check for Updates…" brings it to the front. The update
+  does not take focus; only "Check for Updates…" (Settings → General) brings it to the front. The update
   keeps the bundle ID and the Developer ID designated requirement, so the host key (keychain access
   group, section 4.1), the pairings and the macOS permissions stay; no re-pair. After the update
   Sparkle opens the app again; with "Open at Login" on, that copy hands over to launchd's

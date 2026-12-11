@@ -1077,8 +1077,8 @@ struct SettingsView: View {
                 Section {
                     Button("Forget This Mac", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("The pairing is deleted from this iPad only. Remove the Mac's record under Devices "
-                         + "in the deckOS menu.")
+                    Text("The pairing is deleted from this iPad only. Remove the Mac's record in deckOS "
+                         + "Settings → Devices on the Mac.")
                 }
             }
             .navigationTitle("Settings")
@@ -1116,9 +1116,9 @@ struct RemoteAddressView: View {
                     .keyboardType(.URL)
             } footer: {
                 Text("To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. "
-                     + "On the Mac, turn on “Allow Access over VPN” in the deckOS menu; you see the address "
-                     + "in the menu. Left empty, only the local network is used. Scripts on the Mac do not "
-                     + "run over remote connections.")
+                     + "On the Mac, turn on “Allow Access over VPN” in deckOS Settings → Devices; "
+                     + "you see the address below it. Left empty, only the local network is used. "
+                     + "Scripts on the Mac do not run over remote connections.")
             }
             if invalid {
                 Text("Enter only an IP or domain name (no http:// or port).").foregroundStyle(.red)

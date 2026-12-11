@@ -206,7 +206,7 @@ case " ${host_args[*]+"${host_args[*]}"} " in
     *" --new-identity "*)
         new_identity=1
         todo "iPad: Settings > Forget This Mac, then Mac menu > Pair Device… and Scan Code on the iPad;
-     remove the old iPad entry in the Mac panel." ;;
+     remove the old iPad entry in deckOS Settings > Devices." ;;
 esac
 
 # 3. macOS permissions: stale entries from older builds show switches that do nothing. -------
@@ -340,8 +340,8 @@ if [ "$claude" -eq 1 ]; then
                 skipped+=("claude-deck alias not added (you said no).")
             fi
         fi
-        todo "For replies and the permission card: in the Mac panel, check Can Reply to Claude under the
-     iPad and turn on Send Claude Permission Prompts to iPad (off by default, security.md 5.5)."
+        todo "For replies and the permission card: in deckOS Settings > Claude, turn on the iPad under
+     Can Reply to Claude and Send Claude Permission Prompts to Devices (off by default, security.md 5.5)."
     fi
 fi
 

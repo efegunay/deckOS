@@ -4,7 +4,7 @@ Installs DeckHost (Mac) and DeckRemote (iPad), connects them to Claude Code and 
 feature in order. Format details: [config.md](config.md), [protocol.md](protocol.md); security
 rules: [security.md](security.md); signing and notarization: [release.md](release.md).
 
-The names I use are the same as the text in the Mac panel and on the iPad. If a step does not give
+The names I use are the same as the text in the Mac panel, the Settings window and on the iPad. If a step does not give
 the "Expected" result, note the step number and a screenshot, then move on to the next step (the steps do not break each other).
 
 ## 1. Setup
@@ -73,7 +73,7 @@ git clone https://github.com/efegunay/deckOS.git ~/deckOS
   On the first launch with no paired device the **Set Up deckOS** window opens: Permissions
   (Accessibility, Automation, Calendars, each with its live state and an **Allow…** button), Claude Code
   (1.6), Pair iPad (1.5) and Open at Login. Every step can be skipped; open the window again with
-  **Setup Assistant…** in the menu.
+  Settings → **General** → Setup Assistant → **Open…**.
 - Migrating from an old Apple Development install (`--new-identity`, pair again once):
   [release.md](release.md) 2. Check: `spctl --assess -vv /Applications/DeckHost.app` →
   `source=Notarized Developer ID`.
@@ -127,7 +127,7 @@ curl -fsSL https://raw.githubusercontent.com/efegunay/mixr/main/scripts/install.
    (2 minutes, single use).
 2. On the iPad, an unpaired deckOS opens the camera by itself (once per launch; later **Scan Code**). Scan the QR.
 3. The same 6-digit code appears on both screens. If they match, **Add** on the Mac.
-4. Expected: on the Mac "“iPad name” paired.", a green dot at the top of the panel and "1 iPad connected"; on the iPad
+4. Expected: on the Mac "“iPad name” paired.", a green dot at the top of the panel and "1 device connected"; on the iPad
    the page name at the top, a green dot and the Mac's name, and the keys of the "Home" page below.
 
 If macOS says "DeckHost wants to use the key" on first launch, choose **Always Allow**. The Accessibility,
@@ -138,7 +138,7 @@ used (section 2 says where).
 
 The Claude tiles on the Dashboard (limits, tokens, sessions, permission card) connect in a single step:
 
-1. In the setup window's **Claude Code** step (or **Set Up…** on the panel's **Claude Code Bridge** row,
+1. In the setup window's **Claude Code** step (or **Set Up…** on the **Claude Code Bridge** row in Settings → **Claude**,
    which opens that step) the change to `~/.claude/settings.json` is shown as a diff: the bridge as
    `statusLine` (your own status line command is kept as its argument), the missing `env` keys and the
    deckOS hooks. Your other settings and hooks stay.
@@ -146,20 +146,19 @@ The Claude tiles on the Dashboard (limits, tokens, sessions, permission card) co
    `~/Library/Application Support/deckOS/bin/` (`deckos-claude-bridge`, `deckos-claude-hook`,
    `deckos-claude-permission`, all `-rwx------`), backs the file up to
    `~/.claude/settings.json.deckos-backup-<date>` and writes it. Expected: "Claude Code is connected"; the
-   panel row says "Connected". The rules are the same as `scripts/setup.sh` (`scripts/claude-settings.py`).
+   Settings row says "Connected". The rules are the same as `scripts/setup.sh` (`scripts/claude-settings.py`).
    - To edit the file yourself instead: **Copy Settings Instead** writes the scripts and copies the settings;
      paste them inside the outermost `{ }` (add to an existing `env` or `hooks` block, never a second one).
 3. Restart Claude Code (`env` applies only to new sessions). If the scripts change (after an update), the
    step says "Not connected yet" and **Install Scripts** writes them again.
-4. For the permission card (optional, off by default): in the panel, under the iPad in the Devices list, check
-   **Can Reply to Claude** and turn on the **Send Claude Permission Prompts to
-   iPad** switch. The hook asks the iPad only in the `default` and `acceptEdits` permission modes.
+4. For the permission card (optional, off by default): in Settings → **Claude**, turn on the iPad under **Can Reply to Claude** and turn on the
+   **Send Claude Permission Prompts to Devices** switch. The hook asks the iPad only in the `default` and `acceptEdits` permission modes.
 
 ### 1.7 Remote access (VPN, optional)
 
 1. Install Tailscale on the Mac and the iPad and sign in with the same account on both.
-2. In the Mac panel, turn on **Allow Access over VPN**. Below it, "Remote address: 100.x.y.z"
-   should appear ("Tailscale address not found" = Tailscale is not connected).
+2. In Settings → **Devices**, turn on **Allow Access over VPN**. Below it, "Remote address: 100.x.y.z"
+   should appear ("No Tailscale address found" = Tailscale is not connected).
 3. On the iPad, gear > **Remote Access** > enter this address (or the MagicDNS name) > **Save**.
    If you paired while the address was on, the QR already carries it.
 
@@ -167,10 +166,10 @@ Test: section 2.16.
 
 ### 1.8 Test pages
 
-The sample configuration has no Dashboard. For the tests, open `config.json` with **Open Configuration…** in the panel
+The sample configuration has no Dashboard. For the tests, open `config.json` with Settings → **General** → config.json → **Open…**
 (back it up: `cp config.json config.backup.json`; turn off smart quotes in TextEdit),
 add these five pages at the end of the `"pages"` list (a comma after the previous one's `}`), save, then **Reload**
-(⌘R) in the panel. Expected: no error in the panel; five more page dots appear on the iPad.
+(⌘R) in the panel. Expected: no error in the panel or in Settings; five more page dots appear on the iPad.
 
 ```json
 { "pageID": "pano", "title": "Dashboard", "controls": [
@@ -225,11 +224,11 @@ yet, because if the iPad switches pages on its own, the other tests get mixed up
 
 1. On the Mac, **Pair Device…**, take a photo of the QR; wait 2 minutes (the Mac hides the QR) and scan the photo. Expected: the iPad says "Pairing is off
    on the Mac or the code has expired." When the codes appear, **Deny** on the Mac: the iPad says "Pairing was denied."
-2. In the panel, ⓧ on the iPad row > **Cancel**. Expected: the row says "Remove “…”?", nothing is deleted.
+2. In Settings → **Devices**, **Remove…** on the iPad row > **Cancel**. Expected: the dialog says "Remove “…”?", nothing is deleted.
 3. Send the iPad to the home screen. Expected: in the panel a time such as "1 min ago" instead of "Connected", the menu bar icon is
    an empty grid. Come back: it reconnects in a few seconds. On the Mac, **Quit deckOS**, then reopen it:
    the iPad says "Can't connect to Mac"/"Looking for Mac…", and when the Mac opens the green dot returns.
-4. (Destructive, last) On the iPad **Forget This Mac** > **Forget**, or on the Mac ⓧ > **Remove**. Expected: the iPad says "The Mac does not
+4. (Destructive, last) On the iPad **Forget This Mac** > **Forget**, or on the Mac **Remove…** > **Remove**. Expected: the iPad says "The Mac does not
    recognize this iPad. Pair again."; pair again.
 
 ### 2.2 iPad appearance, settings, sounds
@@ -388,7 +387,7 @@ Finish 1.6 first. The **Dashboard** page on the iPad.
 with Bash: …"):
 
 8. Setup: `ls -l ~/Library/Application\ Support/deckOS/run/`: the folder is `drwx------`, `claude.sock` is
-   `srw-------`; no "Claude permission prompts off: …" in the panel.
+   `srw-------`; no "Claude permission prompts off: …" in Settings → Claude.
 9. `touch /tmp/deckos-izin-1.txt`. Expected: on the iPad, whichever page you are on, a card in the middle: `folder · Bash`,
    a countdown from 60 s on the right, the command in monospaced text; an alert sound. **Approve** becomes active about half a second
    later; press it: the card closes, the command runs. `touch /tmp/deckos-izin-2.txt` + **Deny**:
@@ -401,7 +400,7 @@ with Bash: …"):
     open the terminal may not show its question right away, security.md 5.5 open point; note what you see).
     Two questions in two sessions: the card shows "1/2"; answer the first, the second arrives, Approve again waits half a second.
 12. With the card open, send the iPad to the home screen and open the app switcher. Expected: the card does not show in the preview;
-    when you return, the card comes back with its remaining time. Turning off the device box or the switch in the panel closes the card
+    when you return, the card comes back with its remaining time. Turning off the device switch or the main switch in Settings → Claude closes the card
     immediately, the terminal asks. While DeckHost is off the terminal asks **immediately**. No card goes to an iPad on VPN.
     Cleanup: `rm -f /tmp/deckos-izin-*.txt`.
 
@@ -432,9 +431,9 @@ The Mac must be online. The "Cards" page (2×3 large tile) and the "Clock" stack
    condition, H/L, "Now" and a 5-hour strip, "Today" and a 6-day list (colored range bar); on the 3×2
    tile an hourly strip, no day list; on the small (2×1) tile a single line ("9° · Partly cloudy").
    The values match the phone's Weather within ±1-2°.
-2. Panel > **Weather**. Expected: in the **City** box "Istanbul", below it "From Open-Meteo, every 30
+2. Settings → **Integrations** > **Weather**. Expected: in the **City** box "Istanbul", below it "From Open-Meteo, every 30
    minutes". Type `Ankara`, Return: the tiles say "Waiting for data", Ankara in a few seconds.
-   `Asdfgh`: in the panel "City not found: Asdfgh". Empty the box: "Istanbul" is written back.
+   `Asdfgh`: in Settings "City not found: Asdfgh". Empty the box: "Istanbul" is written back.
 
 ### 2.11 Calendar
 
@@ -506,18 +505,28 @@ no touch for 15 s.
    If a Claude permission card arrives, the clock goes away. While charging and connected the iPad screen does not dim; once
    off the charger the normal Auto-Lock works.
 
-### 2.15 Mac panel, Open at Login, update
+### 2.15 Mac panel, Settings, Open at Login, update
 
-1. Menu bar icon. Expected: "deckOS" and "N iPad connected" (otherwise "Listening"/"No paired devices");
-   groups: Devices, Remote Access, Displays (names, the Mac Display "(builtin)"), Weather, Claude Code
-   Bridge ("Connected" / "Not connected"), Open at Login; at the bottom **Setup Assistant…**, **Open
-   Configuration…**, **Reload ⌘R**, **Quit deckOS ⌘Q**.
-   When the VPN switch is turned on, below it "Remote address: 100.x.y.z" and "Scripts are off for remote connections."
-2. Break config.json (delete a comma), **Reload**. Expected: in the panel "config.json was not loaded", the reason
-   and **Edit…**; the iPad continues with the old configuration.
-3. **Open at Login**. Expected: deckOS quits and reopens once (the menu bar icon disappears for 1-2 s), the note
-   "deckOS opens automatically at login and after a crash."; DeckHost is in Login Items; when the Mac restarts
-   deckOS opens, the iPad connects. If you turn it off by hand in Login Items, **Settings…** appears.
+1. Menu bar icon. Expected: "deckOS" and "N device(s) connected" (otherwise "Listening"/"No paired devices");
+   then a read-only Devices list (name and "Connected" or last seen); then **Pair Device…**,
+   **Settings…** (⌘,), **Reload** (⌘R) and **Quit deckOS** (⌘Q). Warnings appear only when needed
+   (config.json Not Loaded, Accessibility Permission Needed, Automation Permission).
+2. **Settings…**. Expected: a standard window with the tabs **General**, **Devices**, **Pages**, **Claude**
+   and **Integrations**.
+   - **General**: Open at Login, **Check for Updates…**; Configuration (config.json with **Open…**,
+     **Show in Finder**, **Reload**); Setup Assistant **Open…**; Permissions (Accessibility, Automation).
+   - **Devices**: Paired Devices (each with **Remove…**), **Pair Device…**, Remote Access, Displays (names,
+     the Mac Display "(builtin)"). When **Allow Access over VPN** is turned on, below it "Remote address:
+     100.x.y.z" and "Scripts are off on remote connections."
+   - **Pages**: the page list and **Open config.json**, then the Automatic Pages rules.
+   - **Claude**: Claude Code Bridge ("Connected" / "Not connected"), the permission prompt and reply
+     switches, Can Reply to Claude.
+   - **Integrations**: Weather, OBS, Pushed Values.
+3. Break config.json (delete a comma), **Reload**. Expected: in the panel "config.json was not loaded" with
+   **Edit…**, and in Settings → General "Not loaded: <reason>" in red; the iPad continues with the old configuration.
+4. Settings → General → **Open at Login**. Expected: deckOS quits and reopens once (the menu bar icon disappears for
+   1-2 s); DeckHost is in Login Items; when the Mac restarts
+   deckOS opens, the iPad connects. If you turn it off by hand in Login Items, **Open Login Items…** appears.
    (Only on the copy in `/Applications`.)
    - Crash: in Terminal `pkill -KILL -x DeckHost`. Expected: within ~10 s deckOS opens on its own,
      the iPad reconnects.
@@ -525,14 +534,14 @@ no touch for 15 s.
      with `pkill -KILL -x DeckHost` that it reopens.
    - Turn the switch off. Expected: deckOS quits and reopens once; after `pkill -KILL -x DeckHost` it
      no longer reopens (open it from Finder).
-4. `~/deckOS/scripts/install-host.sh --update`. Expected: it builds, signs, notarizes, quits DeckHost,
+5. `~/deckOS/scripts/install-host.sh --update`. Expected: it builds, signs, notarizes, quits DeckHost,
    installs and opens it; the iPad drops for a few seconds and reconnects on its own; the pairing and permissions stay.
 
 ### 2.15a Setup window (first run)
 
 1. Show it as on a new Mac: `defaults delete com.efegunay.deckos.host setupAssistantShown`, remove the
-   paired iPads in the panel, quit and open deckOS. Expected: **Set Up deckOS** opens by itself (only while
-   nothing is paired and only the first time; **Setup Assistant…** in the menu opens it any time).
+   paired iPads in Settings → Devices, quit and open deckOS. Expected: **Set Up deckOS** opens by itself (only while
+   nothing is paired and only the first time; Settings → General → Setup Assistant → **Open…** opens it any time).
 2. **Permissions**: each row shows a green check or a button. Turn Accessibility on in System Settings while
    the window is open. Expected: its check turns green within a second. **Allow…** on Automation shows the
    macOS prompt once; denied, the row turns orange with **Open Settings…**.
@@ -558,9 +567,9 @@ no touch for 15 s.
 
 ### 2.17 Fixed reply to Claude (channels)
 
-Once: in the panel, **Set Up…** on the **Allow Replies to Claude** row; run the two lines on the clipboard in Terminal
+Once: in Settings → **Claude**, **Set Up…** on the **Allow Replies to Claude** row; run the two lines on the clipboard in Terminal
 (`claude mcp add …` and `alias claude-deck=…`), and add the alias to `~/.zshrc` too. Turn on the switch,
-check **Can Reply to Claude** under the iPad in the Devices list. Add to a page in `config.json`,
+turn on the iPad under **Can Reply to Claude**. Add to a page in `config.json`,
 **Reload**:
 
 ```json
@@ -571,7 +580,7 @@ check **Can Reply to Claude** under the iPad in the Devices list. Add to a page 
 ```
 
 1. `claude-deck` in a project folder. Expected: a development channels confirmation at startup; once you confirm,
-   "1 session connected" in the panel; on the iPad `→ <folder name>` on the **Continue** key. The output of `ps -o ppid= -p $(pgrep -f
+   "1 session connected" in Settings → Claude; on the iPad `→ <folder name>` on the **Continue** key. The output of `ps -o ppid= -p $(pgrep -f
    'DeckHost --claude-channel')` must be the pid of the `claude` process (`ps -p <pid> -o comm=`).
 2. While Claude is idle press **Continue**. Expected: `<channel source="deckos">Continue` appears in the terminal,
    and Claude continues immediately.
@@ -581,7 +590,7 @@ check **Can Reply to Claude** under the iPad in the Devices list. Add to a page 
    in the terminal and is not counted as an answer; once you answer the question, the message is read afterwards.
 5. A second `claude-deck` in a second folder. Expected: the target is the new session; the **Session** key
    says "2 sessions", pressing it changes the target and **Continue** shows the new folder. Exit one session (`/exit`):
-   the panel says "1 session connected", the target returns to the remaining session.
+   Settings → Claude says "1 session connected", the target returns to the remaining session.
 6. A session opened with plain `claude` is not a candidate. Turn the switch off: the keys say "Off on the Mac" and cannot be pressed.
    Uncheck the iPad: pressing gives an error. While connected over VPN: pressing gives an error.
 7. Quit DeckHost, open it after 10 s. Expected: the sessions reconnect within ~5 s.
@@ -601,23 +610,23 @@ check **Can Reply to Claude** under the iPad in the Devices list. Add to a page 
 ## 3. Troubleshooting
 
 - **The iPad stays on "Looking for Mac…":** Is it the same Wi-Fi (guest networks isolate devices)? On the iPad, Settings >
-  Privacy & Security > Local Network > is deckOS on? Does the panel say "Listening" or "N iPad connected"?
+  Privacy & Security > Local Network > is deckOS on? Does the panel say "Listening" or "N device(s) connected"?
 - **"The identity of the Mac found does not match…":** The Mac's key changed (new signature, deleted key) or
   another device is posing as the Mac. If you installed a new version on the Mac, pair again (below)
 - **"The Mac does not recognize this iPad":** The iPad was removed from the Mac: pair again (below)
 - **"The Mac found is not the paired Mac":** There is another deckOS with the same name on the network; make sure the right Mac is
   on, and if needed forget and pair
 - **Keys say "Permission needed":** In System Settings > Privacy & Security > Accessibility turn DeckHost on; if it still
-  says so, remove it with **–**, then **Allow…** in the panel. For shut down/restart/log out, the Automation permission
+  says so, remove it with **–**, then **Allow…** in Settings → General → Permissions. For shut down/restart/log out, the Automation permission
 - **Keys are dim, with no badge:** No connection, or the action is not supported yet (`url.open`, `system.volume`,
   `system.mute`, scripts)
 - **Mixr controls say "Mixr off":** Is Mixr running? Does `control.sock` exist (1.4)? If it is an old version, update with the install
   command
 - **"Waiting for data" on the Dashboard:** Is the bridge setting in `~/.claude/settings.json` (1.6), and was `claude`
   restarted? Limits arrive only on Pro/Max and after a session's first response
-- **"config.json was not loaded" in the panel:** The row gives the reason; fix it with **Edit…** on the row, then **Reload**.
+- **"config.json was not loaded" in the panel:** The row gives the reason; fix it with **Edit…** on the row (or **Open…** in Settings → General), then **Reload**.
   The old configuration keeps working
-- **"Claude permission prompts off: …" in the panel:** The socket could not be created (the `run/` folder or path length); the reason is
+- **"Claude permission prompts off: …" in Settings → Claude:** The socket could not be created (the `run/` folder or path length); the reason is
   on the row. The terminal asks the question as before
 - **Remote stays on "Connecting…":** Is the VPN switch on in the Mac, is the address showing, is the address on the iPad
   correct, are both devices on Tailscale, does `lsof -nP -iTCP:48590 -sTCP:LISTEN` show DeckHost
@@ -630,4 +639,4 @@ log stream --predicate 'subsystem == "com.efegunay.deckos.host"' --level info
 
 For the Claude permission card, narrow the category: `AND category == "claude-permission"`. Re-pairing:
 on the iPad Settings > **Forget This Mac** > **Forget**, scan the QR with **Pair Device…** on the Mac, then remove the old iPad
-entry from the Mac panel.
+entry from Settings → Devices.

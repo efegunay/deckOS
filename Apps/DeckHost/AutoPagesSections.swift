@@ -2,11 +2,12 @@ import AppKit
 import DeckCore
 import SwiftUI
 
-/// The "Automatic Pages" window (config.md "Automatic Pages", protocol.md 7.3): the rules that
+/// The "Automatic Pages" sections of the Settings window's Pages tab (config.md "Automatic Pages",
+/// protocol.md 7.3), put inside its `Form`: the rules that
 /// move the iPad to a page when something happens on the Mac, in config order (the first rule
 /// that holds wins), and the idle return to the first page. Every change is written to
 /// `config.json` at once through `HostController.editAutoPages`; the rules stay on the Mac (K2).
-struct AutoPagesView: View {
+struct AutoPagesSections: View {
     @ObservedObject var controller: HostController
 
     @State private var when = AutoPageTrigger.claudeWaiting
@@ -21,7 +22,7 @@ struct AutoPagesView: View {
     }
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 if controller.autoPageRules.isEmpty {
                     Text("No rules. Add one below.").foregroundStyle(.secondary)
@@ -30,7 +31,7 @@ struct AutoPagesView: View {
                     ruleRow(rule, index: i)
                 }
             } header: {
-                Text("Rules")
+                Text("Automatic Pages")
             } footer: {
                 Text("If more than one rule holds at the same time, the one higher in the list wins. An iPad "
                      + "touched in the last 15 seconds is waited for; when the rule ends, the iPad goes back "
@@ -86,9 +87,6 @@ struct AutoPagesView: View {
                 }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .frame(minHeight: 420)
         .onAppear {
             controller.autoPageError = nil
             controller.updateAutoPages()

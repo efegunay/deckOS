@@ -141,10 +141,10 @@ say "Publishing $tag to $REPO"
 gh release create "$tag" "$dmg" "$out/appcast.xml" --repo "$REPO" --latest \
     --target "$(git rev-parse HEAD)" \
     --title "deckOS $version" \
-    --notes "deckOS $version (build $build, $commit). Open the .dmg and drag deckOS to Applications. Installed copies update from the menu: Check for Updates…" \
+    --notes "deckOS $version (build $build, $commit). Open the .dmg and drag deckOS to Applications. Installed copies update themselves (Settings > General > Check for Updates…)." \
     > /dev/null
 cat << MSG
 
 Published: https://github.com/$REPO/releases/tag/$tag
-Installed copies find it on their next check (deckOS menu > Check for Updates…).
+Installed copies find it on their next check (deckOS Settings > General > Check for Updates…).
 MSG
