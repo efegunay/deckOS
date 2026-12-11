@@ -23,7 +23,11 @@ struct NowPlayingCard: View {
             // A page-sized card (the Music page) is drawn like Apple Music's full-screen player.
             let full = geo.size.width >= 640 && geo.size.height >= 380
             ZStack {
+                // Sized to the card: an aspect-fill cover is larger than the card and would
+                // otherwise grow the stack past its cell (seen on the page-sized card).
                 background
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                 if full {
                     fullPlayer(size: geo.size)
                         .padding(36)
@@ -40,6 +44,7 @@ struct NowPlayingCard: View {
                     .opacity(connected ? 1 : 0.5)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         }
         .environment(\.colorScheme, .dark)

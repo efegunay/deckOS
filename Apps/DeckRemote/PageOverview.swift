@@ -54,6 +54,7 @@ struct PageOverview: View {
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
                     }
+                    .padding(.horizontal, 16)
                     if let view = controller.view {
                         ScrollView {
                             LazyVGrid(columns: columns, spacing: 32) {
@@ -61,11 +62,13 @@ struct PageOverview: View {
                                     tile(page, view: view, aspect: aspect)
                                 }
                             }
-                            .padding(.vertical, 12)
+                            // Room for the current page's ring and check mark, which sit outside
+                            // the thumbnail; the scroll view clips at its edges.
+                            .padding(16)
                         }
                     }
                 }
-                .padding(.horizontal, 40)
+                .padding(.horizontal, 24)
                 .padding(.top, 12)
                 .padding(.bottom, 20)
             }
