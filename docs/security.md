@@ -853,7 +853,9 @@ olarak çalışır (Node ya da Bun gerekmez).
   okur. Yardımcı hiçbir şey beyan etmez.
 - Çerçeve: satır başına bir JSON, en fazla 4 KiB. DeckHost yalnızca `{"text": "..."}` gönderir;
   yardımcı metni aynı kuralla (aşağıda) yeniden denetler, tutmazsa atar. Aynı anda en fazla 16
-  yardımcı; aynı Claude Code sürecinden ikinci yardımcı gelirse ikisi de hedef olamaz.
+  yardımcı; 17. bağlantı hemen kapatılır. Yardımcıdan gelen her bayt bağlantıyı kapatır
+  (yardımcı hiçbir şey göndermez). Aynı Claude Code sürecinden ikinci yardımcı gelirse ikisi de
+  hedef olamaz.
 - DeckHost kapalıysa yardımcı 5 sn'de bir yeniden bağlanmayı dener; stdin kapanınca (Claude Code
   çıktı) kendisi de çıkar. Yardımcı ağ dinlemez, DeckHost'tan başka yerden metin almaz.
 - DeckHost kapalıyken soket yolunu aynı kullanıcının başka bir süreci tutup yardımcıya metin
@@ -875,13 +877,18 @@ bilerek seçildi: bayrak her `claude` çağrısına eklenmez.
   satır. Yalnızca harf (L), rakam (N), noktalama (P), simge (S), U+0020 boşluk ve satır sonu
   (U+000A). Biçim karakterleri (Cf; sıfır genişlikli, bidi, etiket karakterleri U+E0000-E007F),
   değişken seçiciler, birleşik işaretler (M), diğer boşluklar, özel kullanım ve atanmamış
-  karakterler reddedilir. Böylece görünmeyen ek metin taşınamaz. Türkçe harfler (L) serbesttir.
+  karakterler reddedilir; ayrıca Unicode'un `Default_Ignorable_Code_Point` karakterleri ve boş
+  görünen U+115F, U+1160, U+3164, U+FFA0, U+2800, U+1D159 da reddedilir. Böylece görünmeyen ek
+  metin taşınamaz. Türkçe harfler (L) serbesttir; renkli emoji (U+FE0F, U+200D içerir) yüklenmez.
 - **Genel anahtar:** `settings.claudeReplies` (varsayılan kapalı, menüde anahtar). Kapalıyken
-  her `claude.reply` basışı `action_failed` döner.
+  her `claude.reply` ve `claude.target` basışı `action_failed` döner. İçe aktarılan
+  yapılandırmada bu ayar kapalı gelir (5.5'teki `claudeApprovals` gibi).
 - **İçe aktarılan** yapılandırmadaki `claude.reply` eylemleri betikler gibi kapalı gelir (K4):
   Mac'te metnin tamamıyla listelenir, kullanıcı tek tek açar.
-- **Hangi cihaz:** yalnızca Mac'te "Claude'a cevap verebilir" işaretli cihazlar (5.5'teki aynı
-  cihaz işareti). İşaretsiz cihazdan basış `action_failed` döner. Tuş durumu bütün bağlantılara
+- **Hangi cihaz:** yalnızca Mac'te işaretli cihazlar. 5.5'teki işaret genişler ve adı "Claude'a
+  cevap verebilir" olur: tek işaret hem izin sorularını hem sabit cevapları kapsar. Aşağıdaki
+  cihaz ve VPN kuralları `claude.target` için de geçerlidir: işaretsiz ya da VPN'den bağlı cihaz
+  hedefi değiştiremez. İşaretsiz cihazdan basış `action_failed` döner. Tuş durumu bütün bağlantılara
   aynıdır (protocol.md 8); cihaza göre soluklaştırma yoktur.
 - **VPN:** VPN üzerinden gelen bağlantıda `action_failed` (5.5 ile aynı); v1'de açan ayar yok.
 - **Hedef oturum host'ta seçilir**, iPad'den gelmez. Adaylar yalnızca bağlı yardımcılardır; hook
@@ -889,7 +896,9 @@ bilerek seçildi: bayrak her `claude` çağrısına eklenmez.
   hedef en son bağlanan yardımcının oturumudur. Birden çok oturum varsa `claude.target`
   eylemi (`{ "type": "claude.target" }`, iPad'den yalnızca basma) hedefi sıradaki oturuma
   geçirir; seçim host'ta tutulur, bütün cihazlar aynı hedefi görür. Hedef oturum kapanınca
-  hedef en son bağlanana döner.
+  hedef en son bağlanana döner. DeckHost yeniden başlayınca yardımcılar yeniden bağlanır ve
+  varsayılan hedef rastgele olabilir; tuş hedefi gösterdiği ve basış gösterilene gittiği için
+  yanlış oturuma gitmez.
 - **Gördüğün hedefe gider:** tuşun `subtitle`'ı hedefi gösterir (`→ deckOS`; klasör adı aynı olan
   iki oturumda `→ deckOS (2)`), hedef yoksa `Açık oturum yok` ve `enabled: false`. Host her
   bağlantıya en son gönderdiği hedefi tutar; basış anında hedef değişmişse gönderilmez,
@@ -911,14 +920,15 @@ kanal izin listesine eklenmek eklenti paketlemesi isterse kurulum değişir.
 **Bitti şartı (kod PR'ı).** Mac'te doğrulanacaklar: Claude Code stdio MCP sunucusunu kabuk
 olmadan doğrudan başlatıyor (yardımcının üst süreci Claude Code); `--dangerously-load-development-channels
 server:deckos` user kapsamındaki sunucuyu yüklüyor; mesaj boşta oturumda hemen, çalışan
-oturumda tur sonunda okunuyor. Biri tutmazsa kod PR'ı açılmadan bu bölüm güncellenir.
+oturumda tur sonunda okunuyor; bir izin sorusu ya da `AskUserQuestion` açıkken gelen cevap o
+sorunun cevabı sayılmıyor (terminalde soru açık kalıyor). Biri tutmazsa kod PR'ı açılmadan bu bölüm güncellenir.
 
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |
 |---|---|---|
 | Host özel anahtarı | Mac Keychain (bölüm 4.1) | Senkronize değil; takım imzasında (Developer ID, Xcode Run) veri koruma Keychain'i, `keychain-access-groups` ve `AfterFirstUnlockThisDeviceOnly`; yetkisiz derlemede giriş Keychain'i ve yalnızca DeckHost'a açık erişim listesi |
-| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude izinlerine cevap verebilir" işareti (bölüm 5.5) |
+| Cihaz listesi | `~/Library/Application Support/deckOS/devices.json` | Dosya `0600`, klasör `0700`; açık anahtarlar ve cihaz başına "Claude'a cevap verebilir" işareti (bölüm 5.5, 5.16) |
 | Yapılandırma | `~/Library/Application Support/deckOS/config.json` | `0600`; `schemaVersion` alanı |
 | Cihaz özel anahtarı | iPad Secure Enclave | Dışa aktarılamaz, `ThisDeviceOnly` |
 | Sabitlenen parmak izi, `hostID`, adres | iPad Keychain | `AfterFirstUnlockThisDeviceOnly` |
@@ -1035,6 +1045,9 @@ ağ adresine giderse macOS 15+ Yerel Ağ izni zaten DeckHost'ta vardır).
 - Claude Code izin soruları (bölüm 5.5): izin listesi, izin modu, `summary` ve URL kuralı,
   karakter işaretleme ve `canAllow` kuralları DeckCore'da (`ClaudePermissionRequest`) Linux
   testleriyle kapsanır; soket sunucusu ve betik CLAUDE.md "Risky areas"a yazılır.
+- Claude'a sabit cevap (bölüm 5.16): metin kuralı, hedef seçimi ve sırası, "hedef değişti"
+  denetimi, ayar/cihaz/VPN kapıları DeckCore'da Linux testleriyle kapsanır; yardımcı modu ve
+  soket sunucusu CLAUDE.md "Risky areas"a yazılır.
 - Kriptografi CryptoKit ile yapılır; Linux'ta DeckCore testleri için aynı API'yi veren
   `swift-crypto` kullanılır (yalnızca Linux'ta bağlanır). Kendi kriptografi ilkelimizi yazmayız.
   Host sertifikası DeckCore'da DER olarak kurulur (`HostCertificate`), imzayı Keychain'deki host

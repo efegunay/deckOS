@@ -349,7 +349,7 @@ Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon'dan açılır.
 
 `claude.reply` Mac'te açık Claude Code oturumuna bu metni gönderir; Claude onu senin talimatın
 gibi okur (security.md 5.16). Tuş cevabın gideceği oturumun klasör adını gösterir (`→ deckOS`);
-açık oturum yoksa soluk olur. Birden çok oturum açıksa `claude.target` tuşu hedefi sıradakine
+açık oturum yoksa `Açık oturum yok` yazar. Birden çok oturum açıksa `claude.target` tuşu hedefi sıradakine
 geçirir; varsayılan hedef en son açılan oturumdur.
 
 - Bir kez: deckOS menüsündeki "Claude Code köprüsünü kur…", kanalı ekleyen `claude mcp add`
@@ -360,8 +360,8 @@ geçirir; varsayılan hedef en son açılan oturumdur.
   açılan oturumlar cevap almaz. Team/Enterprise planlarında yöneticinin channels'ı açması gerekir.
 - Menüde "Claude'a cevaplara izin ver"i (`settings.claudeReplies`) aç ve iPad'i "Claude'a cevap
   verebilir" olarak işaretle. Yalnızca yerel ağdan çalışır (VPN'de çalışmaz).
-- `text`: 1-500 karakter, en fazla 6 satır; harf, rakam, noktalama, simge, boşluk ve satır sonu.
-  Görünmez karakterli metin yüklenmez.
+- `text`: 1-500 Unicode karakteri, en fazla 6 satır; harf, rakam, noktalama, simge, boşluk ve
+  satır sonu. Görünmez karakterli metin ve renkli emoji (ör. ❤️) yüklenmez.
 - Claude çalışıyorsa mesaj tur bitince okunur. Cevap bir izin sorusunu cevaplamaz; onlar için
   izin kartı var (security.md 5.5). Basış "gönderildi" demektir, Claude'un okuduğunu değil.
 - İçe aktarılan yapılandırmada kapalı gelir.
