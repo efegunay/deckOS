@@ -171,8 +171,19 @@ tam listesi [security.md, K1](security.md#k1-remote-yalnızca-girdi-gönderir) i
 
 ### 5.3 Canlılık
 
-Her iki taraf 15 s sessizlikten sonra `ping` gönderir, karşı taraf `pong` (`re` ile) döner.
-45 s içinde hiçbir çerçeve gelmezse bağlantı ölü sayılır ve kapatılır.
+Host 15 s sessizlikten sonra `ping` gönderir; 45 s içinde hiçbir çerçeve gelmezse bağlantıyı ölü
+sayar ve kapatır. Karşı taraf `ping`'e `pong` (`re` ile) döner.
+
+Remote daha sık bakar, çünkü kopmayı kullanıcı onun ekranında görür: 3 s sessizlikten sonra
+`ping` gönderir, 10 s içinde hiçbir çerçeve gelmezse bağlantıyı ölü sayar, kapatır ve yeniden
+bağlanır (8). `ping`/`pong` kimlik doğrulamadan önce de izinlidir (5.2), bu yüzden Mac'te
+eşleştirme onayı beklenirken bağlantı açık kalır. Eski host'lar da `ping`'e `pong` döndüğü için
+yeni mesaj ya da yetenek gerekmez. `ping`/`pong` girdi sayılmaz (7.3).
+
+**Basışta yoklama.** Remote'ta bir tuş inince ve son çerçeve 1 s'den eskiyse remote hemen `ping`
+gönderir; 4 s içinde hiçbir çerçeve gelmezse bağlantı ölü sayılır. Basma yine bir kez gönderilir,
+kuyruğa alınmaz ve yeniden bağlanınca tekrarlanmaz (security.md K7); yoklama yalnızca kopmanın
+kullanıcı beklerken görünmesini sağlar.
 
 ## 6. Girdi (remote → host)
 
@@ -640,7 +651,8 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
   her değiştiğinde (sıradaki soru) 0,5 s sonra etkin olur.
 - Yeni sorular kuyruğa girer, görünen kartın yerine geçmez; kartta "1/2" yazar.
 - Süre dolunca remote kartı kendisi de kapatır ve cevap göndermez.
-- Uygulama arka plana geçerken kart gizlenir (uygulama değiştirici ekran görüntüsü almasın).
+- Uygulama etkin olmaktan çıkınca (Denetim Merkezi, uygulama değiştirici) kart örtülür, metni
+  ekranda kalmaz; arka plana geçince kart silinir (uygulama değiştirici ekran görüntüsü almasın).
   Soru metni diske, önbelleğe ya da günlüğe yazılmaz; bildirim gösterilmez.
 
 **Sınırlar.** `prompt.answer` en fazla 4 KiB ve bağlantı başına 10/s; fazlası atılır.
@@ -651,10 +663,17 @@ ya da `claudeApprovals` kapatıldı). Remote kartı kapatır; bilmediği `prompt
   yayınlar; sayfa seçimi bağlantı başınadır. Cihaza özel profiller (`deviceID`'ye göre) sonraki
   sürümde eklenebilir; bu, yeni bir isteğe bağlı alan olduğu için ana sürüm gerektirmez.
 - iPadOS uygulama arka plana geçince ya da ekran kilitlenince bağlantı kapanır; bu normaldir.
-  Ön plana dönünce remote hemen yeniden bağlanır ve yeni `snapshot` alır.
+  Ön plana dönünce remote hemen yeniden bağlanır ve yeni `snapshot` alır. Kısa süre etkin
+  olmaktan çıkmak (Denetim Merkezi, bildirim, uygulama değiştirici hareketi) bağlantıyı kapatmaz;
+  basılı tuşlar `cancel`, tutulan fader'lar `end` alır (6.4).
 - Mac kapalı ya da ulaşılamıyorsa remote son çizdiği yerleşimi gri ve devre dışı gösterir,
-  üstte "Mac'e bağlanılamıyor" yazar. Yeniden deneme: 0,5 s'den başlayıp iki katına çıkan,
-  en fazla 10 s bekleme; Bonjour'da host yeniden görünürse hemen dener.
+  üstte "Mac'e bağlanılamıyor" yazar. Gri desteye dokunmak hiçbir şey göndermez; yazı sallanır ve
+  ayrı bir "gönderilmedi" sesi çalar (K7). Yeniden deneme: 0,5 s'den başlayıp iki katına çıkan,
+  en fazla 3 s bekleme; Bonjour'da host yeniden görünürse hemen dener.
+- Remote, Mac'in son kimliği doğrulanmış bağlantıdaki adresini (IP ve port) yalnızca bellekte
+  tutar; kopunca ya da ön plana dönünce önce bu adresi 2 s bağlantı süresiyle dener, olmazsa
+  Bonjour'a (ve varsa 10'daki adrese) geçer. Bu adres de aynı sabitleme ve `hostID` denetiminden
+  geçer (security.md 4.1, T3); yanlış adres yalnızca bağlantının başarısız olmasıdır.
 - Remote son yerleşimi ve ikonları önbellekte tutabilir (yalnızca görünüm verisi; eylem
   tanımı remote'a hiç gelmez).
 
@@ -857,3 +876,4 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |
 | 2026-12-11 | 1 | Pano: `claude.offMac` kutucuğu; Claude limitleri oturum yokken `claude -p /usage` ile (7.6, security.md 5.17). Yeni mesaj ya da alan yok. |
 | 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` tutuşu), `input` konusu (9.2); eylemler `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). Remote mesajı eklenmez. |
+| 2026-12-11 | 1 | Hızlı kopma tespiti ve yeniden bağlanma: remote 3 s'de `ping`, 10 s'de ölü, basışta yoklama (5.3); kısa etkin olmama bağlantıyı kapatmaz, bekleme tavanı 3 s, son adres önce (8). Yeni mesaj yok. |
