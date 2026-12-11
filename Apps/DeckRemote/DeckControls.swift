@@ -22,14 +22,25 @@ enum DeckStyle {
     static let keyRadius: CGFloat = 24
 }
 
-/// The deck's background: a dark, soft wallpaper of three colour glows, like an iPadOS wallpaper.
+/// The deck's background: a soft wallpaper of three colour glows, like an iPadOS wallpaper. Dark
+/// by default; pale in light mode, so the system colours of widgets keep their contrast (HIG:
+/// Dark Mode).
 struct Wallpaper: View {
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         ZStack {
-            Color(red: 0.024, green: 0.027, blue: 0.05)
-            glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
-            glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
-            glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
+            if scheme == .dark {
+                Color(red: 0.024, green: 0.027, blue: 0.05)
+                glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
+                glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
+                glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
+            } else {
+                Color(red: 0.93, green: 0.94, blue: 0.97)
+                glow(Color(red: 0.8, green: 0.87, blue: 1), at: UnitPoint(x: 0.15, y: 0.1))
+                glow(Color(red: 0.89, green: 0.85, blue: 0.98), at: UnitPoint(x: 0.9, y: 0.2))
+                glow(Color(red: 0.96, green: 0.85, blue: 0.93), at: UnitPoint(x: 0.6, y: 1.1))
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -260,6 +271,8 @@ struct FaderView: View {
                     .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            // Control Center sliders are dark in light mode too: a white fill needs a dark plate.
+            .environment(\.colorScheme, .dark)
             .contentShape(Rectangle())
             // The whole card is the track: the finger's height is the value.
             .gesture(
