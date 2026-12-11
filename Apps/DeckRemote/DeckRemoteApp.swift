@@ -795,10 +795,11 @@ struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
     /// Opens Settings from the iPhone's page header (portrait has no top bar).
     var onSettings: () -> Void = {}
-    /// An iPhone in portrait draws the page as a scrolling column (`PhoneLayout`); a narrow iPad
-    /// window (compact width, regular height) reflows it into four columns; everything else, an
-    /// iPhone in landscape (compact height) included, draws the Mac's grid as it is
-    /// (protocol.md 7.1 "Compact remotes").
+    /// A page with its own layout for this screen and orientation is drawn from it (protocol.md
+    /// 7.1 "Layout variants"). Otherwise an iPhone in portrait draws the page as a scrolling column
+    /// (`PhoneLayout`); a narrow iPad window (compact width, regular height) reflows it into four
+    /// columns; everything else, an iPhone in landscape (compact height) included, draws the Mac's
+    /// grid as it is (protocol.md 7.1 "Compact remotes").
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
@@ -809,7 +810,11 @@ struct DeckGrid: View {
            let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
             Group {
                 if DeckStyle.isPhone && heightClass != .compact {
-                    phoneColumn(view, page)
+                    if page.slots(in: .phonePortrait) != nil {
+                        phoneGrid(view, page)
+                    } else {
+                        phoneColumn(view, page)
+                    }
                 } else {
                     grid(view, page)
                 }
@@ -863,18 +868,28 @@ struct DeckGrid: View {
         }
     }
 
-    private func grid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+    /// `forced`: the iPhone portrait grid, which knows its variant before the size is known.
+    private func grid(_ view: RemoteViewState, _ page: PageLayout, forced: LayoutVariant? = nil) -> some View {
         GeometryReader { geo in
             let stacks = controller.stacks
             let stackOf = stackMap(page)
-            // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
+            let narrowPad = !DeckStyle.isPhone && widthClass == .compact && heightClass != .compact
+            // A narrow iPad window keeps the four-column reflow; otherwise the page's own layout
+            // for this screen, if the Mac sent one (protocol.md 7.1 "Layout variants").
+            let portrait: Bool = DeckStyle.isPhone ? heightClass != .compact : geo.size.height > geo.size.width
+            let auto: LayoutVariant? = narrowPad ? nil
+                : LayoutVariant.current(isPhone: DeckStyle.isPhone, portrait: portrait)
+            let variant: LayoutVariant? = forced ?? auto
+            let custom = variant.flatMap { v in page.slots(in: v).map { (slots: $0, grid: v.grid) } }
+            // An empty slot of a dynamic page is not drawn (protocol.md 7.5), nor a control the
+            // page's own layout hides.
             let drawn = page.controls.filter { c in
                 view.states[c.controlID]?.hidden != true
+                    && (custom == nil || custom?.slots[c.controlID] != nil)
                     && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
             }
             let placement = Placement(controls: drawn, grid: view.layout.grid,
-                                      compact: !DeckStyle.isPhone && widthClass == .compact
-                                          && heightClass != .compact)
+                                      compact: custom == nil && narrowPad, custom: custom)
             let spacing = DeckStyle.keySpacing
             let cols = CGFloat(placement.columns), rows = CGFloat(placement.rows)
             // Fill the screen, but keep keys from getting much wider or taller than square.
@@ -895,7 +910,8 @@ struct DeckGrid: View {
             }
             .frame(width: span(Int(cols), cellW, spacing), height: span(Int(rows), cellH, spacing),
                    alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: placement.compact ? .top : .center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: placement.compact || forced != nil ? .top : .center)
             // A new page fades in; ids keep keys of different pages apart.
             .id(page.pageID)
             .transition(.opacity)
@@ -928,6 +944,19 @@ struct DeckGrid: View {
         } else {
             controlView(control, slot, view)
         }
+    }
+
+    /// The iPhone's portrait page from the page's own 4 × 6 layout (protocol.md 7.1 "Layout
+    /// variants"): the same header as the column, then a fixed grid that fills the screen.
+    private func phoneGrid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+        VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
+            if controller.connected {
+                PhoneHeader(controller: controller, onSettings: onSettings)
+            }
+            grid(view, page, forced: .phonePortrait)
+        }
+        .padding(.horizontal, PhoneMetrics.margin)
+        .padding(.bottom, 12)
     }
 
     /// The iPhone's portrait page, like the iOS Home Screen: a large title, then a scrolling
@@ -1154,26 +1183,39 @@ struct Placement {
     let columns: Int
     let rows: Int
     private let slots: [String: GridSlot]
+    private let useSlots: Bool
 
-    init(controls: [ControlLayout], grid: DeckCore.Grid, compact: Bool) {
-        // Only when the Mac's grid is wider than the phone's columns; a narrow grid stays as it is.
-        if compact && grid.columns > CompactGrid.defaultColumns {
+    /// `custom`: the page's own layout for this screen (protocol.md 7.1 "Layout variants"), drawn
+    /// in its own grid instead of the Mac's.
+    init(controls: [ControlLayout], grid: DeckCore.Grid, compact: Bool,
+         custom: (slots: [String: GridSlot], grid: DeckCore.Grid)? = nil) {
+        if let custom {
+            self.compact = false
+            columns = max(custom.grid.columns, 1)
+            rows = max(custom.grid.rows, 1)
+            slots = custom.slots
+            useSlots = true
+        } else if compact && grid.columns > CompactGrid.defaultColumns {
+            // Only when the Mac's grid is wider than the phone's columns; a narrow grid stays as it is.
             let result = CompactGrid.reflow(controls.map(CompactGrid.Item.init))
             self.compact = true
             columns = result.columns
             rows = max(result.rows, 1)
             slots = result.slots
+            useSlots = true
         } else {
             self.compact = false
             columns = max(grid.columns, 1)
             rows = max(grid.rows, 1)
             slots = [:]
+            useSlots = false
         }
     }
 
-    /// Nil only on a compact grid, for a control the reflow could not place.
+    /// Nil on a compact grid for a control the reflow could not place, and on a page's own
+    /// layout for a control it does not show.
     func slot(_ control: ControlLayout) -> GridSlot? {
-        if compact { return slots[control.controlID] }
+        if useSlots { return slots[control.controlID] }
         return GridSlot(col: control.col, row: control.row, colSpan: control.colSpan, rowSpan: control.rowSpan)
     }
 }

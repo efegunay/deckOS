@@ -598,6 +598,30 @@ check **Can Reply to Claude** under the iPad in the Devices list. Add to a page 
 5. Turn the iPhone sideways (desk mode). Expected: the iPad's 5 × 3 grid, smaller; swipe and dots work.
 6. A permission prompt: the card fits the width; Deny and Allow work.
 
+### 2.19 Own layouts per screen
+
+Until the Mac editor exists, add a layout by hand. In `config.json`, on the **Deck** page (any page with
+at least three keys), add after `controls` (use your own control IDs):
+
+```json
+"layouts": {
+  "phonePortrait": { "<key 1>": { "col": 3, "row": 0 }, "<key 2>": { "hidden": true } },
+  "padPortrait": { "<key 1>": { "col": 0, "row": 0, "colSpan": 3, "rowSpan": 2 } },
+  "phoneLandscape": { "<key 1>": { "col": 4, "row": 2 } }
+}
+```
+
+1. **Reload**. Expected: no error in the panel. A wrong control ID or `"col": 4` under `phonePortrait`:
+   "Invalid iPad portrait or iPhone layout on page …", the old configuration keeps running.
+2. iPhone portrait, that page. Expected: a fixed 4 × 6 grid under the page title, no scrolling; key 1 in
+   the top right corner, key 2 missing, the other keys from the top left in iPad order. Other pages still
+   show the scrolling column.
+3. Press key 1 and another key. Expected: the same action as on the iPad.
+4. iPhone landscape. Expected: key 1 bottom right, the rest in free cells.
+5. iPad portrait. Expected: a 3 × 5 grid, key 1 big (3 × 2) on top, the rest below. iPad landscape: as
+   before. A narrow iPad window (Split View): the four-column reflow, as before.
+6. Remove `layouts`, **Reload**. Expected: everything as before on every screen.
+
 ## 3. Troubleshooting
 
 - **The iPad stays on "Looking for Mac…":** Is it the same Wi-Fi (guest networks isolate devices)? On the iPad, Settings >

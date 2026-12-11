@@ -167,6 +167,36 @@ extension GridSlot {
     }
 }
 
+extension PageLayout {
+    /// The page's own layout for `variant` as the host sent it: each visible control and its
+    /// place, or nil when the host sent none and the remote draws the page automatically
+    /// (protocol.md 7.1 "Layout variants"). Hidden controls, and places outside the variant's
+    /// grid, are left out.
+    public func slots(in variant: LayoutVariant) -> [String: GridSlot]? {
+        let grid = variant.grid
+        var listed = false
+        var slots: [String: GridSlot] = [:]
+        for control in controls {
+            guard let slot = control.slot(in: variant) else { continue }
+            listed = true
+            guard case .at(let s) = slot, s.col >= 0, s.row >= 0, s.colSpan >= 1, s.rowSpan >= 1,
+                  s.colSpan <= grid.columns, s.rowSpan <= grid.rows,
+                  s.col <= grid.columns - s.colSpan, s.row <= grid.rows - s.rowSpan else { continue }
+            slots[control.controlID] = s
+        }
+        return listed ? slots : nil
+    }
+}
+
+extension LayoutVariant {
+    /// Which layout a remote draws: an iPhone by orientation; an iPad in portrait (taller than
+    /// wide) uses `padPortrait`; an iPad in landscape draws the base layout (nil).
+    public static func current(isPhone: Bool, portrait: Bool) -> LayoutVariant? {
+        if isPhone { return portrait ? .phonePortrait : .phoneLandscape }
+        return portrait ? .padPortrait : nil
+    }
+}
+
 extension ControlLayout {
     /// Where this control goes in `variant`, if the host sent a layout for it (protocol.md 7.1
     /// "Layout variants"); nil: draw the variant automatically.
