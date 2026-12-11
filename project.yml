@@ -77,6 +77,12 @@ targets:
         CFBundleDisplayName: deckOS
         UILaunchScreen: {}
         UIRequiresFullScreen: false
+        # iPhone: portrait reflows the page into four columns, landscape is the desk mode with
+        # the Mac's 5 x 3 grid (protocol.md 7.1 "Compact remotes").
+        UISupportedInterfaceOrientations~iphone:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
@@ -89,6 +95,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.efegunay.deckos.remote
         PRODUCT_NAME: DeckRemote
-        TARGETED_DEVICE_FAMILY: "2"
+        TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
     scheme: {}

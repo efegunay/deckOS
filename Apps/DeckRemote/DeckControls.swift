@@ -20,7 +20,12 @@ enum DeckStyle {
     static let ok = Color.green
     static let warn = Color.orange
     static let danger = Color.red
-    static let keyRadius: CGFloat = 24
+    /// Smaller on the iPhone, where keys are about half as wide as on the iPad.
+    static let keyRadius: CGFloat = isPhone ? 18 : 24
+    /// Gap between keys: tighter on the iPhone's smaller screen.
+    static let keySpacing: CGFloat = isPhone ? 10 : 16
+    /// Running on an iPhone (portrait reflow, tighter margins; protocol.md 7.1 "Compact remotes").
+    static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 }
 
 /// The deck's background: a soft wallpaper of three colour glows, like an iPadOS wallpaper. Dark

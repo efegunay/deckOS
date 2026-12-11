@@ -537,7 +537,7 @@ struct ContentView: View {
             if let code = controller.pairingCode {
                 pairingCodeView(code)
             } else if controller.record != nil {
-                VStack(spacing: 14) {
+                VStack(spacing: DeckStyle.isPhone ? 8 : 14) {
                     DeckTopBar(controller: controller) { showingSettings = true }
                     DeckGrid(controller: controller)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
@@ -553,9 +553,9 @@ struct ContentView: View {
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
                 .simultaneousGesture(pageSwipe)
-                .padding(.horizontal, 28)
-                .padding(.top, 6)
-                .padding(.bottom, 8)
+                .padding(.horizontal, DeckStyle.isPhone ? 12 : 28)
+                .padding(.top, DeckStyle.isPhone ? 0 : 6)
+                .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
                 if showingOverview {
                     PageOverview(controller: controller) {
                         withAnimation(.easeOut(duration: 0.2)) { showingOverview = false }
@@ -758,6 +758,11 @@ struct StatusLine: View {
 /// knows what a key does (security.md K1).
 struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
+    /// Compact width with regular height (iPhone in portrait, a narrow iPad window): the page is
+    /// reflowed into four columns (protocol.md 7.1 "Compact remotes"). Everything else, an iPhone
+    /// in landscape (compact height) included, draws the Mac's grid as it is.
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
     @State private var sessionDetail: SessionDetailItem?
 
@@ -816,26 +821,27 @@ struct DeckGrid: View {
 
     private func grid(_ view: RemoteViewState, _ page: PageLayout) -> some View {
         GeometryReader { geo in
-            let grid = view.layout.grid
-            let spacing: CGFloat = 16
-            let cols = CGFloat(max(grid.columns, 1)), rows = CGFloat(max(grid.rows, 1))
-            // Fill the screen, but keep keys from getting much wider or taller than square.
-            let fitW = (geo.size.width - spacing * (cols - 1)) / cols
-            let fitH = (geo.size.height - spacing * (rows - 1)) / rows
-            let cellW = max(1, min(fitW, fitH * 1.3))
-            let cellH = max(1, min(fitH, cellW * 1.15))
             let stacks = controller.stacks
             // A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
             let stackOf: [String: SmartStacks.StackKey] = Dictionary(uniqueKeysWithValues:
                 stacks.stacks.filter { $0.key.pageID == page.pageID }
                     .flatMap { key, stack in stack.members.map { ($0, key) } })
+            // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
+            let drawn = page.controls.filter { c in
+                view.states[c.controlID]?.hidden != true
+                    && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
+            }
+            let placement = Placement(controls: drawn, grid: view.layout.grid, compact: widthClass == .compact && heightClass != .compact)
+            let spacing = DeckStyle.keySpacing
+            let cols = CGFloat(placement.columns), rows = CGFloat(placement.rows)
+            // Fill the screen, but keep keys from getting much wider or taller than square.
+            let fitW = (geo.size.width - spacing * (cols - 1)) / cols
+            let fitH = (geo.size.height - spacing * (rows - 1)) / rows
+            let cellW = max(1, min(fitW, fitH * 1.3))
+            let cellH = max(1, min(fitH, cellW * 1.15))
             ZStack(alignment: .topLeading) {
-                // An empty slot of a dynamic page is not drawn (protocol.md 7.5).
-                ForEach(page.controls.filter { c in
-                            view.states[c.controlID]?.hidden != true
-                                && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
-                        },
-                        id: \.controlID) { control in
+                ForEach(drawn, id: \.controlID) { control in
+                    let slot = placement.slot(control)
                     Group {
                         if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
                             SmartStackView(stack: stack,
@@ -844,23 +850,23 @@ struct DeckGrid: View {
                                            onRowInfo: showDetail,
                                            content: { id in
                                                if let member = page.controls.first(where: { $0.controlID == id }) {
-                                                   controlView(member, view)
+                                                   controlView(member, slot, view)
                                                }
                                            },
                                            controller: controller, key: key)
                         } else {
-                            controlView(control, view)
+                            controlView(control, slot, view)
                         }
                     }
-                    .frame(width: span(control.colSpan, cellW, spacing),
-                           height: span(control.rowSpan, cellH, spacing))
-                    .offset(x: CGFloat(control.col) * (cellW + spacing),
-                            y: CGFloat(control.row) * (cellH + spacing))
+                    .frame(width: span(slot.colSpan, cellW, spacing),
+                           height: span(slot.rowSpan, cellH, spacing))
+                    .offset(x: CGFloat(slot.col) * (cellW + spacing),
+                            y: CGFloat(slot.row) * (cellH + spacing))
                 }
             }
             .frame(width: span(Int(cols), cellW, spacing), height: span(Int(rows), cellH, spacing),
                    alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: placement.compact ? .top : .center)
             // A new page fades in; ids keep keys of different pages apart.
             .id(page.pageID)
             .transition(.opacity)
@@ -887,7 +893,8 @@ struct DeckGrid: View {
 
     /// One control as drawn in the grid (also the members of a smart stack).
     @ViewBuilder
-    private func controlView(_ control: ControlLayout, _ view: RemoteViewState) -> some View {
+    private func controlView(_ control: ControlLayout, _ slot: GridSlot,
+                             _ view: RemoteViewState) -> some View {
         let state = view.states[control.controlID]
         let enabled = controller.connected && (state?.enabled ?? false)
         let icon = state?.iconHash.flatMap { controller.icons[$0] }
@@ -909,7 +916,7 @@ struct DeckGrid: View {
                 CalendarCardView(calendar: calendar, connected: controller.connected)
             } else if let weather = state?.weather {
                 // Weather card (protocol.md 7.6).
-                WeatherCardView(weather: weather, colSpan: control.colSpan, rowSpan: control.rowSpan,
+                WeatherCardView(weather: weather, colSpan: slot.colSpan, rowSpan: slot.rowSpan,
                                 connected: controller.connected)
             } else if let subtitle = state?.subtitle {
                 // A dashboard tile (protocol.md 7.6).
@@ -941,6 +948,36 @@ struct DeckGrid: View {
                        enabled: enabled,
                        onTurn: { controller.rotary(control.controlID, $0) })
         }
+    }
+}
+
+/// Where the grid draws each control: the Mac's own slots, or on a compact width the four-column
+/// reflow (protocol.md 7.1 "Compact remotes"). Touches still name the same controls (K1).
+struct Placement {
+    let compact: Bool
+    let columns: Int
+    let rows: Int
+    private let slots: [String: GridSlot]
+
+    init(controls: [ControlLayout], grid: DeckCore.Grid, compact: Bool) {
+        // Only when the Mac's grid is wider than the phone's columns; a narrow grid stays as it is.
+        if compact && grid.columns > CompactGrid.defaultColumns {
+            let result = CompactGrid.reflow(controls.map(CompactGrid.Item.init))
+            self.compact = true
+            columns = result.columns
+            rows = max(result.rows, 1)
+            slots = result.slots
+        } else {
+            self.compact = false
+            columns = max(grid.columns, 1)
+            rows = max(grid.rows, 1)
+            slots = [:]
+        }
+    }
+
+    func slot(_ control: ControlLayout) -> GridSlot {
+        slots[control.controlID] ?? GridSlot(col: control.col, row: control.row,
+                                             colSpan: control.colSpan, rowSpan: control.rowSpan)
     }
 }
 
