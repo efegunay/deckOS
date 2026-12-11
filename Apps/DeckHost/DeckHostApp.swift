@@ -3,9 +3,9 @@ import CoreImage.CIFilterBuiltins
 import DeckCore
 import SwiftUI
 
-/// Mac host: menu bar item, pairing window, device list and the automatic page rules window.
-/// The rest of the configuration is `config.json` (docs/config.md), edited by hand and reloaded
-/// from the menu.
+/// Mac host: menu bar item (status, devices, attention items), the Settings window
+/// (SettingsWindow.swift) and the pairing window. Keys and pages are `config.json`
+/// (docs/config.md), edited by hand and reloaded.
 /// Started by `DeckHostMain` (ClaudeChannelHelper.swift) unless DeckHost runs as a channel helper.
 struct DeckHostApp: App {
     @StateObject private var controller = HostController()
@@ -24,10 +24,9 @@ struct DeckHostApp: App {
             PairingView(controller: controller)
         }
         .windowResizability(.contentSize)
-        Window("Automatic Pages", id: "autoPages") {
-            AutoPagesView(controller: controller)
+        Settings {
+            SettingsView(controller: controller)
         }
-        .windowResizability(.contentSize)
     }
 }
 
@@ -37,19 +36,19 @@ final class HostController: ObservableObject {
     @Published var invite: PairingInvite?
     /// The VPN address put in the QR (`a`, protocol.md 10), if VPN access is on.
     @Published var inviteAddress: String?
-    /// "Allow access over VPN" (security.md 9) and what the menu says about it.
+    /// "Allow access over VPN" (security.md 9) and what Settings says about it.
     @Published var allowVPN = false
     @Published var vpnAddress: String?
     @Published var fixedPortUnavailable = false
     @Published var pending: PendingPairing?
     @Published var pairedName: String?
-    /// Why `config.json` was not loaded, for the menu.
+    /// Why `config.json` was not loaded, for the panel and Settings.
     @Published var configError: String?
     /// Permissions the configured actions need and the host does not have (security.md 10).
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
     @Published var displayNames: [String] = []
-    /// Result of "Install Claude Code bridge" (security.md 5.2), shown in the menu.
+    /// Result of "Install Claude Code bridge" (security.md 5.2), shown in Settings.
     @Published var claudeBridgeNote: String?
     /// Whether Claude Code has the deckOS settings and scripts (SetupAssistant.swift); nil until checked.
     @Published var claudeSetUp: Bool?
@@ -86,6 +85,8 @@ final class HostController: ObservableObject {
     /// In-app updates (AppUpdater.swift, security.md 14.2).
     let updater = AppUpdater()
     @Published var canCheckForUpdates = false
+    /// The Settings window's tab, set before the window is opened from the panel.
+    @Published var settingsTab = SettingsTab.general
 
     /// A missing permission or a config error: the menu bar icon shows a warning.
     var needsAttention: Bool { configError != nil || missingPermissions.contains(.accessibility) }
@@ -177,6 +178,20 @@ final class HostController: ObservableObject {
         }
     }
 
+    func showConfigInFinder() {
+        if !FileManager.default.fileExists(atPath: HostStore.configURL.path) { _ = HostStore.loadConfig() }
+        NSWorkspace.shared.activateFileViewerSelecting([HostStore.configURL])
+    }
+
+    /// Everything the Settings window shows that can change outside DeckHost.
+    func refreshForSettings() {
+        loginItemError = nil
+        updateLoginItem()
+        updateClaudeSetUp()
+        updateAutoPages()
+        updateWeather()
+    }
+
     /// Reads `config.json` again. A bad file keeps the running configuration.
     /// No fallback here: a missing, unreadable or invalid file never replaces the running
     /// configuration and is never written over (docs/config.md).
@@ -227,7 +242,7 @@ final class HostController: ObservableObject {
 
     // MARK: Weather (security.md 5.7)
 
-    /// The panel's city field. Saved in `config.json` (`settings.weatherCity`) the same way as
+    /// The Settings city field. Saved in `config.json` (`settings.weatherCity`) the same way as
     /// the VPN switch: the file is read again and only this setting changes.
     func setWeatherCity(_ text: String) {
         guard let server else { return }
@@ -527,33 +542,18 @@ final class HostController: ObservableObject {
 struct HostPanel: View {
     @ObservedObject var controller: HostController
     @Environment(\.openWindow) private var openWindow
-    /// The device whose remove button was pressed: its row asks before removing (security.md 4.4).
-    @State private var confirmRemove: String?
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             warnings
             devicesSection
-            remoteAccessSection
-            displaysSection
-            autoPagesSection
-            weatherSection
-            if controller.obsStatus != nil { obsSection }
-            claudeSection
-            generalSection
             Divider().padding(.horizontal, 4)
             footer
         }
         .padding(12)
         .frame(width: 340)
-        .onAppear {
-            controller.loginItemError = nil
-            controller.updateLoginItem()
-            controller.updateClaudeSetUp()
-        }
-        // A half-finished "remove?" does not wait for the next time the panel opens.
-        .onDisappear { confirmRemove = nil }
     }
 
     private var header: some View {
@@ -575,7 +575,7 @@ struct HostPanel: View {
 
     private var statusText: String {
         let n = controller.connectedIDs.count
-        return n > 0 ? "\(n) iPad\(n == 1 ? "" : "s") connected" : controller.status
+        return n > 0 ? "\(n) device\(n == 1 ? "" : "s") connected" : controller.status
     }
 
     @ViewBuilder private var warnings: some View {
@@ -606,271 +606,37 @@ struct HostPanel: View {
         }
     }
 
+    /// Paired devices and whether they are connected; removing and per-device switches are in
+    /// Settings → Devices and Settings → Claude.
     private var devicesSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionTitle("Devices")
             VStack(spacing: 0) {
                 if controller.devices.isEmpty {
-                    PanelRow(symbol: "ipad", tint: .gray, title: "No paired devices")
+                    PanelRow(symbol: "ipad.and.iphone", tint: .gray, title: "No paired devices")
                 }
                 ForEach(Array(controller.devices.enumerated()), id: \.element.deviceID) { i, device in
                     if i > 0 { Divider().padding(.leading, 36) }
-                    deviceRow(device)
+                    let connected = controller.connectedIDs.contains(device.deviceID)
+                    PanelRow(symbol: "ipad.and.iphone", tint: connected ? .blue : .gray, title: device.name,
+                             subtitle: connected ? "Connected" : device.lastSeenText)
                 }
             }
             .modifier(Grouped())
-            HStack {
-                Spacer()
-                Button("Pair Device…") {
-                    controller.startPairing()
-                    openWindow(id: "pair")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func deviceRow(_ device: PairedDevice) -> some View {
-        let connected = controller.connectedIDs.contains(device.deviceID)
-        if confirmRemove == device.deviceID {
-            HStack(spacing: 8) {
-                Text("Remove “\(device.name)”?").lineLimit(1)
-                Spacer()
-                Button("Cancel") { confirmRemove = nil }
-                Button("Remove", role: .destructive) {
-                    confirmRemove = nil
-                    controller.remove(device)
-                }
-            }
-            .padding(.vertical, 6)
-        } else {
-            VStack(alignment: .leading, spacing: 2) {
-                PanelRow(symbol: "ipad", tint: connected ? .blue : .gray, title: device.name,
-                         subtitle: connected ? "Connected" : lastSeen(device)) {
-                    Button {
-                        confirmRemove = device.deviceID
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Remove this device")
-                    .accessibilityLabel("Remove \(device.name)")
-                }
-                // Per device, off for a new device (security.md 5.5, 5.16): a second paired iPad
-                // (e.g. a family member's) cannot approve commands or send replies unless marked.
-                Toggle("Can Reply to Claude", isOn: Binding(
-                    get: { device.claudeApprovals }, set: { controller.setClaudeApprovals(device, $0) }))
-                    .toggleStyle(.checkbox)
-                    .controlSize(.small)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 36)
-            }
-        }
-    }
-
-    private func lastSeen(_ device: PairedDevice) -> String {
-        guard let date = device.lastSeen else { return "Never connected" }
-        let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.unitsStyle = .short
-        return f.localizedString(for: date, relativeTo: Date())
-    }
-
-    private var remoteAccessSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Remote Access")
-            PanelRow(symbol: "network", tint: .blue, title: "Allow Access over VPN",
-                     subtitle: vpnNote) {
-                Toggle("Allow Access over VPN", isOn: Binding(
-                    get: { controller.allowVPN }, set: { controller.setAllowVPN($0) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-            }
-            .modifier(Grouped())
-        }
-    }
-
-    /// What the VPN row says under its title (security.md 9).
-    private var vpnNote: String {
-        guard controller.allowVPN else { return "Off" }
-        let scripts = "Scripts are off on remote connections."
-        if controller.fixedPortUnavailable {
-            return "Port \(String(DeckProtocol.port)) is in use; remote access does not work. \(scripts)"
-        }
-        if let address = controller.vpnAddress { return "Remote address: \(address). \(scripts)" }
-        return "No Tailscale address found. Is Tailscale on? \(scripts)"
-    }
-
-    private var displaysSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Displays")
-            // Names to use in `app.open` `display` (config.md).
-            PanelRow(symbol: "display", tint: .gray,
-                     title: controller.displayNames.isEmpty ? "No displays"
-                         : controller.displayNames.joined(separator: ", "))
-                .textSelection(.enabled)
-                .modifier(Grouped())
-        }
-    }
-
-    /// OBS WebSocket password (security.md 5.12): typed here, kept in the Keychain only.
-    private var obsSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("OBS")
-            PanelRow(symbol: "video.fill", tint: .purple, title: "OBS WebSocket",
-                     subtitle: controller.obsStatus) {
-                Button("Enter OBS Password…") { controller.askOBSPassword() }
-            }
-            .modifier(Grouped())
-        }
-    }
-
-    /// Automatic page rules (config.md "Automatic Pages"): edited in their own window.
-    private var autoPagesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Automatic Pages")
-            PanelRow(symbol: "rectangle.stack.fill", tint: .blue,
-                     title: controller.autoPageRules.isEmpty ? "No rules"
-                         : "\(controller.autoPageRules.count) rule\(controller.autoPageRules.count == 1 ? "" : "s")",
-                     subtitle: controller.idleHomeMinutes == 0 ? "Return to first page is off"
-                         : "First page after \(controller.idleHomeMinutes) min untouched") {
-                Button("Edit…") {
-                    controller.updateAutoPages()
-                    openWindow(id: "autoPages")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-            }
-            .modifier(Grouped())
-        }
-    }
-
-    /// The weather tile's city (security.md 5.7): typed here, sent only to Open-Meteo.
-    private var weatherSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle("Weather")
-            PanelRow(symbol: "cloud.sun.fill", tint: .blue, title: "City",
-                     subtitle: controller.weatherError ?? "From Open-Meteo, every 30 minutes") {
-                CityField(city: controller.weatherCity) { controller.setWeatherCity($0) }
-            }
-            .modifier(Grouped())
-        }
-    }
-
-    /// Dashboard tiles read Claude Code's status line through this bridge (protocol.md 7.6).
-    private var claudeSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // The setup assistant's Claude Code step: diff, then write on request (security.md 5.2).
-            PanelRow(symbol: "terminal.fill", tint: .gray, title: "Claude Code Bridge",
-                     subtitle: claudeSetUpNote) {
-                Button("Set Up…") { controller.openSetupAssistant(step: .claude) }
-            }
-            // Push tiles (security.md 5.11): local scripts only, token in push-auth.
-            PanelRow(symbol: "arrow.down.to.line", tint: .purple, title: "Pushed Values",
-                     subtitle: controller.pushNote ?? "Scripts push values to 127.0.0.1:4318") {
-                Menu("Example") {
-                    Button("Copy Push Example") { controller.copyPushExample() }
-                    Button("Renew Token") { controller.copyPushExample(renew: true) }
-                }
-                .fixedSize()
-            }
-            // security.md 5.5: off by default; only devices marked in the list above get prompts,
-            // never over VPN. Any error leaves the question in the terminal.
-            PanelRow(symbol: "checkmark.shield.fill", tint: .orange,
-                     title: "Send Claude Permission Prompts to iPad", subtitle: claudeApprovalsNote) {
-                Toggle("Send Claude Permission Prompts to iPad", isOn: Binding(
-                    get: { controller.claudeApprovals }, set: { controller.setClaudeApprovals($0) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-            }
-            // security.md 5.16: off by default; fixed texts from config.json, marked devices only,
-            // never over VPN; sessions must start with `claude-deck`.
-            PanelRow(symbol: "text.bubble.fill", tint: .orange,
-                     title: "Allow Replies to Claude", subtitle: claudeRepliesNote) {
-                Button("Set Up…") { controller.copyClaudeChannelSetup() }
-                Toggle("Allow Replies to Claude", isOn: Binding(
-                    get: { controller.claudeReplies }, set: { controller.setClaudeReplies($0) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-            }
-        }
-        .modifier(Grouped())
-    }
-
-    /// Live state first; the last "Copy Settings Instead" note while not connected.
-    private var claudeSetUpNote: String? {
-        if controller.claudeSetUp == true { return "Connected" }
-        return controller.claudeBridgeNote ?? (controller.claudeSetUp == false ? "Not connected" : nil)
-    }
-
-    /// What the replies row says under its title (security.md 5.16).
-    private var claudeRepliesNote: String {
-        if let note = controller.claudeChannelNote { return note }
-        guard controller.claudeReplies else { return "Off" }
-        if let error = controller.claudeChannelError { return error }
-        if !controller.devices.contains(where: \.claudeApprovals) {
-            return "No device is marked; mark one in the Devices list."
-        }
-        switch controller.claudeChannelCount {
-        case 0: return "No open session: start Claude Code with claude-deck. Off over VPN."
-        default:
-            let n = controller.claudeChannelCount
-            return "\(n) session\(n == 1 ? "" : "s") connected. Off over VPN."
-        }
-    }
-
-    /// What the approvals row says under its title (security.md 5.5).
-    private var claudeApprovalsNote: String {
-        guard controller.claudeApprovals else { return "Off" }
-        if let error = controller.claudePermissionError { return error }
-        let rule = "Bash and WebFetch can be approved; file tools can only be denied. Off over VPN."
-        if !controller.devices.contains(where: \.claudeApprovals) {
-            return "No device is marked; mark one in the Devices list. " + rule
-        }
-        return rule
-    }
-
-    /// "Open at login" (LoginItem.swift). Disabled for a copy outside an Applications folder.
-    private var generalSection: some View {
-        PanelRow(symbol: "power", tint: .green, title: "Open at Login", subtitle: loginItemNote) {
-            if controller.loginItem == .needsApproval {
-                Button("Settings…") { controller.openLoginItemSettings() }
-            } else {
-                Toggle("Open at Login", isOn: Binding(
-                    get: { controller.loginItem == .on }, set: { controller.setLoginItem($0) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .labelsHidden()
-                    .disabled(controller.loginItem == .notInstalled)
-            }
-        }
-        .modifier(Grouped())
-    }
-
-    private var loginItemNote: String? {
-        if let error = controller.loginItemError { return error }
-        switch controller.loginItem {
-        case .on: return "deckOS opens by itself at login and after a crash."
-        case .off: return nil
-        case .needsApproval: return "Turn on DeckHost in System Settings → General → Login Items."
-        case .notInstalled: return "Installed copy only: install with scripts/install-host.sh."
         }
     }
 
     private var footer: some View {
         VStack(spacing: 0) {
-            MenuRow(title: "Setup Assistant…") { controller.openSetupAssistant() }
-            MenuRow(title: "Open Configuration…") { controller.editConfig() }
+            MenuRow(title: "Pair Device…") {
+                controller.startPairing()
+                openWindow(id: "pair")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            MenuRow(title: "Settings…", shortcut: "⌘,") { showSettings(controller, open: openSettings) }
+                .keyboardShortcut(",")
             MenuRow(title: "Reload", shortcut: "⌘R") { controller.reloadConfig() }
                 .keyboardShortcut("r")
-            if controller.updater.isAvailable {
-                MenuRow(title: "Check for Updates…") { controller.updater.checkForUpdates() }
-                    .disabled(!controller.canCheckForUpdates)
-            }
             MenuRow(title: "Quit deckOS", shortcut: "⌘Q") { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
@@ -1026,7 +792,7 @@ struct PairingView: View {
 }
 
 /// A short text field that saves on Return or when it loses focus.
-private struct CityField: View {
+struct CityField: View {
     let city: String
     let onCommit: (String) -> Void
     @State private var text = ""

@@ -148,6 +148,8 @@ struct KeyView: View {
     var active = false
     /// iPhone size: an icon like on the iPhone Home Screen with one short line of title.
     var compact = DeckStyle.isPhone
+    /// Largest icon side in compact size (bigger when the iPhone page has only a few keys).
+    var maxIcon: CGFloat = 64
     @State private var isDown = false
 
     var body: some View {
@@ -155,7 +157,7 @@ struct KeyView: View {
         GeometryReader { geo in
             // Room for the title (up to two lines, one on the iPhone) and the badge under the icon.
             let side = compact
-                ? max(30, min(geo.size.width * 0.75, geo.size.height - (badge == nil ? 24 : 38), 60))
+                ? max(30, min(geo.size.width * 0.75, geo.size.height - (badge == nil ? 24 : 38), maxIcon))
                 : max(36, min(geo.size.width * 0.5, geo.size.height - 90, 112))
             VStack(spacing: compact ? 5 : 10) {
                 Spacer(minLength: 0)
@@ -366,6 +368,9 @@ struct FaderView: View {
     let value: Double?
     let enabled: Bool
     let onChange: (FaderPhase, Double) -> Void
+    /// iPhone column: a wide bar that fills from the left, like the Control Center volume bar
+    /// turned sideways; the finger's x is the value.
+    var horizontal = false
     @State private var dragValue: Double?
 
     private static let radius: CGFloat = 28
@@ -376,17 +381,19 @@ struct FaderView: View {
         let shown = dragValue ?? value ?? 0
         let hasValue = value != nil || dragValue != nil
         GeometryReader { geo in
-            let h = geo.size.height
-            let fill = hasValue ? h * shown : 0
-            ZStack(alignment: .bottom) {
+            let h = geo.size.height, w = geo.size.width
+            let fill = hasValue ? (horizontal ? w : h) * shown : 0
+            ZStack(alignment: horizontal ? .leading : .bottom) {
                 Rectangle().fill(.regularMaterial)
                 Rectangle()
                     .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
-                    .frame(height: fill)
+                    .frame(width: horizontal ? fill : nil, height: horizontal ? nil : fill)
                 labels(shown: shown, hasValue: hasValue, onFill: false)
                 // The part of the labels over the fill turns black, as in Control Center.
                 labels(shown: shown, hasValue: hasValue, onFill: true)
-                    .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
+                    .mask(alignment: horizontal ? .leading : .bottom) {
+                        Rectangle().frame(width: horizontal ? fill : nil, height: horizontal ? nil : fill)
+                    }
             }
             .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
             // Control Center sliders are dark in light mode too: a white fill needs a dark plate.
@@ -397,7 +404,7 @@ struct FaderView: View {
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { g in
                         guard enabled || dragValue != nil else { return }
-                        let v = level(g.location.y, height: h)
+                        let v = horizontal ? across(g.location.x, width: w) : level(g.location.y, height: h)
                         if dragValue == nil {
                             dragValue = v
                             onChange(.begin, v)
@@ -408,7 +415,7 @@ struct FaderView: View {
                     }
                     .onEnded { g in
                         guard dragValue != nil else { return }
-                        let v = level(g.location.y, height: h)
+                        let v = horizontal ? across(g.location.x, width: w) : level(g.location.y, height: h)
                         dragValue = nil
                         onChange(.end, v)
                     }
@@ -435,7 +442,45 @@ struct FaderView: View {
         }
     }
 
+    @ViewBuilder
     private func labels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
+        if horizontal {
+            HStack(spacing: 10) {
+                if let icon {
+                    Image(uiImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
+                } else {
+                    Image(systemName: "speaker.wave.2.fill").font(.headline)
+                }
+                Text(title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let badge {
+                    Text(badge)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(onFill && enabled ? Color.black.opacity(0.7) : DeckStyle.warn)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if hasValue {
+                    Text("\(Int((shown * 100).rounded()))%")
+                        .font(.headline)
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(onFill && enabled ? Color.black : DeckStyle.text)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            verticalLabels(shown: shown, hasValue: hasValue, onFill: onFill)
+        }
+    }
+
+    private func verticalLabels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top) {
                 if let icon {
@@ -472,6 +517,11 @@ struct FaderView: View {
     private func level(_ y: CGFloat, height: CGFloat) -> Double {
         guard height > 0 else { return 0 }
         return min(1, max(0, Double(1 - y / height)))
+    }
+
+    private func across(_ x: CGFloat, width: CGFloat) -> Double {
+        guard width > 0 else { return 0 }
+        return min(1, max(0, Double(x / width)))
     }
 }
 

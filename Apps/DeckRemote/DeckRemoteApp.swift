@@ -928,8 +928,8 @@ struct DeckGrid: View {
     /// A control, or the smart stack it leads, at its place.
     @ViewBuilder
     private func drawnControl(_ control: ControlLayout, _ slot: GridSlot, _ view: RemoteViewState,
-                              _ page: PageLayout,
-                              _ stackOf: [String: SmartStacks.StackKey]) -> some View {
+                              _ page: PageLayout, _ stackOf: [String: SmartStacks.StackKey],
+                              inColumn: Bool = false) -> some View {
         if let key = stackOf[control.controlID], let stack = controller.stacks.stacks[key] {
             SmartStackView(stack: stack,
                            pressable: { isPressable(view.states[$0]) },
@@ -937,12 +937,12 @@ struct DeckGrid: View {
                            onRowInfo: showDetail,
                            content: { id in
                                if let member = page.controls.first(where: { $0.controlID == id }) {
-                                   controlView(member, slot, view)
+                                   controlView(member, slot, view, inColumn: inColumn)
                                }
                            },
                            controller: controller, key: key)
         } else {
-            controlView(control, slot, view)
+            controlView(control, slot, view, inColumn: inColumn)
         }
     }
 
@@ -977,7 +977,9 @@ struct DeckGrid: View {
                                     slot: GridSlot(col: c.col, row: c.row, colSpan: c.colSpan, rowSpan: c.rowSpan),
                                     isIcon: stackOf[c.controlID] == nil && !card && s?.subtitle == nil,
                                     prefersFull: stackOf[c.controlID] != nil || card || s?.rows != nil)
-        })
+        }, horizontalFaders: true)
+        // A page of keys only (Apps, Deck) gets three large icons per row instead of four.
+        let iconsOnly = blocks.allSatisfy { if case .icons = $0 { return true } else { return false } }
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
                 // Disconnected, the top bar above takes over (its gear stays tappable).
@@ -985,7 +987,7 @@ struct DeckGrid: View {
                     PhoneHeader(controller: controller, onSettings: onSettings)
                 }
                 ForEach(blocks, id: \.id) { block in
-                    phoneBlock(block, byID, view, page, stackOf)
+                    phoneBlock(block, byID, view, page, stackOf, iconsOnly: iconsOnly)
                 }
             }
             .padding(.horizontal, PhoneMetrics.margin)
@@ -1002,29 +1004,35 @@ struct DeckGrid: View {
     @ViewBuilder
     private func phoneBlock(_ block: PhoneLayout.Block, _ byID: [String: ControlLayout],
                             _ view: RemoteViewState, _ page: PageLayout,
-                            _ stackOf: [String: SmartStacks.StackKey]) -> some View {
+                            _ stackOf: [String: SmartStacks.StackKey], iconsOnly: Bool) -> some View {
         switch block {
         case .icons(let ids):
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8),
-                                     count: PhoneLayout.iconColumns),
-                      spacing: 14) {
+                                     count: iconsOnly ? 3 : PhoneLayout.iconColumns),
+                      spacing: 18) {
                 ForEach(ids.compactMap { byID[$0] }, id: \.controlID) { control in
                     // Every key in the scrolling column classifies its touch first (6.1 "Tap"):
                     // a scroll that starts on it sends nothing, a hold still sends `down`.
-                    controlView(control, GridSlot(col: 0, row: 0), view, classify: true)
-                        .frame(height: PhoneMetrics.iconCell)
+                    controlView(control, GridSlot(col: 0, row: 0), view, inColumn: true,
+                                iconMax: iconsOnly ? PhoneMetrics.largeIcon : PhoneMetrics.icon)
+                        .frame(height: iconsOnly ? PhoneMetrics.largeIconCell : PhoneMetrics.iconCell)
                 }
             }
             .padding(.vertical, 4)
         case .card(let id, let rows):
             if let control = byID[id] {
-                drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 4, rowSpan: rows), view, page, stackOf)
-                    .frame(height: PhoneMetrics.fullHeight(rows))
+                drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 4, rowSpan: rows), view, page, stackOf,
+                             inColumn: true)
+                    .frame(height: control.kind == .fader ? PhoneMetrics.faderBar
+                           // A Now Playing card of its own (not in a stack) is drawn as the tall player.
+                           : view.states[id]?.media != nil && stackOf[id] == nil && rows >= 3
+                           ? PhoneMetrics.player : PhoneMetrics.fullHeight(rows))
             }
         case .pair(let a, let b, let rows):
             HStack(spacing: PhoneMetrics.gap) {
                 ForEach([a, b].compactMap { $0.flatMap { byID[$0] } }, id: \.controlID) { control in
-                    drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 2, rowSpan: rows), view, page, stackOf)
+                    drawnControl(control, GridSlot(col: 0, row: 0, colSpan: 2, rowSpan: rows), view, page, stackOf,
+                                 inColumn: true)
                         .frame(maxWidth: .infinity)
                 }
                 // A lone half card keeps its half width.
@@ -1054,7 +1062,8 @@ struct DeckGrid: View {
     /// One control as drawn in the grid (also the members of a smart stack).
     @ViewBuilder
     private func controlView(_ control: ControlLayout, _ slot: GridSlot,
-                             _ view: RemoteViewState, classify: Bool = false) -> some View {
+                             _ view: RemoteViewState, inColumn: Bool = false,
+                             iconMax: CGFloat = PhoneMetrics.icon) -> some View {
         let state = view.states[control.controlID]
         let enabled = controller.connected && (state?.enabled ?? false)
         let icon = state?.iconHash.flatMap { controller.icons[$0] }
@@ -1085,7 +1094,7 @@ struct DeckGrid: View {
                          tint: state?.tint, bars: state?.bars,
                          icons: state?.bars == nil ? [:] : controller.icons,
                          badge: state?.badge, enabled: enabled,
-                         connected: controller.connected, tap: control.tap == true,
+                         connected: controller.connected, tap: inColumn || control.tap == true,
                          onDown: { controller.press(control.controlID, .down, t: $0) },
                          onUp: { controller.press(control.controlID, .up) },
                          onCancel: { controller.press(control.controlID, .cancel) },
@@ -1093,16 +1102,17 @@ struct DeckGrid: View {
                          onRowInfo: enabled ? nil : showDetail)
             } else {
                 KeyView(title: state?.title ?? "", badge: state?.badge, icon: icon,
-                        enabled: enabled, tap: classify || control.tap == true,
+                        enabled: enabled, tap: inColumn || control.tap == true,
                         onDown: { controller.press(control.controlID, .down, t: $0) },
                         onUp: { controller.press(control.controlID, .up) },
                         onCancel: { controller.press(control.controlID, .cancel) },
-                        active: state?.active == true)
+                        active: state?.active == true, maxIcon: iconMax)
             }
         case .fader:
             FaderView(title: state?.title ?? "", badge: state?.badge, icon: icon,
                       value: state?.value, enabled: enabled,
-                      onChange: { controller.fader(control.controlID, $0, $1) })
+                      onChange: { controller.fader(control.controlID, $0, $1) },
+                      horizontal: inColumn)
         case .rotary:
             RotaryView(title: state?.title ?? "", badge: state?.badge, value: state?.value,
                        enabled: enabled,
@@ -1115,20 +1125,28 @@ struct DeckGrid: View {
 enum PhoneMetrics {
     static let margin: CGFloat = 16
     static let gap: CGFloat = 12
-    /// An app-style key: the icon and one line of title.
-    static let iconCell: CGFloat = 84
+    /// An app-style key, four to a row: the icon and one line of title.
+    static let icon: CGFloat = 64
+    static let iconCell: CGFloat = 92
+    /// Three to a row, on a page of keys only.
+    static let largeIcon: CGFloat = 84
+    static let largeIconCell: CGFloat = 116
+    /// A fader drawn as a full-width bar.
+    static let faderBar: CGFloat = 64
+    /// The Now Playing card as the iPhone's own player (cover on top).
+    static let player: CGFloat = 520
 
     /// A full-width card by height class (1...3).
     static func fullHeight(_ rows: Int) -> CGFloat {
         switch rows {
-        case ...1: return 116
-        case 2: return 196
-        default: return 320
+        case ...1: return 124
+        case 2: return 210
+        default: return 300
         }
     }
 
-    /// Two cards side by side by height class (1...2).
-    static func halfHeight(_ rows: Int) -> CGFloat { rows <= 1 ? 112 : 172 }
+    /// Two cards side by side by height class (1...2): room for a title, a ring and two lines.
+    static func halfHeight(_ rows: Int) -> CGFloat { rows <= 1 ? 156 : 196 }
 }
 
 /// The iPhone page's header, like a large navigation title: the page name, the Mac with its
@@ -1303,8 +1321,8 @@ struct SettingsView: View {
                 Section {
                     Button("Forget This Mac", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("The pairing is deleted from this iPad only. Remove the Mac's record under Devices "
-                         + "in the deckOS menu.")
+                    Text("The pairing is deleted from this iPad only. Remove the Mac's record in deckOS "
+                         + "Settings → Devices on the Mac.")
                 }
             }
             .navigationTitle("Settings")
@@ -1342,9 +1360,9 @@ struct RemoteAddressView: View {
                     .keyboardType(.URL)
             } footer: {
                 Text("To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. "
-                     + "On the Mac, turn on “Allow Access over VPN” in the deckOS menu; you see the address "
-                     + "in the menu. Left empty, only the local network is used. Scripts on the Mac do not "
-                     + "run over remote connections.")
+                     + "On the Mac, turn on “Allow Access over VPN” in deckOS Settings → Devices; "
+                     + "you see the address below it. Left empty, only the local network is used. "
+                     + "Scripts on the Mac do not run over remote connections.")
             }
             if invalid {
                 Text("Enter only an IP or domain name (no http:// or port).").foregroundStyle(.red)
