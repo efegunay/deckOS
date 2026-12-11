@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 
 DEFAULT_PATH = "~/Library/Application Support/deckOS/config.json"
@@ -102,7 +103,8 @@ def arrange(config):
             raise ValueError("sayfa bir JSON nesnesi değil")
         pid = page.get("pageID")
         if pid in PANO_IDS:
-            continue  # replaced below (rerun)
+            report.append("yeniden yazıldı: %s (%s)" % (pid, page.get("title", "")))
+            continue  # replaced below
         if is_temporary(page):
             report.append("kaldırıldı: %s (%s)" % (pid, page.get("title", "")))
             continue
@@ -120,6 +122,12 @@ def arrange(config):
                 report.append("kaldırıldı: %s tuşu (%s sayfasına gidiyordu)" % (c.get("controlID"), target))
                 continue
             keep.append(c)
+        # A stack left with one member would make the host refuse the file (SmartStack rules).
+        for name in {c.get("stack") for c in keep if c.get("stack")}:
+            members = [c for c in keep if c.get("stack") == name]
+            if len(members) < 2:
+                for c in members:
+                    del c["stack"]
         page["controls"] = keep
 
     # Deck: the user's key page. "main" if it exists, else the first page that is not dynamic.
@@ -179,12 +187,18 @@ def main(argv):
         backup = "%s.yedek-%s-%d" % (path, time.strftime("%Y%m%d-%H%M%S"), n)
     shutil.copy2(path, backup)
     os.chmod(backup, 0o600)
-    tmp = path + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # security.md 6: 0600
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(config, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    os.replace(tmp, path)
+    path = os.path.realpath(path)  # keep a symlinked config.json a symlink
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config-")  # 0600, security.md 6
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(config, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     print("yedek: %s" % backup)
     print("tamam. Menü çubuğunda deckOS -> Yeniden yükle (⌘R).")
     return 0

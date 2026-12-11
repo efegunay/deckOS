@@ -247,7 +247,7 @@ Sonra menü çubuğunda deckOS → "Yeniden yükle" (⌘R). Sayfa sırası şöy
 | Claude | 5 saatlik, haftalık, oturum/bağlam halkaları; token/dk; oturum listesi; bağlantı |
 | Durum | CPU, GPU, bellek, ağ grafikleri; En çok CPU; takvim ve hava |
 | Müzik | Tam sayfa Şimdi Çalıyor |
-| Deck | Senin tuş sayfan (`main`); tuşlar, Mixr kontrolleri ve kısayollar olduğu gibi kalır |
+| Deck | Senin tuş sayfan (`main`, yoksa dinamik olmayan ilk sayfa); tuşlar, Mixr kontrolleri ve kısayollar olduğu gibi kalır |
 | … | Diğer kendi sayfaların, sonra Uygulamalar ve Ses (dinamik) |
 
 - Komut önce dosyanın yanına `config.json.yedek-<tarih>` yedeğini yazar (0600). Geri almak için
