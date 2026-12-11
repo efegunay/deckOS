@@ -92,7 +92,9 @@ public struct SmartStack: Equatable, Sendable {
     /// Letters, digits and `-`, 1 to 32 characters.
     public static func isValidName(_ name: String) -> Bool {
         (1...maxName).contains(name.count)
-            && name.unicodeScalars.allSatisfy { ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" }
+            && name.unicodeScalars.allSatisfy {
+                ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-"
+            }
     }
 
     /// Stacks of one page, name → members in order, keeping only stacks that follow the rules.
@@ -157,9 +159,10 @@ public struct SmartStacks: Equatable, Sendable {
 
     public init() {}
 
-    /// A new view from the connection. A snapshot (new epoch or layout, or the revision starting
-    /// again at 1: patches and `page.show` always raise it, protocol.md 7.2) puts every stack's raised or first tile in front; a patch only applies rising
-    /// edges. Returns true if any front changed.
+    /// A new view from the connection. A snapshot (new epoch or layout, or the revision
+    /// starting again at 1: patches and `page.show` always raise it, protocol.md 7.2) puts
+    /// every stack's raised or first tile in front; a patch only applies rising edges.
+    /// Returns true if any front changed.
     @discardableResult
     public mutating func update(_ view: RemoteViewState, now: Double) -> Bool {
         let fresh = view.epoch != epoch || view.layoutRevision != layoutRevision || view.revision <= revision
@@ -173,7 +176,8 @@ public struct SmartStacks: Equatable, Sendable {
             for page in view.layout.pages {
                 for g in SmartStack.groups(in: page.controls) {
                     let ids = g.members.map(\.controlID)
-                    stacks[StackKey(pageID: page.pageID, name: g.name)] = SmartStack(members: ids, raised: raised(ids))
+                    stacks[StackKey(pageID: page.pageID, name: g.name)] =
+                        SmartStack(members: ids, raised: raised(ids))
                 }
             }
             return old != stacks

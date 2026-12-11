@@ -733,14 +733,8 @@ struct DeckGrid: View {
                     Group {
                         if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
                             SmartStackView(stack: stack,
-                                           pressable: { id in
-                                               let s = view.states[id]
-                                               return controller.connected && s?.enabled == true && s?.media == nil
-                                                   && s?.clock == nil && s?.calendar == nil && s?.weather == nil
-                                           },
-                                           partsEnabled: { id in
-                                               controller.connected && view.states[id]?.media?.controls != false
-                                           },
+                                           pressable: { isPressable(view.states[$0]) },
+                                           partsEnabled: { partsEnabled(view.states[$0]) },
                                            content: { id in
                                                if let member = page.controls.first(where: { $0.controlID == id }) {
                                                    controlView(member, view)
@@ -765,6 +759,18 @@ struct DeckGrid: View {
             .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    /// A stacked key or plain tile that may run; cards take no body press (protocol.md 7.6).
+    private func isPressable(_ s: ControlState?) -> Bool {
+        guard controller.connected, let s, s.enabled == true else { return false }
+        return s.media == nil && s.clock == nil && s.calendar == nil && s.weather == nil
+    }
+
+    /// A stacked Now Playing card's buttons work as outside a stack.
+    private func partsEnabled(_ s: ControlState?) -> Bool {
+        guard controller.connected, let media = s?.media else { return false }
+        return media.controls != false
     }
 
     /// One control as drawn in the grid (also the members of a smart stack).
