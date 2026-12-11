@@ -182,11 +182,65 @@ public struct TileRow: Codable, Equatable, Sendable {
     public var status: String
     /// Short text on the right, e.g. how long it has been in this status.
     public var detail: String?
+    /// Session detail the remote shows in a sheet when the row is tapped; nothing goes to the
+    /// Mac (protocol.md 7.6 `TileRow.info`, K1). Only on a `claude.sessionList` tile without an
+    /// action; a row without it is not tappable.
+    public var info: TileRowInfo?
 
-    public init(label: String, status: String, detail: String? = nil) {
+    public init(label: String, status: String, detail: String? = nil, info: TileRowInfo? = nil) {
         self.label = label
         self.status = status
         self.detail = detail
+        self.info = info
+    }
+}
+
+/// Detail of one Claude Code session (protocol.md 7.6 `TileRow.info`, security.md 5.4). Every
+/// field is optional. Never carries the session id, a path or a tool name (security.md 5.2).
+public struct TileRowInfo: Codable, Equatable, Sendable {
+    /// When DeckHost got this session's first hook (Mac clock, Unix seconds).
+    public var started: Double?
+    /// When DeckHost got this session's last hook (Mac clock, Unix seconds).
+    public var active: Double?
+    /// Model display name, at most `maxModelLength` characters.
+    public var model: String?
+    /// Context window use, 0...1.
+    public var context: Double?
+    /// Estimated cost in USD, 0...`maxCost`.
+    public var cost: Double?
+    /// Tokens since DeckHost first saw the session: input + cache creation, cache reads, output;
+    /// each 0...`maxTokens` (security.md 5.3).
+    public var tokensIn: Double?
+    public var tokensCached: Double?
+    public var tokensOut: Double?
+
+    public static let maxModelLength = 32
+    public static let maxCost = 1_000_000.0
+    public static let maxTokens = 1e12
+
+    /// Values out of range are clamped, non-finite ones dropped, the model cut to
+    /// `maxModelLength` (protocol.md 7.6 limits).
+    public init(started: Double? = nil, active: Double? = nil, model: String? = nil,
+                context: Double? = nil, cost: Double? = nil, tokensIn: Double? = nil,
+                tokensCached: Double? = nil, tokensOut: Double? = nil) {
+        func clamp(_ v: Double?, _ hi: Double) -> Double? {
+            guard let v, v.isFinite else { return nil }
+            return min(max(v, 0), hi)
+        }
+        self.started = clamp(started, .greatestFiniteMagnitude)
+        self.active = clamp(active, .greatestFiniteMagnitude)
+        self.model = model.map { String($0.prefix(Self.maxModelLength)) }.flatMap { $0.isEmpty ? nil : $0 }
+        self.context = clamp(context, 1)
+        self.cost = clamp(cost, Self.maxCost)
+        self.tokensIn = clamp(tokensIn, Self.maxTokens)
+        self.tokensCached = clamp(tokensCached, Self.maxTokens)
+        self.tokensOut = clamp(tokensOut, Self.maxTokens)
+    }
+
+    /// The same value with the limits applied again, for data read off the wire.
+    public var checked: TileRowInfo {
+        TileRowInfo(started: started, active: active, model: model, context: context, cost: cost,
+                    tokensIn: tokensIn, tokensCached: tokensCached, tokensOut: tokensOut)
     }
 }
 

@@ -55,8 +55,12 @@ final class ClaudeUsageMonitor {
             return now - t <= maxAge ? (url, t) : nil
         }
         return files.sorted { $0.1 > $1.1 }.prefix(maxFiles).compactMap { url, t in
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
-            return ClaudeStatusSample.parse(data, updatedAt: t)
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                  var sample = ClaudeStatusSample.parse(data, updatedAt: t) else { return nil }
+            // The file name's session id matches the session list's sessions, on the Mac only
+            // (security.md 5.4); `unknown.json` matches none.
+            sample.sessionID = ClaudeStatusSample.sessionID(fileName: url.lastPathComponent)
+            return sample
         }
     }
 }

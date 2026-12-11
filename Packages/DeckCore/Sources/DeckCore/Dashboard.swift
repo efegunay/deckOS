@@ -84,6 +84,9 @@ public struct ClaudeStatusSample: Equatable, Sendable {
     public var contextPercent: Double?
     /// Model display name, at most `maxModelLength` printable characters.
     public var model: String?
+    /// Session id from the file name (`<session_id>.json`), only to match the session list's
+    /// sessions on the Mac (security.md 5.2, 5.4); never sent. Nil for `unknown.json`.
+    public var sessionID: String?
 
     /// A statusline JSON larger than this is ignored.
     public static let maxBytes = 64 * 1024
@@ -92,13 +95,24 @@ public struct ClaudeStatusSample: Equatable, Sendable {
     static let maxCostUSD = 1_000_000.0
 
     public init(updatedAt: Double, fiveHour: ClaudeRateWindow? = nil, sevenDay: ClaudeRateWindow? = nil,
-                costUSD: Double? = nil, contextPercent: Double? = nil, model: String? = nil) {
+                costUSD: Double? = nil, contextPercent: Double? = nil, model: String? = nil,
+                sessionID: String? = nil) {
         self.updatedAt = updatedAt
+        self.sessionID = sessionID
         self.fiveHour = fiveHour
         self.sevenDay = sevenDay
         self.costUSD = costUSD
         self.contextPercent = contextPercent
         self.model = model
+    }
+
+    /// The session id a bridge file name stands for: `<session_id>.json` with a valid id.
+    /// `unknown.json` (the bridge found no id) matches no session (security.md 5.4).
+    public static func sessionID(fileName: String) -> String? {
+        guard fileName.hasSuffix(".json") else { return nil }
+        let id = String(fileName.dropLast(5))
+        guard id != "unknown", ClaudeHookEvent.isValidSessionID(id) else { return nil }
+        return id
     }
 
     /// Parses the JSON Claude Code passes to its statusline command. The file is untrusted
@@ -171,6 +185,9 @@ public struct ClaudeUsage: Equatable, Sendable {
     /// Model and context of the most recently updated active session.
     public var model: String?
     public var contextPercent: Double?
+    /// The newest sample of each session whose file name has a session id, for the session
+    /// detail (security.md 5.4). Mac only.
+    public var bySession: [String: ClaudeStatusSample] = [:]
 
     public init(fiveHour: ClaudeRateWindow? = nil, sevenDay: ClaudeRateWindow? = nil,
                 limitsUpdatedAt: Double? = nil, activeSessions: Int = 0, activeCostUSD: Double? = nil,
@@ -200,6 +217,10 @@ public struct ClaudeUsage: Equatable, Sendable {
         activeCostUSD = costs.isEmpty ? nil : costs.reduce(0, +)
         model = active.first?.model
         contextPercent = active.first?.contextPercent
+        for s in newest {
+            guard let id = s.sessionID, bySession[id] == nil else { continue }
+            bySession[id] = s
+        }
     }
 }
 
@@ -241,9 +262,11 @@ public struct DashboardState: Equatable, Sendable {
     /// - Parameters:
     ///   - promptsShown: permission prompts this connection was shown (clock summary, 7.7).
     ///   - readsNowPlaying: the config has a `media.nowPlaying` tile (clock summary, security.md 5.6).
+    ///   - rowInfo: add `TileRow.info` to session list rows; only for a tile without an action
+    ///     (protocol.md 7.6).
     public func state(for source: DashboardSource, title: String?, overVPN: Bool,
                       pairedDevices: Int, promptsShown: Int = 0,
-                      readsNowPlaying: Bool = false) -> ControlState {
+                      readsNowPlaying: Bool = false, rowInfo: Bool = false) -> ControlState {
         let title = title ?? source.defaultTitle
         switch source {
         case .claudeFiveHour, .claudeSevenDay:
@@ -291,7 +314,7 @@ public struct DashboardState: Equatable, Sendable {
                 .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
             let rows = sessions.prefix(ControlState.maxRows).map { s in
                 TileRow(label: s.folder ?? "Adsız oturum", status: s.status.rawValue,
-                        detail: Self.duration(now - s.since))
+                        detail: Self.duration(now - s.since), info: rowInfo ? sessionDetail(s) : nil)
             }
             let rest = parts.dropFirst().joined(separator: " · ")
             return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
@@ -325,6 +348,18 @@ public struct DashboardState: Equatable, Sendable {
             let items = card.summary.map(\.text).joined(separator: " · ")
             return ControlState(title: title, subtitle: items.isEmpty ? "Saat" : "Saat\n" + items, clock: card)
         }
+    }
+
+    /// The session detail of one session list row (protocol.md 7.6 `TileRow.info`, security.md
+    /// 5.4): hook times, the status line file of the same session id (model, context, cost) and
+    /// its token totals. The session id itself stays here.
+    func sessionDetail(_ s: ClaudeSessionInfo) -> TileRowInfo {
+        let status = claude?.bySession[s.sessionID]
+        return TileRowInfo(started: s.started?.rounded(), active: s.lastSeen.rounded(), model: status?.model,
+                           context: status?.contextPercent.map { ($0 * 10).rounded() / 1000 },
+                           cost: status?.costUSD.map { ($0 * 100).rounded() / 100 },
+                           tokensIn: s.tokens?.input, tokensCached: s.tokens?.cached,
+                           tokensOut: s.tokens?.output)
     }
 
     /// Whether a stacked tile of this source asks to come to the front (protocol.md 7.6):

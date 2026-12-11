@@ -111,6 +111,9 @@ public struct ClaudeTokenPoint: Equatable, Sendable {
     public var value: Double
     /// Cumulative series report totals; delta series (Claude Code's default) report the change.
     public var cumulative: Bool
+    /// The point's `session.id` if it is a valid id ([A-Za-z0-9-], 1...64), to add it to that
+    /// session's detail (security.md 5.4). Mac only, never sent.
+    public var sessionID: String? = nil
 }
 
 public enum OTLPTokenUsage {
@@ -139,8 +142,12 @@ public enum OTLPTokenUsage {
                               value >= 0, value <= maxTokens else { continue }
                         let key = [attrs["session.id"] ?? "", attrs["model"] ?? "", type.rawValue]
                             .joined(separator: "|")
+                        let session = attrs["session.id"].flatMap {
+                            ClaudeHookEvent.isValidSessionID($0) ? $0 : nil
+                        }
                         points.append(ClaudeTokenPoint(seriesKey: String(key.prefix(256)), type: type,
-                                                       value: value, cumulative: cumulative))
+                                                       value: value, cumulative: cumulative,
+                                                       sessionID: session))
                     }
                 }
             }
@@ -206,6 +213,49 @@ private struct OTLPDataPoint: Decodable {
 }
 private struct OTLPAttribute: Decodable { var key: OTLPLossy<String>?; var value: OTLPLossy<OTLPAnyValue>? }
 private struct OTLPAnyValue: Decodable { var stringValue: OTLPLossy<String>? }
+
+// MARK: - Per-session totals
+
+/// Token totals of one Claude Code session since DeckHost first saw it (security.md 5.3, 5.4):
+/// input + cache creation, cache reads, output, each at most `maxTotal`. Lives in the session's
+/// `ClaudeSessionInfo`, so it goes when the session goes, apart from the rate tracker's 10-minute
+/// window and 256-series cap. Memory only.
+public struct ClaudeSessionTokens: Equatable, Sendable {
+    public static let maxTotal = TileRowInfo.maxTokens
+    /// Cumulative series (model × type) remembered per session; points of further series are
+    /// dropped.
+    public static let maxSeries = 16
+
+    public private(set) var input: Double = 0
+    public private(set) var cached: Double = 0
+    public private(set) var output: Double = 0
+    /// Last total per cumulative series of this session, so a series the rate tracker dropped
+    /// does not count from zero again.
+    private var lastTotals: [String: Double] = [:]
+
+    public init() {}
+
+    /// Adds one point. A cumulative series counts from its first value (like
+    /// `ClaudeTokenTracker`); a smaller total means it restarted and counts from zero.
+    public mutating func add(_ p: ClaudeTokenPoint) {
+        var tokens = p.value
+        if p.cumulative {
+            if let last = lastTotals[p.seriesKey] {
+                tokens = p.value >= last ? p.value - last : p.value
+            } else {
+                guard lastTotals.count < Self.maxSeries else { return }
+                tokens = 0
+            }
+            lastTotals[p.seriesKey] = p.value
+        }
+        guard tokens.isFinite, tokens > 0 else { return }
+        switch p.type {
+        case .input, .cacheCreation: input = min(input + tokens, Self.maxTotal)
+        case .cacheRead: cached = min(cached + tokens, Self.maxTotal)
+        case .output: output = min(output + tokens, Self.maxTotal)
+        }
+    }
+}
 
 // MARK: - Rate over time
 

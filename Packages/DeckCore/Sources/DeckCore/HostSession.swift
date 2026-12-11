@@ -209,7 +209,9 @@ public final class HostCore {
             if let source = control.show {
                 let tile = dashboard.state(for: source, title: control.title, overVPN: overVPN,
                                            pairedDevices: registry.devices.count,
-                                           promptsShown: promptsShown, readsNowPlaying: readsNowPlaying)
+                                           promptsShown: promptsShown, readsNowPlaying: readsNowPlaying,
+                                           // With an action a tap is `input`, so no detail (7.6).
+                                           rowInfo: control.action == nil)
                 state.title = tile.title
                 state.subtitle = tile.subtitle
                 state.value = tile.value

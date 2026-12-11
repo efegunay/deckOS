@@ -90,6 +90,12 @@ public struct ClaudeSessionInfo: Equatable, Sendable {
     public var since: Double
     /// When any hook of this session last arrived.
     public var lastSeen: Double
+    /// When DeckHost got this session's first hook (session detail, security.md 5.4); a
+    /// session seen before a DeckHost restart starts again then.
+    public var started: Double?
+    /// Tokens since DeckHost first saw this session, from OTLP (security.md 5.3); nil until a
+    /// token point of this session arrived. Kept on the Mac with the session id.
+    public var tokens: ClaudeSessionTokens?
 }
 
 /// Session states from hook events. Sessions with no hook for `staleAfter` are dropped (a
@@ -135,7 +141,21 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         } else {
             guard sessions.count < Self.maxSessions else { return }
             sessions[e.sessionID] = ClaudeSessionInfo(sessionID: e.sessionID, folder: e.folder,
-                                                      status: new ?? .idle, since: now, lastSeen: now)
+                                                      status: new ?? .idle, since: now, lastSeen: now,
+                                                      started: now)
+        }
+    }
+
+    /// Adds token points to the sessions they belong to (security.md 5.3, 5.4). Points of a
+    /// session not in the list are dropped: totals exist only for listed sessions and go with
+    /// them (SessionEnd, stale, never added because the list was full).
+    public mutating func record(_ points: [ClaudeTokenPoint], at now: Double) {
+        prune(now: now)
+        for p in points {
+            guard let id = p.sessionID, sessions[id] != nil else { continue }
+            var tokens = sessions[id]?.tokens ?? ClaudeSessionTokens()
+            tokens.add(p)
+            sessions[id]?.tokens = tokens
         }
     }
 
