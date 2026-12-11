@@ -232,8 +232,8 @@ the iPad pairs again and macOS asks for permissions again (docs/release.md). To 
 fi
 
 # The menu bar app's process ids. `DeckHost --claude-channel` helpers run the same executable
-# for open Claude Code sessions; they are left running and reconnect to the new copy by
-# themselves (security.md 5.16). So the name alone does not pick the process.
+# for open Claude Code sessions; they are left running and are expected to reconnect to the
+# new copy on their own (security.md 5.16). So the name alone does not pick the process.
 host_pids() {
     local pid args
     for pid in $(pgrep -x "$APP_NAME" || true); do
