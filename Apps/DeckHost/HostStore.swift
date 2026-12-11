@@ -148,6 +148,8 @@ enum HostStore {
     static func pushToken(renew: Bool = false) -> String? {
         if !renew, let text = try? String(contentsOf: pushAuthURL, encoding: .utf8),
            let token = PushEndpoint.token(fromAuthFile: text) {
+            // Keep the file private even if someone loosened it (security.md 5.11).
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: pushAuthURL.path)
             return token
         }
         var bytes = Data(count: PushEndpoint.tokenBytes)
