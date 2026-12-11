@@ -803,7 +803,9 @@ Kaynak: "deckOS: brief incelemesi ve geliştirme planı", Güvenlik ve İzinler 
   bir kez `--new-identity` ister: macOS izinleri yalnızca DeckHost için sıfırlanır
   (`tccutil reset All com.efegunay.deckos.host`), iPad bir kez yeniden eşleşir (bölüm 4.1 göç).
   Notarization bilgileri Mac'in Keychain'indeki `notarytool` profilinde durur, repoda değil.
-  Adımlar: [release.md](release.md).
+  Adımlar: [release.md](release.md). DeckRemote'u `scripts/install-remote.sh` kurar: takımın
+  geliştirme profiliyle imzalar, profilin takımı farklıysa ya da 30 günden önce bitiyorsa
+  (ücretsiz hesap) kurmaz.
 - "Mac'te onay iste" (K8): varsayılan kapalı, yalnızca geri alınamayan sistem eylemlerinde açık.
 - Uzaktan erişimde betik eylemleri varsayılan olarak çalışmaz (bölüm 9).
 - iPad'den Claude Code izni (bölüm 5.5): tasarım onaylandı; iPad'de komut metni görünür,

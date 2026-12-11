@@ -48,6 +48,25 @@ Betik derler, Developer ID ile imzalar, `build/deckOS-<sürüm>-<commit>.dmg` ya
 - Bir güncelleme daha: `./scripts/install-host.sh --update`. iPad eşleşmesi ve izinler kalır;
   betik `--new-identity` istemez.
 
+## 4. iPad (DeckRemote)
+
+DeckRemote ücretli takımın geliştirme profiliyle imzalanır: 7 gün değil, profil süresince (bir yıl)
+çalışır. iPad'i kabloyla ya da aynı Wi-Fi'da bağla, kilidini aç (Geliştirici Modu açık olmalı):
+
+```sh
+cd ~/deckOS && ./scripts/install-remote.sh
+```
+
+Betik iPad'i bulur, takımın hesabıyla derler, profilin takımını ve bitiş tarihini denetler (30
+günden kısaysa ücretsiz hesap profili sayar ve durur), kurar ve açar. Sonraki güncellemeler:
+`./scripts/install-remote.sh --update`. Aynı takımla yapılan güncellemelerde eşleşme kalır.
+
+iPad'deki deckOS daha önce başka bir takımla (ücretsiz hesap) kurulduysa kurulum reddedilir:
+iPad'de deckOS'u sil, betiği yeniden çalıştır ve bir kez yeniden eşleştir (2. bölümdeki 2. ve 3. adımlar).
+Birden fazla iPad erişilebilirse betik adlarını ve kimliklerini listeler; birini seç:
+`DECKOS_DEVICE=<kimlik> ./scripts/install-remote.sh` (ad da olur ama iPad adındaki kesme işareti
+çoğu zaman ’ karakteridir).
+
 ## Notlar
 
 - Xcode Run (Debug) aynı takımla imzalandığı için aynı anahtarı bulur (erişim grubu,

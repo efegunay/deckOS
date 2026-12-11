@@ -20,7 +20,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   (`-scheme DeckRemote -destination 'generic/platform=iOS Simulator'` for iPad). Cloud sessions
   cannot build the apps; CI does.
 - Install DeckHost on the Mac (Developer ID + notarize, team in project.yml): `scripts/install-host.sh [--update]`;
-  one-time setup in `docs/release.md`.
+  one-time setup in `docs/release.md`. iPad: `scripts/install-remote.sh [--update]` (paid team, devicectl).
 - Lint/format: none configured
 - CI: `DeckCore (Linux)` on every PR; `Apps (macOS)` only when `Apps/**` or `project.yml` change.
 - `.claude/hooks/pre-commit-check.sh` runs before `git commit`: whitespace check, and DeckCore

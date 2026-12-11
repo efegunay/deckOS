@@ -19,3 +19,8 @@ The host key lives in the data protection Keychain under the team's access group
 keep it and the paired iPad keeps working. To start DeckHost at login, turn on **Girişte aç**
 in its menu. Delete old Xcode builds (Xcode > Product > Clean Build Folder)
 so Spotlight does not open a stale copy.
+
+## Install DeckRemote on the iPad
+
+With the iPad connected (cable or same Wi-Fi) and unlocked: `~/deckOS/scripts/install-remote.sh`
+(later `--update`). It signs with the team's paid account, so the app runs for a year, not 7 days.
