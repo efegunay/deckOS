@@ -45,7 +45,7 @@ HOST_BIN="$HOST_APP/Contents/MacOS/DeckHost"
 SUPPORT="$HOME/Library/Application Support/deckOS"
 CONFIG="$SUPPORT/config.json"
 
-dry=0; yes=0; layout=1; reset_tcc=0; restore=""
+dry=0; yes=0; layout=1; force_layout=0; reset_tcc=0; restore=""
 mixr=1; ipad=1; claude=1
 host_args=()
 all_args=("$@")
@@ -54,7 +54,7 @@ while [ $# -gt 0 ]; do
         --update) layout=0 ;;
         --dry-run) dry=1 ;;
         --yes) yes=1 ;;
-        --layout) layout=2 ;;
+        --layout) force_layout=1 ;;
         --reset-permissions) reset_tcc=1 ;;
         --restore-config)
             [ $# -ge 2 ] || die "--restore-config needs a file."
@@ -75,7 +75,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 # An explicit --layout wins over --update and --restore-config, in any order.
-[ "$layout" -ne 2 ] || layout=1
+[ "$force_layout" -eq 0 ] || layout=1
 
 # Runs a command, or in --dry-run only prints it.
 run() {
