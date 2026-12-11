@@ -831,7 +831,8 @@ struct DeckGrid: View {
                 view.states[c.controlID]?.hidden != true
                     && stackOf[c.controlID].map { stacks.stacks[$0]?.members.first == c.controlID } ?? true
             }
-            let placement = Placement(controls: drawn, grid: view.layout.grid, compact: widthClass == .compact && heightClass != .compact)
+            let placement = Placement(controls: drawn, grid: view.layout.grid,
+                                      compact: widthClass == .compact && heightClass != .compact)
             let spacing = DeckStyle.keySpacing
             let cols = CGFloat(placement.columns), rows = CGFloat(placement.rows)
             // Fill the screen, but keep keys from getting much wider or taller than square.
@@ -840,8 +841,9 @@ struct DeckGrid: View {
             let cellW = max(1, min(fitW, fitH * 1.3))
             let cellH = max(1, min(fitH, cellW * 1.15))
             ZStack(alignment: .topLeading) {
-                ForEach(drawn, id: \.controlID) { control in
-                    let slot = placement.slot(control)
+                // A control the reflow could not place (a broken layout) is left out, not overlapped.
+                ForEach(drawn.filter { placement.slot($0) != nil }, id: \.controlID) { control in
+                    let slot = placement.slot(control) ?? GridSlot(col: 0, row: 0)
                     Group {
                         if let key = stackOf[control.controlID], let stack = stacks.stacks[key] {
                             SmartStackView(stack: stack,
@@ -975,9 +977,10 @@ struct Placement {
         }
     }
 
-    func slot(_ control: ControlLayout) -> GridSlot {
-        slots[control.controlID] ?? GridSlot(col: control.col, row: control.row,
-                                             colSpan: control.colSpan, rowSpan: control.rowSpan)
+    /// Nil only on a compact grid, for a control the reflow could not place.
+    func slot(_ control: ControlLayout) -> GridSlot? {
+        if compact { return slots[control.controlID] }
+        return GridSlot(col: control.col, row: control.row, colSpan: control.colSpan, rowSpan: control.rowSpan)
     }
 }
 

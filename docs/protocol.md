@@ -293,7 +293,7 @@ change). It replaces the remote's entire view.
 - `controls[].tap`: optional; if `true`, the key's action is one-shot and the remote may
   classify the touch before sending (6.1 "Tap"). It does not say what the action is.
 
-**Compact remotes.** An iPhone in portrait (compact width, regular height) is too narrow for the 5 × 3
+**Compact remotes.** An iPhone in portrait or a narrow iPad window (compact width, regular height) is too narrow for the 5 × 3
 grid, so the remote redraws each page in four columns (`DeckCore/CompactGrid.swift`): controls in
 reading order (row, then column), each at the first free place that fits; one at least three columns
 wide takes the full width; a one-column key or tile three or more rows tall becomes full width and
