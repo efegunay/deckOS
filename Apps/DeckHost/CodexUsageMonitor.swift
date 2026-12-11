@@ -2,7 +2,7 @@ import DeckCore
 import Foundation
 import os
 
-/// Codex usage limits for the `codex.*` tiles (protocol.md 7.6, security.md 5.11). Starts the
+/// Codex usage limits for the `codex.*` tiles (protocol.md 7.6, security.md 5.15). Starts the
 /// user's own Codex CLI as `codex app-server` (OpenAI's documented JSON-RPC over stdio) only
 /// while such a tile exists, and asks it `account/rateLimits/read` every 2 minutes. The lines
 /// written are DeckCore's fixed text; everything read back is parsed by `CodexAppServer.parse`.
@@ -32,14 +32,14 @@ final class CodexUsageMonitor {
     private var lastStatus: CodexStatus?
     /// This app-server answered at least once (limits or a read error).
     private var answered = false
-    /// Read errors in a row; good limits stay shown until the third (security.md 5.11).
+    /// Read errors in a row; good limits stay shown until the third (security.md 5.15).
     private var readFailures = 0
 
     static let pollInterval: TimeInterval = 120
     static let initTimeout: TimeInterval = 20
     static let maxBackoff: TimeInterval = 600
 
-    /// The first candidate that exists and is executable (security.md 5.11: fixed paths only).
+    /// The first candidate that exists and is executable (security.md 5.15: fixed paths only).
     static func executable() -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         for candidate in CodexAppServer.executableCandidates {

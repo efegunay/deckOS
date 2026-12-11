@@ -1,0 +1,471 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    {
+      "pageID": "ana",
+      "title": "Ana",
+      "controls": [
+        {
+          "controlID": "anaSaat",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "show": "clock",
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "controlID": "anaMuzik",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "show": "media.nowPlaying",
+          "colSpan": 2,
+          "rowSpan": 2,
+          "stack": "anaYigin"
+        },
+        {
+          "controlID": "anaOturumlar",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "show": "claude.sessionList",
+          "colSpan": 2,
+          "rowSpan": 2,
+          "stack": "anaYigin"
+        },
+        {
+          "controlID": "anaHava",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "show": "weather",
+          "colSpan": 2,
+          "rowSpan": 2,
+          "stack": "anaYigin"
+        },
+        {
+          "controlID": "anaTakvim",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "show": "calendar.next",
+          "colSpan": 2,
+          "rowSpan": 2,
+          "stack": "anaYigin"
+        },
+        {
+          "controlID": "anaCPU",
+          "kind": "key",
+          "col": 0,
+          "row": 2,
+          "show": "mac.cpu"
+        },
+        {
+          "controlID": "anaGPU",
+          "kind": "key",
+          "col": 1,
+          "row": 2,
+          "show": "mac.gpu"
+        },
+        {
+          "controlID": "anaBellek",
+          "kind": "key",
+          "col": 2,
+          "row": 2,
+          "show": "mac.memory"
+        },
+        {
+          "controlID": "anaAg",
+          "kind": "key",
+          "col": 3,
+          "row": 2,
+          "show": "mac.network"
+        },
+        {
+          "controlID": "anaClaude5",
+          "kind": "key",
+          "col": 4,
+          "row": 2,
+          "show": "claude.fiveHour"
+        }
+      ]
+    },
+    {
+      "pageID": "claude",
+      "title": "Claude",
+      "controls": [
+        {
+          "controlID": "claude5Saat",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "show": "claude.fiveHour"
+        },
+        {
+          "controlID": "claudeHafta",
+          "kind": "key",
+          "col": 1,
+          "row": 0,
+          "show": "claude.sevenDay"
+        },
+        {
+          "controlID": "claudeBaglam",
+          "kind": "key",
+          "col": 2,
+          "row": 0,
+          "show": "claude.sessions"
+        },
+        {
+          "controlID": "claudeToken",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "show": "claude.tokenRate",
+          "colSpan": 2,
+          "rowSpan": 2
+        },
+        {
+          "controlID": "claudeOturumlar",
+          "kind": "key",
+          "col": 0,
+          "row": 1,
+          "show": "claude.sessionList",
+          "colSpan": 3,
+          "rowSpan": 2
+        },
+        {
+          "controlID": "claudeBaglanti",
+          "kind": "key",
+          "col": 3,
+          "row": 2,
+          "show": "deckos.connection",
+          "colSpan": 2
+        }
+      ]
+    },
+    {
+      "pageID": "durum",
+      "title": "Durum",
+      "controls": [
+        {
+          "controlID": "durumCPU",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "show": "mac.cpu",
+          "colSpan": 2
+        },
+        {
+          "controlID": "durumGPU",
+          "kind": "key",
+          "col": 2,
+          "row": 0,
+          "show": "mac.gpu",
+          "colSpan": 2
+        },
+        {
+          "controlID": "durumBellek",
+          "kind": "key",
+          "col": 0,
+          "row": 1,
+          "show": "mac.memory",
+          "colSpan": 2
+        },
+        {
+          "controlID": "durumAg",
+          "kind": "key",
+          "col": 2,
+          "row": 1,
+          "show": "mac.network",
+          "colSpan": 2
+        },
+        {
+          "controlID": "durumEnCokCPU",
+          "kind": "key",
+          "col": 4,
+          "row": 0,
+          "show": "mac.topApps",
+          "rowSpan": 3
+        },
+        {
+          "controlID": "durumTakvim",
+          "kind": "key",
+          "col": 0,
+          "row": 2,
+          "show": "calendar.next",
+          "colSpan": 2
+        },
+        {
+          "controlID": "durumHava",
+          "kind": "key",
+          "col": 2,
+          "row": 2,
+          "show": "weather",
+          "colSpan": 2
+        }
+      ]
+    },
+    {
+      "pageID": "muzik",
+      "title": "Müzik",
+      "controls": [
+        {
+          "controlID": "muzikKart",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "show": "media.nowPlaying",
+          "colSpan": 5,
+          "rowSpan": 3
+        }
+      ]
+    },
+    {
+      "pageID": "main",
+      "title": "Deck",
+      "controls": [
+        {
+          "controlID": "safari",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "title": "Safari",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Safari"
+          }
+        },
+        {
+          "controlID": "finder",
+          "kind": "key",
+          "col": 1,
+          "row": 0,
+          "title": "Finder",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.finder"
+          }
+        },
+        {
+          "controlID": "notes",
+          "kind": "key",
+          "col": 2,
+          "row": 0,
+          "title": "Notlar",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Notes"
+          }
+        },
+        {
+          "controlID": "music",
+          "kind": "key",
+          "col": 3,
+          "row": 0,
+          "title": "Müzik",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.Music"
+          }
+        },
+        {
+          "controlID": "calculator",
+          "kind": "key",
+          "col": 4,
+          "row": 0,
+          "title": "Hesap Makinesi",
+          "action": {
+            "type": "app.open",
+            "bundleID": "com.apple.calculator"
+          }
+        },
+        {
+          "controlID": "spotlight",
+          "kind": "key",
+          "col": 0,
+          "row": 1,
+          "title": "Spotlight",
+          "action": {
+            "type": "keyboard.shortcut",
+            "shortcut": {
+              "keyCode": 49,
+              "modifiers": [
+                "command"
+              ]
+            }
+          }
+        },
+        {
+          "controlID": "screenshot",
+          "kind": "key",
+          "col": 1,
+          "row": 1,
+          "title": "Ekran görüntüsü",
+          "action": {
+            "type": "keyboard.shortcut",
+            "shortcut": {
+              "keyCode": 21,
+              "modifiers": [
+                "command",
+                "shift"
+              ]
+            }
+          }
+        },
+        {
+          "controlID": "media",
+          "kind": "key",
+          "col": 0,
+          "row": 2,
+          "title": "Medya ›",
+          "action": {
+            "type": "page",
+            "pageID": "media"
+          }
+        },
+        {
+          "controlID": "to-apps",
+          "kind": "key",
+          "col": 1,
+          "row": 2,
+          "title": "Uygulamalar ›",
+          "action": {
+            "type": "page",
+            "pageID": "apps"
+          }
+        },
+        {
+          "controlID": "to-audio",
+          "kind": "key",
+          "col": 2,
+          "row": 2,
+          "title": "Ses ›",
+          "action": {
+            "type": "page",
+            "pageID": "audio"
+          }
+        },
+        {
+          "controlID": "lock",
+          "kind": "key",
+          "col": 3,
+          "row": 2,
+          "title": "Ekranı kilitle",
+          "action": {
+            "type": "system",
+            "action": "lockScreen"
+          }
+        },
+        {
+          "controlID": "sleep",
+          "kind": "key",
+          "col": 4,
+          "row": 2,
+          "title": "Uyku",
+          "action": {
+            "type": "system",
+            "action": "sleep"
+          }
+        }
+      ]
+    },
+    {
+      "pageID": "media",
+      "title": "Medya",
+      "controls": [
+        {
+          "controlID": "media-back",
+          "kind": "key",
+          "col": 0,
+          "row": 0,
+          "title": "‹ Geri",
+          "action": {
+            "type": "page",
+            "back": true
+          }
+        },
+        {
+          "controlID": "media-prev",
+          "kind": "key",
+          "col": 1,
+          "row": 1,
+          "title": "Önceki",
+          "action": {
+            "type": "media.key",
+            "key": "previous"
+          }
+        },
+        {
+          "controlID": "media-play",
+          "kind": "key",
+          "col": 2,
+          "row": 1,
+          "title": "Oynat/Duraklat",
+          "action": {
+            "type": "media.key",
+            "key": "playPause"
+          }
+        },
+        {
+          "controlID": "media-next",
+          "kind": "key",
+          "col": 3,
+          "row": 1,
+          "title": "Sonraki",
+          "action": {
+            "type": "media.key",
+            "key": "next"
+          }
+        },
+        {
+          "controlID": "media-down",
+          "kind": "key",
+          "col": 1,
+          "row": 2,
+          "title": "Ses −",
+          "action": {
+            "type": "media.key",
+            "key": "volumeDown"
+          }
+        },
+        {
+          "controlID": "media-mute",
+          "kind": "key",
+          "col": 2,
+          "row": 2,
+          "title": "Sessiz",
+          "action": {
+            "type": "media.key",
+            "key": "mute"
+          }
+        },
+        {
+          "controlID": "media-up",
+          "kind": "key",
+          "col": 3,
+          "row": 2,
+          "title": "Ses +",
+          "action": {
+            "type": "media.key",
+            "key": "volumeUp"
+          }
+        }
+      ]
+    },
+    {
+      "pageID": "apps",
+      "title": "Uygulamalar",
+      "dynamic": "apps"
+    },
+    {
+      "pageID": "audio",
+      "title": "Ses",
+      "dynamic": "audio"
+    }
+  ],
+  "settings": {
+    "allowScripts": false,
+    "allowVPN": false
+  }
+}

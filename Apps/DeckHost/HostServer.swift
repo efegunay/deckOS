@@ -69,7 +69,7 @@ final class HostServer {
     private let topApps = TopAppsMonitor()
     /// Next events for the calendar tile (security.md 5.9).
     private let calendar = CalendarMonitor()
-    /// Codex usage limits from `codex app-server` (security.md 5.11).
+    /// Codex usage limits from `codex app-server` (security.md 5.15).
     private let codex = CodexUsageMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
@@ -612,7 +612,7 @@ final class HostServer {
         ticks += 1
         // Limit and session tiles show times relative to now (protocol.md 7.6): refresh them
         // each minute even when no new Claude Code sample arrived. Unchanged tiles send nothing.
-        // The calendar countdown and Codex limits too (security.md 5.9, 5.11).
+        // The calendar countdown and Codex limits too (security.md 5.9, 5.15).
         if ticks % 60 == 0,
            core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil
             || core.dashboard.codex != nil {

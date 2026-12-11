@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-// Codex usage limit tiles (protocol.md 7.6, security.md 5.11).
+// Codex usage limit tiles (protocol.md 7.6, security.md 5.15).
 final class CodexTests: XCTestCase {
     private func parse(_ s: String) -> CodexAppServer.Message { CodexAppServer.parse(Data(s.utf8)) }
 

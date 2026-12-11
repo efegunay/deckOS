@@ -32,9 +32,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case clock = "clock"
     /// The regular apps that used the most CPU in the last minute (security.md 5.8, `mac.topApps`).
     case macTopApps = "mac.topApps"
-    /// Codex: share of the shorter usage limit window (normally 5 hours) used (security.md 5.11).
+    /// Codex: share of the shorter usage limit window (normally 5 hours) used (security.md 5.15).
     case codexFiveHour = "codex.fiveHour"
-    /// Codex: share of the longer usage limit window (normally weekly) used (security.md 5.11).
+    /// Codex: share of the longer usage limit window (normally weekly) used (security.md 5.15).
     case codexSevenDay = "codex.sevenDay"
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
@@ -259,7 +259,7 @@ public struct DashboardState: Equatable, Sendable {
     public var calendarAllowed = true
     /// Apps using the most CPU over the last 60 s; nil until sampled (security.md 5.8).
     public var topApps: [TopAppUsage]?
-    /// Nil until DeckHost has asked Codex (security.md 5.11).
+    /// Nil until DeckHost has asked Codex (security.md 5.15).
     public var codex: CodexStatus?
 
     public init(claude: ClaudeUsage? = nil, timeZone: TimeZone = .current, now: Double = 0,
@@ -374,7 +374,7 @@ public struct DashboardState: Equatable, Sendable {
                             mark: pace?.mark, note: note)
     }
 
-    /// `codex.fiveHour` / `codex.sevenDay` (protocol.md 7.6, security.md 5.11).
+    /// `codex.fiveHour` / `codex.sevenDay` (protocol.md 7.6, security.md 5.15).
     func codexState(long: Bool, title: String) -> ControlState {
         switch codex {
         case nil:
@@ -390,7 +390,7 @@ public struct DashboardState: Equatable, Sendable {
                 return ControlState(title: title, subtitle: "Bu hesapta yok")
             }
             guard let resetsAt = w.resetsAt else {
-                // No reset time from Codex: the share only, no pace (security.md 5.11).
+                // No reset time from Codex: the share only, no pace (security.md 5.15).
                 return ControlState(title: title, value: w.usedPercent / 100,
                                     subtitle: "%\(Int(w.usedPercent.rounded()))")
             }

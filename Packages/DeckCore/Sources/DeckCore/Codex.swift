@@ -1,6 +1,6 @@
 import Foundation
 
-// Codex usage limit tiles (protocol.md 7.6, security.md 5.11). DeckHost starts the user's own
+// Codex usage limit tiles (protocol.md 7.6, security.md 5.15). DeckHost starts the user's own
 // Codex CLI as `codex app-server` (OpenAI's documented JSON-RPC interface over stdio) and asks it
 // only `account/rateLimits/read`; it also listens for `account/rateLimits/updated`. Codex keeps
 // its own sign-in: DeckHost never reads `~/.codex/auth.json` or calls ChatGPT itself. Everything
@@ -63,7 +63,7 @@ public enum CodexStatus: Equatable, Sendable {
     case failed
 }
 
-/// The app-server conversation (security.md 5.11). DeckHost writes only these fixed lines; no
+/// The app-server conversation (security.md 5.15). DeckHost writes only these fixed lines; no
 /// value from the network or a file goes into them (K3).
 public enum CodexAppServer {
     /// Arguments after the executable. Nothing else is ever passed.
@@ -120,7 +120,7 @@ public enum CodexAppServer {
     }
 
     /// Parses one line (without its newline). Untrusted: wrong types are dropped, numbers are
-    /// checked and clamped, over-size input is ignored (security.md 5.11).
+    /// checked and clamped, over-size input is ignored (security.md 5.15).
     public static func parse(_ data: Data) -> Message {
         guard data.count <= maxLineBytes, let raw = try? JSONDecoder().decode(RawMessage.self, from: data) else {
             return .ignored
@@ -187,7 +187,7 @@ public enum CodexAppServer {
 }
 
 /// Splits the app-server's stdout into lines, dropping any line longer than
-/// `CodexAppServer.maxLineBytes` (security.md 5.11).
+/// `CodexAppServer.maxLineBytes` (security.md 5.15).
 public struct CodexLineBuffer: Sendable {
     private var pending = Data()
     /// Inside an over-long line: drop bytes until its newline.
