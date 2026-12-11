@@ -882,7 +882,8 @@ olarak çalışır (Node ya da Bun gerekmez).
   çıktı) kendisi de çıkar. `install-host.sh` güncellerken yalnızca menü uygulamasını kapatır:
   adı DeckHost olan ve komut satırı `.../Contents/MacOS/DeckHost --claude-channel` olmayan
   süreç kimliklerine sinyal gönderir. Açık oturumların yardımcıları kapatılmaz; 5 sn'lik
-  döngüyle yeni kopyaya bağlanmaları beklenir (Mac'te doğrulanacak). Yardımcı ağ dinlemez, DeckHost'tan başka yerden metin almaz.
+  döngüyle yeni kopyaya bağlanmaları beklenir (Mac'te doğrulanacak). Yardımcı ağ dinlemez,
+  DeckHost'tan başka yerden metin almaz.
 - DeckHost kapalıyken soket yolunu aynı kullanıcının başka bir süreci tutup yardımcıya metin
   verebilir. Aynı kullanıcının süreçleri `~/.claude` ayarlarını zaten değiştirebildiği için bu
   tehdit modelinin dışındadır (bölüm 2); başka kullanıcı `run/` klasörüne yazamaz ve uid
