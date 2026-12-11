@@ -280,7 +280,8 @@ extension HostConfig {
                                         to target: GridSlot) throws {
         guard fits(target, variant.grid) else { throw PageEditError.placeTaken }
         try customizeIfNeeded(page: p, variant: variant)
-        let layout = pages[p].layouts[variant] ?? [:]
+        // Resolved places: controls added after customizing have a shown place but no entry.
+        let layout = pages[p].resolvedLayout(variant) ?? [:]
         var places: [String: GridSlot] = [:]
         for (id, slot) in layout { if case .at(let s) = slot { places[id] = s } }
         let controls = pages[p].controls

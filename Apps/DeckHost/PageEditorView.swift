@@ -284,7 +284,8 @@ struct PageEditorView: View {
     }
 
     @ViewBuilder private func hiddenTray(_ page: PageConfig) -> some View {
-        if let variant = layout.variant, let given = page.layouts[variant] {
+        // Resolved: a key that no longer fits is hidden without an entry of its own.
+        if let variant = layout.variant, let given = page.resolvedLayout(variant) {
             let hidden = page.controls.filter { given[$0.controlID] == .hidden }
             if !hidden.isEmpty {
                 HStack(spacing: 8) {
