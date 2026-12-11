@@ -61,6 +61,10 @@ public final class RemoteSession {
     private var helloDone = false
     private var pairRequestSent = false
     private var lastReceived: Double
+    /// Last `ping` this remote sent (protocol.md 5.3).
+    private var lastPing: Double
+    /// A press probe is open: a frame must arrive before this time (protocol.md 5.3).
+    private var probeDeadline: Double?
     private var icons = IconFetcher()
     /// The host declared `claudePrompt.v1` (protocol.md 7.7).
     public private(set) var hostSupportsPrompts = false
@@ -77,6 +81,7 @@ public final class RemoteSession {
         self.app = app
         self.device = device
         self.lastReceived = now
+        self.lastPing = now
         if case .connect = mode { isPaired = true } else { isPaired = false }
     }
 
@@ -156,16 +161,37 @@ public final class RemoteSession {
         return [send(.pageRequest(body), id: takeID())]
     }
 
-    /// Liveness (protocol.md 5.3): the host pings after 15 s of silence, so 45 s without any
-    /// frame means the connection is dead.
+    /// Liveness (protocol.md 5.3): after 3 s without a frame the remote pings, the host answers
+    /// `pong`; 10 s without any frame, or an open press probe that got nothing, means the
+    /// connection is dead. Call about once a second.
     public func tick(now: Double) -> [RemoteOutput] {
-        guard !isClosed, now - lastReceived >= Limits.deadAfterSilenceSeconds else { return [] }
-        return fail(.timeout)
+        guard !isClosed else { return [] }
+        if now - lastReceived >= Limits.remoteDeadAfterSilenceSeconds { return fail(.timeout) }
+        if let deadline = probeDeadline, now >= deadline { return fail(.timeout) }
+        guard helloDone, now - max(lastReceived, lastPing) >= Limits.remotePingAfterSilenceSeconds else {
+            return []
+        }
+        lastPing = now
+        return [send(.ping, id: takeID())]
+    }
+
+    /// A key went down (protocol.md 5.3 "Basışta yoklama"): if nothing came from the Mac for a
+    /// second, ping now and expect a frame within 4 s, so a dead connection is seen while the
+    /// user waits for the key, not 10 s later. The press itself is never queued (K7).
+    public func probe(now: Double) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, probeDeadline == nil, now - lastReceived >= 1 else {
+            return []
+        }
+        probeDeadline = now + Limits.remoteProbeSeconds
+        guard now - lastPing >= 1 else { return [] }
+        lastPing = now
+        return [send(.ping, id: takeID())]
     }
 
     public func receive(_ frame: Data, now: Double) -> [RemoteOutput] {
         guard !isClosed else { return [] }
         lastReceived = now
+        probeDeadline = nil
         guard frame.count <= Limits.frameBytesAfterAuth else { return fail(.protocolError) }
         guard let envelope = try? WireCoding.decode(frame) else {
             // Unknown or malformed host messages are skipped after auth (forward compatibility).
@@ -195,6 +221,8 @@ public final class RemoteSession {
             return after(outcome)
         case .ping:
             return [send(.pong, re: envelope.id)]
+        case .pong:
+            return []
         case .promptShow(let body):
             guard isAuthenticated, hostSupportsPrompts else { return [] }
             return [.promptShow(body)]

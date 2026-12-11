@@ -33,6 +33,17 @@ final class RemoteConnection {
     private var session: RemoteSession?
     private var timer: Timer?
     private var retryDelay = 0.5
+    /// Backoff cap (protocol.md 8).
+    private static let maxRetryDelay = 3.0
+    /// Where each Mac answered last, by hostID, memory only (protocol.md 8): after a drop or a
+    /// return to the foreground it is tried at once, before Bonjour. Pinning and the hostID
+    /// check decide as on every path (security.md 4.1, T3); a wrong address only fails.
+    private static var lastEndpoints: [String: NWEndpoint] = [:]
+    /// The last address was tried in this round of retries; the next try uses Bonjour.
+    private var triedLastEndpoint = false
+    /// TCP connect timeouts: the remembered address should answer at once; others get longer.
+    private static let lastEndpointTimeout = 2
+    private static let connectTimeout = 6
     private var stopped = false
     /// Remote-access address (protocol.md 10). Same pinning and auth as on the local network.
     private let address: String?
@@ -99,6 +110,8 @@ final class RemoteConnection {
     ///   protocol.md 7.6 "Yığın").
     func press(controlID: String, event: KeyEvent, part: MediaPart? = nil, t: Double? = nil) {
         perform(session?.press(controlID: controlID, event: event, t: t ?? Self.now, part: part) ?? [])
+        // A press after silence checks the line at once (protocol.md 5.3 "Basışta yoklama").
+        if event == .down { perform(session?.probe(now: Self.now) ?? []) }
     }
 
     func fader(controlID: String, phase: FaderPhase, value: Double) {
@@ -131,6 +144,10 @@ final class RemoteConnection {
 
     private func browse() {
         guard !stopped, nw == nil else { return }
+        if case .paired = target, !triedLastEndpoint, let last = Self.lastEndpoints[target.hostID] {
+            triedLastEndpoint = true
+            return connect(to: last, timeout: Self.lastEndpointTimeout)
+        }
         onEvent(.status(showPinHint ? Self.pinHint : "Mac aranıyor…"))
         browser?.cancel()
         let b = NWBrowser(for: .bonjourWithTXTRecord(type: DeckProtocol.bonjourServiceType, domain: nil),
@@ -158,12 +175,12 @@ final class RemoteConnection {
         }
     }
 
-    private func connect(to endpoint: NWEndpoint) {
+    private func connect(to endpoint: NWEndpoint, timeout: Int = connectTimeout) {
         browser?.cancel()
         browser = nil
         onEvent(.status(showPinHint ? Self.pinHint : "Bağlanılıyor…"))
         pinRejected = false
-        let c = NWConnection(to: endpoint, using: parameters())
+        let c = NWConnection(to: endpoint, using: parameters(timeout: timeout))
         nw = c
         c.stateUpdateHandler = { [weak self, weak c] state in
             guard let self, let c, c === self.nw else { return }
@@ -177,7 +194,7 @@ final class RemoteConnection {
         c.start(queue: .main)
     }
 
-    private func parameters() -> NWParameters {
+    private func parameters(timeout: Int) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         let sec = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv13)
@@ -190,7 +207,9 @@ final class RemoteConnection {
             if !matches { self?.pinRejected = true }
             complete(matches)
         }, .main)
-        let params = NWParameters(tls: tls)
+        let tcp = NWProtocolTCP.Options()
+        tcp.connectionTimeout = timeout
+        let params = NWParameters(tls: tls, tcp: tcp)
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
         ws.maximumMessageSize = Limits.frameBytesAfterAuth
@@ -266,6 +285,11 @@ final class RemoteConnection {
                 }
             case .authenticated:
                 pinRejections = 0
+                // Pinned and authenticated: this address is our Mac's (protocol.md 8).
+                if let endpoint = nw?.currentPath?.remoteEndpoint {
+                    Self.lastEndpoints[target.hostID] = endpoint
+                }
+                triedLastEndpoint = false
                 onEvent(.status("Bağlı"))
             case .view(let v):
                 onEvent(.view(v))
@@ -318,10 +342,10 @@ final class RemoteConnection {
         } else {
             pinRejections = 0
         }
-        // Backoff 0.5 s doubling to 10 s (protocol.md 8). Pairing is one attempt only.
+        // Backoff 0.5 s doubling to 3 s (protocol.md 8). Pairing is one attempt only.
         if case .pair = target { return fail(.pairingClosed) }
         let delay = retryDelay
-        retryDelay = min(retryDelay * 2, 10)
+        retryDelay = min(retryDelay * 2, Self.maxRetryDelay)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.browse() }
     }
 

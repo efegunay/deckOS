@@ -13,8 +13,15 @@ struct DeckRemoteApp: App {
             ContentView(controller: controller)
                 .onAppear { controller.resume() }
                 .onChange(of: scenePhase) { _, phase in
-                    // Background or lock closes the connection; foreground reconnects (protocol.md 8).
-                    if phase == .active { controller.resume() } else { controller.pause() }
+                    // Background or lock closes the connection; foreground reconnects. A short
+                    // inactive spell (Control Center, a notification, the app switcher gesture)
+                    // keeps it and only hides the card (protocol.md 8, 7.7).
+                    switch phase {
+                    case .active: controller.resume()
+                    case .inactive: controller.inactive()
+                    case .background: controller.pause()
+                    @unknown default: controller.pause()
+                    }
                 }
         }
     }
@@ -33,6 +40,12 @@ final class RemoteController: ObservableObject {
     /// written to disk, cache or log, no notification; emptied when the app leaves the
     /// foreground or the connection drops (the Mac shows open ones again on reconnect).
     @Published private(set) var prompts = PromptQueue()
+    /// The app is inactive (Control Center, app switcher): the card is covered, not dropped, so
+    /// it is back at once if the user returns without going to the background (protocol.md 7.7).
+    @Published private(set) var promptsCovered = false
+    /// Bumped when a key is pressed while the Mac is not connected: the banner shakes and a
+    /// different sound plays, so a lost press is never silent (protocol.md 8).
+    @Published private(set) var missedPresses = 0
 
     private var connection: RemoteConnection?
     /// Closes cards whose time ran out while any is shown.
@@ -52,6 +65,10 @@ final class RemoteController: ObservableObject {
     private var awaitingFirstView = true
 
     func resume() {
+        if promptsCovered {
+            promptsCovered = false
+            prompts.uncovered(now: Self.uptime)
+        }
         guard connection == nil, let record else { return }
         do {
             guard let signer = try RemoteKeychain.deviceSigner(createIfMissing: false) else {
@@ -63,7 +80,15 @@ final class RemoteController: ObservableObject {
         }
     }
 
+    /// Inactive but still on screen: keep the connection, cover the card and let go of anything
+    /// held, since no touch can end it now (6.4, K7).
+    func inactive() {
+        promptsCovered = true
+        releaseHeldControls()
+    }
+
     func pause() {
+        promptsCovered = false
         connection?.stop()
         connection = nil
         connected = false
@@ -128,6 +153,8 @@ final class RemoteController: ObservableObject {
         if event == .down {
             // The card blocks the deck: no new presses under it.
             guard prompts.current == nil else { return }
+            // A stacked tile's late `down` (t set) is not a new tap: no "not sent" sound for it.
+            guard connected else { return t == nil ? missedPress() : () }
             heldKeys.insert(controlID)
             lastTouchAt = Self.uptime
             lastControlAt = Self.uptime
@@ -143,10 +170,17 @@ final class RemoteController: ObservableObject {
     /// the Mac never records it as held, so no `up` follows.
     func mediaPress(_ controlID: String, _ part: MediaPart, t: Double? = nil) {
         guard prompts.current == nil else { return }
+        guard connected else { return t == nil ? missedPress() : () }
         lastTouchAt = Self.uptime
         lastControlAt = Self.uptime
         DeckSounds.click()
         connection?.press(controlID: controlID, event: .down, part: part, t: t)
+    }
+
+    /// Nothing is queued while disconnected (K7); say so instead of a click.
+    func missedPress() {
+        missedPresses += 1
+        DeckSounds.notSent()
     }
 
     // MARK: Smart stacks (protocol.md 7.6 "Yığın")
@@ -363,7 +397,7 @@ final class RemoteController: ObservableObject {
     /// card closes at once; nothing is sent while disconnected (K7).
     func answerPrompt(allow: Bool) {
         let now = Self.uptime
-        guard let item = prompts.current else { return }
+        guard !promptsCovered, let item = prompts.current else { return }
         if allow { guard prompts.allowEnabled(now: now) else { return } }
         connection?.answerPrompt(promptID: item.body.promptID, allow: allow)
         prompts.remove(item.body.promptID, now: now)
@@ -732,6 +766,15 @@ struct DeckGrid: View {
            let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
             grid(view, page)
                 .opacity(controller.connected ? 1 : 0.4)
+                .overlay {
+                    // A touch on the grey deck is not lost in silence: the banner shakes and a
+                    // "not sent" sound plays; nothing is queued (protocol.md 8, K7).
+                    if !controller.connected {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { controller.missedPress() }
+                    }
+                }
                 .overlay(alignment: .top) {
                     if !controller.connected {
                         Label(controller.status, systemImage: "wifi.exclamationmark")
@@ -741,7 +784,20 @@ struct DeckGrid: View {
                             .padding(.vertical, 10)
                             .background(.regularMaterial, in: Capsule())
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+                            .keyframeAnimator(initialValue: 0.0,
+                                              trigger: controller.missedPresses) { label, x in
+                                label.offset(x: x)
+                            } keyframes: { _ in
+                                KeyframeTrack {
+                                    LinearKeyframe(-12.0, duration: 0.07)
+                                    LinearKeyframe(10.0, duration: 0.07)
+                                    LinearKeyframe(-7.0, duration: 0.07)
+                                    LinearKeyframe(4.0, duration: 0.07)
+                                    LinearKeyframe(0.0, duration: 0.07)
+                                }
+                            }
                             .padding(.top, 8)
+                            .allowsHitTesting(false)
                     }
                 }
                 .sheet(item: $sessionDetail) { SessionDetailSheet(item: $0) }

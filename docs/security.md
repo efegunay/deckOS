@@ -501,7 +501,7 @@ DeckHost bunu yalnızca o soru için, o soruyu gösterdiği bağlantıdan gelen 
   `cancelled`, `none`). Komut, yol ve klasör adı günlüğe yazılmaz.
 - iPad'e giden metin: klasör adı, araç adı, `summary`. Komut metni gizli bilgi taşıyabilir; Efe
   bunu iPad'de görmeyi seçti (2026-12-10). iPad bu metni diske yazmaz, bildirim göstermez,
-  arka plana geçerken kartı gizler (protocol.md 7.7).
+  etkin olmaktan çıkınca kartı örter, arka plana geçerken siler (protocol.md 7.7).
 
 **Bilinen sınırlar.**
 
