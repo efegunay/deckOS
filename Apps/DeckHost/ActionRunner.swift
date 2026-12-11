@@ -14,9 +14,12 @@ final class ActionRunner {
     static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
                                                                .system, .mediaKey])
         .union(HostCore.mixrActions)
+        .union(HostCore.obsActions)
 
     /// Mixr's API client; Mixr actions fail while it is nil or not connected.
     var mixr: MixrClient?
+    /// OBS client; OBS actions fail while it is nil or not connected (security.md 5.12).
+    var obs: OBSClient?
     /// Called after a Now Playing card button ran, so the card is read again soon (security.md 5.6).
     var onMediaCommand: (() -> Void)?
 
@@ -58,6 +61,10 @@ final class ActionRunner {
             perform(system, controlID: controlID, completion)
         case .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume, .mixrOutputMute:
             runMixr(action, event: .key(.down), completion)
+        case .obs(let a):
+            // Scene and input names come from the Mac's config; the iPad only said "down" (K3).
+            guard let obs else { return completion(false) }
+            obs.send(a, completion: completion)
         default:
             completion(false)
         }

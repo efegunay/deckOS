@@ -675,7 +675,7 @@ gelir) kullanır. DeckHost istemcidir; yeni bir dinleyici açılmaz.
   meydan okumasıdır (`base64(sha256(base64(sha256(parola + salt)) + challenge))`); parola kablo
   üzerinden gitmez. Hesap DeckCore'da (`OBSAuth`), test vektörüyle.
 - Gönderilen istekler sabit bir listedir: `SetCurrentProgramScene`, `ToggleRecord`,
-  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetSceneList`,
+  `ToggleRecordPause`, `ToggleStream`, `ToggleVirtualCam`, `ToggleInputMute`, `GetCurrentProgramScene`,
   `GetRecordStatus`, `GetStreamStatus`, `GetVirtualCamStatus`, `GetInputMute`. Sahne ve giriş adı
   Mac'teki yapılandırmadan gelir; ağdan (iPad'den) yalnızca "basıldı" gelir (K3). OBS'in
   `CallVendorRequest`, betik ya da ayar değiştiren istekleri kullanılmaz.
