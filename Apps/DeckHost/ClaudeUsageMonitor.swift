@@ -116,7 +116,8 @@ enum ClaudeBridge {
     /// The hook command (security.md 5.4). A command hook, not an HTTP hook: whatever listens on
     /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
     /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
-    /// them (and the time the hook ran), prints nothing and always exits 0. Raw string: no Swift escapes inside.
+    /// them (and the time the hook ran), prints nothing and always exits 0. Raw string: no Swift
+    /// escapes inside.
     static let hookScript = #"""
     #!/bin/sh
     # deckOS: Claude Code hook -> DeckHost session list (security.md 5.4). Prints nothing.

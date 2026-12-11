@@ -367,7 +367,8 @@ yazar ve `hooks` bloğunu panoya kopyalar; `~/.claude/settings.json`'ı DeckHost
   `SessionEnd`'den sonra varabilir (süreç zamanlaması, curl'ün 2 sn'si). **Sıralama hook
   zamanıyla:** betik ilk iş olarak `date +%s` alır ve `time` olarak gönderir; Claude Code bir
   oturumun hook'larını sırayla çalıştırdığı için bu zaman üretim sırasını verir. DeckHost onu son
-  60 sn ile şimdi arasına sıkıştırır (güvenilmez). Bir araç olayı, oturumu `running` dışına alan
+  60 sn ile şimdi arasına sıkıştırır (güvenilmez); 60 sn'den eski zamanlı araç olayı (Mac
+  `date` ile `curl` arasında uyudu) durumu hiç değiştirmez. Bir araç olayı, oturumu `running` dışına alan
   son araç-dışı olayın zamanından sonra değilse (aynı saniye de dahil) durumu geri çevirmez;
   ne kadar geç gelirse gelsin. `SessionEnd` almış oturumu hiçbir zamanlı araç olayı geri
   getirmez: kapanan oturum 2 saat (en fazla 64) hatırlanır, yalnızca senkron bir olay

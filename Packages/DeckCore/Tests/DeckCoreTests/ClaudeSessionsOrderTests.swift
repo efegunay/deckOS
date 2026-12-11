@@ -16,7 +16,8 @@ final class ClaudeSessionsOrderTests: XCTestCase {
     }
 
     func testParseReadsTime() {
-        let body = #"{"session_id":"a-1","hook_event_name":"Stop","notification_type":"","cwd":"x","time":1800000000}"#
+        let body = #"{"session_id":"a-1","hook_event_name":"Stop","notification_type":"","cwd":"x","#
+            + #""time":1800000000}"#
         XCTAssertEqual(ClaudeHookEvent.parse(Data(body.utf8))?.time, 1_800_000_000)
         for bad in [#""1800000000""#, "0", "-5", "null"] {
             let b = #"{"session_id":"a-1","hook_event_name":"Stop","time":"# + bad + "}"
@@ -115,6 +116,19 @@ final class ClaudeSessionsOrderTests: XCTestCase {
         t.apply(event(.stop, ran: now + 3), at: now + 3)
         t.apply(event(.postToolUse, ran: 1), at: now + 4)
         XCTAssertEqual(status(t), .idle)
+    }
+
+    /// Mac asleep between the script's `date` and `curl`: the event arrives minutes late.
+    func testToolEventMoreThanAMinuteLateKeepsTheState() {
+        var t = ClaudeSessionTracker()
+        t.apply(event(.userPromptSubmit, ran: now), at: now)
+        t.apply(event(.stop, ran: now + 10), at: now + 10)
+        t.apply(event(.postToolUse, ran: now + 9), at: now + 100)
+        XCTAssertEqual(status(t), .idle)
+        t.apply(event(.userPromptSubmit, ran: now + 200), at: now + 200)
+        t.apply(event(.notification, ran: now + 208, type: "permission_prompt"), at: now + 208)
+        t.apply(event(.preToolUse, ran: now + 202), at: now + 400)
+        XCTAssertEqual(status(t), .waiting)
     }
 
     func testEndedSessionsAreBounded() {

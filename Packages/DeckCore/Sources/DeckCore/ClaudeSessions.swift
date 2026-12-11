@@ -144,6 +144,9 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         // DeckHost out of order. The hook's own time orders them (whole seconds: a tool event in
         // the same second as the Stop/Notification counts as before it).
         let hookTime = e.time.map { min(max($0, now - Self.maxHookDelay), now) }
+        // A tool event older than that (Mac slept between `date` and `curl`) is taken as late
+        // rather than moved forward to a minute ago, where it could look newer than a Stop.
+        let tooOld = toolEvent && (e.time.map { $0 < now - Self.maxHookDelay } ?? false)
         if e.kind == .sessionEnd {
             sessions[e.sessionID] = nil
             statusHookTime[e.sessionID] = nil
@@ -179,7 +182,9 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
         if var s = sessions[e.sessionID] {
             var late = false
             if toolEvent, s.status != .running {
-                if let hookTime, let boundary = statusHookTime[e.sessionID] {
+                if tooOld {
+                    late = true
+                } else if let hookTime, let boundary = statusHookTime[e.sessionID] {
                     late = hookTime <= boundary
                 } else {
                     late = now >= s.since && now - s.since < Self.lateToolEventWindow
