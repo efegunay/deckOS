@@ -40,6 +40,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     /// control's `push` field.
     case push = "push"
 
+    /// Claude usage that did not come from this Mac (cloud sessions, claude.ai), estimated from
+    /// the 5-hour limit (security.md 5.17).
+    case claudeOffMac = "claude.offMac"
+
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
 
@@ -64,6 +68,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexFiveHour: return "Codex 5 saat"
         case .codexSevenDay: return "Codex haftalık"
         case .push: return "Değer"
+        case .claudeOffMac: return "Claude bulut"
         }
     }
 }
@@ -263,6 +268,10 @@ public struct DashboardState: Equatable, Sendable {
     public var calendarAllowed = true
     /// Apps using the most CPU over the last 60 s; nil until sampled (security.md 5.8).
     public var topApps: [TopAppUsage]?
+    /// The newest `claude -p /usage` report; nil before one (security.md 5.17).
+    public var plan: ClaudePlanLimits?
+    /// Off-Mac usage estimate for `claude.offMac` (security.md 5.17).
+    public var offMac = ClaudeOffMacEstimator()
     /// Nil until DeckHost has asked Codex (security.md 5.15).
     public var codex: CodexStatus?
     /// Values pushed by local scripts (security.md 5.11).
@@ -293,10 +302,11 @@ public struct DashboardState: Equatable, Sendable {
         let title = title ?? source.defaultTitle
         switch source {
         case .claudeFiveHour, .claudeSevenDay:
-            guard let claude, claude.limitsUpdatedAt != nil else {
+            // The newer of the status line bridge and the `/usage` report (security.md 5.17).
+            guard let limits = claudeLimits() else {
                 return ControlState(title: title, subtitle: "Veri bekleniyor")
             }
-            guard let w = source == .claudeFiveHour ? claude.fiveHour : claude.sevenDay else {
+            guard let w = source == .claudeFiveHour ? limits.fiveHour : limits.sevenDay else {
                 return ControlState(title: title, value: 0, subtitle: "%0 · sıfırlandı")
             }
             let window = source == .claudeFiveHour ? Self.fiveHourWindow : Self.sevenDayWindow
@@ -368,6 +378,8 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: "Veri yok")
         case .codexFiveHour, .codexSevenDay:
             return codexState(long: source == .codexSevenDay, title: title)
+        case .claudeOffMac:
+            return offMacState(title: title)
         }
     }
 

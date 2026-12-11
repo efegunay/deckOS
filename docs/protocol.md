@@ -531,6 +531,7 @@ basma) 15 sn geçmeden yükselen kenar gelirse remote 15 sn dolunca döner, o s�
 |---|---|---|---|
 | `claude.fiveHour` | Claude 5 saat | `%42` / `Sıfırlanma 21:20` (bir günden uzaksa `Pzt 09:00`) | kullanılan pay; `mark` + `note` aşağıda |
 | `claude.sevenDay` | Claude haftalık | aynı biçim | kullanılan pay |
+| `claude.offMac` | Claude bulut | `~$4,10 · ~1,2 mn token` / `Bugün %9 · pencere %3`; kalibrasyondan önce ikinci satır `Kalibrasyon bekleniyor`, ilk rapordan önce `Veri bekleniyor` | yok; Mac dışı kullanım tahmini (security.md 5.17) |
 | `codex.fiveHour` | Codex 5 saat | `claude.fiveHour` biçimi; Codex'in kısa penceresi (1 günden kısa) | kullanılan pay; `mark` + `note`, pencere uzunluğu Codex'in bildirdiği |
 | `codex.sevenDay` | Codex haftalık | aynı biçim; uzun pencere (1 gün ya da daha uzun) | kullanılan pay; `mark` + `note` |
 | `claude.sessions` | Claude Code | `2 aktif · Opus 5.5` / `Bağlam %38 · $3,12` | bağlam doluluğu |
@@ -854,4 +855,5 @@ gönderilir gönderilmez yerel kopya güncellenir (9.4 gibi); DeckHome'un yanıt
 | 2026-12-11 | 1 | Pano: `codex.fiveHour` ve `codex.sevenDay` kutucukları (7.6, security.md 5.15). Yeni mesaj ya da alan yok. |
 | 2026-12-11 | 1 | Sayfa sabitleme (7.3 "Sabitleme"): `page.request`'e isteğe bağlı `pin`; yetenek `pagePin.v1`. Yeni mesaj yok. |
 | 2026-12-11 | 1 | `claude.reply` ve `claude.target` eylemleri (security.md 5.16): Claude'a sabit cevap normal `input` ile; tuşun `subtitle`'ı hedef klasör, `note` sıra uyarısı, hedef yoksa `enabled: false`; durum bütün bağlantılara aynı. Yeni mesaj yok. |
+| 2026-12-11 | 1 | Pano: `claude.offMac` kutucuğu; Claude limitleri oturum yokken `claude -p /usage` ile (7.6, security.md 5.17). Yeni mesaj ya da alan yok. |
 | 2026-12-11 | 1 | Mixr API: `input.get`, `input.setMuted` (`holdSeconds` tutuşu), `input` konusu (9.2); eylemler `mixr.input.mute`, `mixr.input.talk` (9.3, 9.4). Remote mesajı eklenmez. |

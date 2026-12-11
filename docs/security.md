@@ -929,6 +929,42 @@ server:deckos` user kapsamındaki sunucuyu yüklüyor; mesaj boşta oturumda hem
 oturumda tur sonunda okunuyor; bir izin sorusu ya da `AskUserQuestion` açıkken gelen cevap o
 sorunun cevabı sayılmıyor (terminalde soru açık kalıyor). Biri tutmazsa kod PR'ı açılmadan bu bölüm güncellenir.
 
+### 5.17 Claude limitleri `/usage` ile ve Mac dışı kullanım tahmini
+
+Claude limit kutucukları (`claude.fiveHour`, `claude.sevenDay`) Mac'te açık bir Claude Code oturumu
+yokken de güncel kalır; `claude.offMac` kutucuğu Mac dışındaki (bulut oturumları, claude.ai
+sohbetleri, başka bilgisayarlar) kullanımın tahminini gösterir (protocol.md 7.6).
+
+- Kaynak Claude Code'un belgeli arayüzüdür: `claude -p /usage --output-format stream-json`
+  çıktısındaki assistant mesajının `usage_report` alanı (Agent SDK `SDKUsageReport`). `/usage`
+  yerel bir komuttur: model isteği yapmaz, token harcamaz (Mac'te 2026-12-11'de doğrulandı:
+  `total_cost_usd` 0, `num_turns` 0). Belgesiz uç nokta, cookie ya da Claude Code'un oturum
+  dosyaları kullanılmaz; oturumu ve ağ isteğini Claude Code kendisi yapar.
+- DeckHost komutu yalnızca yapılandırmada bu üç kutucuktan biri varken, 10 dakikada bir çalıştırır
+  (kullanım uç noktasının kendi hız sınırı var). Rapor gelmezse bekleyiş bir saate kadar katlanır;
+  kutucuk son değeri gösterir. Çalıştırma 60 sn'de, 1 MiB çıktıda kesilir (önce SIGTERM, 3 sn
+  sonra SIGKILL; çıktı borusu kapanmasa da okuma süre dolunca biter); stderr okunmaz.
+- Çalıştırılabilir dosya yalnızca sabit yollarda aranır (`ClaudeUsageCommand.executableCandidates`:
+  `~/.local/bin`, `~/.claude/local`, Homebrew, `/usr/local/bin`, `~/.npm-global/bin`,
+  `~/.bun/bin`); kabuk yok, PATH araması yok, argümanlar sabit (K3). Çalışma klasörü DeckHost'un
+  Application Support klasörüdür (bir projenin ayarı okunmaz). `--no-session-persistence` dökümü
+  diske yazdırmaz; `--strict-mcp-config` hiçbir MCP sunucusunu (5.16'daki `deckos` yardımcısı
+  dahil) başlatmaz; çocuğa `DISABLE_AUTOUPDATER=1` verilir; `--settings {"disableAllHooks":true}` bu çalıştırmanın oturum listesine (5.4)
+  ve izin hook'una (5.5) düşmesini önler.
+- Çıktı güvenilmez girdidir: `ClaudeUsageCommand.parse` yalnızca `rate_limits.limits[]`
+  satırlarının `kind` (`session` = 5 saat, `weekly_all` = haftalık; diğerleri atılır), `percent`
+  (0-100'e sıkıştırılır) ve `resets_at` (ISO 8601, 2000-2100) alanlarını alır; en fazla 16 satır.
+  Oturum toplamları, kredi ve hesap bilgisi çözülmez bile. Sahte bir çıktı yalnızca ekrandaki
+  sayıyı bozar.
+- Statusline köprüsü (5.2) ve `/usage` raporundan hangisi daha yeniyse kutucuk onu gösterir.
+- **Tahmin.** 5 saatlik yüzdenin iki rapor arasındaki artışından, aynı arada Mac'teki oturumların
+  harcadığı (statusline `cost.total_cost_usd`, oturum başına artış) düşülür. Yüzde başına dolar,
+  yalnızca Mac'in harcadığı aralıklardan öğrenilir (en az %3 ve $0,10); Mac dışı kullanım karışan
+  aralık oranı düşürdüğü için son 24 oranın üst çeyreği kullanılır. Oranlar (yalnızca sayılar)
+  UserDefaults'ta saklanır. Token tahmini Mac oturumlarının token/dolar oranıyla yapılır. Hepsi
+  liste fiyatıyla kaba tahmindir; planın gerçek token bütçesi yayımlanmaz, yüzdeler tam sayıdır.
+- iPad'e yalnızca yüzdeler, sıfırlanma zamanı, tempo ve tahmin sayıları gider; VPN üzerinden de.
+
 ## 6. Anahtar ve veri saklama
 
 | Veri | Yer | Koruma |

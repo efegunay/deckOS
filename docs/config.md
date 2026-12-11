@@ -173,7 +173,8 @@ Bir `key`'e `show` eklenirse tuş, Mac'teki veriyi gösteren bir kutucuk olur (p
 | `show` | Gösterir |
 |---|---|
 | `claude.fiveHour` | Claude 5 saatlik kullanım limitinin yüzde kaçı kullanıldı, ne zaman sıfırlanır; bu hızla ne zaman dolar (tempo çentiği, protocol.md 7.6) |
-| `claude.sevenDay` | Haftalık limit, aynı biçimde |
+| `claude.sevenDay` | Haftalık limit, aynı biçimde. Bu iki kutucuk (ya da `claude.offMac`) varken DeckHost 10 dakikada bir `claude -p /usage` çalıştırır, böylece Mac'te oturum yokken de güncel kalır (security.md 5.17) |
+| `claude.offMac` | Mac dışı Claude kullanımı (bulut oturumları, claude.ai) tahmini: bugün kaç dolar ve token, 5 saatlik limitin yüzde kaçı. Mac'teki oturumların yüzde başına harcamasıyla kalibre olur; ilk Mac oturumuna kadar yalnızca yüzde gösterir |
 | `codex.fiveHour`, `codex.sevenDay` | Codex'in 5 saatlik ve haftalık kullanım limiti, Claude'unkilerle aynı biçimde (tempo dahil). Mac'te Codex CLI kurulu ve ChatGPT ile giriş yapılmış olmalı; DeckHost `codex app-server`'ı yalnızca bu kutucuk varken çalıştırır (security.md 5.15) |
 | `claude.sessions` | Mac'te son 10 dakikada çalışan Claude Code oturumu sayısı, model, bağlam doluluğu, tahmini maliyet (liste fiyatıyla, gerçek fatura değil) |
 | `deckos.connection` | Bu iPad'in bağlantısı (yerel ağ ya da VPN) ve eşleşmiş cihaz sayısı |
