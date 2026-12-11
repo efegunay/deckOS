@@ -53,7 +53,9 @@ public enum PhoneLayout {
     /// `prefersFull` takes the full width (at most three height rows); other cards and faders go
     /// two to a row (at most two height rows, the taller one sets the pair). Controls that share
     /// a slot (a smart stack, protocol.md 7.6 "Stack") are drawn once, by the first one.
-    public static func blocks(_ items: [Item]) -> [Block] {
+    ///
+    /// With `horizontalFaders` a fader is drawn as a full-width bar one row tall instead.
+    public static func blocks(_ items: [Item], horizontalFaders: Bool = false) -> [Block] {
         let sorted = items.sorted {
             ($0.slot.row, $0.slot.col, $0.controlID) < ($1.slot.row, $1.slot.col, $1.controlID)
         }
@@ -80,6 +82,11 @@ public enum PhoneLayout {
                 continue
             }
             flushIcons()
+            if item.kind == .fader && horizontalFaders {
+                flushHalf()
+                blocks.append(.card(item.controlID, rows: 1))
+                continue
+            }
             let full = item.kind != .fader && (item.prefersFull || w >= 3 || (w == 1 && h >= 3))
             if full {
                 flushHalf()

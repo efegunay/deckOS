@@ -22,6 +22,8 @@ struct NowPlayingCard: View {
             let large = geo.size.height >= 260
             // A page-sized card (the Music page) is drawn like Apple Music's full-screen player.
             let full = geo.size.width >= 640 && geo.size.height >= 380
+            // A tall, narrow card (the iPhone's Music page) stacks the player like the iPhone's own.
+            let tall = !full && geo.size.width < 640 && geo.size.height >= 420
             ZStack {
                 // Sized to the card: an aspect-fill cover is larger than the card and would
                 // otherwise grow the stack past its cell (seen on the page-sized card).
@@ -31,6 +33,10 @@ struct NowPlayingCard: View {
                 if full {
                     fullPlayer(size: geo.size)
                         .padding(36)
+                        .opacity(connected ? 1 : 0.5)
+                } else if tall {
+                    tallPlayer(size: geo.size)
+                        .padding(24)
                         .opacity(connected ? 1 : 0.5)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -131,6 +137,43 @@ struct NowPlayingCard: View {
                 Spacer(minLength: 12)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The iPhone's Now Playing: a large cover on top, then title and artist, scrubber and
+    /// buttons, all centred.
+    private func tallPlayer(size: CGSize) -> some View {
+        let side = max(80, min(size.width - 48, size.height - 48 - 210))
+        return VStack(spacing: 0) {
+            cover(side: side)
+            Spacer(minLength: 16)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(media.title)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if let artist = media.artist {
+                        Text(artist)
+                            .font(.body)
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let appIcon {
+                    Image(uiImage: appIcon)
+                        .resizable()
+                        .frame(width: 28, height: 28)
+                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+            }
+            progress
+                .padding(.top, 14)
+            controls(large: true)
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
