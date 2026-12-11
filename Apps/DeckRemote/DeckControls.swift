@@ -123,15 +123,19 @@ extension View {
 
 /// One key, drawn like an icon on the iPadOS Home Screen: no card, the host's icon large in the
 /// middle (an app's own icon, or a round Control Center button for other actions), the title
-/// under it and the host's badge under that. Sends `down` on touch and `up` on release. A
-/// disabled key (no connection, unsupported action, missing Mac permission) is dimmed.
+/// under it and the host's badge under that. Sends `down` and `up` as `KeyPress` decides (at
+/// once, or after a tap or hold for a `tap` key). A disabled key (no connection, unsupported
+/// action, missing Mac permission) is dimmed.
 struct KeyView: View {
     let title: String
     let badge: String?
     /// The icon the host sent for this key (protocol.md 7.4).
     let icon: UIImage?
     let enabled: Bool
-    let onDown: () -> Void
+    /// The host's `ControlLayout.tap` (protocol.md 6.1 "Dokunuş").
+    var tap = false
+    /// `down`, with the touch's start time when it was sent late.
+    let onDown: (Double?) -> Void
     let onUp: () -> Void
     /// The key left the screen while held (page change): `cancel`, so nothing stays pressed (K7).
     let onCancel: () -> Void
@@ -198,34 +202,130 @@ struct KeyView: View {
         .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard enabled, !isDown else { return }
-                    isDown = true
-                    onDown()
-                }
-                .onEnded { _ in
-                    guard isDown else { return }
-                    isDown = false
-                    onUp()
-                }
-        )
+        .modifier(KeyPress(tap: tap, enabled: enabled, isDown: $isDown,
+                           onDown: onDown, onUp: onUp, onCancel: onCancel))
         .allowsHitTesting(enabled || isDown)
-        .onDisappear {
-            guard isDown else { return }
-            isDown = false
-            onCancel()
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityTitle(t) + (badge.map { ", \($0)" } ?? ""))
         .accessibilityAddTraits(.isButton)
         // VoiceOver double-tap: a full press, since the drag gesture above is not reachable.
         .accessibilityAction {
             guard enabled else { return }
-            onDown()
+            onDown(nil)
             onUp()
         }
+    }
+}
+
+/// How a key or an action tile turns a touch into `down`/`up`/`cancel` (protocol.md 6.1).
+/// Without `tap`: `down` as soon as the finger lands, `up` on lift. With `tap` (the action runs
+/// once): the touch is classified first, like a stacked tile (`StackTouch`): a lift within
+/// 0.3 s sends `down` + `up`, a still finger after 0.3 s sends `down` (then `up` on lift), and a
+/// finger that moves first is a swipe and sends nothing, so the deck's page swipe may take it
+/// (7.3). The pressed look shows at once either way. A key that leaves the screen after its
+/// `down` went out gets `cancel` (6.4, K7); before that, nothing was sent and nothing is.
+struct KeyPress: ViewModifier {
+    let tap: Bool
+    let enabled: Bool
+    @Binding var isDown: Bool
+    let onDown: (Double?) -> Void
+    let onUp: () -> Void
+    let onCancel: () -> Void
+    /// Which touches reach the gesture (a tile lets its rows take their own taps).
+    var mask: GestureMask = .all
+
+    @State private var touch: StackTouch?
+    @State private var startLocation: CGPoint?
+    /// `down` went to the Mac for this touch.
+    @State private var sent = false
+    @State private var holdTimer: Task<Void, Never>?
+
+    private static var uptime: Double { ProcessInfo.processInfo.systemUptime }
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                // The mode is fixed for the whole touch: a layout that changes `tap` under the
+                // finger never leaves a `down` without its `up` (K7).
+                .onChanged { g in
+                    if touch != nil || (tap && !isDown) { changed(g) } else { immediateDown() }
+                }
+                .onEnded { g in touch != nil ? ended(g) : immediateUp() }, including: mask)
+            .onDisappear {
+                if tap {
+                    finish(cancel: true)
+                } else if isDown {
+                    isDown = false
+                    onCancel()
+                }
+            }
+    }
+
+    private func immediateDown() {
+        guard enabled, !isDown else { return }
+        isDown = true
+        onDown(nil)
+    }
+
+    private func immediateUp() {
+        guard isDown else { return }
+        isDown = false
+        onUp()
+    }
+
+    private func changed(_ g: DragGesture.Value) {
+        if touch != nil, startLocation != g.startLocation {
+            // The last touch was cancelled by the system without `onEnded`: close it first.
+            finish(cancel: true)
+        }
+        guard touch != nil else {
+            guard enabled else { return }
+            let now = Self.uptime
+            touch = StackTouch(start: now)
+            startLocation = g.startLocation
+            isDown = true
+            holdTimer?.cancel()
+            holdTimer = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(StackTouch.holdDelay * 1_000_000_000))
+                guard !Task.isCancelled, touch != nil else { return }
+                apply(touch!.tick(now: Self.uptime))
+            }
+            return
+        }
+        apply(touch!.move(dx: g.translation.width, dy: g.translation.height, now: Self.uptime))
+        // A swipe: the key lets go of its pressed look; the page swipe decides (7.3).
+        if touch?.isSwipe == true { isDown = false }
+    }
+
+    private func ended(_ g: DragGesture.Value) {
+        guard touch != nil else { return }
+        apply(touch!.end(dx: g.translation.width, dy: g.translation.height, now: Self.uptime))
+        finish(cancel: false)
+    }
+
+    private func apply(_ outputs: [StackTouch.Output]) {
+        for output in outputs {
+            switch output {
+            case .down(let t):
+                sent = true
+                onDown(t)
+            case .up:
+                if sent { onUp() }
+                sent = false
+            case .swipe:
+                break
+            }
+        }
+    }
+
+    private func finish(cancel: Bool) {
+        holdTimer?.cancel()
+        holdTimer = nil
+        if cancel, sent { onCancel() }
+        sent = false
+        touch = nil
+        startLocation = nil
+        isDown = false
     }
 }
 
