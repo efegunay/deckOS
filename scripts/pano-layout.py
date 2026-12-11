@@ -172,7 +172,7 @@ def main(argv):
         if not isinstance(config, dict):
             raise ValueError("config.json bir JSON nesnesi değil")
         config, report = arrange(config)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, TypeError, AttributeError) as e:
         print("Hata, dosyaya dokunulmadı: %s" % e, file=sys.stderr)
         return 1
     for line in report:
