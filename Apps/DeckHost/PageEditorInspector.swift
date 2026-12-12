@@ -241,6 +241,8 @@ struct KeyInspector: View {
                 ForEach(SystemAction.allCases, id: \.self) { Text(SystemName.title($0)).tag($0) }
             }
             .labelsHidden()
+        case .claudeWrite:
+            note("Opens a sheet on the device to type to Claude. Needs Can Type to Claude in Settings.")
         case .claudeSession:
             ClaudeSessionFields(action: control.action) { save(action: $0) }
         case .none, .other:
@@ -289,7 +291,7 @@ struct KeyInspector: View {
 
 /// The kinds of action the editor offers; `other` stands for one set in the file only.
 enum ActionChoice: Hashable, CaseIterable {
-    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeSession, other
+    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeWrite, claudeSession, other
 
     init(_ action: Action?) {
         switch action {
@@ -302,6 +304,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case let a? where MixrChoice(a) != nil: self = .mixr
         case .page?: self = .page
         case .system?: self = .system
+        case .claudeCompose?: self = .claudeWrite
         case .claudeNewSession?: self = .claudeSession
         default: self = .other
         }
@@ -318,6 +321,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return "Mixr Audio"
         case .page: return "Go to Page"
         case .system: return "System"
+        case .claudeWrite: return "Write to Claude"
         case .claudeSession: return "New Claude Session"
         case .other: return "Set in config.json"
         }
@@ -330,6 +334,8 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return .mixrOutputMute
         case .page: return .page(.next)
         case .system: return .system(.lockScreen)
+        // Opens the "Write…" sheet on the device; no text is stored (security.md 5.16).
+        case .claudeWrite: return .claudeCompose
         case .claudeSession: return .claudeNewSession(folder: nil, terminal: .terminal)
         default: return nil
         }

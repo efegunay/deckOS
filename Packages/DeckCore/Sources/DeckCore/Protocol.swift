@@ -81,6 +81,9 @@ public enum MessageType: Hashable, Sendable {
     case promptAnswer
     /// Swipe / page dots (protocol.md 7.3), only to a host that declared `pageRequest.v1`.
     case pageRequest
+    /// Typed text to Claude (security.md 5.16 "Typed text"), only with `claudeCompose.v1`.
+    case claudeCompose
+    case claudeComposeResult
     case ping
     case pong
     case error
@@ -105,6 +108,8 @@ public enum MessageType: Hashable, Sendable {
         case "prompt.clear": self = .promptClear
         case "prompt.answer": self = .promptAnswer
         case "page.request": self = .pageRequest
+        case "claude.compose": self = .claudeCompose
+        case "claude.composeResult": self = .claudeComposeResult
         case "ping": self = .ping
         case "pong": self = .pong
         case "error": self = .error
@@ -131,6 +136,8 @@ public enum MessageType: Hashable, Sendable {
         case .promptClear: return "prompt.clear"
         case .promptAnswer: return "prompt.answer"
         case .pageRequest: return "page.request"
+        case .claudeCompose: return "claude.compose"
+        case .claudeComposeResult: return "claude.composeResult"
         case .ping: return "ping"
         case .pong: return "pong"
         case .error: return "error"
@@ -140,12 +147,13 @@ public enum MessageType: Hashable, Sendable {
 
     /// What the host does with a message type arriving from a remote (security.md K1, K6;
     /// protocol.md 3). Before auth anything outside the handshake list closes the connection.
-    /// `prompt.answer` is the one exception to "input only" (K1, security.md 5.5); a remote that
-    /// did not declare `claudePrompt.v1` gets `unknown_type` for it (`HostConnection`).
+    /// `prompt.answer` (security.md 5.5) and `claude.compose` (5.16 "Typed text") are the two
+    /// exceptions to "input only" (K1); a remote that did not declare their capability gets
+    /// `unknown_type` for them (`HostConnection`).
     public func hostHandlingFromRemote(authenticated: Bool) -> RemoteMessageVerdict {
         if authenticated {
             switch self {
-            case .input, .iconRequest, .resync, .promptAnswer, .pageRequest, .ping, .pong:
+            case .input, .iconRequest, .resync, .promptAnswer, .pageRequest, .claudeCompose, .ping, .pong:
                 return .accept
             case .unknown:
                 return .reject(.unknownType)

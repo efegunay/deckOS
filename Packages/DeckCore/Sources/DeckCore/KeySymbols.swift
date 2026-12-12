@@ -113,6 +113,7 @@ public enum KeySymbols {
         case .appleScript: return appleScript
         case .claudeReply: return claudeReply
         case .claudeTarget: return claudeTarget
+        case .claudeCompose: return claudeReply
         case .claudeNewSession: return claudeNewSession
         case .obs(let a):
             switch a {

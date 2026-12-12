@@ -164,6 +164,16 @@ public final class HostCore {
         registry.setClaudeApprovals(id: deviceID, on)
     }
 
+    /// "Can Type to Claude" and "Confirm Typed Text on Mac" for one device (security.md 5.16
+    /// "Typed text"). DeckHost saves `devices.json` afterwards.
+    public func setClaudeCompose(deviceID: String, _ on: Bool) {
+        registry.setClaudeCompose(id: deviceID, on)
+    }
+
+    public func setClaudeComposeConfirm(deviceID: String, _ on: Bool) {
+        registry.setClaudeComposeConfirm(id: deviceID, on)
+    }
+
     /// Opens a prompt for a parsed hook request. Nil (answer `none` at once) while
     /// `settings.claudeApprovals` is off or 4 prompts are open. DeckHost checks first that some
     /// connection `canShowPrompts`, then calls `showPrompt` on each connection.
@@ -328,6 +338,8 @@ public final class HostCore {
     /// A Claude reply or target key shows where a reply goes (security.md 5.16 "It goes to the
     /// target you see"). The same for every connection (protocol.md 8).
     func claudeKeyState(_ state: inout ControlState, _ action: Action) {
+        // The sheet opens even while sending is not possible; it shows why (protocol.md 7.8).
+        if action.kind == .claudeCompose { state.compose = [] }
         guard config.settings.claudeReplies else {
             state.subtitle = "Off on the Mac"
             return
@@ -340,11 +352,23 @@ public final class HostCore {
         if action.kind == .claudeTarget {
             state.subtitle = label + "\n\(claudeChannels.candidates.count) session\(claudeChannels.candidates.count == 1 ? "" : "s")"
         } else {
+            if action.kind == .claudeCompose { state.compose = composeChips }
             state.subtitle = label
             state.note = "If Claude is busy, it reads this when the turn ends"
         }
     }
 
+    /// Fixed reply keys offered as chips in the "Write…" sheet: enabled `claude.reply` keys in
+    /// page order. A chip presses that key (`input`), so its text never goes to the remote.
+    var composeChips: [String] {
+        let replies = config.pages.flatMap(\.controls).filter {
+            $0.enabled && $0.kind == .key && $0.action?.kind == .claudeReply
+        }
+        return Array(replies.prefix(ClaudeCompose.maxChips).map(\.controlID))
+    }
+
+    /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
+    /// (`KeySymbols`), if DeckHost has rendered it (protocol.md 7.4).
     /// A new session key shows the folder it opens, from the config (security.md 5.18). The same
     /// for every connection (protocol.md 8).
     func newSessionKeyState(_ state: inout ControlState, folder: String?) {
@@ -428,6 +452,10 @@ public enum HostOutput: Equatable, Sendable {
     /// Send this fixed reply to the channel helper `channelID` (security.md 5.16). Report a
     /// failed write with `actionFailed(inputID:)`.
     case claudeReply(channelID: Int, text: String, controlID: String, inputID: Int?)
+    /// Send this typed text to the channel helper `channelID` (security.md 5.16 "Typed text"),
+    /// after "Send" on the Mac when `confirm` is set. Answer with `HostConnection.composeResult`
+    /// (`re` = `messageID`) in every case; never log the text.
+    case claudeCompose(channelID: Int, text: String, controlID: String, messageID: Int?, confirm: Bool)
     /// `claude.target` moved the target: send `statesChanged` to every connection.
     case claudeTargetChanged
 }
@@ -496,6 +524,8 @@ public final class HostConnection {
     private var promptAnswers: [Double] = []
     /// Arrival times of `page.request`, for the 10/s limit (protocol.md 2).
     private var pageRequests: [Double] = []
+    /// Arrival times of `claude.compose`, for the 1/s limit (protocol.md 2, 7.8).
+    private var composeArrivals: [Double] = []
     static let pageHistoryLimit = 32
 
     /// - Parameters:
@@ -547,6 +577,18 @@ public final class HostConnection {
             guard promptAnswers.count < ClaudePermission.answersPerSecond else { return [] }
             promptAnswers.append(now)
         }
+        if header.messageType == .claudeCompose {
+            // Without `claudeCompose.v1` the type does not exist on this connection (7.8).
+            guard remoteCapabilities.contains(ClaudeCompose.capability) else {
+                return [send(.error(ErrorBody(code: .unknownType)), re: header.id)]
+            }
+            // 4 KiB and 1/s per connection; extra ones are dropped (protocol.md 2). Every
+            // arrival counts, valid or not.
+            guard frame.count <= ClaudeCompose.maxBytes else { return [] }
+            composeArrivals = composeArrivals.filter { now - $0 < 1 }
+            guard composeArrivals.count < ClaudeCompose.perSecond else { return [] }
+            composeArrivals.append(now)
+        }
         if header.messageType == .pageRequest {
             // 4 KiB and 10/s per connection; extra ones are dropped (protocol.md 2, 7.3).
             guard frame.count <= PageRequest.maxBytes else { return [] }
@@ -568,6 +610,7 @@ public final class HostConnection {
         case .resync: return resync(now: now)
         case .promptAnswer(let body): return promptAnswer(body, now: now)
         case .pageRequest(let body): return pageRequest(body, id: envelope.id, now: now)
+        case .claudeCompose(let body): return claudeCompose(body, id: envelope.id, now: now)
         default: return close()     // unreachable: filtered by hostHandlingFromRemote
         }
     }
@@ -751,7 +794,7 @@ public final class HostConnection {
         remoteCapabilities = Set(body.capabilities)
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
                               capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability,
-                                             PageRequest.pinCapability])
+                                             PageRequest.pinCapability, ClaudeCompose.capability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -1097,15 +1140,78 @@ public final class HostConnection {
             guard target.id == sentReplyTarget else {
                 return [send(.error(ErrorBody(code: .actionFailed)), re: id)] + statesChanged()
             }
-            // One per session per 3 s; a held key does not repeat (pressed until `up`).
-            guard !pressed.contains(controlID), core.claudeChannels.allowSend(to: target, now: now) else {
+            // One per session per 3 s; a held key does not repeat (pressed until `up`). With
+            // "Confirm on Mac" the send is counted at delivery (`allowConfirmedSend`).
+            let confirm = core.config.control(id: controlID)?.confirmOnMac == true
+            guard !pressed.contains(controlID),
+                  confirm ? core.claudeChannels.canSend(to: target, now: now)
+                          : core.claudeChannels.allowSend(to: target, now: now) else {
                 return []
             }
             pressed.insert(controlID)
             return [.claudeReply(channelID: target.id, text: text, controlID: controlID, inputID: id)]
+        case .claudeCompose:
+            // The key only opens the sheet on the remote; the text comes in `claude.compose`.
+            return []
         default:
             return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
         }
+    }
+
+    // MARK: Typed text to Claude (protocol.md 7.8, security.md 5.16 "Typed text")
+
+    /// This connection may send typed text: everything `canReplyToClaude` needs, the remote
+    /// declared `claudeCompose.v1`, and the device is marked "Can Type to Claude" on the Mac.
+    public var canTypeToClaude: Bool {
+        guard canReplyToClaude, remoteCapabilities.contains(ClaudeCompose.capability),
+              let id = deviceID else { return false }
+        return core.registry.device(id: id)?.claudeCompose == true
+    }
+
+    /// `claude.compose`: every check of a fixed reply, then the text rule on the typed text.
+    /// Refusals answer `claude.composeResult` with a reason; the text is never logged or kept.
+    private func claudeCompose(_ body: ClaudeComposeBody, id: Int?, now: Double) -> [HostOutput] {
+        func fail(_ reason: ClaudeComposeFailure) -> [HostOutput] { composeResult(.failed(reason), re: id) }
+        guard let control = core.config.control(id: body.controlID), control.kind == .key,
+              control.action == .claudeCompose, control.enabled, canTypeToClaude else {
+            return fail(.notAllowed)
+        }
+        guard let target = core.claudeChannels.target, core.isRunnable(control, overVPN: overVPN) else {
+            return fail(.noSession)
+        }
+        // It goes to the target you see (5.16): a changed target sends nothing and shows the new one.
+        guard target.id == sentReplyTarget else { return fail(.targetChanged) + statesChanged() }
+        guard ClaudeReplyText.isValid(body.text) else { return fail(.invalidText) }
+        let confirm = control.confirmOnMac
+            || deviceID.flatMap { core.registry.device(id: $0)?.claudeComposeConfirm } == true
+        // One message per session per 3 s, shared with fixed replies. With the Mac's confirmation
+        // the send is counted at delivery (`allowConfirmedSend`), so approvals cannot burst.
+        guard confirm ? core.claudeChannels.canSend(to: target, now: now)
+                      : core.claudeChannels.allowSend(to: target, now: now) else { return fail(.rateLimited) }
+        lastTouch = now
+        return [.claudeCompose(channelID: target.id, text: body.text, controlID: control.controlID,
+                               messageID: id, confirm: confirm)]
+    }
+
+    /// The answer to one `claude.compose` (`re` = its id). Nothing on a closed connection.
+    public func composeResult(_ result: ClaudeComposeResultBody, re: Int?) -> [HostOutput] {
+        guard isAuthenticated else { return [] }
+        return [send(.claudeComposeResult(result), re: re)]
+    }
+
+    /// DeckHost, after the Mac's confirmation: the text may still go only if this connection
+    /// may still type and `channelID` is still the target (security.md 5.16, K8).
+    /// DeckHost, at delivery after the Mac's confirmation (fixed reply or typed text): `channelID`
+    /// is still the target and the shared 3 s limit allows it now; records the send (5.16).
+    public func allowConfirmedSend(channelID: Int, now: Double) -> Bool {
+        guard let target = core.claudeChannels.target, target.id == channelID else { return false }
+        return core.claudeChannels.allowSend(to: target, now: now)
+    }
+
+    public func mayStillSendCompose(controlID: String, channelID: Int) -> Bool {
+        guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
+              control.action == .claudeCompose, control.enabled else { return false }
+        return core.claudeChannels.target?.id == channelID
     }
 
     // MARK: Claude Code permission prompts (protocol.md 7.7, security.md 5.5)

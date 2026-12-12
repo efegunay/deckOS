@@ -55,6 +55,7 @@ Basic rules:
 | `resync` | 1/s per connection | excess is ignored |
 | `prompt.answer` | 4 KiB, 10/s per connection | excess is dropped (7.7) |
 | `page.request` | 4 KiB, 10/s per connection | excess is dropped (7.3) |
+| `claude.compose` | 4 KiB, 1/s per connection; one message per Claude session per 3 s | excess frames are dropped; a refused one gets `claude.composeResult` (7.8) |
 | Authentication time | 10 s after connecting | connection is closed |
 | Pairing connection time | at most 90 s after `pair.request` arrives (including approval on the Mac) | connection is closed |
 | `icon.request` | 16 hashes per message, one open request at a time, 32 MiB/min per connection | excess gets `rate_limited` |
@@ -718,6 +719,41 @@ or `claudeApprovals` was switched off). The remote closes the card; it ignores a
 
 **Limits.** `prompt.answer` is at most 4 KiB and 10/s per connection; excess is dropped.
 
+### 7.8 Typed text to Claude (`claude.compose`)
+
+A `claude.compose` key opens a "Write…" sheet on the remote; the text typed there goes to the Claude
+Code session the key shows. The rules (device mark, Face ID, Mac confirmation, VPN, text rule) are in
+security.md 5.16 "Typed text". This is the only remote → host message that carries text (K1).
+
+**Capability.** Both sides announce `claudeCompose.v1`. If the remote did not announce it, a
+`claude.compose` gets `unknown_type`; a remote does not send one to a host that did not announce it.
+
+**Key state.** A `claude.compose` key carries `ControlState.compose`: an array of controlIDs of fixed
+`claude.reply` keys (enabled, page order, at most 8) that the sheet offers as chips; `[]` for none.
+A chip presses that key with a normal `input`, so a fixed reply's text never goes to the remote. Its
+`subtitle` is the target (`→ deckOS`), `No open session` or `Off on the Mac`, like `claude.reply`. A
+remote that does not know `compose` draws it as a tile and its press does nothing on the host.
+
+**`claude.compose`** (remote → host, with `id`):
+
+```json
+{ "type": "claude.compose", "id": 41, "body": { "controlID": "claudeYaz", "text": "Evet, PR'i ac." } }
+```
+
+**`claude.composeResult`** (host → remote, `re` = the `claude.compose` id):
+
+```json
+{ "type": "claude.composeResult", "re": 41, "body": { "ok": false, "reason": "target_changed" } }
+```
+
+`reason` when `ok` is false: `not_allowed` (replies off, device not marked, not a `claude.compose`
+key, or over VPN), `no_session`, `target_changed` (the new target goes out in the same turn as a
+`state.patch`), `invalid_text`, `rate_limited`, `cancelled_on_mac`, `not_sent` (the helper could
+not be written). An unknown reason counts as not sent. With "Confirm Typed Text on Mac" the result
+comes after the Mac's answer (at most 30 s). The remote keeps one `claude.compose` open at a time,
+gives up after 45 s, and treats an `error` with the same `re` or a closed connection as not sent;
+it never resends by itself (K7).
+
 ## 8. Multiple devices and connection loss
 
 - v1 is for a single iPad, but the host broadcasts the same layout and the same state to every authenticated
@@ -961,5 +997,6 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
 | 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Typed text to Claude (7.8, security.md 5.16 "Typed text"): capability `claudeCompose.v1`, new messages `claude.compose` (remote → host) and `claude.composeResult`, optional `ControlState.compose`, action `claude.compose`. |
 | 2026-12-12 | 1 | `claude.newSession` action (security.md 5.18): a normal `input` opens a new Claude Code session on the Mac; the key's `subtitle` is "in <folder>", `note` the confirmation hint; state is the same for all connections. No new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |

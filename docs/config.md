@@ -537,12 +537,20 @@ waiting for confirmation and the key's action changes, the old action does not r
 the Automation permission on first use; if it is denied, it can be turned on in System Settings →
 Privacy & Security → Automation.
 
-### Fixed reply to Claude
+### Fixed reply to Claude and typed text
 
 ```json
 { "type": "claude.reply", "text": "Continue" }
 { "type": "claude.target" }
+{ "type": "claude.compose" }
 ```
+
+`claude.compose` (title e.g. "Write…") opens a sheet on the iPad or iPhone where you type or dictate
+a message to the same target session; the fixed replies show there as buttons. The device asks for
+Face ID or its passcode before each send. It needs everything below plus the device's switch under
+**Can Type to Claude** in Settings → Claude (off for a new device); **Confirm Typed Text on This Mac**
+under it makes the text wait for "Send" on the Mac. The page editor can add this key (Action → Write
+to Claude). Details: security.md 5.16 "Typed text".
 
 `claude.reply` sends this text to the open Claude Code session on the Mac; Claude reads it like an
 instruction from you (security.md 5.16). The key shows the folder name of the session the reply will

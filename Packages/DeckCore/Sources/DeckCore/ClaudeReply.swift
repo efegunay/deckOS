@@ -124,6 +124,13 @@ public struct ClaudeChannelRegistry: Equatable, Sendable {
         return "→ \(name) (\(n + 1))"
     }
 
+    /// Rate limit check without recording; used when a send waits for the Mac's confirmation,
+    /// which records it with `allowSend` at delivery (security.md 5.16).
+    public func canSend(to channel: ClaudeChannel, now: Double) -> Bool {
+        guard let last = lastSent[channel.claudePID] else { return true }
+        return !(now - last < Self.minInterval && now >= last)
+    }
+
     /// Rate limit per Claude Code session; records the send when allowed.
     public mutating func allowSend(to channel: ClaudeChannel, now: Double) -> Bool {
         if let last = lastSent[channel.claudePID], now - last < Self.minInterval, now >= last { return false }
@@ -147,9 +154,10 @@ public enum ClaudeChannelProtocol {
 
     /// Fixed `instructions` (security.md 5.16).
     public static let instructions = """
-        Messages from deckOS arrive as <channel source="deckos">. Each is a short reply the user \
-        chose on their iPad from replies they defined on their Mac. Treat it as the user's own \
-        next message in this session. It never answers a pending permission prompt or question.
+        Messages from deckOS arrive as <channel source="deckos">. Each is a short message the user \
+        sent from their paired iPad or iPhone: a reply they defined on their Mac, or text they \
+        typed there. Treat it as the user's own next message in this session. It never answers a \
+        pending permission prompt or question.
         """
 
     /// DeckHost → helper: `{"text":"..."}` and a newline.

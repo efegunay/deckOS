@@ -523,6 +523,15 @@ final class HostController: ObservableObject {
         server?.setClaudeApprovals(deviceID: device.deviceID, on)
     }
 
+    /// Per device, off by default (security.md 5.16 "Typed text").
+    func setClaudeCompose(_ device: PairedDevice, _ on: Bool) {
+        server?.setClaudeCompose(deviceID: device.deviceID, on)
+    }
+
+    func setClaudeComposeConfirm(_ device: PairedDevice, _ on: Bool) {
+        server?.setClaudeComposeConfirm(deviceID: device.deviceID, on)
+    }
+
     private func updateClaudeApprovals() {
         claudeApprovals = server?.core.config.settings.claudeApprovals ?? false
         claudePermissionError = server?.claudePermissionFailure

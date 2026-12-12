@@ -35,6 +35,8 @@ public enum Message: Equatable, Sendable {
     case promptClear(PromptClearBody)
     case promptAnswer(PromptAnswerBody)
     case pageRequest(PageRequestBody)
+    case claudeCompose(ClaudeComposeBody)
+    case claudeComposeResult(ClaudeComposeResultBody)
     case ping
     case pong
     case error(ErrorBody)
@@ -59,6 +61,8 @@ public enum Message: Equatable, Sendable {
         case .promptClear: return .promptClear
         case .promptAnswer: return .promptAnswer
         case .pageRequest: return .pageRequest
+        case .claudeCompose: return .claudeCompose
+        case .claudeComposeResult: return .claudeComposeResult
         case .ping: return .ping
         case .pong: return .pong
         case .error: return .error
@@ -99,6 +103,8 @@ extension Envelope: Codable {
         case .promptClear: message = .promptClear(try body(PromptClearBody.self))
         case .promptAnswer: message = .promptAnswer(try body(PromptAnswerBody.self))
         case .pageRequest: message = .pageRequest(try body(PageRequestBody.self))
+        case .claudeCompose: message = .claudeCompose(try body(ClaudeComposeBody.self))
+        case .claudeComposeResult: message = .claudeComposeResult(try body(ClaudeComposeResultBody.self))
         case .ping: _ = try body(EmptyBody.self); message = .ping
         case .pong: _ = try body(EmptyBody.self); message = .pong
         case .error: message = .error(try body(ErrorBody.self))
@@ -128,6 +134,8 @@ extension Envelope: Codable {
         case .promptClear(let b): try c.encode(b, forKey: .body)
         case .promptAnswer(let b): try c.encode(b, forKey: .body)
         case .pageRequest(let b): try c.encode(b, forKey: .body)
+        case .claudeCompose(let b): try c.encode(b, forKey: .body)
+        case .claudeComposeResult(let b): try c.encode(b, forKey: .body)
         case .error(let b): try c.encode(b, forKey: .body)
         case .authOK, .ping, .pong, .unknown: try c.encode(EmptyBody(), forKey: .body)
         }

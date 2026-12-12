@@ -112,19 +112,26 @@ public struct PairedDevice: Codable, Equatable, Sendable {
     /// "May answer Claude permission prompts" (security.md 5.5, 6): per device, off for a newly
     /// paired device (re-pairing too), turned on from the Mac menu.
     public var claudeApprovals: Bool
+    /// "Can Type to Claude" (security.md 5.16 "Typed text"): free text from this device. Off for a
+    /// new device; only counts while `claudeApprovals` is on too.
+    public var claudeCompose: Bool
+    /// "Confirm Typed Text on Mac": the text waits for "Send" on the Mac (K8). Off by default.
+    public var claudeComposeConfirm: Bool
 
     public init(deviceID: String, name: String, publicKey: String, pairedAt: Date, lastSeen: Date? = nil,
-                claudeApprovals: Bool = false) {
+                claudeApprovals: Bool = false, claudeCompose: Bool = false, claudeComposeConfirm: Bool = false) {
         self.deviceID = deviceID
         self.name = name
         self.publicKey = publicKey
         self.pairedAt = pairedAt
         self.lastSeen = lastSeen
         self.claudeApprovals = claudeApprovals
+        self.claudeCompose = claudeCompose
+        self.claudeComposeConfirm = claudeComposeConfirm
     }
 
     private enum CodingKeys: String, CodingKey {
-        case deviceID, name, publicKey, pairedAt, lastSeen, claudeApprovals
+        case deviceID, name, publicKey, pairedAt, lastSeen, claudeApprovals, claudeCompose, claudeComposeConfirm
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,6 +143,8 @@ public struct PairedDevice: Codable, Equatable, Sendable {
         lastSeen = try c.decodeIfPresent(Date.self, forKey: .lastSeen)
         // Files written before this field: off.
         claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
+        claudeCompose = try c.decodeIfPresent(Bool.self, forKey: .claudeCompose) ?? false
+        claudeComposeConfirm = try c.decodeIfPresent(Bool.self, forKey: .claudeComposeConfirm) ?? false
     }
 }
 
@@ -170,6 +179,16 @@ public struct DeviceRegistry: Codable, Equatable, Sendable {
     /// The per-device "may answer Claude permission prompts" switch (security.md 5.5).
     public mutating func setClaudeApprovals(id: String, _ on: Bool) {
         if let i = devices.firstIndex(where: { $0.deviceID == id }) { devices[i].claudeApprovals = on }
+    }
+
+    /// The per-device "Can Type to Claude" switch (security.md 5.16 "Typed text").
+    public mutating func setClaudeCompose(id: String, _ on: Bool) {
+        if let i = devices.firstIndex(where: { $0.deviceID == id }) { devices[i].claudeCompose = on }
+    }
+
+    /// The per-device "Confirm Typed Text on Mac" switch (security.md 5.16, K8).
+    public mutating func setClaudeComposeConfirm(id: String, _ on: Bool) {
+        if let i = devices.firstIndex(where: { $0.deviceID == id }) { devices[i].claudeComposeConfirm = on }
     }
 
     public static func decode(_ data: Data) throws -> DeviceRegistry {

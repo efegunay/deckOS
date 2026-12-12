@@ -34,6 +34,9 @@ public enum RemoteOutput: Equatable, Sendable {
     case promptShow(PromptShowBody)
     /// Close the card of this prompt; unknown IDs are ignored.
     case promptClear(PromptClearBody)
+    /// The answer to the open `claude.compose` (protocol.md 7.8). An `error` answering it, or
+    /// the connection closing, counts as not sent.
+    case composeResult(ClaudeComposeResultBody)
 }
 
 /// The iPad side of one connection (protocol.md 5-7, security.md 4.2-4.3). Pure state machine;
@@ -72,6 +75,10 @@ public final class RemoteSession {
     public private(set) var hostSupportsPageRequest = false
     /// The host declared `pagePin.v1`: the iPad may pin its page (protocol.md 7.3 "Sabitleme").
     public private(set) var hostSupportsPagePin = false
+    /// The host declared `claudeCompose.v1`: the "Write…" sheet can send (protocol.md 7.8).
+    public private(set) var hostSupportsCompose = false
+    /// The id of the `claude.compose` waiting for its result; one at a time.
+    public private(set) var pendingCompose: Int?
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -98,7 +105,7 @@ public final class RemoteSession {
         let id = takeID()
         helloID = id
         let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
-                             capabilities: ["icons.v1", ClaudePermission.capability])
+                             capabilities: ["icons.v1", ClaudePermission.capability, ClaudeCompose.capability])
         return [send(.hello(body), id: id)]
     }
 
@@ -150,6 +157,22 @@ public final class RemoteSession {
         guard isAuthenticated, !isClosed, hostSupportsPrompts,
               ClaudePromptRegistry.isValidPromptID(promptID) else { return [] }
         return [send(.promptAnswer(PromptAnswerBody(promptID: promptID, allow: allow)), id: takeID())]
+    }
+
+    /// Send typed text from the "Write…" sheet (protocol.md 7.8). Only while connected, to a host
+    /// that declared `claudeCompose.v1`, with text that passes the reply rule, and one at a time.
+    /// Never queued for a later connection (K7). Empty when nothing was sent.
+    public func compose(controlID: String, text: String) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, hostSupportsCompose, pendingCompose == nil,
+              ClaudeReplyText.isValid(text) else { return [] }
+        let id = takeID()
+        pendingCompose = id
+        return [send(.claudeCompose(ClaudeComposeBody(controlID: controlID, text: text)), id: id)]
+    }
+
+    /// The sheet stopped waiting (no answer in time): a late result is ignored.
+    public func abandonCompose() {
+        pendingCompose = nil
     }
 
     /// Swipe (`direction`) or page dot (`pageID`) (protocol.md 7.3). Only while connected and
@@ -229,6 +252,10 @@ public final class RemoteSession {
         case .promptClear(let body):
             guard isAuthenticated, hostSupportsPrompts else { return [] }
             return [.promptClear(body)]
+        case .claudeComposeResult(let body):
+            guard isAuthenticated, let pending = pendingCompose, envelope.re == pending else { return [] }
+            pendingCompose = nil
+            return [.composeResult(body)]
         case .iconData(let body):
             guard isAuthenticated else { return [] }
             var out: [RemoteOutput] = []
@@ -242,6 +269,10 @@ public final class RemoteSession {
             // Any error answering it counts, so a request cannot stay open forever.
             if isAuthenticated, icons.receivedError(re: envelope.re) {
                 return icons.isIdle ? [.iconsIdle] : []
+            }
+            if isAuthenticated, let pending = pendingCompose, envelope.re == pending {
+                pendingCompose = nil
+                return [.composeResult(.failed(.notSent))]
             }
             return hostError(body)
         default:
@@ -264,6 +295,7 @@ public final class RemoteSession {
         hostSupportsPrompts = body.capabilities.contains(ClaudePermission.capability)
         hostSupportsPageRequest = body.capabilities.contains(PageRequest.capability)
         hostSupportsPagePin = hostSupportsPageRequest && body.capabilities.contains(PageRequest.pinCapability)
+        hostSupportsCompose = body.capabilities.contains(ClaudeCompose.capability)
         return []
     }
 

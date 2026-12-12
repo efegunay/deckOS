@@ -80,7 +80,7 @@ final class StateAndConfigTests: XCTestCase {
             .system(.restart),
             .shell(command: "open -a Terminal"),
             .appleScript(source: "beep"),
-            .claudeReply(text: "Continue"), .claudeTarget,
+            .claudeReply(text: "Continue"), .claudeTarget, .claudeCompose,
             .claudeNewSession(folder: nil, terminal: .terminal),
             .claudeNewSession(folder: "~/Developer/deckOS", terminal: .iterm),
             .obs(.scene("Camera")), .obs(.record), .obs(.recordPause), .obs(.stream), .obs(.virtualCam),

@@ -1,4 +1,5 @@
 import DeckCore
+import LocalAuthentication
 import SwiftUI
 import UIKit
 
@@ -116,6 +117,8 @@ final class RemoteController: ObservableObject {
         connected = false
         // Hidden before the app switcher takes its snapshot (protocol.md 7.7).
         clearPrompts()
+        // stop() sends no `.disconnected`: a send waiting for its result ends here.
+        composeLost()
     }
 
     /// From the QR scanner or the paste field.
@@ -470,6 +473,131 @@ final class RemoteController: ObservableObject {
         }
     }
 
+    // MARK: Typed text to Claude (protocol.md 7.8, security.md 5.16 "Typed text")
+
+    enum ComposeStatus: Equatable {
+        case editing
+        /// Face ID or the passcode is being asked.
+        case checking
+        /// Sent; waiting for the Mac (it may be waiting for "Send" on the Mac).
+        case sending
+        case sent(String)
+        case failed(String)
+
+        var busy: Bool { self == .checking || self == .sending }
+    }
+
+    /// The `claude.compose` key whose sheet is open.
+    @Published private(set) var composeControlID: String?
+    @Published private(set) var composeStatus = ComposeStatus.editing
+    /// Kept while a permission card covers the sheet or the sheet is closed by mistake.
+    @Published var composeDraft = ""
+    private var composeTimer: Timer?
+    /// Longer than the Mac's 30 s confirmation (K8).
+    static let composeTimeout: TimeInterval = 45
+
+    func openCompose(_ controlID: String) {
+        guard prompts.current == nil else { return }
+        lastTouchAt = Self.uptime
+        DeckSounds.click()
+        if composeControlID != controlID, !composeStatus.busy { composeStatus = .editing }
+        composeControlID = controlID
+    }
+
+    /// The text changed after a result: back to editing (never while a send is in flight).
+    func composeEdited() {
+        guard !composeStatus.busy, composeStatus != .editing, !composeDraft.isEmpty else { return }
+        composeStatus = .editing
+    }
+
+    func closeCompose() {
+        composeControlID = nil
+        if composeStatus.busy {
+            connection?.abandonCompose()
+            composeTimer?.invalidate()
+            composeStatus = .editing
+        }
+    }
+
+    /// Asks for Face ID (or the device passcode) before every send: someone holding an
+    /// unlocked device cannot type to Claude (security.md 5.16 "Typed text"). Without a
+    /// passcode on the device nothing is sent.
+    func sendCompose() {
+        let text = composeDraft
+        guard let controlID = composeControlID, !composeStatus.busy else { return }
+        guard ClaudeReplyText.isValid(text) else {
+            composeStatus = .failed("This text cannot be sent: emoji, tabs or invisible characters, "
+                                    + "more than 500 characters or 6 lines.")
+            return
+        }
+        guard connected, connection?.supportsCompose == true else {
+            composeStatus = .failed(connected ? "Update deckOS on the Mac to type to Claude." : "Not connected to the Mac.")
+            return
+        }
+        composeStatus = .checking
+        let context = LAContext()
+        context.localizedFallbackTitle = "Use Passcode"
+        context.evaluatePolicy(.deviceOwnerAuthentication,
+                               localizedReason: "Send the text you typed to Claude on your Mac") { ok, error in
+            DispatchQueue.main.async { [weak self] in
+                self?.authenticated(ok, error, controlID: controlID, text: text)
+            }
+        }
+    }
+
+    private func authenticated(_ ok: Bool, _ error: Error?, controlID: String, text: String) {
+        guard composeStatus == .checking, composeControlID == controlID else { return }
+        guard ok else {
+            let noPasscode = (error as? LAError)?.code == .passcodeNotSet
+            composeStatus = noPasscode ? .failed("Set a passcode on this device to type to Claude.") : .editing
+            return
+        }
+        // The text may have changed while Face ID was up: send only what was checked.
+        guard composeDraft == text, connection?.compose(controlID: controlID, text: text) == true else {
+            composeStatus = .failed("Not sent. Try again.")
+            return
+        }
+        composeStatus = .sending
+        composeTimer?.invalidate()
+        composeTimer = Timer.scheduledTimer(withTimeInterval: Self.composeTimeout, repeats: false) { [weak self] _ in
+            guard let self, self.composeStatus == .sending else { return }
+            self.connection?.abandonCompose()
+            self.composeStatus = .failed("No answer from the Mac. It may not have been sent.")
+        }
+    }
+
+    private func composeAnswered(_ result: ClaudeComposeResultBody) {
+        guard composeStatus == .sending else { return }
+        composeTimer?.invalidate()
+        if result.ok {
+            let target = composeControlID.flatMap { view?.states[$0]?.subtitle } ?? ""
+            composeStatus = .sent(target.isEmpty ? "Sent" : "Sent \(target)")
+            composeDraft = ""
+            DeckSounds.click()
+            return
+        }
+        DeckSounds.notSent()
+        composeStatus = .failed(Self.describe(result.failure))
+    }
+
+    private func composeLost() {
+        guard composeStatus.busy else { return }
+        composeTimer?.invalidate()
+        composeStatus = .failed("Connection lost. It may not have been sent.")
+    }
+
+    static func describe(_ failure: ClaudeComposeFailure?) -> String {
+        switch failure {
+        case .notAllowed?: return "Not allowed. Turn on Can Type to Claude for this device in the Mac's Settings."
+        case .noSession?: return "No open Claude session. Start Claude Code with claude-deck."
+        case .targetChanged?: return "The target session changed. Check it above and send again."
+        case .invalidText?: return "The Mac refused this text (emoji or invisible characters)."
+        case .rateLimited?: return "Too fast. Wait 3 seconds and send again."
+        case .cancelledOnMac?: return "Cancelled on the Mac."
+        case .notSent?, nil: return "Not sent. Try again."
+        }
+    }
+
     private func start(_ c: RemoteConnection) {
         connection = c
         awaitingFirstView = true
@@ -534,13 +662,17 @@ final class RemoteController: ObservableObject {
         case .promptClear(let body):
             prompts.remove(body.promptID, now: Self.uptime)
             updatePromptTimer()
+        case .composeResult(let body):
+            composeAnswered(body)
         case .disconnected:
             connected = false
             status = "Can't connect to Mac"
             clearPrompts()
+            composeLost()
         case .failed(let message):
             connected = false
             clearPrompts()
+            composeLost()
             pairingCode = nil
             connection = nil
             error = message
@@ -1033,6 +1165,15 @@ struct DeckGrid: View {
                     }
                 }
                 .sheet(item: $sessionDetail) { SessionDetailSheet(item: $0) }
+                .overlay {
+                    // The "Write…" sheet (protocol.md 7.8); a permission card goes over it.
+                    Color.clear.allowsHitTesting(false).sheet(isPresented: Binding(
+                        get: { controller.composeControlID != nil && controller.prompts.current == nil },
+                        // Hidden for a permission card is not "closed": the sheet comes back after it.
+                        set: { shown in if !shown, controller.prompts.current == nil { controller.closeCompose() } })) {
+                        ComposeSheet(controller: controller)
+                    }
+                }
                 .background {
                     // A permission card must not wait under the menu sheet either (protocol.md 7.7).
                     Color.clear.sheet(isPresented: Binding(
@@ -1375,6 +1516,14 @@ struct DeckGrid: View {
                 // Weather card (protocol.md 7.6).
                 WeatherCardView(weather: weather, colSpan: slot.colSpan, rowSpan: slot.rowSpan,
                                 connected: controller.connected)
+            } else if state?.compose != nil, let subtitle = state?.subtitle {
+                // A "Write…" key opens the sheet; nothing goes to the Mac on the press (7.8).
+                TileView(title: state?.title ?? "", subtitle: subtitle, value: nil, series: nil, mark: nil,
+                         note: nil, rows: nil, tint: nil, bars: nil, rings: nil, icons: [:],
+                         badge: state?.badge, enabled: controller.connected,
+                         connected: controller.connected, tap: true,
+                         onDown: { _ in controller.openCompose(control.controlID) },
+                         onUp: {}, onCancel: {})
             } else if let subtitle = state?.subtitle {
                 // A dashboard tile (protocol.md 7.6).
                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
