@@ -622,8 +622,8 @@ page was still the default; otherwise add one in the page editor (+, **New Claud
    **Claude** and **Music** (card full width, volume fader below) also fit.
 4. Press a key and hold a fader in portrait: the same action as the same control on the iPad.
 5. Turn the iPhone sideways (desk mode). Expected: the iPad's 5 × 3 grid, smaller; swipe and the tab bar work.
-6. Tab bar, upright and sideways: a glass capsule of icons under the deck, the current tab highlighted,
-   no titles. A waiting Claude or Codex session puts a red number on the tab with the Needs You tile
+6. Tab bar: upright, a glass capsule of icons under the deck; sideways, small icons in the title bar
+   beside the "…" button. The current tab highlighted, no titles. A waiting Claude or Codex session puts a red number on the tab with the Needs You tile
    (Home in the default layout). Hold the bar: every page. Swipe right to left: the next tab's page
    comes in from the right, also from Codex to Audio.
 7. A permission prompt: the card fits the width; Deny and Allow work.

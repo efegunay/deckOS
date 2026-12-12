@@ -393,7 +393,8 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   normal tab under its own title (DeckCore `PageTabs`). Tapping a group tab asks for the page of it this
   device showed last. While pages share a tab, a swipe moves by tab: the remote sends
   `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and nothing at the
-  ends. The iPhone's tab bar is a floating capsule of icons under the deck (DeckCore `PageTabSymbols`:
+  ends. The iPhone's tab bar is a floating capsule of icons under the deck (held sideways: small icons in
+  the title bar, so the short rows keep their height) (DeckCore `PageTabSymbols`:
   a filled SF Symbol per group or default page, else the title's first letter in a circle; VoiceOver
   reads the title). A red badge shows how many sessions wait in a "Needs You" tile on that tab (rows
   with `tool` and status `waiting`, 7.6); a long press shows every page. A page change slides by the tabs'
@@ -1084,3 +1085,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Tabs (7.3): Audio (`audio`, `muzik`) and Deck (`main`, `apps`) tabs with a switch, like AI. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Dynamic pages (7.5): without Mixr the audio page is left out of the layout and `mixr.*` controls are sent `hidden`. No new messages or fields. |
 | 2026-12-12 | 1 | Tabs (7.3): the iPhone shows an icon-only tab bar instead of page dots, with a "Needs You" badge; pages slide by tab order. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Tabs (7.3): an iPhone held sideways shows the tab icons in the title bar. Remote only; no new messages or fields. |
