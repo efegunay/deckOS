@@ -32,7 +32,8 @@ checks first, so a second run only updates what changed (and lays out the pages 
 4. Mixr: downloads and runs Mixr's `install.sh` (installs or updates).
 5. `--restore-config FILE` puts your own `config.json` backup back (the current file is kept as
    `config.json.backup-<time>`). Otherwise `scripts/pano-layout.py` lays out the Dashboard pages
-   (not with `--update` or `--restore-config`, unless `--layout`). DeckHost is then restarted to
+   (not with `--update` or `--restore-config`, unless `--layout`; after an update DeckHost adds new
+   page layouts itself, docs/config.md "Layouts after an update"). DeckHost is then restarted to
    load the file (as **Reload**).
 6. Claude Code: `DeckHost --install-claude-bridge` writes the three bridge scripts (as **Set Up…**
    does), then `scripts/claude-settings.py` shows the change to `~/.claude/settings.json` as a diff

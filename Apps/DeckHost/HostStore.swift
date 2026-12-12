@@ -79,6 +79,22 @@ enum HostStore {
         try write(config.encoded(), to: configURL)
     }
 
+    /// The page layouts this build ships for the Dashboard pages, added once to a `config.json`
+    /// whose `layoutVersion` is older (config.md "Layouts after an update", LayoutMigration.swift).
+    /// Only missing layouts are added; the file is backed up first and then saved with the new
+    /// `layoutVersion`, so it runs once. `config` must be the file as just read and validated.
+    /// Returns the config to run and the added layouts; a failed backup or save throws and leaves
+    /// the file as it was.
+    static func addMissingLayouts(to config: HostConfig) throws -> (config: HostConfig, added: [String]) {
+        guard config.needsLayoutUpdate else { return (config, []) }
+        let (next, added) = config.addingMissingLayouts(grid: grid)
+        // No Dashboard page: nothing to add or to protect, so the file is not rewritten.
+        guard config.hasDashboardPages else { return (config, []) }
+        try backUpConfig()
+        try saveConfig(next)
+        return (next, added)
+    }
+
     static var backupsFolder: URL { folder.appendingPathComponent("backups", isDirectory: true) }
     static let keptBackups = 10
     private static var backedUp = false
@@ -88,6 +104,12 @@ enum HostStore {
     /// `keptBackups` copies are kept. A failed backup stops the save.
     static func backUpConfigOnce() throws {
         guard !backedUp else { return }
+        try backUpConfig()
+        backedUp = true
+    }
+
+    /// A copy of `config.json` in `backups/`, as `backUpConfigOnce()`, every time it is called.
+    static func backUpConfig() throws {
         let fm = FileManager.default
         let data = try Data(contentsOf: configURL)
         try fm.createDirectory(at: backupsFolder, withIntermediateDirectories: true,
@@ -100,7 +122,6 @@ enum HostStore {
         guard fm.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        backedUp = true
         // Names sort by time; drop the oldest beyond the limit.
         let old = ((try? fm.contentsOfDirectory(atPath: backupsFolder.path)) ?? [])
             .filter { $0.hasPrefix("config-") && $0.hasSuffix(".json") }.sorted().dropLast(keptBackups)
@@ -145,7 +166,7 @@ enum HostStore {
             // Generated from open apps and Mixr's audio list (protocol.md 7.5).
             PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
             PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
-        ])
+        ], layoutVersion: HostConfig.currentLayoutVersion)  // nothing to add on the next launch
     }
 
     /// A short, user-facing reason for a bad `config.json`.

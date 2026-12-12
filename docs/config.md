@@ -66,6 +66,7 @@ the middle and the selected key on the right.
 | `enabled` | Optional, default `true`. |
 | `vpn` | Optional, only on a `push` tile: if `"hide"`, an iPad connected over VPN sees only the title and the text "Hidden" (security.md 5.11). |
 | `confirmOnMac` | Optional. If `true`, the action runs when you choose "Run" on the Mac (K8). If omitted, it is `true` for system actions that cannot be undone and `false` for the others. `key` only: if it is `true` on a fader or rotary control, the configuration is invalid (no prompt is opened on the Mac for every value). |
+| `layoutVersion` | Top level, optional. Written by DeckHost and `pano-layout.py`: the newest layout update already in the file ("Layouts after an update"). |
 
 `pages` can hold several pages; the iPad shows the first page first. You move between pages with
 page keys (below). Every page uses the same 5 × 3 grid.
@@ -148,6 +149,29 @@ landscape: the base grid as it is).
   `layouts` is on a dynamic page.
 - Hiding only changes what is drawn. It is not a permission: the key works the same way
   (security.md K1).
+
+#### Layouts after an update (`layoutVersion`)
+
+New layouts for the Dashboard pages come with the app; you do not run a script after an update.
+When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
+version this build ships (now `1`: iPad portrait and iPhone portrait layouts of Home, Claude, Mac
+and Music, the same as `scripts/pano-layout.py` writes), DeckHost:
+
+1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
+2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
+   never replaced, and no page, key or action is added, moved or removed,
+3. writes the file with the new `layoutVersion` (in the tidy format, as the Settings switches do)
+   and sends it to connected devices.
+
+It runs once per version: a layout you reset to automatic afterwards stays automatic. A page is
+skipped when it has the Dashboard's `pageID` but none of its tiles, or when the layout would not be
+valid on it (for example a stack you changed). On Home in iPhone portrait the Dock keys go to the
+bottom row, as with the script. If the backup or save fails, the menu shows "New Page Layouts Not
+Saved" and the file runs as it is; the next start or Reload tries again. A file with none of these
+pages is not touched. The rewrite drops unknown fields and invalid automatic page rules, as any
+save from Settings does (the backup keeps them). The Claude page's layouts and Home's iPhone
+portrait layout fill their grid, so a key you added to those pages is hidden there until you
+place it in the page editor. Remove `layoutVersion` from the file to run it again.
 
 ### Automatic Pages (`autoPages`)
 
@@ -344,9 +368,11 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 
 The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
 widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
-for one of these pages in the Mac page editor is kept on later runs. On iPhone portrait the Dock is
-the bottom row. The layout names its first 4 keys and hides a 5th, and the iPhone draws all 5
-evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").
+for one of these pages in the Mac page editor is kept on later runs. The command is for the first
+setup (`setup.sh` runs it) or to put the pages back in this order; after an app update DeckHost adds
+new layouts itself ("Layouts after an update" above), so you do not need to run it again. On
+iPhone portrait the Dock is the bottom row. The layout names its first 4 keys and hides a 5th, and
+the iPhone draws all 5 evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").
 
 Each data source has one place; only Now Playing and the session list are both in the Smart
 Stack (which raises them when music plays or a session waits) and on their own page.

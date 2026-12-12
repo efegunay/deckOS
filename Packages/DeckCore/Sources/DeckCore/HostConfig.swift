@@ -10,16 +10,21 @@ public struct HostConfig: Codable, Equatable, Sendable {
     public var settings: HostSettings
     /// Automatic page rules (config.md, protocol.md 7.3); invalid ones are skipped.
     public var autoPages: [AutoPageRule]
+    /// The newest page layout update already applied to this file (config.md "Layouts after an
+    /// update", LayoutMigration.swift); 0 when absent.
+    public var layoutVersion: Int
 
     public init(schemaVersion: Int = HostConfig.currentSchemaVersion, pages: [PageConfig],
-                settings: HostSettings = HostSettings(), autoPages: [AutoPageRule] = []) {
+                settings: HostSettings = HostSettings(), autoPages: [AutoPageRule] = [],
+                layoutVersion: Int = 0) {
         self.schemaVersion = schemaVersion
         self.pages = pages
         self.settings = settings
         self.autoPages = autoPages
+        self.layoutVersion = layoutVersion
     }
 
-    enum CodingKeys: String, CodingKey { case schemaVersion, pages, settings, autoPages }
+    enum CodingKeys: String, CodingKey { case schemaVersion, pages, settings, autoPages, layoutVersion }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -27,6 +32,8 @@ public struct HostConfig: Codable, Equatable, Sendable {
         pages = try c.decode([PageConfig].self, forKey: .pages)
         settings = try c.decodeIfPresent(HostSettings.self, forKey: .settings) ?? HostSettings()
         autoPages = AutoPages.decodeRules(c, key: .autoPages)
+        // Wrong type or negative: 0, so the layout update runs again (it only adds what is missing).
+        layoutVersion = max(((try? c.decodeIfPresent(Int.self, forKey: .layoutVersion)) ?? nil) ?? 0, 0)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -35,6 +42,7 @@ public struct HostConfig: Codable, Equatable, Sendable {
         try c.encode(pages, forKey: .pages)
         try c.encode(settings, forKey: .settings)
         if !autoPages.isEmpty { try c.encode(autoPages, forKey: .autoPages) }
+        if layoutVersion > 0 { try c.encode(layoutVersion, forKey: .layoutVersion) }
     }
 }
 

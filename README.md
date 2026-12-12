@@ -158,7 +158,9 @@ The steps it runs can also be run one by one:
    Home, Claude, Mac, Music and Deck pages into `config.json` (backup first), then **Reload**
    (⌘R) in the panel. Your own keys on the Deck page are kept, except that its top-row app keys
    move to the Home Dock on the first run and page keys go. The Home, Claude, Mac and Music pages
-   are rewritten on every run (the Dock is kept), so edit them after the last run.
+   are rewritten on every run (the Dock is kept), so edit them after the last run. Run it once:
+   new page layouts that come with an update are added by DeckHost at launch, without touching
+   layouts you made (docs/config.md "Layouts after an update").
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
    **Remote Access**.

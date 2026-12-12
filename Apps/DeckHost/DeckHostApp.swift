@@ -45,6 +45,9 @@ final class HostController: ObservableObject {
     @Published var pairedName: String?
     /// Why `config.json` was not loaded, for the panel and Settings.
     @Published var configError: String?
+    /// The new page layouts could not be saved (config.md "Layouts after an update"); the file
+    /// loaded and runs as it is.
+    @Published var layoutUpdateError: String?
     /// Permissions the configured actions need and the host does not have (security.md 10).
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
@@ -115,7 +118,16 @@ final class HostController: ObservableObject {
         let hostID = HostStore.hostID()
         do {
             let identity = try HostIdentity.loadOrCreate(hostID: hostID)
-            let (config, configError) = HostStore.loadConfig()
+            var (config, configError) = HostStore.loadConfig()
+            // Layouts that came with this update, before any device connects (config.md
+            // "Layouts after an update"). Only a file that loaded is ever written.
+            if configError == nil {
+                do {
+                    config = try HostStore.addMissingLayouts(to: config).config
+                } catch {
+                    layoutUpdateError = Self.layoutUpdateFailure(error)
+                }
+            }
             self.configError = configError
             let core = HostCore(hostID: hostID, registry: HostStore.loadDevices(), config: config,
                                 grid: HostStore.grid, app: Self.appInfo)
@@ -222,12 +234,27 @@ final class HostController: ObservableObject {
             return
         }
         configError = nil
-        server?.replaceConfig(config)
+        // A file from before an update (a restored backup): add its missing layouts once, then
+        // send it to every connected device like any reload (config.md "Layouts after an update").
+        var running = config
+        layoutUpdateError = nil
+        do {
+            running = try HostStore.addMissingLayouts(to: config).config
+        } catch {
+            layoutUpdateError = Self.layoutUpdateFailure(error)
+        }
+        server?.replaceConfig(running)
         updatePermissions()
         updateRemoteAccess()
         updateClaudeApprovals()
         updateWeather()
         updateAutoPages()
+    }
+
+    /// The menu's line when the new layouts could not be saved; the file runs as it is and the
+    /// next launch or Reload tries again.
+    private static func layoutUpdateFailure(_ error: Error) -> String {
+        "Could not add the new page layouts to config.json: \(error.localizedDescription)"
     }
 
     // MARK: Remote access (security.md 9)
@@ -683,6 +710,11 @@ struct HostPanel: View {
                 Button("Edit…") { controller.editConfig() }
             }
             .modifier(Grouped())
+        }
+        if let error = controller.layoutUpdateError {
+            PanelRow(symbol: "exclamationmark.triangle.fill", tint: .orange, title: "New Page Layouts Not Saved",
+                     subtitle: error)
+                .modifier(Grouped())
         }
         if let error = controller.tokenReceiverError {
             PanelRow(symbol: "exclamationmark.triangle.fill", tint: .orange, title: error)
