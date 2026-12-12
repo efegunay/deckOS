@@ -294,8 +294,17 @@ let defaultConfigJSON = #"""
           "kind": "key",
           "col": 2,
           "row": 2,
-          "show": "claude.offMac",
-          "colSpan": 2
+          "show": "claude.offMac"
+        },
+        {
+          "controlID": "claudeYaz",
+          "kind": "key",
+          "col": 3,
+          "row": 2,
+          "title": "Write",
+          "action": {
+            "type": "claude.compose"
+          }
         },
         {
           "controlID": "claudeYeni",
@@ -333,7 +342,11 @@ let defaultConfigJSON = #"""
           "claudeMacDisi": {
             "col": 0,
             "row": 4,
-            "colSpan": 3
+            "colSpan": 2
+          },
+          "claudeYaz": {
+            "col": 2,
+            "row": 4
           }
         },
         "phonePortrait": {
@@ -346,8 +359,12 @@ let defaultConfigJSON = #"""
           "claudeToken": {
             "col": 0,
             "row": 2,
-            "colSpan": 2,
-            "rowSpan": 2
+            "colSpan": 2
+          },
+          "claudeYaz": {
+            "col": 0,
+            "row": 3,
+            "colSpan": 2
           },
           "claudeMacDisi": {
             "col": 2,
@@ -608,6 +625,6 @@ let defaultConfigJSON = #"""
     "allowScripts": false,
     "allowVPN": false
   },
-  "layoutVersion": 3
+  "layoutVersion": 4
 }
 """#

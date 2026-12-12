@@ -156,7 +156,7 @@ landscape: the base grid as it is).
 
 New layouts for the Dashboard pages come with the app; you do not run a script after an update.
 When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
-version this build ships (now `3`), DeckHost:
+version this build ships (now `4`), DeckHost:
 
 1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
 2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
@@ -175,6 +175,11 @@ changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboa
 that is still exactly version 2's default (same tiles, places, layouts and title): the page becomes
 today's default, where the token and off-Mac tiles are narrower to make room. A Claude page you
 changed keeps its tiles; add the key in the page editor (+, then **New Claude Session**).
+`4` adds the **Write** key (`claude.compose`, opens the "Write..." sheet, security.md 5.16) the same
+way to a Claude page that is still exactly version 3's default: the off-Mac tile becomes one cell
+wide (two in iPad portrait) and the token tile one row high on iPhone portrait to make room. A
+changed Claude page keeps its tiles; free a cell (in iPad landscape the grid is full) and add the
+key in the page editor (+, then **Write to Claude**).
 With the Dashboard tiles the host starts what they read (security.md 5): macOS asks for Calendar
 access, the weather tile asks Open-Meteo for the city in Settings (Istanbul until you set one), and
 Now Playing reads Music/Spotify (macOS may ask for Automation). The Music page's volume fader

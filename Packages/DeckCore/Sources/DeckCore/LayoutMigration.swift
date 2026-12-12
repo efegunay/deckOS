@@ -10,7 +10,8 @@ import Foundation
 // sample earlier versions wrote at first launch, untouched: its pages become today's default
 // (version 2), with the same keys and actions placed as pano-layout.py places them. Likewise a
 // Claude page that is still exactly version 2's default becomes today's, with the New Session key
-// (version 3, security.md 5.18).
+// (version 3, security.md 5.18), and one still exactly version 3's gets the Write key (version 4,
+// security.md 5.16 "Typed text").
 
 extension HostConfig {
     /// The newest layout update this build knows.
@@ -20,7 +21,9 @@ extension HostConfig {
     ///    default pages (`defaultConfig`, DefaultConfig.swift).
     /// 3: a Claude page that is still version 2's default, never edited, gets today's default
     ///    Claude page with the New Session key (`claude.newSession`, security.md 5.18).
-    public static let currentLayoutVersion = 3
+    /// 4: a Claude page that is still version 3's default, never edited, gets today's default
+    ///    Claude page with the Write key (`claude.compose`, security.md 5.16 "Typed text").
+    public static let currentLayoutVersion = 4
 
     /// True when the file predates this build's layout update.
     public var needsLayoutUpdate: Bool { layoutVersion < Self.currentLayoutVersion }
@@ -47,6 +50,11 @@ extension HostConfig {
            let page = Self.defaultConfig.pages.first(where: { $0.pageID == DashboardLayouts.claudePageID }) {
             copy.pages[i] = page
             added.append("claude: New Session key")
+        }
+        if layoutVersion < 4, let i = copy.pages.firstIndex(where: { $0 == DashboardLayouts.claudePageV3 }),
+           let page = Self.defaultConfig.pages.first(where: { $0.pageID == DashboardLayouts.claudePageID }) {
+            copy.pages[i] = page
+            added.append("claude: Write key")
         }
         for i in copy.pages.indices where copy.pages[i].dynamic == nil {
             let page = copy.pages[i]
@@ -101,10 +109,11 @@ enum DashboardLayouts {
         "claude": [
             .padPortrait: [
                 "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
-                "claudeToken": at(0, 3, 2, 1), "claudeYeni": at(2, 3), "claudeMacDisi": at(0, 4, 3, 1),
+                "claudeToken": at(0, 3, 2, 1), "claudeYeni": at(2, 3),
+                "claudeMacDisi": at(0, 4, 2, 1), "claudeYaz": at(2, 4),
             ],
             .phonePortrait: [
-                "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+                "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 1), "claudeYaz": at(0, 3, 2, 1),
                 "claudeMacDisi": at(2, 2, 2, 1), "claudeYeni": at(2, 3, 2, 1),
                 "claudeOturumlar": at(0, 4, 4, 2),
             ],
@@ -154,12 +163,42 @@ enum DashboardLayouts {
         ], layouts: claudeV2)
     }
 
-    /// Earlier Claude pages whose layouts a file may still need: version 2's (before the New
-    /// Session key) and the one before the rings tile (`claude5Saat`, `claudeHafta`,
+    /// The Claude page of layout version 3, before the Write key (pano-layout.py
+    /// `PREVIOUS_LAYOUTS`, first entry).
+    static let claudeV3: [LayoutVariant: [String: VariantSlot]] = [
+        .padPortrait: [
+            "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
+            "claudeToken": at(0, 3, 2, 1), "claudeYeni": at(2, 3), "claudeMacDisi": at(0, 4, 3, 1),
+        ],
+        .phonePortrait: [
+            "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+            "claudeMacDisi": at(2, 2, 2, 1), "claudeYeni": at(2, 3, 2, 1),
+            "claudeOturumlar": at(0, 4, 4, 2),
+        ],
+    ]
+
+    /// Version 3's default Claude page exactly as it was written. Only a page equal to this is
+    /// replaced by update 4; any edit keeps the user's page.
+    static var claudePageV3: PageConfig {
+        func tile(_ id: String, _ col: Int, _ row: Int, _ cs: Int, _ rs: Int, _ show: DashboardSource) -> ControlConfig {
+            ControlConfig(controlID: id, kind: .key, col: col, row: row, colSpan: cs, rowSpan: rs, show: show)
+        }
+        return PageConfig(pageID: claudePageID, title: "Claude", controls: [
+            tile("claudeHalkalar", 0, 0, 2, 2, .claudeRings),
+            tile("claudeOturumlar", 2, 0, 3, 2, .claudeSessionList),
+            tile("claudeToken", 0, 2, 2, 1, .claudeTokenRate),
+            tile("claudeMacDisi", 2, 2, 2, 1, .claudeOffMac),
+            ControlConfig(controlID: "claudeYeni", kind: .key, col: 4, row: 2, title: "New Session",
+                          action: .claudeNewSession(folder: nil, terminal: .terminal)),
+        ], layouts: claudeV3)
+    }
+
+    /// Earlier Claude pages whose layouts a file may still need: version 3's (before the Write
+    /// key), version 2's (before the New Session key) and the one before the rings tile (`claude5Saat`, `claudeHafta`,
     /// `claudeBaglam`). A file not laid out again since then gets the layouts the script wrote for
     /// that page (pano-layout.py `PREVIOUS_LAYOUTS`), not the new ones cut to its shared tiles.
     static let olderPages: [String: [[LayoutVariant: [String: VariantSlot]]]] = [
-        "claude": [claudeV2, [
+        "claude": [claudeV3, claudeV2, [
             .padPortrait: [
                 "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
                 "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
