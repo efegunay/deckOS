@@ -1315,9 +1315,12 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
 - TestFlight (2026-12-11): `scripts/testflight.sh` archives DeckRemote, exports it with App Store
   Connect signing (Apple Distribution, made by Xcode) and uploads it. Builds are marked internal
   testing only (`testFlightInternalTestingOnly`): only team members in App Store Connect can install
-  them, with no public link. It runs only on the Mac, in the user's session, with the Xcode account
-  or an App Store Connect API key passed to `xcodebuild` by path; the key is never in the repo, in
-  CI secrets or on the CI runner (the `deckci` user has no signing identity). The build keeps the
+  them, with no public link. `--external` (2026-12-12) sets it to false, only when asked, so the
+  build can also go to an external group or public link; Apple's Beta App Review checks the first
+  build of each version, and the user adds it to the group by hand. It runs only on the Mac, in
+  the user's session, with the Xcode account or an App Store Connect API key passed to `xcodebuild`
+  by path; the key is never in the repo, in CI secrets or on the CI runner (the `deckci` user has
+  no signing identity). The build keeps the
   bundle ID and team, so the iPad's Keychain items (device key, pinned fingerprint, section 6) stay.
   `ITSAppUsesNonExemptEncryption` is false: DeckRemote uses only the system's standard
   cryptography.
