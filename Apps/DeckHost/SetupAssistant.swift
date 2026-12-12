@@ -31,9 +31,14 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         if window == nil {
             let view = SetupView(controller: controller, state: state) { [weak self] in self?.window?.close() }
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 700),
-                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                  backing: .buffered, defer: false)
             window.title = "Set Up deckOS"
-            window.contentView = NSHostingView(rootView: view)
+            // Resizable from the corners; the view sets the smallest size (`SetupView.minSize`).
+            let host = NSHostingView(rootView: view)
+            host.sizingOptions = [.minSize]
+            window.contentView = host
+            window.contentMinSize = SetupView.minSize
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
@@ -364,8 +369,12 @@ struct SetupView: View {
             Divider()
             buttons.padding(16)
         }
-        .frame(width: 640, height: 700)
+        .frame(minWidth: Self.minSize.width, maxWidth: .infinity,
+               minHeight: Self.minSize.height, maxHeight: .infinity)
     }
+
+    /// The size the steps were laid out for; the window only grows from here.
+    static let minSize = CGSize(width: 640, height: 700)
 
     private var stepBar: some View {
         HStack(spacing: 14) {

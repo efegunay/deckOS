@@ -36,7 +36,7 @@ struct KeyInspector: View {
             if control.kind != .key {
                 note("A fader or knob. Its action is set in config.json.")
             } else if let source = control.show {
-                note("A Dashboard tile (\(source.rawValue)). What it shows is set in config.json.")
+                note("A Dashboard tile: \(source.defaultTitle). What it shows is set in config.json.")
             } else {
                 actionSection
                 Toggle("Ask on the Mac before running", isOn: Binding(
