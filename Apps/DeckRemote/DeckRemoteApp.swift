@@ -780,6 +780,8 @@ struct ContentView: View {
 
     /// An iPhone held upright: the page is a scrolling column with its own header.
     private var phonePortrait: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// An iPhone held sideways.
+    private var phoneSideways: Bool { DeckStyle.isPhone && heightClass == .compact }
 
     var body: some View {
         ZStack {
@@ -790,7 +792,8 @@ struct ContentView: View {
                 VStack(spacing: DeckStyle.isPhone ? 8 : 16) {
                     // The iPhone in portrait has the page title inside its scrolling column, but
                     // keeps this bar (and Settings) while there is no page or no connection.
-                    if !phonePortrait || controller.view == nil || !controller.connected {
+                    // iPhone sideways: this bar sits in the top inset below instead.
+                    if (!phonePortrait || controller.view == nil || !controller.connected) && !phoneSideways {
                         DeckTopBar(controller: controller, large: !DeckStyle.isPhone,
                                    onSettings: { showingSettings = true }, onOverview: openOverview)
                     }
@@ -809,12 +812,18 @@ struct ContentView: View {
                     if !DeckStyle.isPhone, let layout = controller.view?.layout {
                         PageTabBar(layout: layout, onSelect: { controller.requestTab($0) })
                             .padding(.horizontal, 32)
+                    } else if phoneSideways {
+                        // iPhone sideways: the tab icons sit in the title bar, not under the deck,
+                        // so the short rows keep their height (protocol.md 7.3 "Tabs"); outside the
+                        // swipe like the iPad's tabs.
+                        DeckTopBar(controller: controller, tabs: true,
+                                   onSettings: { showingSettings = true }, onOverview: openOverview)
                     }
                 }
                 // iPhone: an icon-only tab bar under the deck, outside the swipe too, so scrolling
                 // a long bar never turns the page.
                 .safeAreaInset(edge: .bottom, spacing: 8) {
-                    if DeckStyle.isPhone, let view = controller.view {
+                    if phonePortrait, let view = controller.view {
                         PhoneTabBar(layout: view.layout, states: view.states,
                                     onSelect: { controller.requestTab($0) },
                                     onOverview: openOverview)
@@ -961,6 +970,8 @@ struct DeckTopBar: View {
     @ObservedObject var controller: RemoteController
     /// Large title (iPad); inline otherwise.
     var large = false
+    /// iPhone sideways: the page tabs as small icons in this bar (`PhoneTabBar`, compact).
+    var tabs = false
     let onSettings: () -> Void
     var onOverview: () -> Void = {}
 
@@ -1011,6 +1022,12 @@ struct DeckTopBar: View {
                     }
                     status
                     Spacer(minLength: 8)
+                    if tabs, let view = controller.view {
+                        PhoneTabBar(layout: view.layout, states: view.states, compact: true,
+                                    onSelect: { controller.requestTab($0) }, onOverview: onOverview)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 360, alignment: .trailing)
+                    }
                     DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
                 }
             }
@@ -1860,6 +1877,8 @@ struct Placement {
 struct PhoneTabBar: View {
     let layout: DeckCore.Layout
     let states: [String: ControlState]
+    /// iPhone sideways: smaller icons in the top bar instead of a capsule under the deck.
+    var compact = false
     let onSelect: (PageTab) -> Void
     var onOverview: (() -> Void)? = nil
 
@@ -1873,8 +1892,8 @@ struct PhoneTabBar: View {
                     .clipShape(Capsule())
             }
             .compositingGroup()
-            .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-            .frame(maxWidth: .infinity)
+            .shadow(color: .black.opacity(compact ? 0 : 0.18), radius: 12, y: 4)
+            .frame(maxWidth: compact ? nil : .infinity)
             // Above the tabs' own taps, so a held tab opens the overview instead of its page.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
             .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
@@ -1887,10 +1906,10 @@ struct PhoneTabBar: View {
                 let selected = tab.pageIDs.contains(layout.currentPageID)
                 let badge = PageTabSymbols.badge(for: tab, layout: layout, states: states)
                 Image(systemName: PageTabSymbols.symbol(for: tab))
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: compact ? 15 : 20, weight: .semibold))
                     .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
-                    // HIG: at least a 44 pt target.
-                    .frame(width: 56, height: 44)
+                    // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
+                    .frame(width: compact ? 48 : 56, height: compact ? 36 : 44)
                     .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -1901,7 +1920,7 @@ struct PhoneTabBar: View {
                                 .padding(.horizontal, 5)
                                 .frame(minWidth: 18, minHeight: 18)
                                 .background(Capsule().fill(DeckStyle.danger))
-                                .offset(x: -6, y: 0)
+                                .offset(x: compact ? -4 : -6, y: compact ? -2 : 0)
                         }
                     }
                     .contentShape(Capsule())
@@ -1917,7 +1936,7 @@ struct PhoneTabBar: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(compact ? 2 : 4)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
