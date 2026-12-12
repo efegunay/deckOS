@@ -64,6 +64,10 @@ public final class HostCore {
         return true
     }
 
+    /// Prompts and end-of-turn answers of the helpers' sessions, memory only (protocol.md 7.9,
+    /// security.md 5.16 "Chat view"). DeckHost feeds it; connections send the target's chat.
+    public var claudeChat = ClaudeChatLog()
+
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
                                                         .mixrOutputVolume, .mixrOutputMute,
@@ -526,6 +530,10 @@ public final class HostConnection {
     private var pageRequests: [Double] = []
     /// Arrival times of `claude.compose`, for the 1/s limit (protocol.md 2, 7.8).
     private var composeArrivals: [Double] = []
+    /// `DeviceInfo.kind` from `hello` (`ipad`, `iphone`), only to label this device's prompts.
+    private var deviceKind: String?
+    /// The last `claude.chat` sent; nil before the first (protocol.md 7.9).
+    private var sentChat: ClaudeChatBody?
     static let pageHistoryLimit = 32
 
     /// - Parameters:
@@ -740,10 +748,12 @@ public final class HostConnection {
             let patch = ControlStatePatch(diff: old, state)
             if patch != ControlStatePatch() { changes[id] = patch }
         }
-        guard !changes.isEmpty else { return [] }
+        // The chat follows the target and the device marks (protocol.md 7.9).
+        guard !changes.isEmpty else { return chatChanged() }
         revision += 1
         for (id, state) in now { sentStates[id] = state }
         return [send(.statePatch(StatePatchBody(epoch: core.epoch, revision: revision, changes: changes)))]
+            + chatChanged()
     }
 
     /// The device was removed on the Mac (security.md 4.4).
@@ -792,9 +802,11 @@ public final class HostConnection {
         }
         phase = .awaitingAuth
         remoteCapabilities = Set(body.capabilities)
+        deviceKind = body.device?.kind
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
                               capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability,
-                                             PageRequest.pinCapability, ClaudeCompose.capability])
+                                             PageRequest.pinCapability, ClaudeCompose.capability,
+                                             ClaudeChat.capability])
         return [send(.hello(reply), re: id), challenge()]
     }
 
@@ -843,7 +855,7 @@ public final class HostConnection {
         lastPing = now
         // Open prompts go again with their remaining time, same promptID (protocol.md 7.7).
         return [send(.authOK, re: id), .authenticated(deviceID: device.deviceID),
-                sendSnapshot()] + syncPrompts(now: now)
+                sendSnapshot()] + syncPrompts(now: now) + chatChanged()
     }
 
     // MARK: After auth (K1)
@@ -1191,6 +1203,28 @@ public final class HostConnection {
         lastTouch = now
         return [.claudeCompose(channelID: target.id, text: body.text, controlID: control.controlID,
                                messageID: id, confirm: confirm)]
+    }
+
+    /// How this device's prompts are labelled in the chat (protocol.md 7.9).
+    public var chatSource: String { deviceKind == "iphone" ? "iPhone" : "iPad" }
+
+    /// This connection may see the chat: it may type to Claude and declared `claudeChat.v1`
+    /// (security.md 5.16 "Chat view"). Never over VPN (part of `canTypeToClaude`).
+    public var canSeeChat: Bool {
+        canTypeToClaude && remoteCapabilities.contains(ClaudeChat.capability)
+    }
+
+    /// Sends `claude.chat` when what this connection should see changed: the target's chat, or
+    /// an empty one once it may no longer see it. Nothing to a remote without `claudeChat.v1`.
+    public func chatChanged() -> [HostOutput] {
+        guard isAuthenticated, remoteCapabilities.contains(ClaudeChat.capability) else { return [] }
+        var body = ClaudeChatBody.empty
+        if canSeeChat, let target = core.claudeChannels.target {
+            body = core.claudeChat.body(claudePID: target.claudePID, target: core.claudeChannels.label(target))
+        }
+        guard body != (sentChat ?? .empty) else { return [] }
+        sentChat = body
+        return [send(.claudeChat(body))]
     }
 
     /// The answer to one `claude.compose` (`re` = its id). Nothing on a closed connection.

@@ -116,7 +116,9 @@ enum ClaudeBridge {
     /// The hook command (security.md 5.4). A command hook, not an HTTP hook: whatever listens on
     /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
     /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
-    /// them (and the time the hook ran), prints nothing and always exits 0. Raw string: no Swift
+    /// them (and the time the hook ran), prints nothing and always exits 0. For the chat view
+    /// it also passes `UserPromptSubmit` and `Stop` input to `run/claude.sock` (security.md
+    /// 5.16); both sends together stay under the 3 s hook timeout. Raw string: no Swift
     /// escapes inside.
     static let hookScript = #"""
     #!/bin/sh
@@ -142,7 +144,22 @@ enum ClaudeBridge {
     folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')
     json=$(printf '{"session_id":"%s","hook_event_name":"%s","notification_type":"%s","cwd":"%s","time":%s}' \
       "$sid" "$ev" "$nt" "$folder" "$t")
-    /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' \
+    # Chat view (security.md 5.16): the prompt and Claude's end-of-turn answer go only over the
+    # user-only Unix socket, after the same folder and socket checks as the permission hook.
+    # These two events are synchronous (3 s): each send gets at most 1 s.
+    m=2
+    case "$ev" in
+      UserPromptSubmit|Stop)
+        m=1
+        dir="$HOME/Library/Application Support/deckOS/run"
+        sock="$dir/claude.sock"
+        if [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ] && [ -S "$sock" ] && [ ! -L "$sock" ] && [ -O "$sock" ]; then
+          printf '%s' "$body" | /usr/bin/curl -s -m 1 --unix-socket "$sock" -H 'Content-Type: application/json' \
+            -H 'Expect:' --data-binary @- -o /dev/null http://localhost/v1/chat >/dev/null 2>&1
+        fi
+        ;;
+    esac
+    /usr/bin/curl -s -m "$m" -o /dev/null -H 'Content-Type: application/json' \
       --data-binary "$json" http://127.0.0.1:4318/v1/claude/hooks >/dev/null 2>&1
     exit 0
 

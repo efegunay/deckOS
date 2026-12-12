@@ -37,6 +37,9 @@ public enum RemoteOutput: Equatable, Sendable {
     /// The answer to the open `claude.compose` (protocol.md 7.8). An `error` answering it, or
     /// the connection closing, counts as not sent.
     case composeResult(ClaudeComposeResultBody)
+    /// The target session's chat to show in the "Write…" sheet (protocol.md 7.9); at most
+    /// `ClaudeChat.maxEntries` entries.
+    case chat(ClaudeChatBody)
 }
 
 /// The iPad side of one connection (protocol.md 5-7, security.md 4.2-4.3). Pure state machine;
@@ -77,6 +80,8 @@ public final class RemoteSession {
     public private(set) var hostSupportsPagePin = false
     /// The host declared `claudeCompose.v1`: the "Write…" sheet can send (protocol.md 7.8).
     public private(set) var hostSupportsCompose = false
+    /// The host declared `claudeChat.v1` (protocol.md 7.9).
+    public private(set) var hostSupportsChat = false
     /// The id of the `claude.compose` waiting for its result; one at a time.
     public private(set) var pendingCompose: Int?
 
@@ -105,7 +110,8 @@ public final class RemoteSession {
         let id = takeID()
         helloID = id
         let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
-                             capabilities: ["icons.v1", ClaudePermission.capability, ClaudeCompose.capability])
+                             capabilities: ["icons.v1", ClaudePermission.capability, ClaudeCompose.capability,
+                                           ClaudeChat.capability])
         return [send(.hello(body), id: id)]
     }
 
@@ -252,6 +258,12 @@ public final class RemoteSession {
         case .promptClear(let body):
             guard isAuthenticated, hostSupportsPrompts else { return [] }
             return [.promptClear(body)]
+        case .claudeChat(var body):
+            guard isAuthenticated, hostSupportsChat else { return [] }
+            if body.entries.count > ClaudeChat.maxEntries {
+                body.entries = Array(body.entries.suffix(ClaudeChat.maxEntries))
+            }
+            return [.chat(body)]
         case .claudeComposeResult(let body):
             guard isAuthenticated, let pending = pendingCompose, envelope.re == pending else { return [] }
             pendingCompose = nil
@@ -296,6 +308,7 @@ public final class RemoteSession {
         hostSupportsPageRequest = body.capabilities.contains(PageRequest.capability)
         hostSupportsPagePin = hostSupportsPageRequest && body.capabilities.contains(PageRequest.pinCapability)
         hostSupportsCompose = body.capabilities.contains(ClaudeCompose.capability)
+        hostSupportsChat = body.capabilities.contains(ClaudeChat.capability)
         return []
     }
 

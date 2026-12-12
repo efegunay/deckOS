@@ -21,6 +21,8 @@ final class RemoteConnection {
         case promptClear(PromptClearBody)
         /// The Mac's answer to typed text (protocol.md 7.8).
         case composeResult(ClaudeComposeResultBody)
+        /// The target session's chat (protocol.md 7.9).
+        case chat(ClaudeChatBody)
         case disconnected
         /// Stop retrying; the user must act (re-pair, update an app).
         case failed(String)
@@ -321,6 +323,8 @@ final class RemoteConnection {
                 onEvent(.promptClear(body))
             case .composeResult(let body):
                 onEvent(.composeResult(body))
+            case .chat(let body):
+                onEvent(.chat(body))
             case .hostError(let e):
                 if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):

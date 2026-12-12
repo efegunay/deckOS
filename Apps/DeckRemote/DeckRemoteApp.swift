@@ -117,8 +117,10 @@ final class RemoteController: ObservableObject {
         connected = false
         // Hidden before the app switcher takes its snapshot (protocol.md 7.7).
         clearPrompts()
-        // stop() sends no `.disconnected`: a send waiting for its result ends here.
+        // stop() sends no `.disconnected`: a send waiting for its result ends here, and the
+        // chat is dropped with the connection (security.md 5.16 "Chat view").
         composeLost()
+        chat = .empty
     }
 
     /// From the QR scanner or the paste field.
@@ -492,6 +494,9 @@ final class RemoteController: ObservableObject {
     @Published private(set) var composeStatus = ComposeStatus.editing
     /// Kept while a permission card covers the sheet or the sheet is closed by mistake.
     @Published var composeDraft = ""
+    /// The target session's prompts and answers (protocol.md 7.9). Memory only; cleared when
+    /// the connection goes (security.md 5.16 "Chat view").
+    @Published private(set) var chat = ClaudeChatBody.empty
     private var composeTimer: Timer?
     /// Longer than the Mac's 30 s confirmation (K8).
     static let composeTimeout: TimeInterval = 45
@@ -664,15 +669,19 @@ final class RemoteController: ObservableObject {
             updatePromptTimer()
         case .composeResult(let body):
             composeAnswered(body)
+        case .chat(let body):
+            chat = body
         case .disconnected:
             connected = false
             status = "Can't connect to Mac"
             clearPrompts()
             composeLost()
+            chat = .empty
         case .failed(let message):
             connected = false
             clearPrompts()
             composeLost()
+            chat = .empty
             pairingCode = nil
             connection = nil
             error = message

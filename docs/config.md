@@ -552,6 +552,10 @@ Face ID or its passcode before each send. It needs everything below plus the dev
 under it makes the text wait for "Send" on the Mac. The page editor can add this key (Action → Write
 to Claude). Details: security.md 5.16 "Typed text".
 
+The sheet also shows the target session like Claude Code in the terminal: your prompts and Claude's
+answer at the end of each turn (security.md 5.16 "Chat view"). After updating DeckHost, press
+**Set Up…** in Settings → Claude once so the hook script that feeds it is rewritten.
+
 `claude.reply` sends this text to the open Claude Code session on the Mac; Claude reads it like an
 instruction from you (security.md 5.16). The key shows the folder name of the session the reply will
 go to (`→ deckOS`); if there is no open session it says `No open session`. If more than one session
