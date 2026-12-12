@@ -57,12 +57,19 @@ struct ResizableWindow: NSViewRepresentable {
             if let observer { NotificationCenter.default.removeObserver(observer) }
             observer = nil
             guard let window else { return }
-            window.styleMask.insert(.resizable)
+            Self.allowResize(window)
             // Switching tabs resizes the window and may reset its style; put it back each time.
             observer = NotificationCenter.default.addObserver(
                 forName: NSWindow.didResizeNotification, object: window, queue: .main) { note in
-                (note.object as? NSWindow)?.styleMask.insert(.resizable)
+                if let window = note.object as? NSWindow { Self.allowResize(window) }
             }
+        }
+
+        /// Resizable, with no upper limit; the tab's content still sets the smallest size.
+        static func allowResize(_ window: NSWindow) {
+            if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
+            let big = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            if window.contentMaxSize != big { window.contentMaxSize = big }
         }
 
         deinit {
