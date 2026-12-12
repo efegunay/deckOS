@@ -23,13 +23,16 @@ struct PageEditorView: View {
     }
 
     var body: some View {
+        // The three panes always fit: the sidebar and inspector keep their width and the canvas
+        // takes the rest, down to `PageEditorView.minCenterWidth` (the window's minimum size).
         HStack(spacing: 0) {
-            sidebar.frame(width: 190)
+            sidebar.frame(width: Self.sidebarWidth)
             Divider()
-            center.frame(maxWidth: .infinity)
+            center.frame(minWidth: Self.minCenterWidth, maxWidth: .infinity)
             Divider()
-            ScrollView { inspector.padding(14) }.frame(width: 280)
+            ScrollView { inspector.padding(14) }.frame(width: Self.inspectorWidth)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             controller.pageEditError = nil
             controller.updateAutoPages()
@@ -58,6 +61,13 @@ struct PageEditorView: View {
             .frame(width: 480, height: 560)
         }
     }
+
+    static let sidebarWidth: CGFloat = 210
+    static let inspectorWidth: CGFloat = 290
+    static let minCenterWidth: CGFloat = 540
+    /// The Pages tab's smallest size: every pane in full.
+    static let minWidth = sidebarWidth + minCenterWidth + inspectorWidth + 2
+    static let minHeight: CGFloat = 620
 
     private func control(_ id: String) -> ControlConfig? {
         page?.controls.first { $0.controlID == id }
@@ -136,16 +146,29 @@ struct PageEditorView: View {
             HStack(spacing: 10) {
                 TextField("Title", text: $titleText)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 180)
+                    .frame(minWidth: 120, maxWidth: 240)
                     .onSubmit { renamePage() }
                     .disabled(page == nil)
-                Spacer()
-                Picker("Layout", selection: $layout) {
-                    ForEach(EditorLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                Spacer(minLength: 8)
+                // Two small pickers instead of one four-way one, so the header fits narrow windows.
+                Picker("Device", selection: Binding(
+                    get: { layout.isPhone }, set: { layout = EditorLayout($0, portrait: layout.isPortrait) })) {
+                    Text("iPad").tag(false)
+                    Text("iPhone").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                .help("Which device's layout to edit")
+                Picker("Orientation", selection: Binding(
+                    get: { layout.isPortrait }, set: { layout = EditorLayout(layout.isPhone, portrait: $0) })) {
+                    Label("Landscape", systemImage: "rectangle").tag(false)
+                    Label("Portrait", systemImage: "rectangle.portrait").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Which orientation to edit")
             }
             if let page {
                 if page.dynamic != nil {
@@ -288,10 +311,10 @@ struct PageEditorView: View {
         if let variant = layout.variant, let given = page.resolvedLayout(variant) {
             let hidden = page.controls.filter { given[$0.controlID] == .hidden }
             if !hidden.isEmpty {
-                HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                     Text("Hidden on \(layout.title):").font(.caption).foregroundStyle(.secondary)
                     ForEach(hidden, id: \.controlID) { c in
-                        Text(c.title ?? c.controlID)
+                        Text(c.displayTitle)
                             .font(.caption)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(.quaternary))
@@ -299,7 +322,7 @@ struct PageEditorView: View {
                             .onTapGesture { selected = c.controlID }
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
-                }
+                } }
             }
         }
     }
@@ -352,8 +375,18 @@ enum EditorLayout: Hashable, CaseIterable {
         }
     }
 
+    init(_ phone: Bool, portrait: Bool) {
+        switch (phone, portrait) {
+        case (false, false): self = .padLandscape
+        case (false, true): self = .padPortrait
+        case (true, true): self = .phonePortrait
+        case (true, false): self = .phoneLandscape
+        }
+    }
+
     var grid: DeckCore.Grid { variant?.grid ?? HostStore.grid }
     var isPhone: Bool { self == .phonePortrait || self == .phoneLandscape }
+    var isPortrait: Bool { self == .padPortrait || self == .phonePortrait }
 
     var title: String {
         switch self {
@@ -408,30 +441,196 @@ private struct EmptyCell: View {
     }
 }
 
-/// A key as the editor draws it: an icon for its action and its title.
+extension ControlConfig {
+    /// The name the editor shows: the title, else a Dashboard tile's own name, never a raw id.
+    var displayTitle: String {
+        if let title, !title.isEmpty { return title }
+        if show == .push, let push, !push.isEmpty { return push }
+        if let show { return show.defaultTitle }
+        switch kind {
+        case .key: return "Untitled"
+        case .fader: return "Fader"
+        case .rotary: return "Knob"
+        }
+    }
+}
+
+/// A key as the editor draws it: an icon for its action and its title. A Dashboard tile is drawn
+/// as a sketch of the tile the device shows (`WidgetPreview`), not as a key.
 struct KeyTile: View {
     let control: ControlConfig
     let selected: Bool
     var compactTitle = false
 
     var body: some View {
-        VStack(spacing: 4) {
-            ActionIcon(control: control)
-                .frame(width: 34, height: 34)
-            Text(control.title ?? (control.show != nil ? control.show!.rawValue : "Untitled"))
-                .font(compactTitle ? .caption2 : .caption)
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(1)
-                .padding(.horizontal, 4)
+        Group {
+            if let source = control.show {
+                WidgetPreview(source: source, title: control.displayTitle, compact: compactTitle)
+            } else {
+                VStack(spacing: 4) {
+                    ActionIcon(control: control)
+                        .frame(width: 34, height: 34)
+                    Text(control.displayTitle)
+                        .font(compactTitle ? .caption2 : .caption)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .padding(.horizontal, 4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color.white.opacity(selected ? 0.22 : 0.1)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(control.enabled ? 1 : 0.5)
         .contentShape(Rectangle())
-        .accessibilityLabel(control.title ?? control.controlID)
+        .accessibilityLabel(control.title?.isEmpty == false || control.show != nil
+                            ? control.displayTitle : control.controlID)
+    }
+}
+
+/// A Dashboard tile in the editor: its symbol and name at the top, and below, when there is room,
+/// a sample of what the device draws there. Sample values only; nothing is read from the Mac.
+struct WidgetPreview: View {
+    let source: DashboardSource
+    let title: String
+    var compact = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let roomy = geo.size.height > 90 && geo.size.width > 90
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: source.editorSymbol)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(source.editorTint))
+                    Text(title)
+                        .font(compact ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                }
+                if roomy {
+                    sample(geo.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder private func sample(_ size: CGSize) -> some View {
+        let big = Font.system(size: min(max(size.height * 0.22, 16), 44), weight: .semibold, design: .rounded)
+        switch source {
+        case .clock:
+            TimelineView(.everyMinute) { ctx in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ctx.date, format: .dateTime.hour().minute()).font(big).monospacedDigit()
+                    Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.white)
+        case .mediaNowPlaying:
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxHeight: min(size.height * 0.45, 70))
+                    .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.85)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Song title").font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text("Artist").font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Image(systemName: "backward.fill")
+                        Image(systemName: "playpause.fill")
+                        Image(systemName: "forward.fill")
+                    }
+                    .font(.caption).foregroundStyle(.white.opacity(0.8)).padding(.top, 2)
+                }
+            }
+        case .claudeFiveHour, .claudeSevenDay, .codexFiveHour, .codexSevenDay, .claudeOffMac:
+            VStack(alignment: .leading, spacing: 4) {
+                Text("42%").font(big).foregroundStyle(.white)
+                ProgressView(value: 0.42).tint(source.editorTint)
+                Text("Resets in 3 h").font(.caption2).foregroundStyle(.secondary)
+            }
+        case .macCPU, .macGPU, .macMemory, .macNetwork, .claudeTokenRate:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(source == .macNetwork ? "1.2 MB/s" : source == .claudeTokenRate ? "850" : "23%")
+                    .font(big).foregroundStyle(.white)
+                SampleChart().stroke(source.editorTint, lineWidth: 1.5)
+            }
+        case .weather:
+            HStack(spacing: 6) {
+                Image(systemName: "sun.max.fill").symbolRenderingMode(.multicolor).font(big)
+                Text("18°").font(big).foregroundStyle(.white)
+            }
+        default:
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(0 ..< 3, id: \.self) { i in
+                    Capsule().fill(Color.white.opacity(0.18))
+                        .frame(width: size.width * [0.7, 0.5, 0.6][i] - 16, height: 6)
+                }
+            }
+        }
+    }
+}
+
+/// A fixed wavy line standing in for a chart.
+private struct SampleChart: Shape {
+    func path(in rect: CGRect) -> Path {
+        let values: [CGFloat] = [0.3, 0.45, 0.35, 0.6, 0.5, 0.7, 0.4, 0.55, 0.65, 0.5]
+        var p = Path()
+        for (i, v) in values.enumerated() {
+            let pt = CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(values.count - 1),
+                             y: rect.maxY - rect.height * v)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        return p
+    }
+}
+
+extension DashboardSource {
+    /// The symbol the editor draws for this tile.
+    var editorSymbol: String {
+        switch self {
+        case .claudeFiveHour, .claudeSevenDay, .claudeOffMac: return "gauge.with.dots.needle.50percent"
+        case .claudeSessions, .claudeSessionList: return "terminal"
+        case .claudeTokenRate: return "waveform.path.ecg"
+        case .deckosConnection: return "wifi"
+        case .mediaNowPlaying: return "music.note"
+        case .weather: return "sun.max.fill"
+        case .macCPU: return "cpu"
+        case .macGPU: return "square.stack.3d.up"
+        case .macMemory: return "memorychip"
+        case .macNetwork: return "network"
+        case .calendarNext: return "calendar"
+        case .clock: return "clock"
+        case .macTopApps: return "list.number"
+        case .codexFiveHour, .codexSevenDay: return "chevron.left.forwardslash.chevron.right"
+        case .push: return "arrow.down.circle"
+        }
+    }
+
+    var editorTint: Color {
+        switch self {
+        case .claudeFiveHour, .claudeSevenDay, .claudeOffMac, .claudeSessions, .claudeSessionList,
+             .claudeTokenRate: return .orange
+        case .mediaNowPlaying: return .pink
+        case .weather: return .cyan
+        case .macCPU, .macGPU, .macMemory, .macNetwork, .macTopApps: return .green
+        case .calendarNext: return .red
+        case .clock: return .indigo
+        case .codexFiveHour, .codexSevenDay: return .teal
+        case .deckosConnection, .push: return .blue
+        }
     }
 }
 
@@ -453,7 +652,7 @@ struct ActionIcon: View {
     }
 
     private var symbol: String {
-        if control.show != nil { return "chart.bar.fill" }
+        if let source = control.show { return source.editorSymbol }
         if control.kind != .key { return "slider.vertical.3" }
         switch control.action {
         case nil: return "square.dashed"
@@ -471,6 +670,7 @@ struct ActionIcon: View {
     }
 
     private var tint: Color {
+        if let source = control.show { return source.editorTint }
         switch control.action {
         case nil: return .gray.opacity(0.5)
         case .keyboardShortcut?: return .gray
