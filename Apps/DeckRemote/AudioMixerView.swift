@@ -71,8 +71,15 @@ struct AudioMixerView: View {
         let strips = self.strips
         let spacing = DeckStyle.keySpacing
         let lastColumn = master != nil || more != nil
-        let count = CGFloat(max(strips.count, 1) + (lastColumn ? 1 : 0))
+        // Sized by the page's app slots, not the apps playing now, so columns keep their width
+        // when an app starts or stops (like Control Center).
+        let ids = byID
+        let slots = (0..<page.controls.count).filter { ids[DynamicSlot.audioVolume($0).controlID] != nil }.count
+        let count = CGFloat(max(slots, strips.count, 1) + (lastColumn ? 1 : 0))
         let width = max(1, min(240, (size.width - spacing * (count - 1)) / count))
+        // A narrow column (an iPhone in landscape) stacks the two buttons, so the output's
+        // device name keeps its room.
+        let stacked = width < 170
         return HStack(spacing: spacing) {
             if strips.isEmpty {
                 AudioEmptyView(mixrOff: mixrOff)
@@ -82,13 +89,22 @@ struct AudioMixerView: View {
                     card {
                         VStack(spacing: 10) {
                             fader(strip.volume, horizontal: false)
-                            HStack(spacing: 8) {
-                                if let mute = strip.mute { muteButton(mute, app: title(strip.volume)) }
+                            if stacked {
                                 if let menu = strip.menu {
                                     outputButton(menu, app: title(strip.volume), fill: true)
                                 }
+                                if let mute = strip.mute {
+                                    muteButton(mute, app: title(strip.volume), fill: true)
+                                }
+                            } else {
+                                HStack(spacing: 8) {
+                                    if let mute = strip.mute { muteButton(mute, app: title(strip.volume)) }
+                                    if let menu = strip.menu {
+                                        outputButton(menu, app: title(strip.volume), fill: true)
+                                    }
+                                }
+                                .frame(height: Self.button)
                             }
-                            .frame(height: Self.button)
                         }
                     }
                     .frame(width: width)
@@ -98,10 +114,12 @@ struct AudioMixerView: View {
                 card {
                     VStack(spacing: 10) {
                         if let master { fader(master, horizontal: false) } else { Spacer(minLength: 0) }
+                        // Level with the app columns' buttons.
                         Group {
                             if let more { moreButton(more) } else { Color.clear }
                         }
-                        .frame(height: Self.button)
+                        .frame(height: stacked && !strips.isEmpty ? 2 * Self.button + 10 : Self.button,
+                               alignment: .bottom)
                     }
                 }
                 .frame(width: width)
@@ -122,9 +140,11 @@ struct AudioMixerView: View {
                 ForEach(strips) { strip in
                     VStack(spacing: 0) {
                         fader(strip.volume, horizontal: true)
-                            .frame(height: 56)
+                            .frame(height: PhoneMetrics.faderBar)
                         HStack(spacing: 10) {
-                            if let menu = strip.menu { outputButton(menu, app: title(strip.volume), fill: false) }
+                            if let menu = strip.menu {
+                                outputButton(menu, app: title(strip.volume), fill: false)
+                            }
                             Spacer(minLength: 0)
                             if let mute = strip.mute { muteButton(mute, app: title(strip.volume)) }
                         }
@@ -136,7 +156,7 @@ struct AudioMixerView: View {
                 }
                 if let master {
                     fader(master, horizontal: true)
-                        .frame(height: 56)
+                        .frame(height: PhoneMetrics.faderBar)
                         .padding(.top, strips.isEmpty ? 0 : 8)
                 }
                 if let more { moreButton(more) }
@@ -150,7 +170,8 @@ struct AudioMixerView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius + 10, style: .continuous)
+            // Concentric with the slider plate inside it (radius 28, 10 in).
+            .background(RoundedRectangle(cornerRadius: 38, style: .continuous)
                 .fill(DeckStyle.surface))
     }
 
@@ -180,7 +201,8 @@ struct AudioMixerView: View {
     }
 
     /// Round, like Control Center's buttons; red with the slashed speaker while the app is muted.
-    private func muteButton(_ control: ControlLayout, app: String) -> some View {
+    /// `fill`: a full-width capsule (a narrow column), else a circle.
+    private func muteButton(_ control: ControlLayout, app: String, fill: Bool = false) -> some View {
         let state = view.states[control.controlID]
         let muted = state?.title == DynamicText.unmute
         let enabled = isEnabled(control)
@@ -188,8 +210,9 @@ struct AudioMixerView: View {
             Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(muted ? Color.white : DeckStyle.text)
-                .frame(width: Self.button, height: Self.button)
-                .background(Circle().fill(muted ? DeckStyle.danger : DeckStyle.well))
+                .frame(maxWidth: fill ? .infinity : Self.button)
+                .frame(width: fill ? nil : Self.button, height: Self.button)
+                .background(Capsule().fill(muted ? DeckStyle.danger : DeckStyle.well))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
