@@ -1117,13 +1117,34 @@ struct DeckGrid: View {
             let cellH = max(1, min(fitH, cellW * 1.6))
             ZStack(alignment: .topLeading) {
                 // A control the reflow could not place (a broken layout) is left out, not overlapped.
-                ForEach(drawn.filter { placement.slot($0) != nil }, id: \.controlID) { control in
+                let dock = variant == .phonePortrait && custom != nil
+                    ? dockRow(page, view, drawn: drawn, placement: placement) : nil
+                let inDock = Set(dock?.ids ?? [])
+                ForEach(drawn.filter { placement.slot($0) != nil && !inDock.contains($0.controlID) },
+                        id: \.controlID) { control in
                     let slot = placement.slot(control) ?? GridSlot(col: 0, row: 0)
                     drawnControl(control, slot, view, page, stackOf)
                         .frame(width: span(slot.colSpan, cellW, spacing),
                                height: span(slot.rowSpan, cellH, spacing))
                         .offset(x: CGFloat(slot.col) * (cellW + spacing),
                                 y: CGFloat(slot.row) * (cellH + spacing))
+                }
+                // The Dock: every key of its row, evenly spaced across the width (see dockRow).
+                if let dock {
+                    let total = span(Int(cols), cellW, spacing)
+                    let n = CGFloat(dock.ids.count)
+                    let keyW = min(cellW, (total - spacing * (n - 1)) / n)
+                    HStack(spacing: 0) {
+                        ForEach(dock.ids, id: \.self) { id in
+                            if let control = page.controls.first(where: { $0.controlID == id }) {
+                                drawnControl(control, GridSlot(col: 0, row: dock.row), view, page, stackOf)
+                                    .frame(width: keyW, height: cellH)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .frame(width: total, height: cellH)
+                    .offset(y: CGFloat(dock.row) * (cellH + spacing))
                 }
                 // The Audio page with no app in it: say so where the app columns would be,
                 // beside the output fader (HIG: Empty states).
@@ -1141,6 +1162,40 @@ struct DeckGrid: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: placement.compact || forced != nil ? .top : .center)
         }
+    }
+
+    /// iPhone portrait, the first page only (Home): its Dock is the Mac grid's bottom row, which
+    /// has 5 columns, and the iPhone's has 4, so the page's layout puts 4 Dock keys in its own
+    /// bottom row and hides the rest. Those keys are drawn together, evenly spaced, like the
+    /// iPhone's Dock (protocol.md 7.1 "Dock row"). Only one-cell plain keys (no tiles, no stack
+    /// members); keys hidden by the page's state are not drawn. Display only (K1).
+    private func dockRow(_ page: PageLayout, _ view: RemoteViewState, drawn: [ControlLayout],
+                         placement: Placement) -> (row: Int, ids: [String])? {
+        guard view.layout.pages.first(where: { $0.hidden != true })?.pageID == page.pageID else { return nil }
+        let stacked = Set(page.controls.filter { $0.stack != nil }.map(\.controlID))
+        func oneKey(_ c: ControlLayout) -> Bool {
+            let s = view.states[c.controlID]
+            return c.kind == .key && c.colSpan == 1 && c.rowSpan == 1 && !stacked.contains(c.controlID)
+                && s?.hidden != true && s?.subtitle == nil && s?.media == nil && s?.clock == nil
+                && s?.calendar == nil && s?.weather == nil && s?.rows == nil && s?.rings == nil
+        }
+        let baseRow = view.layout.grid.rows - 1
+        let phoneRow = LayoutVariant.phonePortrait.grid.rows - 1
+        let hidden = page.controls.filter {
+            $0.row == baseRow && $0.slot(in: .phonePortrait) == .hidden && oneKey($0)
+        }
+        let shown = drawn.filter { $0.row == baseRow && oneKey($0) }
+        guard !hidden.isEmpty, !shown.isEmpty,
+              shown.allSatisfy({ c in
+                  placement.slot(c).map { $0.row == phoneRow && $0.colSpan == 1 } ?? false
+              }),
+              // Nothing else in that row.
+              !drawn.contains(where: { c in
+                  !shown.contains { $0.controlID == c.controlID }
+                      && placement.slot(c).map { $0.row + $0.rowSpan > phoneRow } ?? false
+              }) else { return nil }
+        let all = (shown + hidden).sorted { $0.col < $1.col }
+        return all.count <= 6 ? (phoneRow, all.map(\.controlID)) : nil
     }
 
     /// The Audio page (protocol.md 7.5) with every app slot empty: whether Mixr is off (the

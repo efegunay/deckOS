@@ -321,6 +321,12 @@ by this document and are not sent.
   "Compact remotes"). A remote ignores layout names it does not know; an older remote ignores the
   field. In major version 1 every value keeps one of the two shapes above, for every layout name,
   so a remote can always decode it.
+- **Dock row** (iPhone portrait, since 2026-12-12), the one exception to "does not draw a hidden
+  control": on the first page (Home), one-cell plain keys of the base grid's bottom row (the Dock)
+  that `phonePortrait` places in its own bottom row are drawn together with the keys of that base row
+  it hides, evenly spaced in base column order (at most 6), like the iPhone's Dock: 5 Dock keys on
+  4 columns. Not for tiles, stack members, keys hidden by their state, or when anything else is in
+  that row. Display only.
 - Only where a control is drawn changes: inputs carry the same `controlID`s, and a hidden control
   is still a control of the page for the host (security.md K1). A change to a layout is a layout
   change (`layoutRevision`).
@@ -944,3 +950,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |
 | 2026-12-11 | 1 | Apps and Audio slots compact (7.5): when an app leaves, the later apps move up in order and empty slots stay at the end (before: the slot stayed empty). Host only; no new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
+| 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
