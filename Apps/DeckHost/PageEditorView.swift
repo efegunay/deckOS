@@ -49,6 +49,7 @@ struct PageEditorView: View {
             // The page or key may be gone (Reload, Undo).
             if page?.pageID != pageID { pageID = page?.pageID }
             if let id = selected, control(id) == nil { selected = nil }
+            gesture = nil  // a drag cut short by a reload leaves nothing behind
             titleText = page?.title ?? ""
         }
         .sheet(isPresented: $showRules) {
@@ -293,7 +294,8 @@ struct PageEditorView: View {
     }
 
     /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
-    /// Mouse gestures, not drag and drop: a tap gesture keeps `.draggable` from starting on macOS.
+    /// Mouse gestures, not drag and drop: with a tap gesture on the same view, `.draggable` did not
+    /// start on macOS. Global coordinates, because the resize handle moves with the mouse.
     private func tile(_ c: ControlConfig, at s: GridSlot, cell: CGFloat, gap: CGFloat,
                       page: PageConfig, slots: [String: GridSlot]) -> some View {
         let id = c.controlID
@@ -301,15 +303,17 @@ struct PageEditorView: View {
         let moving = g.map { $0.kind == .move ? $0.translation : .zero } ?? .zero
         var width = span(s.colSpan, cell, gap), height = span(s.rowSpan, cell, gap)
         if let g, g.kind == .resize {
-            width = max(cell, width + g.translation.width)
-            height = max(cell, height + g.translation.height)
+            // Follows the mouse, kept inside the grid.
+            let grid = layout.grid
+            width = min(max(cell, width + g.translation.width), span(grid.columns - s.col, cell, gap))
+            height = min(max(cell, height + g.translation.height), span(grid.rows - s.row, cell, gap))
         }
         return KeyTile(control: c, selected: selected == id, compactTitle: layout.isPhone)
             .frame(width: width, height: height)
             .overlay(alignment: .bottomTrailing) {
                 if selected == id {
                     ResizeHandle()
-                        .highPriorityGesture(DragGesture(minimumDistance: 1)
+                        .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                             .onChanged { gesture = TileGesture(id: id, kind: .resize, translation: $0.translation) }
                             .onEnded { v in
                                 finish(TileGesture(id: id, kind: .resize, translation: v.translation),
@@ -322,7 +326,7 @@ struct PageEditorView: View {
             .zIndex(g == nil ? 0 : 1)
             .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
             .onTapGesture { selected = id }
-            .gesture(DragGesture(minimumDistance: 4)
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged {
                     selected = id
                     gesture = TileGesture(id: id, kind: .move, translation: $0.translation)
@@ -393,7 +397,8 @@ struct PageEditorView: View {
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(.quaternary))
                             .draggable(c.controlID)
-                            .onTapGesture { selected = c.controlID }
+                            // Simultaneous, so the tap does not keep the drag from starting.
+                            .simultaneousGesture(TapGesture().onEnded { selected = c.controlID })
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
                 } }
