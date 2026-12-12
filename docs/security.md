@@ -851,11 +851,11 @@ FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton L
   one fixed file (`AbletonLive.script`), `__init__.py`, to `~/Music/Ableton/User Library/Remote Scripts/deckOS/`
   (a different file already there is kept as `__init__.py.bak`, `.bak2`...). Live runs it in its own Python as a control
   surface the user picks in Live's settings. It has no text from the network or the configuration, takes only CC 20-84
-  on channels 9 to 12 and CC 102-111 on channel 9 (Live's MIDI mapping keeps every other message), and can only select a
+  on channels 5 to 8 and CC 102-111 on channel 5 (Live's MIDI mapping keeps every other message), and can only select a
   track, set the volume, mute (track activator), solo and record arm of the Main track and the first 64 tracks Live's mixer
   shows, and press nine transport keys (play/stop, stop, arrangement record, session record, loop, metronome, tap tempo,
   tempo -1 and +1). It cannot add, delete or rename anything, launch clips or change devices. As with FL Studio, an iPad can
-  start a recording of the tracks armed in Live. Channels 9-12 are apart from FL Studio's 13-16, so one app's script never
+  start a recording of the tracks armed in Live. Channels 5-8 are apart from FL Studio's 12-16 (12 is its detail window), so one app's script never
   acts on the other's messages.
 - **From Ableton Live:** if the configuration has the Ableton Live Mixer page, DeckHost opens the same "deckOS"
   destination. Only SysEx with Live's own header (`7D 64 41`, FL Studio's is `7D 64 4F`) and a fixed size limit is read:

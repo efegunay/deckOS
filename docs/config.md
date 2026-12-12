@@ -871,12 +871,12 @@ signal from Ableton Live".
 
 | Control | Message | Ableton Live |
 |---|---|---|
-| Fader, track 0 (Main) to 64 | channel 12, CC 20-84 | Volume, -inf to +6 dB; 0 dB (0.85) has a notch |
-| Activator, track 1 to 64 | channel 11, CC 21-84, 127 / 0 | Mutes / unmutes the track |
-| Solo, track 1 to 64 | channel 10, CC 21-84, 127 / 0 | Solos / unsolos the track |
-| Arm, track 1 to 64 | channel 9, CC 21-84, 127 / 0 | Arms / disarms the track |
-| Select | channel 9, CC 111, track 0-64 | Selects the track |
-| Transport | channel 9, CC 102-110, 127 | Play/stop, stop, arrangement record, session record, loop, metronome, tap tempo, tempo -1, tempo +1 |
+| Fader, track 0 (Main) to 64 | channel 8, CC 20-84 | Volume, -inf to +6 dB; 0 dB (0.85) has a notch |
+| Activator, track 1 to 64 | channel 7, CC 21-84, 127 / 0 | Mutes / unmutes the track |
+| Solo, track 1 to 64 | channel 6, CC 21-84, 127 / 0 | Solos / unsolos the track |
+| Arm, track 1 to 64 | channel 5, CC 21-84, 127 / 0 | Arms / disarms the track |
+| Select | channel 5, CC 111, track 0-64 | Selects the track |
+| Transport | channel 5, CC 102-110, 127 | Play/stop, stop, arrangement record, session record, loop, metronome, tap tempo, tempo -1, tempo +1 |
 
 Return tracks, clips and devices are not on the page yet.
 

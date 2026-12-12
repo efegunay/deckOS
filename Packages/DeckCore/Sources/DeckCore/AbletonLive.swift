@@ -3,13 +3,14 @@ import Foundation
 // Ableton Live Mixer (config.md "Ableton Live Mixer", security.md 5.13): the dynamic page "ableton" with
 // Master and up to 64 tracks, eight at a time (protocol.md 7.5), and the deckOS MIDI Remote Script that
 // moves Live's mixer with it and sends its state back. Both use the numbers here, so they always match.
-// Channels 9-12 are Live's, 13-16 FL Studio's: each script ignores the other's messages.
+// Channels 5-8 are Live's, 12-16 FL Studio's (12 is its detail window): each script ignores the other's
+// messages.
 
 /// The transport bar's keys. Each press is one message: controller `firstCC + rawValue`, value 127.
 public enum AbletonTransport: Int, CaseIterable, Sendable {
     case play, stop, record, sessionRecord, loop, metronome, tapTempo, tempoDown, tempoUp
 
-    static let channel = 9
+    static let channel = 5
     static let firstCC = 102
     /// Value: the track to select, 0 for Master.
     static let selectCC = 111
@@ -43,7 +44,7 @@ public enum AbletonLive {
     public static let perGroup = 8
     public static let groups = tracks / perGroup
     /// Track t is controller `firstCC + t` on each of these channels (1-based).
-    static let volumeChannel = 12
+    static let volumeChannel = 8
     static let firstCC = 20
     /// Live's 0 dB on its 0...1 volume; 1 is +6 dB.
     public static let unity = 0.85
@@ -52,9 +53,9 @@ public enum AbletonLive {
 
     static func channel(_ flag: FLStudioSwitch) -> Int {
         switch flag {
-        case .mute: return 11
-        case .solo: return 10
-        case .arm: return 9
+        case .mute: return 7
+        case .solo: return 6
+        case .arm: return 5
         }
     }
 

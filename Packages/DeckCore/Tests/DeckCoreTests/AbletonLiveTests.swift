@@ -42,18 +42,22 @@ final class AbletonLiveTests: XCTestCase {
         XCTAssertEqual(DynamicPageKind.ableton.appName, "Ableton Live")
     }
 
-    /// deckOS's controllers for Live never meet FL Studio's.
+    /// FL Studio's detail window: pan, width, effect mix and on/off, a send (its own channel 12).
+    static let flDetail: [OutputMessage] = [FLStudioParameter.pan, .width, .mix(0), .mix(24), .effect(0),
+                                            .effect(24), .send(3)].flatMap { $0.messages(track: 1, 0) }
+
+    /// deckOS's controllers for Live never meet FL Studio's, its detail window included.
     func testChannelsApartFromFLStudio() throws {
         let core = try core()
         let live = [core.setAbletonVolume(1, 0.5, now: 0), core.toggleAbleton(.mute, 1, now: 0),
                     core.toggleAbleton(.solo, 1, now: 0), core.toggleAbleton(.arm, 1, now: 0),
                     core.selectAbletonTrack(1, now: 0), core.abletonTransportMessage(.tempoUp)].flatMap { $0 }
         let fl = [core.setFLStudioVolume(1, 0.5, now: 0), core.toggleFLStudio(.mute, 1, now: 0),
-                  core.selectFLStudioTrack(1, now: 0)].flatMap { $0 }
+                  core.selectFLStudioTrack(1, now: 0)].flatMap { $0 } + Self.flDetail
         func channels(_ m: [OutputMessage]) -> Set<UInt8> {
             Set(m.compactMap { if case .midi(let b) = $0 { return b[0] & 0x0F } else { return nil } })
         }
-        XCTAssertEqual(channels(live), [8, 9, 10, 11])
+        XCTAssertEqual(channels(live), [4, 5, 6, 7])
         XCTAssertTrue(channels(live).isDisjoint(with: channels(fl)))
         XCTAssertEqual(AbletonLive.firstCC + AbletonLive.tracks, 84, "below the transport controllers")
         XCTAssertLessThan(AbletonLive.firstCC + AbletonLive.tracks, AbletonTransport.firstCC)
@@ -62,16 +66,16 @@ final class AbletonLiveTests: XCTestCase {
 
     func testMessagesFromTheHost() throws {
         let core = try core()
-        XCTAssertEqual(core.setAbletonVolume(3, 0.85, now: 20), [.midi([0xBB, 23, 108])])
+        XCTAssertEqual(core.setAbletonVolume(3, 0.85, now: 20), [.midi([0xB7, 23, 108])])
         XCTAssertEqual(core.setAbletonVolume(3, 0.851, now: 20), [], "same step")
         XCTAssertEqual(core.ableton.volume(3), 0.85)
-        XCTAssertEqual(core.toggleAbleton(.mute, 64, now: 21), [.midi([0xBA, 84, 127])])
-        XCTAssertEqual(core.toggleAbleton(.mute, 64, now: 22), [.midi([0xBA, 84, 0])])
-        XCTAssertEqual(core.toggleAbleton(.solo, 2, now: 22), [.midi([0xB9, 22, 127])])
-        XCTAssertEqual(core.toggleAbleton(.arm, 2, now: 22), [.midi([0xB8, 22, 127])])
-        XCTAssertEqual(core.selectAbletonTrack(0, now: 22), [.midi([0xB8, 111, 0])])
-        XCTAssertEqual(core.abletonTransportMessage(.play), [.midi([0xB8, 102, 127])])
-        XCTAssertEqual(core.abletonTransportMessage(.tempoUp), [.midi([0xB8, 110, 127])])
+        XCTAssertEqual(core.toggleAbleton(.mute, 64, now: 21), [.midi([0xB6, 84, 127])])
+        XCTAssertEqual(core.toggleAbleton(.mute, 64, now: 22), [.midi([0xB6, 84, 0])])
+        XCTAssertEqual(core.toggleAbleton(.solo, 2, now: 22), [.midi([0xB5, 22, 127])])
+        XCTAssertEqual(core.toggleAbleton(.arm, 2, now: 22), [.midi([0xB4, 22, 127])])
+        XCTAssertEqual(core.selectAbletonTrack(0, now: 22), [.midi([0xB4, 111, 0])])
+        XCTAssertEqual(core.abletonTransportMessage(.play), [.midi([0xB4, 102, 127])])
+        XCTAssertEqual(core.abletonTransportMessage(.tempoUp), [.midi([0xB4, 110, 127])])
 
         // A report already on its way does not move the fader back; a later one does.
         _ = core.receiveAbleton(Self.sysEx([2, 3, 50, 0] + Array("-12 dB".utf8)), now: 20.1)
@@ -188,7 +192,7 @@ final class AbletonLiveTests: XCTestCase {
         let script = AbletonLive.script
         XCTAssertTrue(script.allSatisfy(\.isASCII))
         XCTAssertTrue(script.contains("def create_instance(c_instance):"))
-        XCTAssertTrue(script.contains("VOLUME_CHANNEL = 11  # 0-based"))
+        XCTAssertTrue(script.contains("VOLUME_CHANNEL = 7  # 0-based"))
         XCTAssertTrue(script.contains("TRANSPORT_CC = 102"))
         XCTAssertTrue(script.contains("SELECT_CC = 111"))
         XCTAssertTrue(script.contains("HEADER = (0xF0, 0x7D, 0x64, 0x41)"))
@@ -217,7 +221,8 @@ final class AbletonLiveTests: XCTestCase {
             bytes(host.setAbletonVolume(9, 1, now: 0)),  // no such track
             [0xB0, 20, 5],  // another channel
             [0x9B, 21, 5],  // a note
-        ] + AbletonTransport.allCases.map { bytes(host.abletonTransportMessage($0)) } + [[0xB8, 102, 0]]
+        ] + Self.flDetail.map { m -> [Int] in if case .midi(let b) = m { return b.map(Int.init) } else { return [] } }
+          + AbletonTransport.allCases.map { bytes(host.abletonTransportMessage($0)) } + [[0xB4, 102, 0]]
         try Data("""
         class MidiMap:
             forwarded = []
@@ -282,7 +287,8 @@ final class AbletonLiveTests: XCTestCase {
         c = Instance()
         s = deckOS.create_instance(c)
         s.build_midi_map(0)
-        assert (11, 20) in Live.MidiMap.forwarded and (8, 111) in Live.MidiMap.forwarded
+        assert (7, 20) in Live.MidiMap.forwarded and (4, 111) in Live.MidiMap.forwarded
+        assert all(ch < 11 for ch, _ in Live.MidiMap.forwarded)  # never FL Studio's 12-16
         assert len(Live.MidiMap.forwarded) >= 4 * 65 + 10
         for m in \(messages): s.receive_midi(tuple(m))
         print(json.dumps(calls))
