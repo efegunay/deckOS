@@ -5,8 +5,8 @@ import SwiftUI
 /// Meet, with the app's live state. Display only: each key presses its own control ID with `down` and
 /// `up` (K1); the Mac decides what that does in the app.
 ///
-/// - Mic: a tap toggles. A hold while muted talks: the mic opens on touch and closes on lift (the host
-///   times the hold, `Meeting.talkHold`, and mutes again if the connection drops).
+/// - Mic: a tap toggles. No hold-to-talk yet: a hold the host does not track could leave the mic
+///   open when the connection drops (security.md 5.20, K7).
 /// - Leave: held for `leaveHold` with a filling ring, so a stray tap never ends a call.
 /// - Stop Sharing: live only while a share runs; there is no key that starts one.
 struct MeetingView: View {
@@ -147,10 +147,6 @@ private struct MeetingKeyView: View {
         isDown = true
         holdTask?.cancel()
         switch key {
-        case .mic:
-            // The host toggles on `down` and decides on `up` whether it was a talk hold; a lost
-            // connection mutes on the host (security.md 5.20, K7).
-            send(.down)
         case .leave:
             withAnimation(.linear(duration: MeetingView.leaveHold)) { progress = 1 }
             holdTask = Task { @MainActor in
@@ -171,20 +167,17 @@ private struct MeetingKeyView: View {
         switch key {
         case .leave:
             withAnimation(.easeOut(duration: 0.15)) { progress = 0 }
-        case .mic:
-            send(.up)
         default:
             tap()
         }
     }
 
     private func cancel() {
-        let wasDown = isDown
         holdTask?.cancel()
         holdTask = nil
         isDown = false
         progress = 0
-        if wasDown && key == .mic { send(.cancel) }
+
     }
 }
 
@@ -241,11 +234,9 @@ private struct Look {
         }
     }
 
-    /// The host's badge ("Unknown", "Permission needed"); "Hold to talk" on a muted mic.
+    /// The host's badge ("Unknown", "Permission needed").
     func note(_ badge: String?) -> String? {
-        if badge == MeetingText.noCall { return nil }
-        if let badge { return badge }
-        return key == .mic && on == false && enabled ? "Hold to talk" : nil
+        badge == MeetingText.noCall ? nil : badge
     }
 
     func accessibility(_ host: String?, badge: String?) -> String {

@@ -909,8 +909,8 @@ Page editor → ready-made pages → "Meeting Keys" adds the page (`"dynamic": "
 no tab of its own: while a call runs, the App tab shows it, even when another app is in front. When a call runs in Zoom
 (`us.zoom.xos`), Microsoft Teams (`com.microsoft.teams2`, classic `com.microsoft.teams`), or in
 Chrome, Safari, Edge, Brave, Arc or Firefox for Google Meet, the Zoom web client ("… Zoom Meeting"
-tab) or Teams on the web ("… | Microsoft Teams" tab, shown tab only), the App tab shows five equal keys: Mic (tap;
-hold to talk), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
+tab) or Teams on the web ("… | Microsoft Teams" tab, shown tab only), the App tab shows five equal keys: Mic (tap
+toggles), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
 and Leave (hold). Each key shows the app's live state, or grey when it cannot be read.
 
 | Key | Zoom | Teams | Meet |

@@ -148,37 +148,11 @@ extension AutoPagesTests {
         return runs
     }
 
-    /// security.md 5.20, K7: a hold on a muted mic talks; the host times it and mutes on lift.
-    func testMutedMicHoldTalksAndTapToggles() throws {
+    /// security.md 5.20: the mic is a plain toggle; a lift or cancel runs nothing.
+    func testMicIsAPlainToggle() throws {
         let (link, _, id) = try meetingLink(mic: false)
         XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
-        XCTAssertEqual(runs(link, id, .up, t: 3 + Meeting.talkHold + 0.1), [.meetingMute], "hold: mute again")
-        XCTAssertEqual(runs(link, id, .down, t: 5), [.meeting(.mic)])
-        XCTAssertEqual(runs(link, id, .up, t: 5.1), [], "short tap: the mic stays open")
-    }
-
-    /// The cached state can be stale: every mic hold ends with a mute that only closes an open mic.
-    func testAnyMicHoldEndsWithAConditionalMute() throws {
-        for mic in [true, false, nil] as [Bool?] {
-            let (link, _, id) = try meetingLink(mic: mic)
-            XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
-            XCTAssertEqual(runs(link, id, .up, t: 4), [.meetingMute], "\(String(describing: mic))")
-            XCTAssertEqual(runs(link, id, .down, t: 5), [.meeting(.mic)])
-            XCTAssertEqual(runs(link, id, .up, t: 5.1), [], "short tap")
-        }
-    }
-
-    func testLostConnectionDuringTalkMutes() throws {
-        let (link, _, id) = try meetingLink(mic: false)
-        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
-        XCTAssertFalse(link.host.endedMeetingTalk)
-        _ = link.host.transportClosed()
-        XCTAssertTrue(link.host.endedMeetingTalk)
-    }
-
-    func testCancelMutesEvenAfterAShortHold() throws {
-        let (link, _, id) = try meetingLink(mic: false)
-        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
-        XCTAssertEqual(runs(link, id, .cancel, t: 3.05), [.meetingMute])
+        XCTAssertEqual(runs(link, id, .up, t: 5), [])
+        XCTAssertEqual(runs(link, id, .cancel, t: 6), [])
     }
 }

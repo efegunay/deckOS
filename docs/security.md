@@ -1359,16 +1359,12 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   at all: bringing the app forward takes time, and a share that ends meanwhile would turn the
   stop into a start. It only presses the app's own "Stop Share" item or button, found by a fresh
   read right before the press; without one the key does nothing.
-- **Talk hold (K7).** The mic key sends `down` and `up` like a held key. The host presses the
-  mic on `down` and remembers every mic press until its `up` (not only when its cached state,
-  up to a second old, says muted); an `up` after `Meeting.talkHold` (0.35 s), a `cancel`, or the
-  connection ending mid-hold runs `DynamicRun.meetingMute`, which presses the mic only if a fresh
-  read shows it open, so a drop never leaves a talk mic open and a hold that muted stays muted.
-  DeckHost runs meeting presses one at a time, each finished (a fallback shortcut posted, then
-  0.3 s) before the next reads the state, so the mute never overtakes the press that opened it.
-  A press that never finishes frees the queue after 5 s, more than 4 waiting presses are
-  refused, and a mute after a mic press that itself found the mic open (it closed it) does
-  nothing, so a slow label update cannot turn a held mute back into an open mic.
+- **No talk hold yet (K7).** The mic key is a plain toggle. A hold-to-talk needs the host to
+  end the hold itself (on lift, cancel or a dropped connection) against the same call; until
+  that is designed, a hold is not offered, so a drop can never leave a talk mic open.
+- **One press at a time.** DeckHost runs meeting presses one after another, each finished (a
+  fallback shortcut posted, then 0.3 s) before the next reads the state; a press that never
+  finishes frees the queue after 5 s, and more than 4 waiting presses are refused.
 - **Leave** is a hold key on the remote (0.6 s) so a stray tap does not end a call. Zoom and Meet
   have no direct leave shortcut; the Mac presses the app's own Leave button.
 - **In a call** only while an in-call label is seen (Zoom's audio menu item, Teams "Leave"/"Hang

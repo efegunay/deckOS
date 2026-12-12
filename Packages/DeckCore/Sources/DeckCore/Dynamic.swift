@@ -127,9 +127,6 @@ public enum DynamicRun: Equatable, Sendable {
     case output([OutputMessage])
     /// A meeting key for the call DeckHost found (security.md 5.20).
     case meeting(MeetingKey)
-    /// The end of a talk hold: closes the mic only if a fresh read shows it open (security.md
-    /// 5.20, K7). Sent on lift after `Meeting.talkHold`, and when the connection ends mid-hold.
-    case meetingMute
 }
 
 // MARK: - Slots

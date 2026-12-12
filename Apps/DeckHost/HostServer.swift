@@ -114,9 +114,9 @@ final class HostServer {
             self.broadcastFLStudio()
             return ok
         }
-        runner.meeting = { [weak self] key, onlyIfOpen, completion in
+        runner.meeting = { [weak self] key, completion in
             guard let self else { return completion(false) }
-            self.meetings.press(key, onlyIfOpen: onlyIfOpen, fallback: { [weak self] shortcut, done in
+            self.meetings.press(key, fallback: { [weak self] shortcut, done in
                 guard let self else { return done() }
                 self.runner.sendMeetingShortcut(shortcut, done: done)
             }, completion: completion)
@@ -1277,8 +1277,6 @@ final class ConnectionDriver {
             // applied as it moves; only a held note has something to end.
             // A held MIDI note ends too (security.md 5.13).
             for controlID in session.transportClosed().sorted() { runner.release(controlID: controlID) }
-            // A meeting talk hold cut off by the drop mutes again (K7, security.md 5.20).
-            if session.endedMeetingTalk { runner.runDynamic(.meetingMute) { _ in } }
         }
         onClose()
     }

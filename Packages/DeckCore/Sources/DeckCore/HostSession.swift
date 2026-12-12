@@ -537,9 +537,6 @@ public final class HostConnection {
     private var lastPing: Double
     private var nextID = 1
     private var pressed: Set<String> = []
-    /// A meeting mic key that is still down: lifting it after
-    /// `Meeting.talkHold`, or losing the connection, mutes again (security.md 5.20, K7).
-    private var meetingTalk: (controlID: String, since: Double)?
     /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
     private var dragging: Set<String> = []
     /// Accepted `begin`/`change`/`delta` times per control, for the 30/s limit (protocol.md 2).
@@ -729,7 +726,6 @@ public final class HostConnection {
         guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
-            && meetingTalk == nil
         let target = core.autoPageTarget
         let first = core.layout().pages.homePageID
         let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
@@ -869,10 +865,6 @@ public final class HostConnection {
         }
     }
 
-    /// The transport closed while a meeting talk hold was down: the host mutes the mic again
-    /// (K7, security.md 5.20). Read after `transportClosed()`.
-    public private(set) var endedMeetingTalk = false
-
     /// True while this connection holds `controlID` down. DeckHost ends a shared held output
     /// (a MIDI note) only when no other connection still holds that key (K7).
     public func isPressing(_ controlID: String) -> Bool {
@@ -884,7 +876,6 @@ public final class HostConnection {
     @discardableResult
     public func transportClosed() -> [String] {
         let cancelled = Array(pressed)
-        endedMeetingTalk = meetingTalk != nil
         _ = close()
         return cancelled
     }
@@ -985,9 +976,7 @@ public final class HostConnection {
             }
             keyDowns.append(now)
             if let part = body.part { return mediaKeyDown(body.controlID, part, id: id) }
-            if let slot = core.dynamicSlot(body.controlID) {
-                return dynamicKeyDown(slot, controlID: body.controlID, id: id, now: now)
-            }
+            if let slot = core.dynamicSlot(body.controlID) { return dynamicKeyDown(slot, id: id) }
             guard !pressed.contains(body.controlID) else { return [] }
             guard let control = core.config.control(id: body.controlID),
                   core.isRunnable(control, overVPN: overVPN) else {
@@ -1011,12 +1000,6 @@ public final class HostConnection {
             // Finishing events are never rate limited or revision checked (K7). A card
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
-            if let talk = meetingTalk, talk.controlID == body.controlID {
-                meetingTalk = nil
-                // A lift after a short tap leaves the mic open; a talk hold (or a cancel) mutes.
-                let talked = body.event == .key(.cancel) || now - talk.since >= Meeting.talkHold
-                return talked ? [.runDynamic(.meetingMute, inputID: nil)] : []
-            }
             guard pressed.remove(body.controlID) != nil else { return [] }
             return core.config.control(id: body.controlID)?.action?.runsOnce == false
                 ? [.releaseAction(controlID: body.controlID)] : []
@@ -1102,7 +1085,7 @@ public final class HostConnection {
             pageBeforeAuto = nil
             return []
         }
-        guard pressed.isEmpty, dragging.isEmpty, meetingTalk == nil else { return [] }
+        guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.layout().pages.filter { $0.hidden != true }.map(\.pageID)
         // A swipe walks the tabs; the overview may also ask for an app's page without one now.
         let tabs = core.tabPageIDs(current: shownPageID)
@@ -1160,7 +1143,7 @@ public final class HostConnection {
 
     /// A key `down` on a generated control. Dynamic keys are one-shot: they are not recorded as
     /// pressed (menus change the page under the finger, like page keys).
-    private func dynamicKeyDown(_ slot: DynamicSlot, controlID: String, id: Int?, now: Double) -> [HostOutput] {
+    private func dynamicKeyDown(_ slot: DynamicSlot, id: Int?) -> [HostOutput] {
         let control = core.dynamicControl(slot, view: view)
         guard control.isRunnable else { return [send(.error(ErrorBody(code: .actionFailed)), re: id)] }
         switch control.behavior {
@@ -1196,11 +1179,6 @@ public final class HostConnection {
         case .flStudioVolume:
             return []
         case .meeting(let key):
-            // Every mic press is remembered until `up`, whatever the cached state says (it can be
-            // a second old): a long hold, a cancel or a drop then runs `meetingMute`, which closes
-            // the mic only if a fresh read shows it open, so a hold that muted stays muted
-            // (security.md 5.20, K7).
-            if key == .mic { meetingTalk = (controlID, now) }
             return [.runDynamic(.meeting(key), inputID: id)]
         case .back:
             return showPage(.back)
@@ -1503,9 +1481,6 @@ public final class HostConnection {
     private func close() -> [HostOutput] {
         if phase == .closed { return [] }
         var out: [HostOutput] = pressed.sorted().map { .releaseAction(controlID: $0) }
-        // A talk hold still down when the connection ends mutes again (K7, security.md 5.20).
-        if meetingTalk != nil { out.append(.runDynamic(.meetingMute, inputID: nil)) }
-        meetingTalk = nil
         if case .pairing(let id) = phase {
             core.rejectPairing(deviceID: id)
             out.append(.pairingAbandoned(deviceID: id))

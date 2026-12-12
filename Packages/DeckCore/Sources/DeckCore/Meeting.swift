@@ -71,8 +71,6 @@ public enum Meeting {
         "company.thebrowser.Browser", "org.mozilla.firefox",
     ]
 
-    /// A mic key held this long was a talk hold: lifting it closes the mic if it is open then.
-    public static let talkHold: Double = 0.35
     /// Input bounds (security.md 5.20): a longer title or label is ignored, extra labels are dropped.
     public static let maxTitleBytes = 512
     public static let maxLabelBytes = 200
