@@ -1893,7 +1893,7 @@ struct PhoneTabBar: View {
             }
             .compositingGroup()
             .shadow(color: .black.opacity(compact ? 0 : 0.18), radius: 12, y: 4)
-            .frame(maxWidth: compact ? nil : .infinity, alignment: .trailing)
+            .frame(maxWidth: compact ? nil : .infinity)
             // Above the tabs' own taps, so a held tab opens the overview instead of its page.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
             .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
@@ -1908,8 +1908,8 @@ struct PhoneTabBar: View {
                 Image(systemName: PageTabSymbols.symbol(for: tab))
                     .font(.system(size: compact ? 15 : 20, weight: .semibold))
                     .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
-                    // HIG: at least a 44 pt target (wide when compact, the bar is short).
-                    .frame(width: compact ? 48 : 56, height: compact ? 32 : 44)
+                    // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
+                    .frame(width: compact ? 48 : 56, height: compact ? 36 : 44)
                     .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -1920,7 +1920,7 @@ struct PhoneTabBar: View {
                                 .padding(.horizontal, 5)
                                 .frame(minWidth: 18, minHeight: 18)
                                 .background(Capsule().fill(DeckStyle.danger))
-                                .offset(x: compact ? -4 : -6, y: compact ? -4 : 0)
+                                .offset(x: compact ? -4 : -6, y: compact ? -2 : 0)
                         }
                     }
                     .contentShape(Capsule())
