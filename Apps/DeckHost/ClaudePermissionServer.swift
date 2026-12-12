@@ -221,10 +221,11 @@ final class ClaudePermissionServer {
         case .reject:
             return reply(id, .noDecision)
         case .request(let r) where r.path == ClaudeChat.requestPath:
-            // The chat route: one answer, then the hook input goes to the chat (5.16).
+            // The chat route: the hook input goes to the chat, then one answer (5.16). The
+            // sender's parents are walked before the answer lets the hook's curl exit.
             let pid = c.peerPID
-            reply(id, .noDecision)
             if ClaudeChat.checkRequest(r) == nil, pid > 0 { onChat(pid, r.body) }
+            reply(id, .noDecision)
         case .request(let r):
             c.buffer = Data()
             guard ClaudePermission.checkRequest(r) == nil,

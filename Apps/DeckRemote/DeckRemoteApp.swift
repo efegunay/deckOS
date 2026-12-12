@@ -117,8 +117,10 @@ final class RemoteController: ObservableObject {
         connected = false
         // Hidden before the app switcher takes its snapshot (protocol.md 7.7).
         clearPrompts()
-        // stop() sends no `.disconnected`: a send waiting for its result ends here.
+        // stop() sends no `.disconnected`: a send waiting for its result ends here, and the
+        // chat is dropped with the connection (security.md 5.16 "Chat view").
         composeLost()
+        chat = .empty
     }
 
     /// From the QR scanner or the paste field.

@@ -537,13 +537,16 @@ final class HostServer {
         core.setClaudeApprovals(deviceID: deviceID, on)
         persistDevices()
         syncClaudePrompts()
+        // The chat needs this mark too: it appears or goes at once (5.16 "Chat view").
+        broadcastChat()
     }
 
     /// "Can Type to Claude" / "Confirm Typed Text on Mac" for one device (security.md 5.16
-    /// "Typed text"). Checked on each `claude.compose`, so nothing else needs to change now.
+    /// "Typed text"). Checked on each `claude.compose`; the chat appears or goes at once.
     func setClaudeCompose(deviceID: String, _ on: Bool) {
         core.setClaudeCompose(deviceID: deviceID, on)
         persistDevices()
+        broadcastChat()
     }
 
     func setClaudeComposeConfirm(deviceID: String, _ on: Bool) {
