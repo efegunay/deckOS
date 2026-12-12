@@ -6,12 +6,17 @@ import Foundation
 // adds: a layout a page already has (made in the Mac page editor or by hand) is never replaced, no
 // page, control or action is added, moved or removed, and a layout the user resets afterwards stays
 // automatic, because the file then carries the new `layoutVersion`. Layouts only change where a
-// control is drawn on the remote (security.md K1).
+// control is drawn on the remote (security.md K1). The one exception is a file that is still the
+// sample earlier versions wrote at first launch, untouched: its pages become today's default
+// (version 2), with the same keys and actions placed as pano-layout.py places them.
 
 extension HostConfig {
-    /// The newest layout update this build knows. 1: iPad portrait and iPhone portrait layouts of
-    /// the four Dashboard pages (scripts/pano-layout.py `PANO_LAYOUTS`).
-    public static let currentLayoutVersion = 1
+    /// The newest layout update this build knows.
+    /// 1: iPad portrait and iPhone portrait layouts of the four Dashboard pages
+    ///    (scripts/pano-layout.py `PANO_LAYOUTS`).
+    /// 2: a config.json that is still the sample of earlier versions, never edited, gets the
+    ///    default pages (`defaultConfig`, DefaultConfig.swift).
+    public static let currentLayoutVersion = 2
 
     /// True when the file predates this build's layout update.
     public var needsLayoutUpdate: Bool { layoutVersion < Self.currentLayoutVersion }
@@ -29,6 +34,11 @@ extension HostConfig {
         guard needsLayoutUpdate else { return (self, []) }
         var copy = self
         var added: [String] = []
+        // Only the pages change: settings and automatic page rules stay.
+        if layoutVersion < 2, isUntouchedLegacySample {
+            copy.pages = Self.defaultConfig.pages
+            added.append("default pages")
+        }
         for i in copy.pages.indices where copy.pages[i].dynamic == nil {
             let page = copy.pages[i]
             guard let defaults = DashboardLayouts.layouts(for: page) else { continue }
