@@ -46,6 +46,11 @@ enum ClaudeLauncher {
                 }
                 // The folder is not logged (security.md 11).
                 log.notice("claude.newSession opened in \(terminal.displayName, privacy: .public)")
+                // A terminal that accepted the file but never ran it: removed after a minute, not
+                // left for later (security.md 5.18).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+                    try? FileManager.default.removeItem(at: script)
+                }
                 completion(true)
             }
         }

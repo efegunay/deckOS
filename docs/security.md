@@ -1125,8 +1125,9 @@ the Mac.
   `'\''`): nothing in it is expanded or run. Then Launch Services opens the file with the terminal
   app chosen by bundle ID (`com.apple.Terminal`, `com.googlecode.iterm2`); DeckHost runs no shell
   and sends no Apple Event, so no Automation permission is needed. A script the terminal never ran
-  is removed after a minute. `claude` is found on the user's own `PATH` in the new window, as when
-  they type `claude-deck`.
+  is removed a minute after it was opened (and stale ones at the next press). After "Confirm on
+  Mac", the device mark is checked again before the window opens. `claude` is found on the user's
+  own `PATH` in the new window, as when they type `claude-deck`.
 - **Gates, the same as `claude.reply` (5.16):** `settings.claudeReplies` on (otherwise the key shows
   "Off on the Mac" and is disabled), the device marked "Can Reply to Claude", and not over VPN; else
   `action_failed`. No open session is needed.
