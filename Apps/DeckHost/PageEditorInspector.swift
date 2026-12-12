@@ -87,9 +87,8 @@ struct KeyInspector: View {
         guard !text.isEmpty else { urlError = nil; return }
         // "youtube.com/…", "example.com:8080/x", "localhost:3000": a web address without https://.
         let beforeColon = text.split(separator: ":", maxSplits: 1).first.map(String.init) ?? text
-        let afterColon = text.dropFirst(beforeColon.count + 1)
-        if !text.contains("://"), beforeColon.contains(".") || beforeColon == "localhost"
-            || afterColon.first?.isNumber == true {
+        // "tel:5551234" stays an app link: only a host (a dot, or localhost) before ":" gets https://.
+        if !text.contains("://"), beforeColon.contains(".") || beforeColon == "localhost" {
             text = "https://" + text
         }
         guard Action.openableURL(text) != nil else {

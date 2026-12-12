@@ -19,7 +19,8 @@ final class OpenURLTests: XCTestCase {
         }
         XCTAssertNil(Action.openableURL("https://a.com/" + String(repeating: "a", count: 2048)))
         for text in ["https://a.com/\u{202E}gpj.exe", "https://a.com/\u{85}", "https://\u{200B}a.com",
-                     "https://a.com/\u{A0}", "https://a.com/\u{FEFF}"] {
+                     "https://a.com/\u{A0}", "https://a.com/\u{FEFF}", "https://a.com/\u{AD}",
+                     "https://a.com/\u{61C}", "https://a.com/\u{2060}"] {
             XCTAssertNil(Action.openableURL(text), text.debugDescription)
         }
     }

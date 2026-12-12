@@ -170,7 +170,8 @@ public enum Action: Equatable, Sendable {
         case 0 ... 0x20, 0x7F ... 0xA0, 0x200B ... 0x200F, 0x2028 ... 0x202E, 0x2066 ... 0x2069, 0xFEFF:
             return true
         default:
-            return false
+            // Every other invisible format character: soft hyphen, U+061C, word joiner, ...
+            return s.properties.generalCategory == .format
         }
     }
 

@@ -50,7 +50,7 @@ final class ActionRunner {
         guard control.confirmOnMac else { return perform(action, controlID: control.controlID, completion) }
         // "Confirm on Mac" (K8): the action runs only after "Run" on the Mac.
         guard running.begin(control.controlID) else { return }
-        ConfirmPrompt.ask(title: control.title ?? Self.describe(action)) { [weak self] ok in
+        ConfirmPrompt.ask(title: Self.promptTitle(control.title, action)) { [weak self] ok in
             guard let self else { return }
             self.running.end(control.controlID)
             // "Cancel" is the user's choice, not a failure; a changed control does not run.
@@ -438,6 +438,24 @@ final class ActionRunner {
         }
     }
 
+    /// The confirm prompt's title. An Open URL key always shows where it goes (scheme and host),
+    /// so a title from an imported file cannot hide an `smb:` or app link (security.md 5.18).
+    static func promptTitle(_ title: String?, _ action: Action) -> String {
+        if case .openURL(let url) = action {
+            let summary = urlSummary(url)
+            guard let title, !title.isEmpty, title != summary else { return summary }
+            return "\(title) (\(summary))"
+        }
+        return title ?? describe(action)
+    }
+
+    /// "smb://evil", "https://youtube.com", "vscode:": scheme and host, no path or query.
+    static func urlSummary(_ text: String) -> String {
+        guard let url = URL(string: text), let scheme = url.scheme else { return text }
+        if let host = url.host(percentEncoded: false), !host.isEmpty { return "\(scheme)://\(host)" }
+        return "\(scheme):"
+    }
+
     /// Fallback title for the confirm prompt when the control has none.
     static func describe(_ action: Action) -> String {
         switch action {
@@ -448,7 +466,7 @@ final class ActionRunner {
         case .system(.sleep): return "Sleep"
         case .system(.lockScreen): return "Lock Screen"
         case .openApp(let id, _): return id
-        case .openURL(let url): return URL(string: url)?.host ?? url
+        case .openURL(let url): return Self.urlSummary(url)
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
         default: return action.kind.rawValue
