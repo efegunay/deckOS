@@ -15,7 +15,9 @@ final class ActionRunner {
                                                                .system, .mediaKey,
                                                                // Sent by HostServer to a channel helper,
                                                                // never run here (security.md 5.16).
-                                                               .claudeReply, .claudeTarget])
+                                                               .claudeReply, .claudeTarget,
+                                                               // Opens Terminal or iTerm (security.md 5.18).
+                                                               .claudeNewSession])
         .union(HostCore.mixrActions)
         .union(HostCore.obsActions)
         .union(HostCore.outputActions)
@@ -85,6 +87,9 @@ final class ActionRunner {
         case .midi, .osc:
             // Channel, note, address and arguments come from the Mac's config (K3).
             completion(output?(controlID, .key(.down)) ?? false)
+        case .claudeNewSession(let folder, let terminal):
+            // Fixed command, folder from the Mac's config; DeckCore checked the device (5.18).
+            ClaudeLauncher.launch(folder: folder, terminal: terminal, completion: completion)
         case .mixrInputTalk:
             // Held, not run once: HostServer opens the microphone while the key is pressed
             // (`updateTalk`). Here only report whether Mixr can do it.
@@ -445,6 +450,7 @@ final class ActionRunner {
         case .openApp(let id, _): return id
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
+        case .claudeNewSession(let folder, _): return "New Claude Session in " + ClaudeNewSession.label(folder)
         default: return action.kind.rawValue
         }
     }

@@ -336,8 +336,8 @@ extension HostConfig {
                           control.kind == .key || !action.togglesOnKey else {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
-                    // A Claude key shows its target, so no tile on it (security.md 5.16).
-                    if action.isClaudeChannel, control.show != nil {
+                    // A Claude key shows its target or folder, so no tile on it (security.md 5.16, 5.18).
+                    if action.needsClaudeReplyDevice, control.show != nil {
                         throw ConfigError.invalidAction(controlID: control.controlID)
                     }
                     if case .page(.go(let target)) = action, !pageIDs.contains(target) {
@@ -360,8 +360,8 @@ extension HostConfig {
         for p in copy.pages.indices {
             for i in copy.pages[p].controls.indices {
                 guard let action = copy.pages[p].controls[i].action else { continue }
-                // Claude replies too: a reply is an instruction to Claude (security.md K4, 5.16).
-                if action.isScript || action.kind == .claudeReply { copy.pages[p].controls[i].enabled = false }
+                // Claude replies and new sessions too (security.md K4, 5.16, 5.18).
+                if action.isDisabledOnImport { copy.pages[p].controls[i].enabled = false }
                 // A file cannot switch off "confirm on Mac" for irreversible actions (K8).
                 if action.confirmsOnMacByDefault { copy.pages[p].controls[i].confirmOnMac = true }
             }
@@ -377,7 +377,7 @@ extension HostConfig {
     /// list with the full text (K4, security.md 5.16).
     public var disabledScriptControls: [ControlConfig] {
         pages.flatMap(\.controls).filter {
-            ($0.action?.isScript == true || $0.action?.kind == .claudeReply) && !$0.enabled
+            $0.action?.isDisabledOnImport == true && !$0.enabled
         }
     }
 
