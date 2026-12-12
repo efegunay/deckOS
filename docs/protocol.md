@@ -408,6 +408,18 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   Ping/pong do not count as input; it is also not moved while a key is pressed or a fader is held. If the idle time has
   already elapsed when a rule ends, it goes directly to the first page. Automatic transitions are also added to
   the page history (`back` undoes them too).
+- **App tab:** a page made for one Mac app (`PageLayout.app: true`; today the FL Studio Mixer) has no
+  tab or page dot of its own. All of them share one last tab, with that app's icon, so more integrations never make
+  the tab bar longer. It opens the page of the app in front on the Mac; the host sends that page's ID as
+  the `subtitle` of the state `deckos.appTab` (no control has this ID; `hidden: true` when the app in
+  front has no page). The name and icon are the `title` and `iconHash` of the state `deckos.appTab.<pageID>`, one
+  for each app page; the remote shows the icon alone and uses the name for VoiceOver and until the icon has loaded. While an app's page is on screen the tab stays and stands for that page, also
+  when another app comes to the front. `next`/`previous` and swipes walk the tabs in this order; a
+  `page.request` with `pageID` may name any app page ("All Pages" lists them). When a quiet, unpinned
+  connection shows an app's page and another app with a page comes to the front, the host moves it there;
+  it does not return to the first page after `idleHomeMinutes` while the page's app is in front. The "first page" a
+  connection starts on and returns to is the first that is not an app's. The host never opens the
+  tab by itself otherwise; an `app.front` rule does that.
 
 ### 7.4 Icons
 
@@ -437,7 +449,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
 
 ### 7.5 Dynamic pages (Phase 6)
 
-The host generates the controls of a page that has `"dynamic": "apps"` or `"dynamic": "audio"` in the configuration
+The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"` or `"flStudio"` in the configuration
 (config.md). The list is always on the Mac; the remote still sends only `input` (K1).
 
 - The layout is fixed: each dynamic page carries fixed "slots" in the grid (see the table below for 5 × 3). When
@@ -473,11 +485,33 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
   on Reload. A remote on the audio page falls back to the first page (7.3); page keys and rules to it
   do nothing meanwhile. No new fields (since 2026-12-12).
 
+- **FL Studio Mixer** (`flStudio`): `deckos.flStudio.master` with `.master.mute` and `.master.arm`, eight strips
+  `deckos.flStudio.N.volume` / `.N.mute` / `.N.solo` / `.N.arm`, `.master.select` / `.N.select` (selects the track in FL Studio), the transport keys
+  `deckos.flStudio.transport.X` (X: `play`, `stop`, `record`, `songMode`, `metronome`, `countIn`, `loopRecord`), and `deckos.flStudio.group.G`, which shows tracks 8G+1 to 8G+8
+  in the strips on that connection (`active` on the group shown). A volume's `value` is FL Studio's 0...1
+  (0.8 = 100%, 1 = 125%); `title` and `color` are the track's, `levels` its left and right level (0...1
+  for -60...+6 dB). `active` on a key: it is on (muted,
+  soloed, armed, playing, recording, song mode instead of pattern...). `transport.play` carries the song position in `subtitle` and the
+  tempo in BPM in `note`, `transport.record` the armed tracks' names in `subtitle`. `active` on a
+  select key: FL Studio's selected track. `deckos.flStudio.selected` is display only: that track's `title`, `color` and
+  `levels`, or Master's when the page does not have the track. Strips and groups FL Studio has no tracks for are `hidden`. The host sends changes at
+  most about 20 times a second, an update of the script as one patch, and `levels`, position and tempo only to a connection that shows the page. `badge` on the
+  master says that FL Studio sends nothing back; the faders still work then.
+  `deckos.flStudio.detail.X` are the details of the selected track (Master's as above), which a remote opens as a window:
+  `volume`, `pan`, `width` (0.5 is the middle), `effect.S` (a key, `active` when on) and `effect.S.mix` for effect slots
+  0-24, and `send.N` for its first 16 sends. `title` is the effect's or the target track's name, `color` the target's. What
+  the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
+  track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
+  cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
+
 New optional fields (an old remote ignores them, the major version does not change):
 
 | Field | Meaning |
 |---|---|
 | `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
+| `ControlState.levels` | Left and right level, 0...1 (FL Studio Mixer volumes only). |
+| `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio Mixer volumes only). |
+| `PageLayout.app` | `true`: a page for one Mac app, shown in the App tab (7.3). |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
 Slots in a 5 × 3 grid:
@@ -1086,3 +1120,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dynamic pages (7.5): without Mixr the audio page is left out of the layout and `mixr.*` controls are sent `hidden`. No new messages or fields. |
 | 2026-12-12 | 1 | Tabs (7.3): the iPhone shows an icon-only tab bar instead of page dots, with a "Needs You" badge; pages slide by tab order. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Tabs (7.3): an iPhone held sideways shows the tab icons in the title bar. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | FL Studio Mixer page (7.5) and App tab (7.3): optional `ControlState.levels`, `ControlState.color` and `PageLayout.app`, state `deckos.appTab`. No new messages. An old remote draws the page as an overlapping grid: update the iPad app. |

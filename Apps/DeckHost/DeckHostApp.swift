@@ -68,6 +68,8 @@ final class HostController: ObservableObject {
     @Published var claudeSetUp: Bool?
     /// The push row's note (security.md 5.11).
     @Published var pushNote: String?
+    /// What "Install Script" for FL Studio did, for Settings.
+    @Published var flStudioNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
     @Published var tokenReceiverError: String?
     /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
@@ -614,6 +616,19 @@ final class HostController: ObservableObject {
         NSPasteboard.general.setString(example, forType: .string)
         pushNote = renew ? "New token written, example on the clipboard. The old token no longer works."
             : "curl example on the clipboard. Token: ~/Library/Application Support/deckOS/push-auth"
+    }
+
+    /// Copies the FL Studio mixer script into FL Studio's folder (security.md 5.13).
+    func installFLStudioScript() {
+        do {
+            try FLStudioScript.install()
+            flStudioNote = "Script installed. In FL Studio: Options \u{2192} MIDI Settings (F10), select the "
+                + "\u{201C}deckOS\u{201D} input, turn on Enable and set Controller type to \u{201C}deckOS\u{201D}. "
+                + "Then select \u{201C}deckOS\u{201D} in the Output list and give both the same Port number. "
+                + "If it is not listed, restart FL Studio."
+        } catch {
+            flStudioNote = FLStudioScript.describe(error)
+        }
     }
 
     /// Asks for the OBS WebSocket password in a secure field and stores it in the Keychain

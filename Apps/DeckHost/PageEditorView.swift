@@ -14,6 +14,9 @@ struct PageEditorView: View {
     @State private var layout = EditorLayout.padLandscape
     @State private var selected: String?
     @State private var showRules = false
+    @State private var askFLStudio = false
+    /// What installing the FL Studio script did, shown once.
+    @State private var flStudioResult: String?
     @State private var titleText = ""
     /// A key being moved or resized with the mouse, and how far.
     @State private var gesture: TileGesture?
@@ -51,6 +54,21 @@ struct PageEditorView: View {
             if let id = selected, control(id) == nil { selected = nil }
             gesture = nil  // a drag cut short by a reload leaves nothing behind
             titleText = page?.title ?? ""
+        }
+        .alert("Add FL Studio Mixer?", isPresented: $askFLStudio) {
+            Button("Add Page and Install Script") { addTemplate(.flStudioMixer, installScript: true) }
+            Button("Add Page Only") { addTemplate(.flStudioMixer, installScript: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Adds a mixer page with Master and tracks 1-32. The iPad shows it in the App tab while "
+                + "FL Studio is in front. The script goes to "
+                + "FL Studio's Settings/Hardware folder; in FL Studio, choose \u{201C}deckOS\u{201D} in MIDI Settings (F10).")
+        }
+        .alert("FL Studio", isPresented: Binding(get: { flStudioResult != nil },
+                                                 set: { if !$0 { flStudioResult = nil } })) {
+            Button("OK") { flStudioResult = nil }
+        } message: {
+            Text(flStudioResult ?? "")
         }
         .sheet(isPresented: $showRules) {
             VStack(spacing: 0) {
@@ -104,6 +122,14 @@ struct PageEditorView: View {
             HStack(spacing: 4) {
                 Button { addPage() } label: { Self.toolbarIcon("plus") }
                     .help("Add a page")
+                Menu {
+                    Button("FL Studio Mixer…") { askFLStudio = true }
+                        .disabled(config?.hasFLStudioPage == true)
+                } label: { Self.toolbarIcon("square.grid.2x2") }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Add a ready-made page")
                 Button { if let id = page?.pageID { controller.editPages(.removePage(pageID: id)) } } label: {
                     Self.toolbarIcon("minus")
                 }
@@ -145,6 +171,17 @@ struct PageEditorView: View {
         if let new = config?.pages.first(where: { !before.contains($0.pageID) }) { pageID = new.pageID }
     }
 
+    private func addTemplate(_ template: PageTemplate, installScript: Bool) {
+        let before = Set(config?.pages.map(\.pageID) ?? [])
+        controller.editPages(.addTemplate(template))
+        // Refused (the status line says why): no script for pages that are not there.
+        guard controller.pageEditError == nil else { return }
+        if let new = config?.pages.first(where: { !before.contains($0.pageID) }) { pageID = new.pageID }
+        guard installScript else { return }
+        controller.installFLStudioScript()
+        flStudioResult = controller.flStudioNote
+    }
+
     private func movePage(by delta: Int) {
         guard let id = page?.pageID, let i = pageIndex else { return }
         controller.editPages(.movePage(pageID: id, to: i + delta))
@@ -184,7 +221,7 @@ struct PageEditorView: View {
             if let page {
                 if page.dynamic != nil {
                     Spacer()
-                    Text("deckOS fills this page from the Mac (open apps or audio). It cannot be edited.")
+                    Text("deckOS fills this page from the Mac (apps, audio or a mixer). It cannot be edited.")
                         .foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     Spacer()
                 } else {

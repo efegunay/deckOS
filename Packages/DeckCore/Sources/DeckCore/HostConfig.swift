@@ -396,13 +396,14 @@ extension HostConfig {
         var pageLayouts = pages.map { page in
             PageLayout(pageID: page.pageID, title: page.title,
                        controls: page.dynamic.map { DynamicLayout.controls($0, grid: grid) }
-                           ?? page.controlLayouts)
+                           ?? page.controlLayouts,
+                       app: page.dynamic?.appBundleID == nil ? nil : true)
         }
-        for kind in DynamicPageKind.allCases where pages.contains(where: { $0.dynamic == kind }) {
+        for kind in DynamicPageKind.allCases where kind.hasMenu && pages.contains(where: { $0.dynamic == kind }) {
             pageLayouts.append(DynamicLayout.menuPage(kind, grid: grid))
         }
         let current = currentPageID.flatMap { id in pageLayouts.contains { $0.pageID == id } ? id : nil }
-            ?? pages.first?.pageID ?? ""
+            ?? pageLayouts.homePageID ?? ""
         return Layout(grid: grid, pages: pageLayouts, currentPageID: current)
     }
 

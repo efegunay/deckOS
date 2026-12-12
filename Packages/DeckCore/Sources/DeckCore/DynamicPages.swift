@@ -12,6 +12,9 @@ public struct DynamicView: Equatable, Sendable {
     public var audioMenuDevices: [String] = []
     public var appsGroup = 0
     public var audioGroup = 0
+    public var flStudioGroup = 0
+    /// The connection shows the FL Studio Mixer: only then are its levels sent.
+    var showsLevels = false
 
     public init() {}
 }
@@ -35,6 +38,14 @@ public enum DynamicBehavior: Equatable, Sendable {
     case app(HostAppAction, thenBack: Bool)
     /// A Mixr action (key, fader or rotary). `binding` names what a drag is bound to.
     case mixr(Action, binding: String, thenBack: Bool)
+    /// A mixer track of FL Studio (0 = Master).
+    case flStudioVolume(Int)
+    case flStudioSwitch(FLStudioSwitch, Int)
+    case flStudioTransport(FLStudioTransport)
+    case flStudioSelect(Int)
+    /// A value of the detail window, and its track.
+    case flStudioParameter(FLStudioParameter, Int)
+    case flStudioGroup(Int)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -59,6 +70,12 @@ public enum DynamicText {
     public static let playPause = "Play/Pause"
     public static let playing = "Playing"
     public static let selected = "Selected"
+    public static let solo = "Solo"
+    public static let arm = "Record Arm"
+    public static let select = "Select"
+    public static let pan = "Pan"
+    public static let stereoWidth = "Stereo Width"
+    public static let flStudioSilent = "No signal from FL Studio"
 }
 
 extension HostCore {
@@ -236,6 +253,9 @@ extension HostCore {
             var control = mixrControl(.mixrAppOutput(appID: id, outputUID: uid), title: title, binding: id)
             if let app = mixr.app(id), app.outputUID == uid { control.state.badge = DynamicText.selected }
             return control
+        case .flStudioMaster, .flStudioMasterSwitch, .flStudioVolume, .flStudioSwitch, .flStudioGroup,
+             .flStudioTransport, .flStudioMasterSelect, .flStudioSelect, .flStudioSelected, .flStudioDetail:
+            return flStudioControl(slot, view: view)
         }
     }
 
@@ -256,6 +276,14 @@ extension HostCore {
                                 value: display?.value, badge: display?.badge,
                                 enabled: supported && (display?.available ?? false)),
             behavior: .mixr(action, binding: binding, thenBack: thenBack))
+    }
+
+    /// States of the FL Studio Mixer alone, for its frequent updates.
+    func flStudioStates(view: DynamicView) -> [String: ControlState] {
+        guard config.hasFLStudioPage else { return [:] }
+        return Dictionary(uniqueKeysWithValues: DynamicLayout.slots(.flStudio, menu: false, grid: grid).map {
+            ($0.0.controlID, flStudioControl($0.0, view: view).state)
+        })
     }
 
     /// States of every generated control for one connection.

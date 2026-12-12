@@ -38,6 +38,9 @@ public final class HostCore {
     public var obs = OBSState()
     /// MIDI CC values, OSC positions and toggles, held notes (security.md 5.13).
     public var outputs = OutputState()
+    /// FL Studio's mixer and the reader of what its script sends (security.md 5.13).
+    public internal(set) var flStudio = FLStudioState()
+    var flStudioFeedback = FLStudioFeedback()
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
@@ -281,6 +284,7 @@ public final class HostCore {
     public func controlStates(overVPN: Bool = false, view: DynamicView = DynamicView(),
                               promptsShown: Int = 0) -> [String: ControlState] {
         var states = dynamicStates(view: view)
+        states.merge(appTabStates) { $1 }
         let readsNowPlaying = config.pages.contains { $0.controls.contains { $0.show == .mediaNowPlaying } }
         for control in config.pages.flatMap(\.controls) {
             var badge = control.enabled && needsPermission(control) ? Self.permissionBadge : nil
@@ -440,7 +444,7 @@ public final class HostCore {
     }
 
     /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`
-    /// keys, keyboard shortcuts sent to an app, open apps (apps page), apps on the audio page and `mac.topApps` bars.
+    /// keys, keyboard shortcuts sent to an app, app pages (7.3), open apps (apps page), apps on the audio page and `mac.topApps` bars.
     public var appsMissingIcons: Set<String> {
         var ids = Set<String>()
         for control in config.pages.flatMap(\.controls) {
@@ -449,6 +453,7 @@ public final class HostCore {
             if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
             if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }
+        ids.formUnion(config.pages.compactMap { $0.dynamic?.appBundleID })
         ids.formUnion(desktop.apps.compactMap(\.bundleID))
         ids.formUnion(audioKnown.values.compactMap(\.bundleID))
         return ids.filter { !icons.hasAppIcon($0) }
@@ -717,7 +722,7 @@ public final class HostConnection {
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
         let target = core.autoPageTarget
-        let first = core.layout().pages.first?.pageID
+        let first = core.layout().pages.homePageID
         let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
         if target != autoShown {
             // A start or an end waits until the connection is quiet; nothing is dropped.
@@ -737,6 +742,14 @@ public final class HostConnection {
             pageBeforeAuto = nil
             guard shown == ruled, let before else { return [] }
             return showPage(.go(pageID: idleExpired ? (first ?? before) : before))
+        }
+        // The App tab follows the app in front, and an app's page stays while its app is in front.
+        if target == nil, quiet, let app = core.appTabPageID {
+            let shown = shownPageID
+            if shown == app { return [] }
+            if core.config.pages.contains(where: { $0.pageID == shown && $0.dynamic?.appBundleID != nil }) {
+                return showPage(.go(pageID: app))
+            }
         }
         if target == nil, idleExpired, quiet, let first, shownPageID != first {
             return showPage(.go(pageID: first))
@@ -792,21 +805,40 @@ public final class HostConnection {
     /// 9.3). Sends one `state.patch` with the fields that differ from what the remote has.
     public func statesChanged() -> [HostOutput] {
         guard isAuthenticated else { return [] }
-        let now = core.controlStates(overVPN: overVPN, view: view, promptsShown: shownPrompts.count)
+        let now = core.controlStates(overVPN: overVPN, view: shownView, promptsShown: shownPrompts.count)
         // Same label means the same target for the user, so this follows even without a patch.
         sentReplyTarget = core.claudeChannels.target?.id
+        // The chat follows the target and the device marks (protocol.md 7.9).
+        return patch(now) + chatChanged()
+    }
+
+    /// FL Studio's mixer changed, about 20 times a second while it plays: only its own controls, and
+    /// only to a connection that shows them. Others catch up with `statesChanged` or `showPage`.
+    public func flStudioChanged() -> [HostOutput] {
+        guard isAuthenticated, shownView.showsLevels else { return [] }
+        return patch(core.flStudioStates(view: shownView))
+    }
+
+    /// One `state.patch` with the fields of `now` that differ from what the remote has.
+    private func patch(_ now: [String: ControlState]) -> [HostOutput] {
         var changes: [String: ControlStatePatch] = [:]
         for (id, state) in now {
             let old = sentStates[id] ?? ControlState()
             let patch = ControlStatePatch(diff: old, state)
             if patch != ControlStatePatch() { changes[id] = patch }
         }
-        // The chat follows the target and the device marks (protocol.md 7.9).
-        guard !changes.isEmpty else { return chatChanged() }
+        guard !changes.isEmpty else { return [] }
         revision += 1
         for (id, state) in now { sentStates[id] = state }
         return [send(.statePatch(StatePatchBody(epoch: core.epoch, revision: revision, changes: changes)))]
-            + chatChanged()
+    }
+
+    /// `view`, and whether the FL Studio Mixer is on screen.
+    private var shownView: DynamicView {
+        var v = view
+        let shown = shownPageID
+        v.showsLevels = core.config.pages.contains { $0.dynamic == .flStudio && $0.pageID == shown }
+        return v
     }
 
     /// The device was removed on the Mac (security.md 4.4).
@@ -1029,7 +1061,7 @@ public final class HostConnection {
     public var shownPageID: String {
         let pages = core.layout().pages
         if let id = currentPageID, pages.contains(where: { $0.pageID == id }) { return id }
-        return pages.first?.pageID ?? ""
+        return pages.homePageID ?? ""
     }
 
     /// Swipe or page dot on the iPad (protocol.md 7.3, security.md K1): a request the host may
@@ -1050,12 +1082,14 @@ public final class HostConnection {
         }
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
         let visible = core.layout().pages.filter { $0.hidden != true }.map(\.pageID)
+        // A swipe walks the tabs; the overview may also ask for an app's page without one now.
+        let tabs = core.tabPageIDs(current: shownPageID)
         // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Back" (7.5).
-        guard let i = visible.firstIndex(of: shownPageID) else { return [] }
+        guard let i = tabs.firstIndex(of: shownPageID) else { return [] }
         let destination: String?
         if let direction = body.direction {
             let j = direction == .next ? i + 1 : i - 1
-            destination = visible.indices.contains(j) ? visible[j] : nil
+            destination = tabs.indices.contains(j) ? tabs[j] : nil
         } else {
             destination = body.pageID.flatMap { visible.contains($0) ? $0 : nil }
         }
@@ -1069,9 +1103,9 @@ public final class HostConnection {
     private func showPage(_ target: PageTarget) -> [HostOutput] {
         // `next`/`previous` walk the configured pages; `go` and `back` may also reach a hidden
         // menu page (protocol.md 7.5).
-        let reachable = core.layout().pages.map(\.pageID)
         // A page left out of the layout (the audio page without Mixr) is skipped.
-        let pages = core.config.pages.map(\.pageID).filter(reachable.contains)
+        let pages = core.tabPageIDs(current: shownPageID)
+        let reachable = core.layout().pages.map(\.pageID)
         let current = shownPageID
         var destination: String?
         switch target {
@@ -1096,7 +1130,8 @@ public final class HostConnection {
         }
         currentPageID = destination
         revision += 1
-        return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))]
+        // The mixer's state as it is now; it is not sent while another page is shown.
+        return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))] + flStudioChanged()
     }
 
     // MARK: Dynamic pages (protocol.md 7.5, security.md 5.1)
@@ -1125,6 +1160,19 @@ public final class HostConnection {
                          : core.audioSlots.groupCount(perGroup: per))
             if kind == .apps { view.appsGroup %= count } else { view.audioGroup %= count }
             return statesChanged()
+        case .flStudioGroup(let group):
+            view.flStudioGroup = group
+            return flStudioChanged()
+        case .flStudioSwitch(let flag, let track):
+            return [.runDynamic(.output(core.toggleFLStudio(flag, track, now: lastTouch)), inputID: id)]
+        case .flStudioSelect(let track):
+            return [.runDynamic(.output(core.selectFLStudioTrack(track, now: lastTouch)), inputID: id)]
+        case .flStudioTransport(let key):
+            return [.runDynamic(.output(core.flStudioTransportMessage(key)), inputID: id)]
+        case .flStudioParameter(let parameter, let track):
+            return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
+        case .flStudioVolume:
+            return []
         case .back:
             return showPage(.back)
         case .app(let action, let thenBack):
@@ -1138,8 +1186,24 @@ public final class HostConnection {
     /// at `begin`; if the slot now holds another app, the rest of the drag is ignored (7.5).
     private func dynamicValue(_ slot: DynamicSlot, _ body: InputBody, id: Int?, finishing: Bool) -> [HostOutput] {
         let control = core.dynamicControl(slot, view: view)
-        guard control.isRunnable, case .mixr(let action, let binding, _) = control.behavior,
-              action.acceptsValue else {
+        let binding: String, run: () -> DynamicRun
+        switch control.behavior {
+        case .mixr(let action, let id, _) where control.isRunnable && action.acceptsValue:
+            binding = id
+            run = { .mixr(action, body.event) }
+        case .flStudioVolume(let track) where control.isRunnable:
+            binding = "flStudio.\(track)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setFLStudioVolume(track, value, now: self.lastTouch))
+            }
+        case .flStudioParameter(let parameter, let track) where control.isRunnable:
+            binding = "flStudio.\(track).\(parameter)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setFLStudio(parameter, track, value, now: self.lastTouch))
+            }
+        default:
             if case .fader = body.event { dragBinding[body.controlID] = nil }
             return finishing ? [] : [send(.error(ErrorBody(code: .actionFailed)), re: id)]
         }
@@ -1156,7 +1220,7 @@ public final class HostConnection {
         default:
             break
         }
-        return [.runDynamic(.mixr(action, body.event), inputID: id)]
+        return [.runDynamic(run(), inputID: id)]
     }
 
     /// One answer per hash: `icon.data`, or `unknown_icon`, or `rate_limited` once this
@@ -1395,7 +1459,7 @@ public final class HostConnection {
 
     /// A full `snapshot` restarts the stream counter at 1 (protocol.md 7.2).
     private func sendSnapshot() -> HostOutput {
-        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: view,
+        let snapshot = core.snapshot(currentPageID: currentPageID, overVPN: overVPN, view: shownView,
                                      promptsShown: shownPrompts.count)
         sentStates = snapshot.states
         sentReplyTarget = core.claudeChannels.target?.id

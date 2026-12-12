@@ -8,6 +8,17 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     case apps
     /// Apps playing audio (Mixr): volume, mute, output device, play/pause where supported.
     case audio
+    /// FL Studio's mixer (FLStudioMixer.swift): Master and eight tracks at a time.
+    case flStudio
+
+    /// Pressing a slot opens a menu page.
+    public var hasMenu: Bool { self != .flStudio }
+
+    /// The Mac app the page is for: shown in the "App" tab (protocol.md 7.3), not as its own.
+    public var appBundleID: String? { self == .flStudio ? FLStudioMixer.bundleID : nil }
+
+    /// That app's name: VoiceOver reads it on the tab, which shows only the icon.
+    public var appName: String? { self == .flStudio ? "FL Studio" : nil }
 }
 
 // MARK: - Mac state DeckHost reports
@@ -107,6 +118,8 @@ public enum DynamicRun: Equatable, Sendable {
     case app(HostAppAction)
     /// A Mixr action with Mixr's own app ID or device UID, and the validated input.
     case mixr(Action, InputEvent)
+    /// MIDI for FL Studio's script (security.md 5.13); may be empty when the value did not change.
+    case output([OutputMessage])
 }
 
 // MARK: - Slots
@@ -159,6 +172,9 @@ public enum DynamicSlot: Hashable, Sendable {
     case appMenuTitle, appMenuFront, appMenuQuit, appMenuDisplay(Int), appMenuBack
     case audioVolume(Int), audioMute(Int), audioMenu(Int), audioMaster, audioMore
     case audioMenuTitle, audioMenuPlayPause, audioMenuMute, audioMenuDevice(Int), audioMenuBack
+    case flStudioMaster, flStudioMasterSwitch(FLStudioSwitch), flStudioVolume(Int)
+    case flStudioSwitch(FLStudioSwitch, Int), flStudioGroup(Int), flStudioTransport(FLStudioTransport)
+    case flStudioMasterSelect, flStudioSelect(Int), flStudioSelected, flStudioDetail(FLStudioDetailSlot)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -180,6 +196,16 @@ public enum DynamicSlot: Hashable, Sendable {
         case .audioMenuMute: return "\(p)audioMenu.mute"
         case .audioMenuDevice(let i): return "\(p)audioMenu.device.\(i)"
         case .audioMenuBack: return "\(p)audioMenu.back"
+        case .flStudioMaster: return "\(p)flStudio.master"
+        case .flStudioMasterSwitch(let f): return "\(p)flStudio.master.\(f)"
+        case .flStudioMasterSelect: return "\(p)flStudio.master.select"
+        case .flStudioSelect(let i): return "\(p)flStudio.\(i).select"
+        case .flStudioSelected: return "\(p)flStudio.selected"
+        case .flStudioDetail(let d): return "\(p)flStudio.detail.\(d.id)"
+        case .flStudioVolume(let i): return "\(p)flStudio.\(i).volume"
+        case .flStudioSwitch(let f, let i): return "\(p)flStudio.\(i).\(f)"
+        case .flStudioTransport(let k): return "\(p)flStudio.transport.\(k)"
+        case .flStudioGroup(let i): return "\(p)flStudio.group.\(i)"
         }
     }
 }
@@ -237,6 +263,31 @@ public enum DynamicLayout {
             return [key(.audioMenuTitle, cell: 0), key(.audioMenuPlayPause, cell: 1), key(.audioMenuMute, cell: 2)]
                 + (0..<deviceSlots(grid)).map { key(.audioMenuDevice($0), cell: cols + $0) }
                 + [key(.audioMenuBack, cell: last)]
+        case (.flStudio, false):
+            // Remotes draw this page as a mixer, not from these cells: more strips than columns.
+            let strips = cols - 1
+            let bottom = last - strips
+            // Master has no solo: there is nothing else to silence.
+            var slots = [fader(.flStudioMaster, col: cols - 1, rows: grid.rows - 1),
+                         key(.flStudioMasterSwitch(.mute), cell: last), key(.flStudioMasterSwitch(.arm), cell: last),
+                         key(.flStudioMasterSelect, cell: last), key(.flStudioSelected, cell: last)]
+            // One by one: as a single expression older compilers give up on it.
+            for i in 0..<FLStudioMixer.perGroup {
+                slots.append(fader(.flStudioVolume(i), col: i % strips, rows: grid.rows - 1))
+                for s in FLStudioSwitch.allCases {
+                    slots.append(key(.flStudioSwitch(s, i), cell: bottom + i % strips))
+                }
+                slots.append(key(.flStudioSelect(i), cell: bottom + i % strips))
+            }
+            for t in FLStudioTransport.allCases { slots.append(key(.flStudioTransport(t), cell: t.rawValue % cols)) }
+            for g in 0..<FLStudioMixer.groups { slots.append(key(.flStudioGroup(g), cell: g % cols)) }
+            for d in FLStudioDetailSlot.all {
+                slots.append(d.isKey ? key(.flStudioDetail(d), cell: last)
+                    : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
+            }
+            return slots
+        case (.flStudio, true):
+            return []
         }
     }
 

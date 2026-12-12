@@ -141,12 +141,16 @@ struct PageThumbnail: View {
                 let shown = page.controls.filter {
                     view.states[$0.controlID]?.hidden != true && !behind.contains($0.controlID)
                 }
-                ForEach(shown, id: \.controlID) { c in
-                    shape(c, state: view.states[c.controlID], cell: min(cellW, cellH))
-                        .frame(width: cellW * CGFloat(c.colSpan) + spacing * CGFloat(c.colSpan - 1),
-                               height: cellH * CGFloat(c.rowSpan) + spacing * CGFloat(c.rowSpan - 1))
-                        .offset(x: pad + CGFloat(c.col) * (cellW + spacing),
-                                y: pad + CGFloat(c.row) * (cellH + spacing))
+                if FLMixerView.isMixer(page) {
+                    FLMixerThumbnail().padding(pad)
+                } else {
+                    ForEach(shown, id: \.controlID) { c in
+                        shape(c, state: view.states[c.controlID], cell: min(cellW, cellH))
+                            .frame(width: cellW * CGFloat(c.colSpan) + spacing * CGFloat(c.colSpan - 1),
+                                   height: cellH * CGFloat(c.rowSpan) + spacing * CGFloat(c.rowSpan - 1))
+                            .offset(x: pad + CGFloat(c.col) * (cellW + spacing),
+                                    y: pad + CGFloat(c.row) * (cellH + spacing))
+                    }
                 }
             }
         }

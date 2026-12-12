@@ -106,6 +106,12 @@ final class HostServer {
             if !messages.isEmpty { self.broadcastStates() }
             return ok
         }
+        runner.sendMessages = { [weak self] messages in
+            guard let self else { return false }
+            let ok = self.outputs.send(messages)
+            self.broadcastFLStudio()
+            return ok
+        }
         runner.releaseOutput = { [weak self] controlID in
             guard let self else { return }
             // Another iPad still holds the same key: its note keeps sounding until its own
@@ -134,7 +140,11 @@ final class HostServer {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            self?.core.frontmostBundleID = app?.bundleIdentifier
+            guard let self else { return }
+            let page = self.core.appTabPageID
+            self.core.frontmostBundleID = app?.bundleIdentifier
+            // The App tab (protocol.md 7.3).
+            if self.core.appTabPageID != page { self.broadcastStates() }
         }
         // Mixr state drives Mixr controls; remotes get a `state.patch` (protocol.md 9.3).
         mixr.onChange = { [weak self] in
@@ -148,6 +158,22 @@ final class HostServer {
         }
         updateMixrInstalled()
         mixr.start()
+        // DAWs list the "deckOS" source before the first key is pressed (security.md 5.13).
+        outputs.onReceive = { [weak self] words in
+            guard let self, self.core.receiveFLStudio(words, now: Self.now) else { return }
+            // One update of the script is several MIDI messages: they become one patch. Any app on this
+            // Mac can write here, so the rate is kept here too (protocol.md 7.5: 20 a second).
+            guard !self.flStudioPending else { return }
+            self.flStudioPending = true
+            let wait = max(0.008, self.flStudioSentAt + 0.045 - Self.now)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self else { return }
+                self.flStudioPending = false
+                self.flStudioSentAt = Self.now
+                self.broadcastFLStudio()
+            }
+        }
+        openMIDI(core.config)
         // OBS state drives `obs.*` keys: `active`, badge (security.md 5.12).
         obs.onChange = { [weak self] in
             guard let self else { return }
@@ -473,6 +499,7 @@ final class HostServer {
         // Notes of removed controls end; UDP flows to addresses no longer used close.
         _ = outputs.send(core.pruneOutputs())
         outputs.keepOSC(targets: Self.oscTargets(config))
+        openMIDI(config)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)
@@ -509,6 +536,12 @@ final class HostServer {
         guard installed != core.mixrInstalled else { return }
         core.mixrInstalled = installed
         broadcastChange(previous: core.config)
+    }
+
+    /// The MIDI ports the config needs (security.md 5.13).
+    private func openMIDI(_ config: HostConfig) {
+        if config.usesMIDI { outputs.openMIDI() }
+        if config.hasFLStudioPage { outputs.openFeedback() } else { outputs.closeFeedback() }
     }
 
     /// `host|port` of every `osc.send` key in the config.
@@ -697,6 +730,17 @@ final class HostServer {
     private func broadcastStates() {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.statesChanged() ?? [])
+        }
+    }
+
+    /// A broadcast of FL Studio's mixer is on its way.
+    private var flStudioPending = false
+    private var flStudioSentAt: Double = 0
+
+    /// FL Studio's mixer moved (protocol.md 7.5): only to iPads that show it.
+    private func broadcastFLStudio() {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.flStudioChanged() ?? [])
         }
     }
 
@@ -922,6 +966,7 @@ final class HostServer {
                 driver.cancel()
             }
         }
+        if core.expireFLStudio(now: now) { broadcastFLStudio() }
         if core.expirePairing(now: now) {
             onEvent(.pairingClosed)
             updateListening()

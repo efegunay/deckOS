@@ -444,6 +444,18 @@ private struct IntegrationsSettings: View {
             } header: {
                 Text("OBS")
             }
+            // security.md 5.13: the script that moves FL Studio's mixer from the FL Mixer page.
+            Section {
+                LabeledContent {
+                    Button("Install Script") { controller.installFLStudioScript() }
+                } label: {
+                    Text("Mixer Script")
+                    Text(controller.flStudioNote
+                        ?? "For the FL Studio Mixer page (Edit Pages \u{2192} ready-made pages)")
+                }
+            } header: {
+                Text("FL Studio")
+            }
             // security.md 5.11: local scripts only, token in push-auth.
             Section {
                 LabeledContent {
