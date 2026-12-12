@@ -1,0 +1,159 @@
+import DeckCore
+import SwiftUI
+
+/// The "Write…" sheet of a `claude.compose` key (protocol.md 7.8, security.md 5.16 "Typed
+/// text"), styled like Claude Code in a terminal: black, monospaced, a framed "> " input. The
+/// target is the one the key shows; the text goes only after Face ID or the passcode.
+struct ComposeSheet: View {
+    @ObservedObject var controller: RemoteController
+    @FocusState private var focused: Bool
+
+    private static let accent = Color(red: 0.85, green: 0.47, blue: 0.34)
+    private static let dim = Color(white: 0.48)
+
+    private var state: ControlState? {
+        controller.composeControlID.flatMap { controller.view?.states[$0] }
+    }
+
+    private var counts: (scalars: Int, lines: Int) {
+        let scalars = controller.composeDraft.unicodeScalars
+        return (scalars.count, scalars.filter { $0 == "\n" }.count + 1)
+    }
+
+    private var canSend: Bool {
+        controller.connected && !controller.composeStatus.busy && state?.enabled == true
+            && ClaudeReplyText.isValid(controller.composeDraft)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider().overlay(Color(white: 0.16))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    statusLine
+                    // Chips press the fixed reply keys; their text stays on the Mac.
+                    if let chips = state?.compose, !chips.isEmpty { chipRow(chips) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            input
+        }
+        .background(Color(white: 0.05).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+        .onAppear { focused = true }
+    }
+
+    private var header: some View {
+        HStack {
+            Button("Close") { controller.closeCompose() }
+            Spacer()
+            VStack(spacing: 3) {
+                Text("Claude").font(.headline).foregroundStyle(.white)
+                Text(target)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Self.accent)
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                    .background(Capsule().fill(Self.accent.opacity(0.15)))
+            }
+            Spacer()
+            // Balances "Close" so the title stays centred.
+            Button("Close") {}.hidden()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    /// The key's subtitle: `→ deckOS`, or why nothing can go (`No open session`).
+    private var target: String {
+        (state?.subtitle ?? "").components(separatedBy: "\n").first ?? ""
+    }
+
+    @ViewBuilder private var statusLine: some View {
+        switch controller.composeStatus {
+        case .editing:
+            Text(controller.connected ? "Type or dictate. Claude reads it as your next message."
+                 : "Not connected to the Mac.")
+                .foregroundStyle(Self.dim)
+        case .checking:
+            Text("Confirm with Face ID or your passcode…").foregroundStyle(Self.dim)
+        case .sending:
+            HStack(spacing: 8) {
+                Text("✻").foregroundStyle(Self.accent)
+                Text("Sending… if the Mac asks, confirm there.").foregroundStyle(Self.accent)
+            }
+        case .sent(let text):
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark").foregroundStyle(.green)
+                Text(text).foregroundStyle(.white)
+            }
+        case .failed(let text):
+            Text(text).foregroundStyle(.red)
+        }
+    }
+
+    private func chipRow(_ ids: [String]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ids, id: \.self) { id in
+                    let chip = controller.view?.states[id]
+                    Button {
+                        controller.press(id, .down)
+                        controller.press(id, .up)
+                    } label: {
+                        Text(chip?.title ?? id)
+                            .font(.subheadline)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Capsule().fill(Color(white: 0.12)))
+                            .overlay(Capsule().stroke(Color(white: 0.22)))
+                    }
+                    .foregroundStyle(Color(white: 0.85))
+                    .disabled(!controller.connected || chip?.enabled != true)
+                }
+            }
+        }
+    }
+
+    private var input: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(">").foregroundStyle(Self.dim).padding(.top, 8)
+                TextField("", text: $controller.composeDraft, axis: .vertical)
+                    .lineLimit(1 ... 6)
+                    .focused($focused)
+                    .foregroundStyle(.white)
+                    .tint(Self.accent)
+                    .padding(.vertical, 8)
+                    .disabled(controller.composeStatus.busy)
+                    // Typing again after a result clears it.
+                    .onChange(of: controller.composeDraft) { _, _ in controller.composeEdited() }
+                Button {
+                    controller.sendCompose()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(canSend ? Self.accent : Color(white: 0.3)))
+                }
+                .disabled(!canSend)
+                .padding(.top, 2)
+            }
+            .font(.system(.body, design: .monospaced))
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.35)))
+            HStack {
+                Text("If Claude is busy, it reads this when the turn ends · Face ID")
+                Spacer()
+                Text("\(counts.scalars) / \(ClaudeReplyText.maxScalars)")
+                    .foregroundStyle(counts.scalars > ClaudeReplyText.maxScalars
+                                     || counts.lines > ClaudeReplyText.maxLines ? .red : Self.dim)
+            }
+            .font(.caption2)
+            .foregroundStyle(Self.dim)
+            .padding(.horizontal, 4)
+        }
+        .padding(16)
+    }
+}

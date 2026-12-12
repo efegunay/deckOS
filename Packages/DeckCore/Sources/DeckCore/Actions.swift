@@ -35,6 +35,9 @@ public enum Action: Equatable, Sendable {
     case claudeReply(text: String)
     /// Moves the Claude reply target to the next session (security.md 5.16).
     case claudeTarget
+    /// Opens the "Write…" sheet on the remote: text typed there goes to the target session
+    /// (security.md 5.16 "Typed text"). The key itself carries no text.
+    case claudeCompose
     /// OBS Studio through obs-websocket on 127.0.0.1 (security.md 5.12).
     case obs(OBSAction)
     /// MIDI out through the "deckOS" virtual source (security.md 5.13).
@@ -63,6 +66,7 @@ public enum Action: Equatable, Sendable {
         case appleScript = "script.applescript"
         case claudeReply = "claude.reply"
         case claudeTarget = "claude.target"
+        case claudeCompose = "claude.compose"
         case obsScene = "obs.scene"
         case obsRecord = "obs.record"
         case obsRecordPause = "obs.recordPause"
@@ -97,6 +101,7 @@ public enum Action: Equatable, Sendable {
         case .appleScript: return .appleScript
         case .claudeReply: return .claudeReply
         case .claudeTarget: return .claudeTarget
+        case .claudeCompose: return .claudeCompose
         case .obs(let a):
             switch a {
             case .scene: return .obsScene
@@ -113,9 +118,9 @@ public enum Action: Equatable, Sendable {
         }
     }
 
-    /// `claude.reply` and `claude.target`: need `settings.claudeReplies`, a device marked on the
-    /// Mac and the local network (security.md 5.16).
-    public var isClaudeChannel: Bool { kind == .claudeReply || kind == .claudeTarget }
+    /// `claude.reply`, `claude.target` and `claude.compose`: need `settings.claudeReplies`, a
+    /// device marked on the Mac and the local network (security.md 5.16).
+    public var isClaudeChannel: Bool { kind == .claudeReply || kind == .claudeTarget || kind == .claudeCompose }
 
     /// Shell and AppleScript: off unless the user enables scripts (K4), off by default over
     /// VPN (security.md 9), and disabled when imported.
@@ -139,7 +144,7 @@ public enum Action: Equatable, Sendable {
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
              .mixrOutputMute, .mixrInputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
              .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend,
-             .claudeReply, .claudeTarget:
+             .claudeReply, .claudeTarget, .claudeCompose:
             return true
         // Held: the note sounds, or the microphone is open, until `up`/`cancel`.
         case .midiNote, .mixrInputTalk:
@@ -373,6 +378,7 @@ extension Action: Codable {
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
         case .claudeReply: self = .claudeReply(text: try c.decode(String.self, forKey: .text))
         case .claudeTarget: self = .claudeTarget
+        case .claudeCompose: self = .claudeCompose
         case .obsScene: self = .obs(.scene(try c.decode(String.self, forKey: .scene)))
         case .obsRecord: self = .obs(.record)
         case .obsRecordPause: self = .obs(.recordPause)
@@ -457,7 +463,7 @@ extension Action: Codable {
             if o.max != 1 { try c.encode(o.max, forKey: .max) }
             try c.encodeIfPresent(o.step, forKey: .step)
             if o.toggle { try c.encode(true, forKey: .toggle) }
-        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs, .claudeTarget: break
+        case .systemMute, .mixrOutputMute, .mixrInputMute, .mixrInputTalk, .obs, .claudeTarget, .claudeCompose: break
         }
     }
 }

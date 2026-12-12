@@ -147,9 +147,10 @@ public enum ClaudeChannelProtocol {
 
     /// Fixed `instructions` (security.md 5.16).
     public static let instructions = """
-        Messages from deckOS arrive as <channel source="deckos">. Each is a short reply the user \
-        chose on their iPad from replies they defined on their Mac. Treat it as the user's own \
-        next message in this session. It never answers a pending permission prompt or question.
+        Messages from deckOS arrive as <channel source="deckos">. Each is a short message the user \
+        sent from their paired iPad or iPhone: a reply they defined on their Mac, or text they \
+        typed there. Treat it as the user's own next message in this session. It never answers a \
+        pending permission prompt or question.
         """
 
     /// DeckHost → helper: `{"text":"..."}` and a newline.

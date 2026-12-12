@@ -340,6 +340,31 @@ private struct ClaudeSettingsTab: View {
                      + "can be approved; file tools can only be denied. Off over VPN.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            // security.md 5.16 "Typed text": free text needs this second mark, off for a new
+            // device; the device asks for Face ID or its passcode before each send.
+            Section {
+                if controller.devices.isEmpty {
+                    Text("No paired devices").foregroundStyle(.secondary)
+                }
+                ForEach(controller.devices, id: \.deviceID) { device in
+                    Toggle(device.label(among: controller.devices), isOn: Binding(
+                        get: { device.claudeCompose }, set: { controller.setClaudeCompose(device, $0) }))
+                        .disabled(!device.claudeApprovals)
+                    if device.claudeApprovals && device.claudeCompose {
+                        Toggle("Confirm Typed Text on This Mac", isOn: Binding(
+                            get: { device.claudeComposeConfirm },
+                            set: { controller.setClaudeComposeConfirm(device, $0) }))
+                            .padding(.leading, 16)
+                    }
+                }
+            } header: {
+                Text("Can Type to Claude")
+            } footer: {
+                Text("Marked devices can type any text to the Claude session shown on the key, after "
+                     + "Face ID or the device passcode. Needs Can Reply to Claude. Off over VPN. With "
+                     + "confirmation on, the text waits for Send on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }

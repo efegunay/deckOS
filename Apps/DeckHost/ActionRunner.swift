@@ -15,7 +15,7 @@ final class ActionRunner {
                                                                .system, .mediaKey,
                                                                // Sent by HostServer to a channel helper,
                                                                // never run here (security.md 5.16).
-                                                               .claudeReply, .claudeTarget])
+                                                               .claudeReply, .claudeTarget, .claudeCompose])
         .union(HostCore.mixrActions)
         .union(HostCore.obsActions)
         .union(HostCore.outputActions)
@@ -458,18 +458,27 @@ final class ConfirmPrompt: NSObject {
     private var done: ((Bool) -> Void)?
 
     static func ask(title: String, completion: @escaping (Bool) -> Void) {
-        let prompt = ConfirmPrompt()
-        open.append(prompt)
-        prompt.show(title: title, completion: completion)
+        ask(title: "Run “\(title)”?", message: nil, confirmTitle: "Run", completion: completion)
     }
 
-    private func show(title: String, completion: @escaping (Bool) -> Void) {
+    /// - Parameters:
+    ///   - message: shown above the 30 s note, e.g. the typed text to Claude (security.md 5.16).
+    static func ask(title: String, message: String?, confirmTitle: String,
+                    completion: @escaping (Bool) -> Void) {
+        let prompt = ConfirmPrompt()
+        open.append(prompt)
+        prompt.show(title: title, message: message, confirmTitle: confirmTitle, completion: completion)
+    }
+
+    private func show(title: String, message: String?, confirmTitle: String,
+                      completion: @escaping (Bool) -> Void) {
         done = completion
-        alert.messageText = "Run “\(title)”?"
-        alert.informativeText = "Requested from the iPad. Canceled if not confirmed within 30 seconds."
+        alert.messageText = title
+        let note = "Requested from a paired device. Canceled if not confirmed within 30 seconds."
+        alert.informativeText = message.map { "\($0)\n\n\(note)" } ?? note
         alert.alertStyle = .warning
         let cancel = alert.addButton(withTitle: "Cancel")
-        let run = alert.addButton(withTitle: "Run")
+        let run = alert.addButton(withTitle: confirmTitle)
         cancel.target = self
         cancel.action = #selector(reject)
         run.target = self

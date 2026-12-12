@@ -200,6 +200,8 @@ struct KeyInspector: View {
                 ForEach(SystemAction.allCases, id: \.self) { Text(SystemName.title($0)).tag($0) }
             }
             .labelsHidden()
+        case .claudeWrite:
+            note("Opens a sheet on the device to type to Claude. Needs Can Type to Claude in Settings.")
         case .none, .other:
             EmptyView()
         }
@@ -246,7 +248,7 @@ struct KeyInspector: View {
 
 /// The kinds of action the editor offers; `other` stands for one set in the file only.
 enum ActionChoice: Hashable, CaseIterable {
-    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, other
+    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeWrite, other
 
     init(_ action: Action?) {
         switch action {
@@ -259,6 +261,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case let a? where MixrChoice(a) != nil: self = .mixr
         case .page?: self = .page
         case .system?: self = .system
+        case .claudeCompose?: self = .claudeWrite
         default: self = .other
         }
     }
@@ -274,6 +277,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return "Mixr Audio"
         case .page: return "Go to Page"
         case .system: return "System"
+        case .claudeWrite: return "Write to Claude"
         case .other: return "Set in config.json"
         }
     }
@@ -285,6 +289,8 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return .mixrOutputMute
         case .page: return .page(.next)
         case .system: return .system(.lockScreen)
+        // Opens the "Write…" sheet on the device; no text is stored (security.md 5.16).
+        case .claudeWrite: return .claudeCompose
         default: return nil
         }
     }

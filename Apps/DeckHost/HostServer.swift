@@ -522,6 +522,18 @@ final class HostServer {
         syncClaudePrompts()
     }
 
+    /// "Can Type to Claude" / "Confirm Typed Text on Mac" for one device (security.md 5.16
+    /// "Typed text"). Checked on each `claude.compose`, so nothing else needs to change now.
+    func setClaudeCompose(deviceID: String, _ on: Bool) {
+        core.setClaudeCompose(deviceID: deviceID, on)
+        persistDevices()
+    }
+
+    func setClaudeComposeConfirm(deviceID: String, _ on: Bool) {
+        core.setClaudeComposeConfirm(deviceID: deviceID, on)
+        persistDevices()
+    }
+
     private func syncClaudePrompts() {
         let now = Self.now
         for driver in Array(connections.values) {
@@ -765,7 +777,7 @@ final class HostServer {
             // Every device sees the same target (security.md 5.16).
             broadcastStates()
             onEvent(.claudePermissionsChanged)
-        case .send, .close, .runAction, .runInput, .runDynamic, .claudeReply,
+        case .send, .close, .runAction, .runInput, .runDynamic, .claudeReply, .claudeCompose,
              .releaseAction:
             break   // handled by the driver
         }
@@ -958,6 +970,30 @@ final class ConnectionDriver {
                     self.sendReply(channelID, text, controlID, inputID)
                 }
             
+            case .claudeCompose(let channelID, let text, let controlID, let messageID, let confirm):
+                guard confirm else {
+                    sendCompose(channelID, text, controlID, messageID)
+                    continue
+                }
+                // "Confirm Typed Text on Mac" (K8, security.md 5.16 "Typed text"): the full text
+                // is shown and goes only after "Send". A lost device mark, a changed key or a
+                // changed target in the meantime sends nothing.
+                let device = session?.deviceID.flatMap { core.registry.device(id: $0)?.name } ?? "A device"
+                ConfirmPrompt.ask(title: "Send this to Claude?",
+                                  message: "\(device) typed:\n\n\(text)",
+                                  confirmTitle: "Send") { [weak self] ok in
+                    guard let self, let session = self.session else { return }
+                    guard ok else {
+                        self.perform(session.composeResult(.failed(.cancelledOnMac), re: messageID))
+                        return
+                    }
+                    guard session.mayStillSendCompose(controlID: controlID, channelID: channelID) else {
+                        self.perform(session.composeResult(.failed(.targetChanged), re: messageID)
+                                     + session.statesChanged())
+                        return
+                    }
+                    self.sendCompose(channelID, text, controlID, messageID)
+                }
             case .releaseAction(let controlID):
                 runner.release(controlID: controlID)
             case .pairingPending, .pairingAbandoned, .authenticated, .promptAnswered, .claudeTargetChanged:
@@ -976,6 +1012,18 @@ final class ConnectionDriver {
             log.error("claude.reply failed: \(controlID, privacy: .public)")
             perform(session?.actionFailed(inputID: inputID) ?? [])
         }
+    }
+
+    /// Typed text: like `sendReply`, only "sent"/"failed" and the controlID are logged, never the
+    /// text (security.md 5.16 "Typed text", section 11). The remote always gets a result.
+    private func sendCompose(_ channelID: Int, _ text: String, _ controlID: String, _ messageID: Int?) {
+        let ok = sendClaudeReply(channelID, text)
+        if ok {
+            log.notice("claude.compose sent: \(controlID, privacy: .public)")
+        } else {
+            log.error("claude.compose failed: \(controlID, privacy: .public)")
+        }
+        perform(session?.composeResult(ok ? .sent : .failed(.notSent), re: messageID) ?? [])
     }
 
     /// Every host-side close is logged with the source address (security.md 11: limits, refusals).

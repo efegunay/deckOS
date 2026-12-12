@@ -116,6 +116,7 @@ targets:
         NSLocalNetworkUsageDescription: deckOS finds and connects to your Mac on the local network.
         NSBonjourServices: [_deckos._tcp]
         NSCameraUsageDescription: deckOS scans the pairing QR code shown on your Mac.
+        NSFaceIDUsageDescription: deckOS asks for Face ID before it sends text you typed to Claude on your Mac.
         # TestFlight (docs/release.md 5): deckOS uses only standard encryption (TLS-style session
         # with CryptoKit, Keychain), which is exempt; saying so skips the export question per build.
         ITSAppUsesNonExemptEncryption: false

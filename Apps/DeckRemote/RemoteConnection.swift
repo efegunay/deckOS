@@ -19,6 +19,8 @@ final class RemoteConnection {
         /// A Claude Code permission prompt for the card, or the end of one (protocol.md 7.7).
         case promptShow(PromptShowBody)
         case promptClear(PromptClearBody)
+        /// The Mac's answer to typed text (protocol.md 7.8).
+        case composeResult(ClaudeComposeResultBody)
         case disconnected
         /// Stop retrying; the user must act (re-pair, update an app).
         case failed(String)
@@ -134,6 +136,22 @@ final class RemoteConnection {
 
     /// The Mac accepts "stay on this page" (protocol.md 7.3 "Sabitleme").
     var supportsPagePin: Bool { session?.hostSupportsPagePin ?? false }
+
+    /// The Mac accepts typed text (`claudeCompose.v1`, protocol.md 7.8).
+    var supportsCompose: Bool { session?.hostSupportsCompose ?? false }
+
+    /// Typed text from the "Write…" sheet. False if nothing went out (not connected, another
+    /// one still waits, or the text breaks the rule); never queued (K7).
+    func compose(controlID: String, text: String) -> Bool {
+        let out = session?.compose(controlID: controlID, text: text) ?? []
+        perform(out)
+        return !out.isEmpty
+    }
+
+    /// The sheet gave up waiting; a late answer is ignored.
+    func abandonCompose() {
+        session?.abandonCompose()
+    }
 
     /// "Allow" or "Deny" on the card. Sent only on the live connection; never queued (K7).
     func answerPrompt(promptID: String, allow: Bool) {
@@ -301,6 +319,8 @@ final class RemoteConnection {
                 onEvent(.promptShow(body))
             case .promptClear(let body):
                 onEvent(.promptClear(body))
+            case .composeResult(let body):
+                onEvent(.composeResult(body))
             case .hostError(let e):
                 if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):
