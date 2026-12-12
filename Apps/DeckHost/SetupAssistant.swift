@@ -27,6 +27,9 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     func show(controller: HostController, step: SetupStep? = nil) {
         UserDefaults.standard.set(true, forKey: Self.shownKey)
         self.controller = controller
+        // From a Settings "Set Up…" button: that step alone, with Done instead of Continue, so
+        // the window does not walk on into pairing (Efe 2026-12-12: it showed the QR).
+        state.single = step != nil
         if let step { state.step = step }
         if window == nil {
             let view = SetupView(controller: controller, state: state) { [weak self] in self?.window?.close() }
@@ -78,6 +81,8 @@ enum SetupStep: Int, CaseIterable {
 /// Code check.
 final class SetupState: ObservableObject {
     @Published var step = SetupStep.welcome
+    /// Opened for one step only (`SetupWindow.show(step:)`).
+    @Published var single = false
     @Published var accessibility = false
     @Published var automation = AutomationState.unknown
     @Published var calendar = EKAuthorizationStatus.notDetermined
@@ -353,8 +358,10 @@ struct SetupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            stepBar.padding(.vertical, 12)
-            Divider()
+            if !state.single {
+                stepBar.padding(.vertical, 12)
+                Divider()
+            }
             Group {
                 switch state.step {
                 case .welcome: welcome
@@ -398,11 +405,13 @@ struct SetupView: View {
 
     private var buttons: some View {
         HStack {
-            if state.step != .welcome {
+            if state.step != .welcome, !state.single {
                 Button("Back") { move(-1) }
             }
             Spacer()
-            if state.step == .finish {
+            if state.single {
+                Button("Done") { close() }.keyboardShortcut(.defaultAction)
+            } else if state.step == .finish {
                 Button("Done") { finishSetup() }.keyboardShortcut(.defaultAction)
             } else {
                 Button(state.step == .welcome ? "Get Started" : "Continue") { move(1) }
@@ -411,8 +420,14 @@ struct SetupView: View {
         }
     }
 
+    /// Next or previous step. Pairing is passed over when a device is already paired; it stays
+    /// one click away in the step bar.
     private func move(_ by: Int) {
-        if let next = SetupStep(rawValue: state.step.rawValue + by) { state.step = next }
+        guard var next = SetupStep(rawValue: state.step.rawValue + by) else { return }
+        if next == .pair, !controller.devices.isEmpty, let over = SetupStep(rawValue: next.rawValue + by) {
+            next = over
+        }
+        state.step = next
     }
 
     private func finishSetup() {
@@ -588,7 +603,7 @@ struct SetupView: View {
             }
             SetupRow(symbol: "ipad", tint: .blue, title: "Paired devices",
                      detail: controller.devices.isEmpty ? "None yet. Use Pair Device… in the menu at any time."
-                         : controller.devices.map(\.name).joined(separator: ", "),
+                         : controller.devices.map { $0.label(among: controller.devices) }.joined(separator: ", "),
                      status: controller.devices.isEmpty ? .todo : .done) { EmptyView() }
         }
         .onAppear {

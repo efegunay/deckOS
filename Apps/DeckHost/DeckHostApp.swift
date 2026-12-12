@@ -748,7 +748,8 @@ struct HostPanel: View {
                 ForEach(Array(controller.devices.enumerated()), id: \.element.deviceID) { i, device in
                     if i > 0 { Divider().padding(.leading, 36) }
                     let connected = controller.connectedIDs.contains(device.deviceID)
-                    PanelRow(symbol: "ipad.and.iphone", tint: connected ? .blue : .gray, title: device.name,
+                    PanelRow(symbol: "ipad.and.iphone", tint: connected ? .blue : .gray,
+                             title: device.label(among: controller.devices),
                              subtitle: connected ? "Connected" : device.lastSeenText)
                 }
             }
