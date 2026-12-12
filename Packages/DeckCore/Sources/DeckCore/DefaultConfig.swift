@@ -224,12 +224,13 @@ let defaultConfigJSON = #"""
             "col": 0,
             "row": 0,
             "colSpan": 4,
-            "rowSpan": 3
+            "rowSpan": 2
           },
           "anaHalkalar": {
             "col": 0,
-            "row": 3,
-            "colSpan": 4
+            "row": 2,
+            "colSpan": 4,
+            "rowSpan": 2
           },
           "anaMuzik": {
             "col": 0,
