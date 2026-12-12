@@ -61,7 +61,7 @@ struct SessionDetailSheet: View {
                             Button {
                                 onWrite(channel)
                             } label: {
-                                Label("Write to Claude", systemImage: "text.cursor")
+                                Label("Write to Claude", systemImage: "square.and.pencil")
                             }
                         } footer: {
                             Text("Type or dictate a message to this session. It goes after Face ID.")
