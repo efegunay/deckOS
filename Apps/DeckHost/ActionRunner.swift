@@ -246,10 +246,10 @@ final class ActionRunner {
     /// Longest wait for the target app to come to the front (config.md "Keyboard shortcut").
     private static let shortcutAppTimeout: TimeInterval = 3
 
-    /// A shortcut with a target app: opens or activates the app (from the Mac's config, K2),
-    /// waits until it is frontmost, then posts the keys. If it is not frontmost in time the
-    /// keys are not sent, so they never reach another app (security.md 5). One at a time per
-    /// control (K8).
+    /// A shortcut with a target app (from the Mac's config, K2): if the app is not running it is
+    /// only opened, no keys; if it runs it is brought to the front and, once frontmost, gets the
+    /// keys. If it is not frontmost in time the keys are not sent, so they never reach another
+    /// app (security.md 5). One at a time per control (K8).
     private func sendShortcut(_ shortcut: KeyboardShortcut, to bundleID: String, controlID: String,
                               _ completion: @escaping (Bool) -> Void) {
         // Without Accessibility the keys cannot be posted; do not open the app for nothing.
@@ -265,6 +265,11 @@ final class ActionRunner {
             self?.running.end(controlID)
             completion(ok)
         }
+        // An app that is not running yet opens its own window at launch, so the press only opens
+        // it and sends no keys; otherwise a "new window" shortcut leaves two (config.md).
+        // Still launching counts as not running: it is about to show that window too.
+        let wasRunning = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .contains { $0.isFinishedLaunching }
         // Counted from the press, launch included (config.md: at most 3 s).
         let deadline = Date().addingTimeInterval(Self.shortcutAppTimeout)
         let configuration = NSWorkspace.OpenConfiguration()
@@ -272,6 +277,7 @@ final class ActionRunner {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
             DispatchQueue.main.async { [weak self] in
                 guard let self, let app, error == nil else { return finish(false) }
+                guard wasRunning else { return finish(true) }
                 _ = app.unhide()
                 self.postWhenFrontmost(shortcut, pid: app.processIdentifier, deadline: deadline, finish)
             }
