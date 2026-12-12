@@ -60,6 +60,7 @@ public enum PageTabs {
         var tabs: [PageTab] = []
         var shownGroups: Set<String> = []
         let groupIDs = Set(groups.map(\.id))
+        var usedIDs: Set<String> = []
         for page in visible {
             if let group = group(of: page.pageID) {
                 // The switch order is the group's, whatever the order in config.json.
@@ -71,9 +72,11 @@ public enum PageTabs {
                     continue
                 }
             }
-            // A page whose ID is a group's tab ID ("audioGroup") gets another tab ID, so tab IDs
-            // stay unique and the group still shows.
-            let id = groupIDs.contains(page.pageID) ? "page." + page.pageID : page.pageID
+            // A page whose ID is a group's tab ID ("audioGroup") or an ID already given gets
+            // "page." in front until it is unique, so tab IDs stay unique and the group still shows.
+            var id = page.pageID
+            while groupIDs.contains(id) || usedIDs.contains(id) { id = "page." + id }
+            usedIDs.insert(id)
             tabs.append(PageTab(id: id, title: page.title, pageIDs: [page.pageID]))
         }
         return tabs

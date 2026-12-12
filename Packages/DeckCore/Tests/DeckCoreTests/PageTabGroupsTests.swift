@@ -48,4 +48,13 @@ final class PageTabGroupsTests: XCTestCase {
         XCTAssertEqual(tabs[1].pageIDs, ["audio", "muzik"])
         XCTAssertEqual(Set(tabs.map(\.id)).count, tabs.count)
     }
+
+    func testRenamedTabIDsDoNotCollideWithOtherPages() {
+        func page(_ id: String) -> PageLayout { PageLayout(pageID: id, title: id, controls: []) }
+        for order in [["audioGroup", "page.audioGroup"], ["page.audioGroup", "audioGroup"]] {
+            let tabs = PageTabs.tabs(for: order.map(page) + [page("audio"), page("muzik")])
+            XCTAssertEqual(Set(tabs.map(\.id)).count, tabs.count, "\(order)")
+            XCTAssertEqual(tabs.count, 3)
+        }
+    }
 }
