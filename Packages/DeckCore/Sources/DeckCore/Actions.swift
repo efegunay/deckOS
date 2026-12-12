@@ -35,6 +35,9 @@ public enum Action: Equatable, Sendable {
     case claudeReply(text: String)
     /// Moves the Claude reply target to the next session (security.md 5.16).
     case claudeTarget
+    /// Opens a new Claude Code session with the deckOS channel in a folder set on the Mac
+    /// (security.md 5.18). `folder` nil: the home folder.
+    case claudeNewSession(folder: String?, terminal: ClaudeTerminal)
     /// OBS Studio through obs-websocket on 127.0.0.1 (security.md 5.12).
     case obs(OBSAction)
     /// MIDI out through the "deckOS" virtual source (security.md 5.13).
@@ -63,6 +66,7 @@ public enum Action: Equatable, Sendable {
         case appleScript = "script.applescript"
         case claudeReply = "claude.reply"
         case claudeTarget = "claude.target"
+        case claudeNewSession = "claude.newSession"
         case obsScene = "obs.scene"
         case obsRecord = "obs.record"
         case obsRecordPause = "obs.recordPause"
@@ -97,6 +101,7 @@ public enum Action: Equatable, Sendable {
         case .appleScript: return .appleScript
         case .claudeReply: return .claudeReply
         case .claudeTarget: return .claudeTarget
+        case .claudeNewSession: return .claudeNewSession
         case .obs(let a):
             switch a {
             case .scene: return .obsScene
@@ -116,6 +121,15 @@ public enum Action: Equatable, Sendable {
     /// `claude.reply` and `claude.target`: need `settings.claudeReplies`, a device marked on the
     /// Mac and the local network (security.md 5.16).
     public var isClaudeChannel: Bool { kind == .claudeReply || kind == .claudeTarget }
+
+    /// Actions that need the "Allow Replies to Claude" switch and a device marked "Can Reply to
+    /// Claude", and never run over VPN: the channel keys and a new session that loads the channel
+    /// (security.md 5.16, 5.18).
+    public var needsClaudeReplyDevice: Bool { isClaudeChannel || kind == .claudeNewSession }
+
+    /// Disabled in an imported configuration until turned on one by one on the Mac (K4): a reply
+    /// is an instruction to Claude, a new session starts Claude Code in a folder (5.16, 5.18).
+    public var isDisabledOnImport: Bool { isScript || kind == .claudeReply || kind == .claudeNewSession }
 
     /// Shell and AppleScript: off unless the user enables scripts (K4), off by default over
     /// VPN (security.md 9), and disabled when imported.
@@ -139,7 +153,7 @@ public enum Action: Equatable, Sendable {
              .systemMute, .mixrAppVolume, .mixrAppMute, .mixrAppOutput, .mixrOutputVolume,
              .mixrOutputMute, .mixrInputMute, .page, .system, .shell, .appleScript, .obsScene, .obsRecord, .obsRecordPause,
              .obsStream, .obsVirtualCam, .obsInputMute, .midiCC, .midiProgram, .oscSend,
-             .claudeReply, .claudeTarget:
+             .claudeReply, .claudeTarget, .claudeNewSession:
             return true
         // Held: the note sounds, or the microphone is open, until `up`/`cancel`.
         case .midiNote, .mixrInputTalk:
@@ -201,6 +215,8 @@ public enum Action: Equatable, Sendable {
             return Self.isValidStep(step)
         case .claudeReply(let text):
             return ClaudeReplyText.isValid(text)
+        case .claudeNewSession(let folder, _):
+            return folder.map(ClaudeNewSession.isValidFolder) ?? true
         case .obs(.scene(let name)), .obs(.inputMute(let name)):
             // Sent to OBS as a JSON string, never into a command (security.md 5.12).
             return OBSProtocol.isValidName(name)
@@ -326,7 +342,7 @@ extension Action: Codable {
     private enum CodingKeys: String, CodingKey {
         case type, bundleID, display, url, shortcut, name, key, step, appID, outputUID, pageID, back,
              direction, action, command, source, scene, input, channel, note, velocity, controller, value,
-             toggle, program, host, port, address, args, min, max, text
+             toggle, program, host, port, address, args, min, max, text, folder, terminal
     }
 
     public init(from decoder: Decoder) throws {
@@ -373,6 +389,10 @@ extension Action: Codable {
         case .appleScript: self = .appleScript(source: try c.decode(String.self, forKey: .source))
         case .claudeReply: self = .claudeReply(text: try c.decode(String.self, forKey: .text))
         case .claudeTarget: self = .claudeTarget
+        case .claudeNewSession:
+            self = .claudeNewSession(folder: try c.decodeIfPresent(String.self, forKey: .folder),
+                                     terminal: try c.decodeIfPresent(ClaudeTerminal.self, forKey: .terminal)
+                                         ?? .terminal)
         case .obsScene: self = .obs(.scene(try c.decode(String.self, forKey: .scene)))
         case .obsRecord: self = .obs(.record)
         case .obsRecordPause: self = .obs(.recordPause)
@@ -433,6 +453,10 @@ extension Action: Codable {
         case .shell(let command): try c.encode(command, forKey: .command)
         case .appleScript(let source): try c.encode(source, forKey: .source)
         case .claudeReply(let text): try c.encode(text, forKey: .text)
+        case .claudeNewSession(let folder, let terminal):
+            try c.encodeIfPresent(folder, forKey: .folder)
+            // Left out for the default, so a plain key stays `{ "type": "claude.newSession" }`.
+            if terminal != .terminal { try c.encode(terminal, forKey: .terminal) }
         case .obs(.scene(let name)): try c.encode(name, forKey: .scene)
         case .obs(.inputMute(let name)): try c.encode(name, forKey: .input)
         case .midi(.note(let ch, let note, let velocity)):

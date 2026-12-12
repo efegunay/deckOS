@@ -597,6 +597,21 @@ turn on the iPad under **Can Reply to Claude**. Add to a page in `config.json`,
    Uncheck the iPad: pressing gives an error. While connected over VPN: pressing gives an error.
 7. Quit DeckHost, open it after 10 s. Expected: the sessions reconnect within ~5 s.
 
+### 2.17a New Claude session from the iPad (security.md 5.18)
+
+With 2.17's setup (switch on, iPad marked). After the update the Claude page has a **New Session** key if the
+page was still the default; otherwise add one in the page editor (+, **New Claude Session**, **Choose…**).
+
+1. Press **New Session** (no folder: home). Expected: a new Terminal window in `~` runs `claude --dangerously-load-development-channels
+   server:deckos`; confirm the channel prompt on the Mac. Settings → Claude counts one more session and the reply keys show it.
+   No `new-session-*.command` stays in `~/Library/Application Support/deckOS/run/`.
+2. In the editor choose a project folder; the key says `in <folder>`. Press: the window opens in that folder. Type `/exit`:
+   a shell stays in the folder.
+3. Choose **iTerm** in the editor (if installed). Press: the session opens in iTerm. If iTerm does not run it, note it
+   (the key reports an error; Terminal is the default).
+4. Press twice within 5 s (or from two devices): only one window opens. Rename the folder in Finder and press: error, no window.
+5. Turn the switch off: the key says "Off on the Mac". Uncheck the iPad: pressing gives an error. Over VPN: error.
+
 ### 2.18 iPhone
 
 1. Install with `install-remote.sh --iphone` (1.3) and pair. Expected: the Mac lists the iPhone; the iPad

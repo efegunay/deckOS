@@ -287,15 +287,25 @@ let defaultConfigJSON = #"""
           "col": 0,
           "row": 2,
           "show": "claude.tokenRate",
-          "colSpan": 3
+          "colSpan": 2
         },
         {
           "controlID": "claudeMacDisi",
           "kind": "key",
-          "col": 3,
+          "col": 2,
           "row": 2,
           "show": "claude.offMac",
           "colSpan": 2
+        },
+        {
+          "controlID": "claudeYeni",
+          "kind": "key",
+          "col": 4,
+          "row": 2,
+          "title": "New Session",
+          "action": {
+            "type": "claude.newSession"
+          }
         }
       ],
       "layouts": {
@@ -314,7 +324,11 @@ let defaultConfigJSON = #"""
           "claudeToken": {
             "col": 0,
             "row": 3,
-            "colSpan": 3
+            "colSpan": 2
+          },
+          "claudeYeni": {
+            "col": 2,
+            "row": 3
           },
           "claudeMacDisi": {
             "col": 0,
@@ -338,8 +352,12 @@ let defaultConfigJSON = #"""
           "claudeMacDisi": {
             "col": 2,
             "row": 2,
-            "colSpan": 2,
-            "rowSpan": 2
+            "colSpan": 2
+          },
+          "claudeYeni": {
+            "col": 2,
+            "row": 3,
+            "colSpan": 2
           },
           "claudeOturumlar": {
             "col": 0,
@@ -590,6 +608,6 @@ let defaultConfigJSON = #"""
     "allowScripts": false,
     "allowVPN": false
   },
-  "layoutVersion": 2
+  "layoutVersion": 3
 }
 """#
