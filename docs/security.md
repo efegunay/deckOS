@@ -287,7 +287,7 @@ By action type:
 | OBS (scene, record, stream, virtual camera, input mute) | Only "pressed" | Section 5.12; scene/input name is on the Mac, `127.0.0.1` only |
 | MIDI note/CC, OSC message | Press or a 0...1 number | Section 5.13; the number is converted to 0-127 or to `f`, it does not enter text; the OSC target is a local address only |
 | HomeKit (on/off, brightness, scene) | Press or a 0...1 number | Section 5.14; through DeckHome, except locks/garage/security |
-| Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session, `settings.claudeReplies`, marked device, off over VPN, off on import; the sent text also appears in the chat view of devices that may see it (5.16) |
+| Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session (`claude.select` from a session's detail only picks a host-given id, 5.16 "From a session"), `settings.claudeReplies`, marked device, off over VPN, off on import; the sent text also appears in the chat view of devices that may see it (5.16) |
 
 ### 5.1 Dynamic pages (Phase 6)
 
@@ -1129,15 +1129,20 @@ in a Claude session's detail (the session list tile) opens the same sheet for th
 - **Only a host-given id:** a session row carries `TileRowInfo.channel`, the host's id of the
   session's channel helper, and only while that helper can be a target. DeckHost ties a session id
   to a helper only through the chat socket below (`SessionStart`, a prompt or an answer from a
-  process under that helper's Claude Code); hook data on 4318 is still never used to choose.
+  process under that helper's Claude Code); hook data on 4318 is still never used to choose. A
+  `SessionStart` that arrives before its helper connected is kept in memory for 60 s (at most 8,
+  only the peer's verified parent chain and the session id) and matched when a helper connects.
 - **`claude.select`:** the host makes that helper the target only if it is still a candidate and the
   connection may type from a session (both device marks, `settings.claudeReplies`, not over VPN,
   `claudeSession.v1`); anything else gets `action_failed` and changes nothing. Like the
   `claude.target` key, the target is the same for every device, and every key and chat follows it.
 - **`claude.compose` without `controlID`:** the same checks as typed text from a key, the key check
   replaced by `claudeSession.v1`; Face ID, the device's "Confirm Typed Text on This Mac", "It goes
-  to the target you see", the text rule and the 3 s rate are unchanged. The log names "session
-  detail" instead of a key.
+  to the target you see", the text rule and the 3 s rate are unchanged. The text also names the
+  picked helper (`channelID`) and is sent only while that helper is still the target, so another
+  device's select or a helper that left never moves it to a different session (`target_changed`).
+  A select over the 1/s rate is answered with `action_failed`. The log names "session detail"
+  instead of a key.
 
 **Chat view (`claude.chat`, protocol.md 7.9; Efe's decision 2026-12-12).** The "Write…" sheet shows
 the target session like Claude Code in a terminal: prompts (typed in the terminal or sent from a

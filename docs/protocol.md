@@ -16,7 +16,8 @@ Basic rules:
 
 - The remote never sends a command, script, file path, URL or action definition. It only says
   "this control received this input". The single exception is the allow/deny answer to a Claude Code
-  permission prompt that the host opened (`prompt.answer`, section 7.7). What an action is lives only in the
+  permission prompt that the host opened (`prompt.answer`, section 7.7). (`claude.select`, 7.8, only
+  picks a host-given session id as the reply target, as a `claude.target` key does.) What an action is lives only in the
   configuration on the host
   ([security.md, K1](security.md#k1-the-remote-only-sends-input)).
 - The host holds the truth about state. On every connection the remote receives a full snapshot, then
@@ -776,8 +777,11 @@ row's detail and sends:
 The host makes that helper the target for every device (as a `claude.target` key does) and sends the
 new states and chat; if the id is not a candidate or the connection may not type to Claude, it
 answers `error` `action_failed` (same `re`) and changes nothing. At most 4 KiB and 1/s per
-connection. The sheet then sends `claude.compose` without `controlID`
-(`{ "text": "..." }`), checked as above with "It goes to the target you see".
+connection; a select over the rate also gets `action_failed`, so the sheet never opens on the old
+session. The sheet then sends `claude.compose` without `controlID` and with the picked helper
+(`{ "text": "...", "channelID": 2 }`), checked as above with "It goes to the target you see"; if
+`channelID` is missing or is no longer the target (another device picked a session, or the helper
+left), the result is `target_changed` and nothing is sent.
 
 ### 7.9 Chat view (`claude.chat`)
 
@@ -1051,4 +1055,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |
 | 2026-12-12 | 1 | Chat view (7.9, security.md 5.16 "Chat view"): capability `claudeChat.v1`, new host → remote message `claude.chat`. |
 | 2026-12-12 | 1 | Page themes (7.6): remotes draw the `claude` and `codex` pages in their own colours. Remote only; no new messages or fields. |
-| 2026-12-12 | 1 | Write from a session (7.8 "From a session"): capability `claudeSession.v1`, new remote → host message `claude.select`, optional `TileRowInfo.channel`, `claude.compose` without `controlID`. |
+| 2026-12-12 | 1 | Write from a session (7.8 "From a session"): capability `claudeSession.v1`, new remote → host message `claude.select`, optional `TileRowInfo.channel`, `claude.compose` without `controlID` but with `channelID`. |

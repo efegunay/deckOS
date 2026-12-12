@@ -1114,6 +1114,8 @@ struct DeckGrid: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
     @State private var sessionDetail: SessionDetailItem?
+    /// "Write" was tapped in a session's detail: the sheet opens once the detail is gone.
+    @State private var sessionWrite: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Next page: in from the trailing edge, the old one out the leading edge; back the other way.
@@ -1210,14 +1212,17 @@ struct DeckGrid: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .sheet(item: $sessionDetail) { item in
+                .sheet(item: $sessionDetail, onDismiss: {
+                    // The detail is gone: only now can the "Write…" sheet be presented.
+                    if let channel = sessionWrite {
+                        sessionWrite = nil
+                        controller.openSessionCompose(channelID: channel)
+                    }
+                }) { item in
                     SessionDetailSheet(item: item,
                                        canWrite: controller.supportsSessionCompose) { channel in
-                        // The detail goes first; the "Write…" sheet opens once it has.
+                        sessionWrite = channel
                         sessionDetail = nil
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            controller.openSessionCompose(channelID: channel)
-                        }
                     }
                 }
                 .overlay {
@@ -1241,7 +1246,10 @@ struct DeckGrid: View {
                 }
                 // A permission card must not wait under the sheet (protocol.md 7.7).
                 .onChange(of: controller.prompts.current?.body.promptID) { _, id in
-                    if id != nil { sessionDetail = nil }
+                    if id != nil {
+                        sessionWrite = nil
+                        sessionDetail = nil
+                    }
                 }
                 .onChange(of: view.layout.currentPageID, initial: true) {
                     closingMenu = false

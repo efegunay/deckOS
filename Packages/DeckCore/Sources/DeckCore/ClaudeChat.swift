@@ -205,7 +205,9 @@ public struct ClaudeChatLog: Equatable, Sendable {
             chat.running = false
             chat.append(ClaudeChatEntry(kind: "reply", text: event.text))
         case .start:
-            chat.running = false
+            // Ties the session to its Claude process only. A new session id already cleared
+            // `running` above; a same-id start (`compact`, `resume`) may come mid-turn.
+            break
         }
         chats[claudePID] = chat
         return chat != before

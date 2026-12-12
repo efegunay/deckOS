@@ -620,7 +620,10 @@ public final class HostConnection {
             // Same frame limits as `claude.compose`, counted on their own.
             guard frame.count <= ClaudeCompose.maxBytes else { return [] }
             selectArrivals = selectArrivals.filter { now - $0 < 1 }
-            guard selectArrivals.count < ClaudeCompose.perSecond else { return [] }
+            // A dropped select is answered, so the sheet does not open on the old session.
+            guard selectArrivals.count < ClaudeCompose.perSecond else {
+                return [send(.error(ErrorBody(code: .actionFailed)), re: header.id)]
+            }
             selectArrivals.append(now)
         }
         if header.messageType == .pageRequest {
@@ -1228,6 +1231,9 @@ public final class HostConnection {
         }
         // It goes to the target you see (5.16): a changed target sends nothing and shows the new one.
         guard target.id == sentReplyTarget else { return fail(.targetChanged) + statesChanged() }
+        // From a session's detail it goes only to the session that was picked: another device's
+        // select or a target fallback since then sends nothing (protocol.md 7.8 "From a session").
+        if control == nil, body.channelID != target.id { return fail(.targetChanged) + statesChanged() }
         guard ClaudeReplyText.isValid(body.text) else { return fail(.invalidText) }
         let confirm = control?.confirmOnMac == true
             || deviceID.flatMap { core.registry.device(id: $0)?.claudeComposeConfirm } == true

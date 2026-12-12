@@ -90,6 +90,8 @@ public final class RemoteSession {
     public private(set) var pendingCompose: Int?
     /// The id of the last `claude.select`; an error answering it is `selectFailed`.
     private var pendingSelect: Int?
+    /// The session picked by the last `claude.select`; a text without a key goes only to it.
+    private var selectedChannel: Int?
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -177,11 +179,13 @@ public final class RemoteSession {
     /// `controlID` nil: typed from a session's detail, only to a host with `claudeSession.v1`.
     public func compose(controlID: String?, text: String) -> [RemoteOutput] {
         guard isAuthenticated, !isClosed, hostSupportsCompose, pendingCompose == nil,
-              controlID != nil || hostSupportsSessionCompose,
+              controlID != nil || (hostSupportsSessionCompose && selectedChannel != nil),
               ClaudeReplyText.isValid(text) else { return [] }
         let id = takeID()
         pendingCompose = id
-        return [send(.claudeCompose(ClaudeComposeBody(controlID: controlID, text: text)), id: id)]
+        let channel = controlID == nil ? selectedChannel : nil
+        return [send(.claudeCompose(ClaudeComposeBody(controlID: controlID, text: text, channelID: channel)),
+                     id: id)]
     }
 
     /// "Write" in a session's detail: make that session (`TileRowInfo.channel`) the reply target
@@ -190,6 +194,7 @@ public final class RemoteSession {
         guard isAuthenticated, !isClosed, hostSupportsSessionCompose, channelID > 0 else { return [] }
         let id = takeID()
         pendingSelect = id
+        selectedChannel = channelID
         return [send(.claudeSelect(ClaudeSelectBody(channelID: channelID)), id: id)]
     }
 
@@ -305,6 +310,7 @@ public final class RemoteSession {
             }
             if isAuthenticated, let pending = pendingSelect, envelope.re == pending {
                 pendingSelect = nil
+                selectedChannel = nil
                 return [.selectFailed]
             }
             return hostError(body)

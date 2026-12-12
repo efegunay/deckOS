@@ -87,6 +87,22 @@ final class ClaudeSessionComposeTests: XCTestCase {
         func write(_ text: String, now: Double) -> [HostOutput] {
             pump(remote.compose(controlID: nil, text: text), now: now)
         }
+
+        /// A key-less compose naming `channel`, sent past the remote's own checks.
+        func writeRaw(_ text: String, channel: Int, id: Int = 90, now: Double) -> [HostOutput] {
+            let body = ClaudeComposeBody(controlID: nil, text: text, channelID: channel)
+            let frame = try! WireCoding.encode(Envelope(id: id, .claudeCompose(body)))
+            var out: [HostOutput] = []
+            for o in host.receive(frame, now: now) {
+                if case .send(let d) = o {
+                    // The remote ignores results it did not wait for; read the frame itself.
+                    if case .claudeComposeResult(let c)? = (try? WireCoding.decode(d))?.message {
+                        results.append(c)
+                    }
+                } else { out.append(o) }
+            }
+            return out
+        }
     }
 
     func connect(_ core: HostCore, _ signer: SoftwareDeviceSigner, overVPN: Bool = false,
@@ -178,10 +194,53 @@ final class ClaudeSessionComposeTests: XCTestCase {
         let a = connect(core, paired(core))
         let b = connect(core, paired(core))
         _ = a.select(1, now: 1)
-        // b selects session 2 but a has not been told yet: a's text does not go to 2.
+        // b selects session 2 before a was told: a's text does not go to 2.
         XCTAssertEqual(b.select(2, now: 2).count, 1)
         XCTAssertTrue(sent(a.write("hi", now: 3)).isEmpty)
         XCTAssertEqual(a.results.last, .failed(.targetChanged))
+    }
+
+    /// DeckHost broadcasts a new target to every connection at once, so a's shown target already
+    /// is 2. The text was written for session 1 and still sends nothing.
+    func testTargetChangedElsewhereAfterBroadcastSendsNothing() {
+        let core = makeCore()
+        let a = connect(core, paired(core))
+        let b = connect(core, paired(core))
+        _ = a.select(1, now: 1)
+        XCTAssertEqual(b.select(2, now: 2).count, 1)
+        a.deliver(a.host.statesChanged(), now: 2)
+        XCTAssertTrue(sent(a.write("hi", now: 3)).isEmpty)
+        XCTAssertEqual(a.results.last, .failed(.targetChanged))
+        XCTAssertEqual(core.claudeChannels.target?.id, 2)
+
+        // Picking session 2 itself sends there.
+        a.remote.abandonCompose()
+        _ = a.select(2, now: 5)
+        XCTAssertEqual(sent(a.write("hi", now: 6)).map(\.channel), [2])
+    }
+
+    /// A key-less compose without `channelID`, or naming another session, sends nothing.
+    func testComposeMustNameTheTarget() throws {
+        let core = makeCore()
+        let link = connect(core, paired(core))
+        _ = link.select(1, now: 1)
+        let raw = try WireCoding.encode(Envelope(id: 70, .claudeCompose(ClaudeComposeBody(controlID: nil, text: "hi"))))
+        XCTAssertTrue(sent(link.host.receive(raw, now: 2)).isEmpty)
+        XCTAssertTrue(sent(link.writeRaw("hi", channel: 2, id: 71, now: 5)).isEmpty)
+        XCTAssertEqual(link.results.last, .failed(.targetChanged))
+        XCTAssertEqual(sent(link.writeRaw("hi", channel: 1, id: 72, now: 9)).map(\.channel), [1])
+    }
+
+    /// A select over the 1/s limit is answered, so the sheet does not open on the old session.
+    func testDroppedSelectIsAnswered() {
+        let core = makeCore()
+        let link = connect(core, paired(core))
+        _ = link.select(1, now: 1)
+        XCTAssertTrue(link.select(2, now: 1.2).isEmpty)
+        XCTAssertEqual(link.selectFailed, 1)
+        XCTAssertEqual(core.claudeChannels.target?.id, 1)
+        // No session picked any more: nothing is sent without a key.
+        XCTAssertTrue(link.remote.compose(controlID: nil, text: "hi").isEmpty)
     }
 
     func testGates() {
@@ -196,14 +255,14 @@ final class ClaudeSessionComposeTests: XCTestCase {
         let unmarked = connect(core, paired(core, compose: false))
         XCTAssertTrue(unmarked.select(1, now: 2).isEmpty)
         XCTAssertEqual(unmarked.selectFailed, 1)
-        XCTAssertTrue(sent(unmarked.write("hi", now: 3)).isEmpty)
+        XCTAssertTrue(sent(unmarked.writeRaw("hi", channel: 2, now: 3)).isEmpty)
         XCTAssertEqual(unmarked.results.last, .failed(.notAllowed))
 
         // Replies off on the Mac.
         let off = makeCore(replies: false)
         let offLink = connect(off, paired(off))
         XCTAssertTrue(offLink.select(1, now: 1).isEmpty)
-        XCTAssertTrue(sent(offLink.write("hi", now: 2)).isEmpty)
+        XCTAssertTrue(sent(offLink.writeRaw("hi", channel: 2, now: 2)).isEmpty)
         XCTAssertEqual(offLink.results.last, .failed(.notAllowed))
 
         // Over VPN: never.
@@ -233,8 +292,13 @@ final class ClaudeSessionComposeTests: XCTestCase {
         let link = connect(core, paired(core))
         let frame = try WireCoding.encode(Envelope(id: 60, .claudeSelect(ClaudeSelectBody(channelID: 1))))
         XCTAssertFalse(link.host.receive(frame, now: 1).isEmpty)
-        // A second one within the same second is dropped.
-        XCTAssertTrue(link.host.receive(frame, now: 1.5).isEmpty)
+        XCTAssertEqual(core.claudeChannels.target?.id, 1)
+        // A second one within the same second is refused with an error and changes nothing.
+        let frame2 = try WireCoding.encode(Envelope(id: 61, .claudeSelect(ClaudeSelectBody(channelID: 2))))
+        let out = link.host.receive(frame2, now: 1.5)
+        XCTAssertEqual(out.count, 1)
+        link.deliver(out, now: 1.5)
+        XCTAssertEqual(core.claudeChannels.target?.id, 1)
     }
 
     func testWireShape() throws {

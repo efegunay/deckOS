@@ -25,10 +25,14 @@ public enum ClaudeCompose {
 public struct ClaudeComposeBody: Codable, Equatable, Sendable {
     public var controlID: String?
     public var text: String
+    /// From a session's detail (no key): the session the user picked with `claude.select`. The
+    /// host sends only while that session is still the target (protocol.md 7.8 "From a session").
+    public var channelID: Int?
 
-    public init(controlID: String?, text: String) {
+    public init(controlID: String?, text: String, channelID: Int? = nil) {
         self.controlID = controlID
         self.text = text
+        self.channelID = channelID
     }
 }
 
