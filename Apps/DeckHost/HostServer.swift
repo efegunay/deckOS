@@ -94,6 +94,10 @@ final class HostServer {
         runner.mixr = mixr
         runner.obs = obs
         runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
+        runner.beforeQuit = { [weak self] bundleID, quit in
+            guard let self else { return quit() }
+            self.nowPlaying.quit(bundleID: bundleID, then: quit)
+        }
         runner.output = { [weak self] controlID, event in
             guard let self else { return false }
             let messages = self.core.outputMessages(controlID: controlID, event: event)
