@@ -712,10 +712,12 @@ final class RemoteController: ObservableObject {
             awaitingFirstView = false
             if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
                page.hidden != true {
-                let order = v.layout.pages.map(\.pageID)
+                // By the tabs' order, not config.json's: grouped pages (Codex last in the file) slide
+                // the way the tab bar is drawn and the swipe went (protocol.md 7.3 "Tabs").
                 if let old = backdropPageID, old != page.pageID,
-                   let from = order.firstIndex(of: old), let to = order.firstIndex(of: page.pageID) {
-                    pageForward = to > from
+                   let forward = PageTabs.isForward(from: old, to: page.pageID,
+                                                    in: PageTabs.tabs(for: v.layout.pages)) {
+                    pageForward = forward
                 }
                 backdropPageID = page.pageID
             }
@@ -796,12 +798,6 @@ struct ContentView: View {
                              onOverview: openOverview)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    // iPhone: an icon-only tab bar under the deck; the iPad has its tab bar on top.
-                    if DeckStyle.isPhone, let view = controller.view {
-                        PhoneTabBar(layout: view.layout, states: view.states,
-                                    onSelect: { controller.requestTab($0) },
-                                    onOverview: openOverview)
-                    }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
@@ -813,6 +809,15 @@ struct ContentView: View {
                     if !DeckStyle.isPhone, let layout = controller.view?.layout {
                         PageTabBar(layout: layout, onSelect: { controller.requestTab($0) })
                             .padding(.horizontal, 32)
+                    }
+                }
+                // iPhone: an icon-only tab bar under the deck, outside the swipe too, so scrolling
+                // a long bar never turns the page.
+                .safeAreaInset(edge: .bottom, spacing: 8) {
+                    if DeckStyle.isPhone, let view = controller.view {
+                        PhoneTabBar(layout: view.layout, states: view.states,
+                                    onSelect: { controller.requestTab($0) },
+                                    onOverview: openOverview)
                     }
                 }
                 .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
@@ -1867,13 +1872,12 @@ struct PhoneTabBar: View {
                     .scrollIndicators(.hidden)
                     .clipShape(Capsule())
             }
+            .compositingGroup()
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
             .frame(maxWidth: .infinity)
             // Above the tabs' own taps, so a held tab opens the overview instead of its page.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
             .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(named: "All Pages") { onOverview?() }
         }
     }
 
@@ -1882,31 +1886,35 @@ struct PhoneTabBar: View {
             ForEach(tabs, id: \.id) { tab in
                 let selected = tab.pageIDs.contains(layout.currentPageID)
                 let badge = PageTabSymbols.badge(for: tab, layout: layout, states: states)
-                Button { onSelect(tab) } label: {
-                    Image(systemName: PageTabSymbols.symbol(for: tab))
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
-                        // HIG: at least a 44 pt target.
-                        .frame(width: 56, height: 44)
-                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
-                        .overlay(alignment: .topTrailing) {
-                            if badge > 0 {
-                                Text("\(badge)")
-                                    .font(.caption2.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .frame(minWidth: 18, minHeight: 18)
-                                    .background(Capsule().fill(DeckStyle.danger))
-                                    .offset(x: -6, y: 0)
-                            }
+                Image(systemName: PageTabSymbols.symbol(for: tab))
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
+                    // HIG: at least a 44 pt target.
+                    .frame(width: 56, height: 44)
+                    .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text("\(badge)")
+                                .font(.caption2.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Capsule().fill(DeckStyle.danger))
+                                .offset(x: -6, y: 0)
                         }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title.isEmpty ? "Page" : tab.title)
-                .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                    .contentShape(Capsule())
+                    // A tap gesture, not a Button, like the page dots: the bar's long press above
+                    // then wins cleanly and a held tab does not also open its page.
+                    .onTapGesture { onSelect(tab) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { onSelect(tab) }
+                    .accessibilityAction(named: "All Pages") { onOverview?() }
+                    .accessibilityLabel(tab.title.isEmpty ? "Page" : tab.title)
+                    .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(4)

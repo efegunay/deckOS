@@ -111,6 +111,17 @@ public enum PageTabs {
         return page(for: tabs[j], remembered: remembered(tabs[j].id))
     }
 
+    /// Whether moving from page `from` to page `to` goes forward in the tab bar's order, for the
+    /// slide direction: by tab, so a group tab ("AI" with Codex last in config.json) slides the way
+    /// the tabs are drawn. Inside one tab, by the group's switch order. Nil when either page has no tab.
+    public static func isForward(from: String, to: String, in tabs: [PageTab]) -> Bool? {
+        guard let i = index(of: from, in: tabs), let j = index(of: to, in: tabs) else { return nil }
+        if i != j { return j > i }
+        let pages = tabs[i].pageIDs
+        guard let a = pages.firstIndex(of: from), let b = pages.firstIndex(of: to), a != b else { return nil }
+        return b > a
+    }
+
     /// True when every tab is a single page, so a swipe can stay the host's own `next`/`previous`.
     public static func isOnePagePerTab(_ tabs: [PageTab]) -> Bool {
         tabs.allSatisfy { $0.pageIDs.count == 1 }

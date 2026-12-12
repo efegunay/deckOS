@@ -8,7 +8,7 @@ public enum PageTabSymbols {
     /// HIG prefers in a tab bar.
     static let known: [String: String] = [
         "ana": "house.fill",
-        "durum": "house.fill",
+        "durum": "desktopcomputer",
         PageTabs.aiTabID: "sparkles",
         "claude": "sparkles",
         CodexPage.pageID: "chevron.left.forwardslash.chevron.right",
