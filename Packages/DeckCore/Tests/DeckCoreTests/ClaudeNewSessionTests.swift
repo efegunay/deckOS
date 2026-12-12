@@ -110,8 +110,8 @@ final class ClaudeNewSessionTests: XCTestCase {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = [script.path]
-        // The login shell at the end is /bin/true here, so the script ends.
-        p.environment = ["PATH": bin.path + ":/usr/bin:/bin", "SHELL": "/bin/true"]
+        // The login shell at the end is /usr/bin/true here (macOS has no /bin/true), so the script ends.
+        p.environment = ["PATH": bin.path + ":/usr/bin:/bin", "SHELL": "/usr/bin/true"]
         try p.run()
         p.waitUntilExit()
         XCTAssertEqual(p.terminationStatus, 0)
