@@ -193,7 +193,8 @@ extension HostCore {
             // Its title is the range shown, on both keys.
             let last = min(first + AbletonClips.perPage, session.scenes)
             let can = up ? first > 0 : first + AbletonClips.perPage < session.scenes
-            return DynamicControl(state: ControlState(title: last > first ? "\(first + 1)-\(last)" : "-", enabled: can),
+            let title = last > first ? "\(first + 1)-\(last)" : "-"
+            return DynamicControl(state: ControlState(title: title, enabled: can),
                                   behavior: .abletonScenes(up: up))
         default:
             return hidden

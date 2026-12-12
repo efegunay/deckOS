@@ -724,7 +724,6 @@ extension HostCore {
     }
 
     /// One press; what it did comes back from Live.
-
     func abletonTransportMessage(_ key: AbletonTransport) -> [OutputMessage] {
         [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.firstCC + key.rawValue), 127])]
     }
