@@ -84,6 +84,113 @@ PANO_PAGES = [
 ]
 
 
+def at(col, row, cs=1, rs=1):
+    slot = {"col": col, "row": row}
+    if cs != 1:
+        slot["colSpan"] = cs
+    if rs != 1:
+        slot["rowSpan"] = rs
+    return slot
+
+
+STACK_IDS = ["anaMuzik", "anaOturumlar", "anaHava", "anaTakvim"]
+
+
+def stack_at(slot):
+    # Every member of a Smart Stack sits at the same place (docs/config.md "Layouts").
+    return {cid: dict(slot) for cid in STACK_IDS}
+
+
+# Own layouts for iPad portrait (3 x 5) and iPhone portrait (4 x 6), drawn after the approved
+# redesign (deckos/yeni-arayuz): widget sizes on the Home Screen grid, no gaps. iPhone landscape
+# (5 x 3) uses the base grid as it is. Controls a layout does not name (the Dock keys) go to the
+# first free cells in base order (docs/config.md "Layouts"). A layout the user already has on one
+# of these pages (Mac page editor) is kept.
+PANO_LAYOUTS = {
+    "ana": {
+        "padPortrait": {"anaSaat": at(0, 0, 3, 1), **stack_at(at(0, 1, 3, 2))},
+        # Rows 2-4: the Smart Stack; row 5: the Dock (layouts_for).
+        "phonePortrait": {"anaSaat": at(0, 0, 4, 2), **stack_at(at(0, 2, 4, 3))},
+    },
+    "claude": {
+        "padPortrait": {
+            "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
+            "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
+            "claudeMacDisi": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
+            "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
+            "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+        },
+    },
+    "durum": {
+        "padPortrait": {
+            "durumCPU": at(0, 0, 2, 2), "durumEnCokCPU": at(2, 0, 1, 2),
+            "durumBellek": at(0, 2, 3, 1), "durumGPU": at(0, 3, 3, 1), "durumAg": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "durumCPU": at(0, 0, 2, 2), "durumBellek": at(2, 0, 2, 2),
+            "durumGPU": at(0, 2, 2, 2), "durumAg": at(2, 2, 2, 2), "durumEnCokCPU": at(0, 4, 4, 2),
+        },
+    },
+    "muzik": {
+        "padPortrait": {"muzikKart": at(0, 0, 3, 4), "muzikSes": at(0, 4, 3, 1)},
+        "phonePortrait": {"muzikKart": at(0, 0, 4, 5), "muzikSes": at(0, 5, 4, 1)},
+    },
+}
+
+
+# iPhone portrait has 4 columns: the Dock is the bottom row (6) with its first 4 keys, like the
+# iPhone's own Dock; a 5th key is hidden there (it stays in iPad and landscape layouts).
+PHONE_DOCK_ROW = 5
+PHONE_DOCK_KEYS = 4
+
+
+# Layouts earlier versions of this script wrote, so a later run recognises them as its own.
+PREVIOUS_LAYOUTS = {
+    "ana": [{
+        "padPortrait": PANO_LAYOUTS["ana"]["padPortrait"],
+        "phonePortrait": {"anaSaat": at(0, 0, 4, 2), **stack_at(at(0, 2, 4, 2))},
+    }],
+}
+
+
+def is_script_layout(pid, own, dock_ids):
+    """True when `own` is what this script (now or earlier) wrote, whatever the Dock held then."""
+    if not isinstance(own, dict):
+        return False
+    stripped = json.loads(json.dumps(own))
+    phone = stripped.get("phonePortrait")
+    if pid == "ana" and isinstance(phone, dict):
+        # Dock keys of that run: one-cell entries in the Dock row, or hidden; never the tiles.
+        tiles = {"anaSaat", *STACK_IDS}
+        stripped["phonePortrait"] = {cid: slot for cid, slot in phone.items()
+                                     if cid in tiles or cid not in dock_ids and not _dock_slot(slot)}
+    known = [PANO_LAYOUTS.get(pid)] + PREVIOUS_LAYOUTS.get(pid, [])
+    return any(stripped == k for k in known if k is not None)
+
+
+def _dock_slot(slot):
+    return isinstance(slot, dict) and (slot == {"hidden": True} or slot.get("row") == PHONE_DOCK_ROW)
+
+
+def layouts_for(pid, dock):
+    """This script's layouts for a page, with the Home Dock's keys placed on iPhone portrait."""
+    default = PANO_LAYOUTS.get(pid)
+    if default is None:
+        return None
+    layouts = json.loads(json.dumps(default))
+    if pid == "ana" and dock:
+        phone = layouts.setdefault("phonePortrait", {})
+        for i, c in enumerate(sorted(dock, key=lambda c: c["col"])):
+            if i < PHONE_DOCK_KEYS:
+                phone[c["controlID"]] = at(i, PHONE_DOCK_ROW)
+            else:
+                phone[c["controlID"]] = {"hidden": True}
+    return layouts
+
+
 def is_temporary(page):
     pid = page.get("pageID", "")
     return pid in OLD_IDS or pid.endswith("Test")
@@ -137,6 +244,7 @@ def arrange(config):
     report = []
     rest = []
     dock = None  # the Dock of an earlier run, kept as it is
+    own_layouts = {}  # layouts the user made for these pages (Mac page editor), kept
     for page in pages:
         if not isinstance(page, dict):
             raise ValueError("a page is not a JSON object")
@@ -150,6 +258,8 @@ def arrange(config):
                     if not is_dock_key(c, DOCK_ROW):
                         report.append("removed: %s from the Home Dock (not a one-cell key)"
                                       % c.get("controlID"))
+        if pid in PANO_IDS and isinstance(page.get("layouts"), dict) and page["layouts"]:
+            own_layouts[pid] = page["layouts"]
         if pid in PANO_IDS:
             report.append("rewritten: %s (%s)" % (pid, page.get("title", "")))
             continue  # replaced below
@@ -218,6 +328,26 @@ def arrange(config):
     if len(dock_ids) != len(dock) or len({c["col"] for c in dock}) != len(dock):
         raise ValueError("the Home Dock has two keys with the same controlID or column")
     new_pages[0]["controls"] += dock
+    for page in new_pages:
+        pid = page["pageID"]
+        default = layouts_for(pid, dock)
+        own = own_layouts.get(pid)
+        # An earlier run's layouts (another Dock, or before the iPhone Dock row) are this script's.
+        if own is not None and own != default and not is_script_layout(pid, own, dock_ids):
+            # The user's own layout (Mac page editor), minus controls this run removed, so the
+            # host does not refuse the file (docs/config.md "Layouts").
+            ids = {c.get("controlID") for c in page["controls"]}
+            kept = {}
+            for name, slots in own.items():
+                if not isinstance(slots, dict):
+                    continue
+                kept[name] = {cid: slot for cid, slot in slots.items() if cid in ids}
+                for cid in sorted(set(slots) - ids):
+                    report.append("removed: %s from your %s layout on %s" % (cid, name, pid))
+            page["layouts"] = kept
+            report.append("kept: your own layouts on %s" % pid)
+        elif default is not None:
+            page["layouts"] = default
     new_pages += ([deck] if deck is not None else []) + others + dynamic
     config["pages"] = new_pages
 

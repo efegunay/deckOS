@@ -119,8 +119,52 @@ struct TileView: View {
         }
     }
 
+    /// The host's "no data yet" lines (DeckCore Dashboard, SystemStats, TopApps, ClaudePlanUsage):
+    /// a state, not a value, so drawn like ContentUnavailableView, small and grey under the
+    /// title, never as large text (HIG: Empty states). Other text values stay as they are.
+    private static let stateTexts: Set<String> = ["Waiting for data", "No active sessions", "No sessions",
+                                                  "No data"]
+
+    private var isStateText: Bool {
+        value == nil && Self.stateTexts.contains(lines.main)
+    }
+
+    /// Title, then the state text centred and grey with a symbol.
+    private var unavailable: some View {
+        VStack(spacing: 6) {
+            header
+            Spacer(minLength: 0)
+            Image(systemName: "circle.dashed")
+                .font(.title2)
+                .foregroundStyle(DeckStyle.secondaryText)
+                .accessibilityHidden(true)
+            Text(lines.main)
+                .font(.headline)
+                .foregroundStyle(DeckStyle.secondaryText)
+            if let detail = lines.detail {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(DeckStyle.secondaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(2)
+        .minimumScaleFactor(0.8)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
     /// Title, the first line large, the second small.
+    @ViewBuilder
     private var plain: some View {
+        if isStateText {
+            unavailable
+        } else {
+            plainValue
+        }
+    }
+
+    private var plainValue: some View {
         VStack(alignment: .leading, spacing: 4) {
             header
             Spacer(minLength: 0)

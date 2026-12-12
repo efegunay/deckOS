@@ -2,7 +2,7 @@ import DeckCore
 import SwiftUI
 import UIKit
 
-/// The iPadOS look (Apple HIG), dark like StandBy by default, light on request: a soft wallpaper,
+/// The iPadOS look (Apple HIG), dark by default, light on request: the system background,
 /// widget surfaces without borders or glows, system colours, SF Pro text styles that follow
 /// Dynamic Type. Display only: the remote still never knows what a control does (security.md K1).
 enum DeckStyle {
@@ -23,40 +23,19 @@ enum DeckStyle {
     /// Smaller on the iPhone, where keys are about half as wide as on the iPad.
     static let keyRadius: CGFloat = isPhone ? 18 : 24
     /// Gap between keys: tighter on the iPhone's smaller screen.
-    static let keySpacing: CGFloat = isPhone ? 10 : 16
+    static let keySpacing: CGFloat = isPhone ? 12 : 20
     /// Running on an iPhone (portrait reflow, tighter margins; protocol.md 7.1 "Compact remotes").
     static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 }
 
-/// The deck's background: a soft wallpaper of three colour glows, like an iPadOS wallpaper. Dark
-/// by default; pale in light mode, so the system colours of widgets keep their contrast (HIG:
-/// Dark Mode).
+/// The deck's background: the system grouped background, black in dark mode and light grey in
+/// light mode, so widgets (#1C1C1E / white) stand off it like on the Home Screen (HIG: Dark Mode,
+/// Materials). No glows: an app page, not a wallpaper.
 struct Wallpaper: View {
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        ZStack {
-            if scheme == .dark {
-                Color(red: 0.024, green: 0.027, blue: 0.05)
-                glow(Color(red: 0.14, green: 0.19, blue: 0.37), at: UnitPoint(x: 0.15, y: 0.1))
-                glow(Color(red: 0.23, green: 0.13, blue: 0.38), at: UnitPoint(x: 0.9, y: 0.2))
-                glow(Color(red: 0.29, green: 0.09, blue: 0.22), at: UnitPoint(x: 0.6, y: 1.1))
-            } else {
-                Color(red: 0.93, green: 0.94, blue: 0.97)
-                glow(Color(red: 0.8, green: 0.87, blue: 1), at: UnitPoint(x: 0.15, y: 0.1))
-                glow(Color(red: 0.89, green: 0.85, blue: 0.98), at: UnitPoint(x: 0.9, y: 0.2))
-                glow(Color(red: 0.96, green: 0.85, blue: 0.93), at: UnitPoint(x: 0.6, y: 1.1))
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-
-    private func glow(_ color: Color, at point: UnitPoint) -> some View {
-        GeometryReader { geo in
-            RadialGradient(colors: [color, color.opacity(0)], center: point, startRadius: 0,
-                           endRadius: max(geo.size.width, geo.size.height) * 0.6)
-        }
+        Color(uiColor: .systemGroupedBackground)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
 
@@ -356,10 +335,13 @@ private func accessibilityTitle(_ t: KeyTitle) -> String {
     }
 }
 
-/// A vertical fader (protocol.md 6.2) drawn like a Control Center slider: a material plate that
-/// fills white from the bottom. Dragging anywhere on it sends `begin`, `change` (throttled
-/// by the controller) and `end` with absolute values 0...1. While the finger is down it shows its
-/// own value, so the host's echo does not make it jump; afterwards it follows the host's value.
+/// A fader (protocol.md 6.2). Tall: a Control Center slider, a material plate that fills white
+/// from the bottom, the finger's height is the value. Wide (the iPhone, or a cell much wider than
+/// tall): a row like iOS Settings, the app's icon and name, then a standard iOS slider with a
+/// white knob; the finger's x on the track is the value. Either way a drag sends `begin`,
+/// `change` (throttled by the controller) and `end` with absolute values 0...1. While the finger
+/// is down it shows its own value, so the host's echo does not make it jump; afterwards it
+/// follows the host's value.
 struct FaderView: View {
     let title: String
     let badge: String?
@@ -368,68 +350,37 @@ struct FaderView: View {
     let value: Double?
     let enabled: Bool
     let onChange: (FaderPhase, Double) -> Void
-    /// iPhone column: a wide bar that fills from the left, like the Control Center volume bar
-    /// turned sideways; the finger's x is the value.
+    /// iPhone column: always the row with the iOS slider.
     var horizontal = false
     @State private var dragValue: Double?
+    /// Where the row's slider track is (in the row), for drags that start anywhere on the row.
+    @State private var track = CGRect(x: 0, y: 0, width: 1, height: 1)
 
     private static let radius: CGFloat = 28
+    private static let rowSpace = "faderRow"
     /// VoiceOver swipe up/down step.
     private static let accessibilityStep = 0.05
+    private static let knob: CGFloat = 28
 
     var body: some View {
         let shown = dragValue ?? value ?? 0
         let hasValue = value != nil || dragValue != nil
         GeometryReader { geo in
-            let h = geo.size.height, w = geo.size.width
-            let fill = hasValue ? (horizontal ? w : h) * shown : 0
-            ZStack(alignment: horizontal ? .leading : .bottom) {
-                Rectangle().fill(.regularMaterial)
-                Rectangle()
-                    .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
-                    .frame(width: horizontal ? fill : nil, height: horizontal ? nil : fill)
-                labels(shown: shown, hasValue: hasValue, onFill: false)
-                // The part of the labels over the fill turns black, as in Control Center.
-                labels(shown: shown, hasValue: hasValue, onFill: true)
-                    .mask(alignment: horizontal ? .leading : .bottom) {
-                        Rectangle().frame(width: horizontal ? fill : nil, height: horizontal ? nil : fill)
-                    }
+            // Each look ends a drag in progress when it goes away (rotation, Split View), so
+            // switching looks mid-drag still sends `end` (6.2, 6.4).
+            if horizontal || geo.size.width > geo.size.height * 1.6 {
+                row(shown: shown, hasValue: hasValue)
+                    .onDisappear(perform: finishDrag)
+            } else {
+                plate(shown: shown, hasValue: hasValue, size: geo.size)
+                    .onDisappear(perform: finishDrag)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-            // Control Center sliders are dark in light mode too: a white fill needs a dark plate.
-            .environment(\.colorScheme, .dark)
-            .contentShape(Rectangle())
-            // The whole card is the track: the finger's height is the value.
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { g in
-                        guard enabled || dragValue != nil else { return }
-                        let v = horizontal ? across(g.location.x, width: w) : level(g.location.y, height: h)
-                        if dragValue == nil {
-                            dragValue = v
-                            onChange(.begin, v)
-                        } else {
-                            dragValue = v
-                            onChange(.change, v)
-                        }
-                    }
-                    .onEnded { g in
-                        guard dragValue != nil else { return }
-                        let v = horizontal ? across(g.location.x, width: w) : level(g.location.y, height: h)
-                        dragValue = nil
-                        onChange(.end, v)
-                    }
-            )
         }
         .opacity(enabled || dragValue != nil ? 1 : 0.5)
         .sensoryFeedback(.selection, trigger: dragValue == nil)
         .allowsHitTesting(enabled || dragValue != nil)
-        .onDisappear {
-            // Left the screen mid-drag (page change): finish with the last value (6.2, 6.4).
-            guard let v = dragValue else { return }
-            dragValue = nil
-            onChange(.end, v)
-        }
+        // Left the screen mid-drag (page change): finish with the last value (6.2, 6.4).
+        .onDisappear(perform: finishDrag)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
         .accessibilityValue(hasValue ? "\(Int((shown * 100).rounded()))%" : "")
@@ -442,45 +393,131 @@ struct FaderView: View {
         }
     }
 
-    @ViewBuilder
-    private func labels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
-        if horizontal {
-            HStack(spacing: 10) {
+    private func finishDrag() {
+        guard let v = dragValue else { return }
+        dragValue = nil
+        onChange(.end, v)
+    }
+
+    /// The finger's position as the value: `position` maps the local touch point to 0...1.
+    private func drag(_ position: @escaping (CGPoint) -> Double) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { g in
+                guard enabled || dragValue != nil else { return }
+                let v = position(g.location)
+                if dragValue == nil {
+                    dragValue = v
+                    onChange(.begin, v)
+                } else {
+                    dragValue = v
+                    onChange(.change, v)
+                }
+            }
+            .onEnded { g in
+                guard dragValue != nil else { return }
+                let v = position(g.location)
+                dragValue = nil
+                onChange(.end, v)
+            }
+    }
+
+    /// Control Center's tall slider.
+    private func plate(shown: Double, hasValue: Bool, size: CGSize) -> some View {
+        let h = size.height
+        let fill = hasValue ? h * shown : 0
+        return ZStack(alignment: .bottom) {
+            Rectangle().fill(.regularMaterial)
+            Rectangle()
+                .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
+                .frame(height: fill)
+            labels(shown: shown, hasValue: hasValue, onFill: false)
+            // The part of the labels over the fill turns black, as in Control Center.
+            labels(shown: shown, hasValue: hasValue, onFill: true)
+                .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        // Control Center sliders are dark in light mode too: a white fill needs a dark plate.
+        .environment(\.colorScheme, .dark)
+        .contentShape(Rectangle())
+        // The whole card is the track: the finger's height is the value.
+        .gesture(drag { level($0.y, height: h) })
+    }
+
+    /// iOS Settings row: icon, name, the standard slider, the value. A drag anywhere on the row
+    /// moves the knob to the finger's x on the track, so a swipe that starts on the name is the
+    /// fader's, not a page swipe.
+    private func row(shown: Double, hasValue: Bool) -> some View {
+        HStack(spacing: 12) {
+            Group {
                 if let icon {
                     Image(uiImage: icon)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .frame(width: 28, height: 28)
                 } else {
-                    Image(systemName: "speaker.wave.2.fill").font(.headline)
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.blue))
                 }
+            }
+            .frame(width: 32, height: 32)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.headline)
+                    .font(.body)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let badge {
                     Text(badge)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(onFill && enabled ? Color.black.opacity(0.7) : DeckStyle.warn)
+                        .foregroundStyle(DeckStyle.warn)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                if hasValue {
-                    Text("\(Int((shown * 100).rounded()))%")
-                        .font(.headline)
-                        .monospacedDigit()
-                }
             }
-            .foregroundStyle(onFill && enabled ? Color.black : DeckStyle.text)
-            .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            verticalLabels(shown: shown, hasValue: hasValue, onFill: onFill)
+            .frame(minWidth: 56, maxWidth: 120, alignment: .leading)
+            GeometryReader { trackGeo in
+                let w = max(trackGeo.size.width, Self.knob)
+                let x = hasValue ? (w - Self.knob) * shown : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DeckStyle.well).frame(height: 4)
+                    Capsule()
+                        .fill(enabled ? DeckStyle.accent : Color(uiColor: .systemGray3))
+                        .frame(width: hasValue ? x + Self.knob / 2 : 0, height: 4)
+                    if hasValue {
+                        Circle()
+                            .fill(Color.white)
+                            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                            .frame(width: Self.knob, height: Self.knob)
+                            .offset(x: x)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+                .onAppear { track = trackGeo.frame(in: .named(Self.rowSpace)) }
+                .onChange(of: trackGeo.frame(in: .named(Self.rowSpace))) { _, new in track = new }
+            }
+            if hasValue {
+                Text("\(Int((shown * 100).rounded()))%")
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .frame(minWidth: 42, alignment: .trailing)
+            }
         }
+        .foregroundStyle(DeckStyle.text)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
+            .fill(DeckStyle.surface))
+        .coordinateSpace(name: Self.rowSpace)
+        .contentShape(Rectangle())
+        .gesture(drag {
+            across($0.x - track.minX - Self.knob / 2, width: max(track.width, Self.knob) - Self.knob)
+        })
     }
 
-    private func verticalLabels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
+    private func labels(shown: Double, hasValue: Bool, onFill: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top) {
                 if let icon {
