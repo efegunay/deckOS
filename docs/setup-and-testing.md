@@ -235,7 +235,7 @@ yet, because if the iPad switches pages on its own, the other tests get mixed up
 
 ### 2.2 iPad appearance, settings, sounds
 
-1. Home page. Expected: at the top "Home" · green dot · the Mac's name, the gear on the right; page dots at the bottom.
+1. Home page. Expected: at the top "Home" · green dot · the Mac's name, the gear on the right; the tab bar above (on the iPhone: icons at the bottom).
    App keys show the app's colored icon and name; the others show a round colored button and a white
    symbol (media pink, page blue, lock gray, sleep indigo, shut down red, restart orange).
 2. Press and hold a key. Expected: the key shrinks and darkens, a click sound plays (the iPad has no
@@ -621,7 +621,9 @@ page was still the default; otherwise add one in the page editor (+, **New Claud
 3. Portrait, **Mac**: CPU and Memory side by side, Top CPU full width below, GPU and Network at the bottom.
    **Claude** and **Music** (card full width, volume fader below) also fit.
 4. Press a key and hold a fader in portrait: the same action as the same control on the iPad.
-5. Turn the iPhone sideways (desk mode). Expected: the iPad's 5 × 3 grid, smaller; swipe and dots work.
+5. Turn the iPhone sideways (desk mode). Expected: the iPad's 5 × 3 grid, smaller; swipe and the tab bar work.
+   Tab bar: a glass capsule of icons under the deck, the current tab highlighted, no titles; a waiting
+   Claude or Codex session puts a red number on the Home icon; hold the bar for every page.
 6. A permission prompt: the card fits the width; Deny and Allow work.
 
 ### 2.19 Own layouts per screen
