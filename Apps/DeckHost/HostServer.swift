@@ -205,6 +205,14 @@ final class HostServer {
             self.core.dashboard.tokens = rate
             self.broadcastStates()
         }
+        // Codex sessions and tokens from Codex hooks (security.md 5.15).
+        tokens.onCodexChange = { [weak self] snapshot in
+            guard let self else { return }
+            self.core.dashboard.codexActivity = snapshot
+            self.core.dashboard.timeZone = .current
+            self.core.dashboard.now = Date().timeIntervalSince1970
+            self.broadcastStates()
+        }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
         // Values pushed by local scripts (security.md 5.11).
         tokens.onPush = { [weak self] name, value in self?.pushed(name, value) ?? 404 }
@@ -288,7 +296,8 @@ final class HostServer {
     }
 
     static func hasCodexTile(_ config: HostConfig) -> Bool {
-        let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay]
+        // Tiles that read the app-server's limits; the hook tiles need no process (5.15).
+        let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay, .codexRings]
         return config.pages.contains { $0.controls.contains { $0.show.map(codexTiles.contains) == true } }
     }
 
@@ -806,7 +815,7 @@ final class HostServer {
         // The calendar countdown and Codex limits too (security.md 5.9, 5.15).
         if ticks % 60 == 0,
            core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil
-            || core.dashboard.codex != nil {
+            || core.dashboard.codex != nil || core.dashboard.codexActivity != nil {
             core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
             broadcastStates()
         }

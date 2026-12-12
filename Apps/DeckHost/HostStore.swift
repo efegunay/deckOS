@@ -95,6 +95,28 @@ enum HostStore {
         return (next, added)
     }
 
+    /// Set once DeckHost offered the Codex page (added it, or found a Codex tile already), so a
+    /// page the user deletes is not added again (CodexPage.swift, config.md "Codex page").
+    static let codexPageOfferedKey = "codexPageOffered"
+
+    /// Adds the Codex page once, when the Codex CLI is found (security.md 5.15). Like the layout
+    /// update: `config` is the file as just read and validated, a backup is made first, and a
+    /// failed backup or save throws and leaves the file as it was. Without Codex nothing is
+    /// written and the next launch looks again.
+    static func addCodexPageIfFound(to config: HostConfig) throws -> HostConfig {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: codexPageOfferedKey) else { return config }
+        guard CodexUsageMonitor.executable() != nil else { return config }
+        guard let next = config.addingCodexPage(grid: grid) else {
+            defaults.set(true, forKey: codexPageOfferedKey)  // a Codex tile exists, or the IDs are taken
+            return config
+        }
+        try backUpConfig()
+        try saveConfig(next)
+        defaults.set(true, forKey: codexPageOfferedKey)
+        return next
+    }
+
     static var backupsFolder: URL { folder.appendingPathComponent("backups", isDirectory: true) }
     static let keptBackups = 10
     private static var backedUp = false
@@ -118,7 +140,14 @@ enum HostStore {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyyMMdd-HHmmss"
-        let url = backupsFolder.appendingPathComponent("config-\(f.string(from: Date())).json")
+        // Two backups in the same second (layout update, then the Codex page) never overwrite.
+        let stamp = f.string(from: Date())
+        var url = backupsFolder.appendingPathComponent("config-\(stamp).json")
+        var n = 1
+        while fm.fileExists(atPath: url.path) {
+            n += 1
+            url = backupsFolder.appendingPathComponent("config-\(stamp)-\(n).json")
+        }
         guard fm.createFile(atPath: url.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
             throw CocoaError(.fileWriteUnknown)
         }

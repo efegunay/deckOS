@@ -290,6 +290,10 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `claude.rings` | The 5-hour limit, the weekly limit and the active session's context as three nested rings, like the Fitness app's Activity rings; best at 2 × 2 or larger. Runs `claude -p /usage` like the two limit tiles |
 | `claude.offMac` | Estimate of Claude usage off the Mac (cloud sessions, claude.ai): how many dollars and tokens today, what percentage of the 5-hour limit. It is calibrated by the spend per percent of the sessions on the Mac; until the first Mac session it shows only the percentage |
 | `codex.fiveHour`, `codex.sevenDay` | Codex's 5-hour and weekly usage limits, in the same format as Claude's (including pace). Codex CLI must be installed on the Mac and signed in with ChatGPT; DeckHost runs `codex app-server` only while this tile exists (security.md 5.15) |
+| `codex.rings` | Codex's two usage limits as nested rings like `claude.rings`, and a third ring for the context of the newest request when Codex reports the model's context window. Runs `codex app-server` like the two limit tiles |
+| `codex.sessionList` | Codex sessions on the Mac like `claude.sessionList` (waiting for approval, running, idle; folder name and duration). Needs the Codex hooks: deckOS Settings → **Integrations** → Codex → Set Up… (security.md 5.15) |
+| `codex.tokenRate` | Tokens of Codex model requests in the last 60 seconds and a graph of the last 10 minutes, like `claude.tokenRate`. Needs the Codex hooks |
+| `codex.today` | Codex tokens (input including cached input, and output, of every model request) and prompts since midnight. Kept in memory: after DeckHost restarts it counts from zero. Needs the Codex hooks |
 | `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
 | `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
 | `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
@@ -363,6 +367,23 @@ bridge, and the terminal display stays the same, e.g.
   first response; the value belongs to the whole account (including sessions running in the
   cloud), but it is refreshed only when a Claude Code session on the Mac makes a request.
 - The status line is a feature of Claude Code's terminal (CLI).
+
+### Codex page
+
+When DeckHost starts and finds the Codex CLI (or the Codex app) at one of its known paths
+(security.md 5.15), it adds a **Codex** page once, right after the Claude page: `codex.rings`
+(2 × 2), `codex.sessionList` (3 × 2), `codex.tokenRate` (3 × 1) and `codex.today` (2 × 1), with
+the Claude page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs
+up `config.json` first (`backups/`, like a layout update) and changes nothing else. It is offered
+only once: if you delete the page, it is not added again; if any page already has a `codex.*` tile,
+or the page ID `codex` or one of its control IDs is taken (or the file would not validate with it),
+nothing is added and it is not offered again. Without Codex nothing
+is written and the next launch looks again.
+
+The limits need no setup (Codex signed in with ChatGPT). Sessions, tokens and today's total come
+from Codex hooks: deckOS Settings → **Integrations** → Codex → **Set Up…** shows the change to
+`~/.codex/hooks.json` and writes it with a backup; then type `/hooks` in Codex and trust the deckOS
+hooks (Codex skips new hooks until you do).
 
 ### Phonebox layout
 

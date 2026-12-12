@@ -708,9 +708,10 @@ struct WidgetPreview: View {
                 ProgressView(value: 0.42).tint(source.editorTint)
                 Text("Resets in 3 h").font(.caption2).foregroundStyle(.secondary)
             }
-        case .macCPU, .macGPU, .macMemory, .macNetwork, .claudeTokenRate:
+        case .macCPU, .macGPU, .macMemory, .macNetwork, .claudeTokenRate, .codexTokenRate:
             VStack(alignment: .leading, spacing: 4) {
-                Text(source == .macNetwork ? "1.2 MB/s" : source == .claudeTokenRate ? "850" : "23%")
+                Text(source == .macNetwork ? "1.2 MB/s"
+                     : [.claudeTokenRate, .codexTokenRate].contains(source) ? "850" : "23%")
                     .font(big).foregroundStyle(.white)
                 SampleChart().stroke(source.editorTint, lineWidth: 1.5)
             }
@@ -763,6 +764,10 @@ extension DashboardSource {
         case .clock: return "clock"
         case .macTopApps: return "list.number"
         case .codexFiveHour, .codexSevenDay: return "chevron.left.forwardslash.chevron.right"
+        case .codexRings: return "circle.circle"
+        case .codexSessionList: return "terminal"
+        case .codexTokenRate: return "waveform.path.ecg"
+        case .codexToday: return "sum"
         case .push: return "arrow.down.circle"
         }
     }
@@ -776,7 +781,8 @@ extension DashboardSource {
         case .macCPU, .macGPU, .macMemory, .macNetwork, .macTopApps: return .green
         case .calendarNext: return .red
         case .clock: return .indigo
-        case .codexFiveHour, .codexSevenDay: return .teal
+        case .codexFiveHour, .codexSevenDay, .codexRings, .codexSessionList, .codexTokenRate,
+             .codexToday: return .teal
         case .deckosConnection, .push: return .blue
         }
     }

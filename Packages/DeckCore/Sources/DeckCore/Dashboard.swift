@@ -48,6 +48,19 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     /// like the Fitness app's (protocol.md 7.6 `rings`).
     case claudeRings = "claude.rings"
 
+    /// Codex's usage limits as nested rings, plus the newest request's context when Codex gives
+    /// the window (security.md 5.15).
+    case codexRings = "codex.rings"
+    /// Codex sessions from Codex hooks: which wait for you, run or are idle (security.md 5.15).
+    case codexSessionList = "codex.sessionList"
+    /// Codex tokens per minute and the last 10 minutes, from Codex hooks (security.md 5.15).
+    case codexTokenRate = "codex.tokenRate"
+    /// Codex tokens and prompts since midnight, from Codex hooks (security.md 5.15).
+    case codexToday = "codex.today"
+
+    /// Sources fed by Codex hooks (security.md 5.15), not by `codex app-server`.
+    public var isCodexHookTile: Bool { [.codexSessionList, .codexTokenRate, .codexToday].contains(self) }
+
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
 
@@ -74,6 +87,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .push: return "Value"
         case .claudeOffMac: return "Claude cloud"
         case .claudeRings: return "Claude"
+        case .codexRings: return "Codex"
+        case .codexSessionList: return "Codex sessions"
+        case .codexTokenRate: return "Codex tokens/min"
+        case .codexToday: return "Codex today"
         }
     }
 }
@@ -279,6 +296,9 @@ public struct DashboardState: Equatable, Sendable {
     public var offMac = ClaudeOffMacEstimator()
     /// Nil until DeckHost has asked Codex (security.md 5.15).
     public var codex: CodexStatus?
+    /// Codex sessions and tokens from Codex hooks; nil until DeckHost publishes the first
+    /// snapshot (security.md 5.15).
+    public var codexActivity: CodexActivitySnapshot?
     /// Values pushed by local scripts (security.md 5.11).
     public var pushed = PushStore()
     /// When `pushed` last changed or was pruned (Unix seconds), to hide an expired value.
@@ -332,22 +352,11 @@ public struct DashboardState: Equatable, Sendable {
             return ControlState(title: title, subtitle: "\(link)\n\(pairedDevices) paired device\(pairedDevices == 1 ? "" : "s")")
         case .claudeTokenRate:
             guard let tokens else { return ControlState(title: title, subtitle: "Waiting for data") }
-            let detail = "output \(Self.count(tokens.outputPerMinute)) · cache \(Self.count(tokens.cacheReadPerMinute))"
-            return ControlState(title: title, subtitle: "\(Self.count(tokens.perMinute))\n\(detail)",
-                                series: Array(tokens.series.suffix(ControlState.maxSeries)))
+            return Self.tokenRateState(title: title, tokens: tokens)
         case .claudeSessionList:
             guard let sessions else { return ControlState(title: title, subtitle: "Waiting for data") }
-            guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "No sessions") }
-            let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
-            let parts = [(ClaudeSessionStatus.waiting, "waiting"), (.running, "running"), (.idle, "idle")]
-                .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
-            let rows = sessions.prefix(ControlState.maxRows).map { s in
-                TileRow(label: s.folder ?? "Untitled session", status: s.status.rawValue,
-                        detail: Self.duration(now - s.since), info: rowInfo ? sessionDetail(s) : nil)
-            }
-            let rest = parts.dropFirst().joined(separator: " · ")
-            return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
-                                rows: Array(rows))
+            return sessionListState(title: title, sessions: sessions,
+                                    detail: rowInfo ? { sessionDetail($0) } : nil)
         case .mediaNowPlaying:
             // `subtitle` and `value` are what an older remote draws (protocol.md 7.6).
             let media = nowPlaying.shown ?? .idle
@@ -387,7 +396,35 @@ public struct DashboardState: Equatable, Sendable {
             return offMacState(title: title)
         case .claudeRings:
             return ringsState(title: title)
+        case .codexRings:
+            return codexRingsState(title: title)
+        case .codexSessionList, .codexTokenRate, .codexToday:
+            return codexActivityState(for: source, title: title, rowInfo: rowInfo)
         }
+    }
+
+    /// A tokens per minute tile (`claude.tokenRate`, `codex.tokenRate`).
+    static func tokenRateState(title: String, tokens: ClaudeTokenRate) -> ControlState {
+        let detail = "output \(count(tokens.outputPerMinute)) · cache \(count(tokens.cacheReadPerMinute))"
+        return ControlState(title: title, subtitle: "\(count(tokens.perMinute))\n\(detail)",
+                            series: Array(tokens.series.suffix(ControlState.maxSeries)))
+    }
+
+    /// A session list tile (`claude.sessionList`, `codex.sessionList`): counts, then one row per
+    /// session, waiting first. `detail` adds `TileRow.info` (protocol.md 7.6).
+    func sessionListState(title: String, sessions: [ClaudeSessionInfo],
+                          detail: ((ClaudeSessionInfo) -> TileRowInfo)?) -> ControlState {
+        guard !sessions.isEmpty else { return ControlState(title: title, subtitle: "No sessions") }
+        let counts = Dictionary(grouping: sessions, by: \.status).mapValues(\.count)
+        let parts = [(ClaudeSessionStatus.waiting, "waiting"), (.running, "running"), (.idle, "idle")]
+            .compactMap { status, word in counts[status].map { "\($0) \(word)" } }
+        let rows = sessions.prefix(ControlState.maxRows).map { s in
+            TileRow(label: s.folder ?? "Untitled session", status: s.status.rawValue,
+                    detail: Self.duration(now - s.since), info: detail?(s))
+        }
+        let rest = parts.dropFirst().joined(separator: " · ")
+        return ControlState(title: title, subtitle: rest.isEmpty ? parts[0] : parts[0] + "\n" + rest,
+                            rows: Array(rows))
     }
 
     /// A usage limit tile: share used, reset time and the pace notch and forecast (protocol.md 7.6).
@@ -448,6 +485,7 @@ public struct DashboardState: Equatable, Sendable {
     public func raises(_ source: DashboardSource) -> Bool {
         switch source {
         case .claudeSessionList: return sessions?.contains { $0.status == .waiting } ?? false
+        case .codexSessionList: return codexActivity?.sessions?.contains { $0.status == .waiting } ?? false
         case .mediaNowPlaying: return nowPlaying.shown?.playing == true
         default: return false
         }
