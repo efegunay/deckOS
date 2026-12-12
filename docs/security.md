@@ -1366,6 +1366,9 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   read shows it open, so a drop never leaves a talk mic open and a hold that muted stays muted.
   DeckHost runs meeting presses one at a time, each finished (a fallback shortcut posted, then
   0.3 s) before the next reads the state, so the mute never overtakes the press that opened it.
+  A press that never finishes frees the queue after 5 s, more than 4 waiting presses are
+  refused, and a mute after a mic press that itself found the mic open (it closed it) does
+  nothing, so a slow label update cannot turn a held mute back into an open mic.
 - **Leave** is a hold key on the remote (0.6 s) so a stray tap does not end a call. Zoom and Meet
   have no direct leave shortcut; the Mac presses the app's own Leave button.
 - **In a call** only while an in-call label is seen (Zoom's audio menu item, Teams "Leave"/"Hang

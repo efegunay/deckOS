@@ -35,6 +35,15 @@ final class MeetingMonitor {
     private var pressing = false
     private var waitingPresses: [() -> Void] = []
     static let settle: TimeInterval = 0.3
+    /// A press that has not finished by then (a shortcut the action runner dropped) frees the
+    /// queue anyway, so one lost callback never blocks every meeting key or a talk hold's mute.
+    static let pressTimeout: TimeInterval = 5
+    /// Presses waiting beyond this are refused: late toggles must not fire seconds later.
+    static let maxWaiting = 4
+    /// The mic state the last mic press read right before pressing; queue only. A talk hold's
+    /// mute after a press that found the mic open (so it closed it) does nothing, even if the
+    /// app's label is still catching up (security.md 5.20).
+    private var lastMicPressFoundOpen = false
     /// Chromium apps already asked to expose their web pages (`AXManualAccessibility`); queue only.
     private var opened: Set<pid_t> = []
 
@@ -83,11 +92,17 @@ final class MeetingMonitor {
                fallback: @escaping (KeyboardShortcut, @escaping () -> Void) -> Void,
                completion: @escaping (Bool) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
+        guard waitingPresses.count < Self.maxWaiting else { return completion(false) }
         waitingPresses.append { [weak self] in
-            self?.pressNow(key, onlyIfOpen: onlyIfOpen, fallback: fallback) { ok in
+            var finished = false
+            let finish: (Bool) -> Void = { ok in
+                guard !finished else { return }
+                finished = true
                 completion(ok)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { self?.nextPress() }
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.pressTimeout) { finish(false) }
+            self?.pressNow(key, onlyIfOpen: onlyIfOpen, fallback: fallback, completion: finish)
         }
         if !pressing { nextPress() }
     }
@@ -109,8 +124,12 @@ final class MeetingMonitor {
                 return DispatchQueue.main.async { completion(onlyIfOpen) }
             }
             let app = found.call.state.app
-            if onlyIfOpen && found.call.state.mic != true {
-                return DispatchQueue.main.async { completion(true) }
+            if onlyIfOpen {
+                let skip = self.lastMicPressFoundOpen || found.call.state.mic != true
+                self.lastMicPressFoundOpen = false
+                if skip { return DispatchQueue.main.async { completion(true) } }
+            } else if key == .mic {
+                self.lastMicPressFoundOpen = found.call.state.mic == true
             }
             var pressed = false
             if let i = Meeting.pressIndex(key, app: app, labels: found.labels.map(\.text)) {
