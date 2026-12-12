@@ -8,6 +8,9 @@ import Foundation
 public enum ClaudeCompose {
     /// Declared by both sides in `hello` (protocol.md 7.8).
     public static let capability = "claudeCompose.v1"
+    /// Typing from a session's detail (protocol.md 7.8 "From a session"): `claude.select` and
+    /// `claude.compose` without a key. Declared by both sides with `capability`.
+    public static let sessionCapability = "claudeSession.v1"
     /// A larger frame is dropped (protocol.md 2).
     public static let maxBytes = 4 * 1024
     /// Per connection; extra ones are dropped. The 3 s per session rate applies too (5.16).
@@ -17,14 +20,19 @@ public enum ClaudeCompose {
 }
 
 /// Remote → host `claude.compose` (protocol.md 7.8). The host decides the target; the remote
-/// only names the `claude.compose` key it opened the sheet from.
+/// only names the `claude.compose` key it opened the sheet from, or no key when it typed from a
+/// session's detail (`claudeSession.v1`; the target is then the session it selected).
 public struct ClaudeComposeBody: Codable, Equatable, Sendable {
-    public var controlID: String
+    public var controlID: String?
     public var text: String
+    /// From a session's detail (no key): the session the user picked with `claude.select`. The
+    /// host sends only while that session is still the target (protocol.md 7.8 "From a session").
+    public var channelID: Int?
 
-    public init(controlID: String, text: String) {
+    public init(controlID: String?, text: String, channelID: Int? = nil) {
         self.controlID = controlID
         self.text = text
+        self.channelID = channelID
     }
 }
 
@@ -62,4 +70,16 @@ public struct ClaudeComposeResultBody: Codable, Equatable, Sendable {
     }
 
     public var failure: ClaudeComposeFailure? { reason.flatMap(ClaudeComposeFailure.init(rawValue:)) }
+}
+
+/// Remote → host `claude.select` (protocol.md 7.8 "From a session"): make the Claude Code
+/// session of `channelID` (a session row's `TileRowInfo.channel`) the reply target, as a
+/// `claude.target` key would. The host checks it is a connected channel helper that can be a
+/// target; the remote never names a process or a folder (security.md 5.16).
+public struct ClaudeSelectBody: Codable, Equatable, Sendable {
+    public var channelID: Int
+
+    public init(channelID: Int) {
+        self.channelID = channelID
+    }
 }

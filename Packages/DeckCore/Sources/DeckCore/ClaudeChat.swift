@@ -67,7 +67,9 @@ public enum ClaudeChat {
 /// One hook event for the chat, parsed from the hook input on the socket. Anything else in the
 /// input (transcript path, cwd, tool data) is ignored.
 public struct ClaudeChatHookEvent: Equatable, Sendable {
-    public enum Kind: String, Equatable, Sendable { case prompt, reply }
+    /// `start` (`SessionStart`) carries no text: it only ties the session id to its process, so
+    /// a session row can offer "Write" before its first prompt (protocol.md 7.8).
+    public enum Kind: String, Equatable, Sendable { case prompt, reply, start }
     public var sessionID: String
     public var kind: Kind
     public var text: String
@@ -78,8 +80,8 @@ public struct ClaudeChatHookEvent: Equatable, Sendable {
         self.text = text
     }
 
-    /// `UserPromptSubmit` with `prompt`, or `Stop` with `last_assistant_message`; nil for any
-    /// other event, a bad session id or no visible text.
+    /// `UserPromptSubmit` with `prompt`, `Stop` with `last_assistant_message`, or `SessionStart`
+    /// (no text); nil for any other event, a bad session id or no visible text.
     public static func parse(_ body: Data) -> ClaudeChatHookEvent? {
         guard body.count <= LocalHTTP.maxBodyBytes,
               let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -90,6 +92,7 @@ public struct ClaudeChatHookEvent: Equatable, Sendable {
         switch event {
         case "UserPromptSubmit": kind = .prompt; raw = obj["prompt"]
         case "Stop": kind = .reply; raw = obj["last_assistant_message"]
+        case "SessionStart": return ClaudeChatHookEvent(sessionID: sid, kind: .start, text: "")
         default: return nil
         }
         guard let text = (raw as? String).flatMap(ClaudeChat.clean) else { return nil }
@@ -201,6 +204,10 @@ public struct ClaudeChatLog: Equatable, Sendable {
         case .reply:
             chat.running = false
             chat.append(ClaudeChatEntry(kind: "reply", text: event.text))
+        case .start:
+            // Ties the session to its Claude process only. A new session id already cleared
+            // `running` above; a same-id start (`compact`, `resume`) may come mid-turn.
+            break
         }
         chats[claudePID] = chat
         return chat != before
@@ -214,6 +221,11 @@ public struct ClaudeChatLog: Equatable, Sendable {
         let end = text.index(text.endIndex, offsetBy: -"</channel>".count)
         guard start <= end else { return nil }
         return text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The Claude Code session id last seen for this process, if any.
+    public func sessionID(claudePID: Int32) -> String? {
+        chats[claudePID]?.sessionID
     }
 
     public mutating func remove(claudePID: Int32) {

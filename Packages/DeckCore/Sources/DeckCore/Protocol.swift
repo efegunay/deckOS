@@ -84,6 +84,8 @@ public enum MessageType: Hashable, Sendable {
     /// Typed text to Claude (security.md 5.16 "Typed text"), only with `claudeCompose.v1`.
     case claudeCompose
     case claudeComposeResult
+    /// Choose the reply target from a session's detail, only with `claudeSession.v1` (7.8).
+    case claudeSelect
     /// The target session's chat (host → remote, protocol.md 7.9), only with `claudeChat.v1`.
     case claudeChat
     case ping
@@ -112,6 +114,7 @@ public enum MessageType: Hashable, Sendable {
         case "page.request": self = .pageRequest
         case "claude.compose": self = .claudeCompose
         case "claude.composeResult": self = .claudeComposeResult
+        case "claude.select": self = .claudeSelect
         case "claude.chat": self = .claudeChat
         case "ping": self = .ping
         case "pong": self = .pong
@@ -141,6 +144,7 @@ public enum MessageType: Hashable, Sendable {
         case .pageRequest: return "page.request"
         case .claudeCompose: return "claude.compose"
         case .claudeComposeResult: return "claude.composeResult"
+        case .claudeSelect: return "claude.select"
         case .claudeChat: return "claude.chat"
         case .ping: return "ping"
         case .pong: return "pong"
@@ -157,7 +161,8 @@ public enum MessageType: Hashable, Sendable {
     public func hostHandlingFromRemote(authenticated: Bool) -> RemoteMessageVerdict {
         if authenticated {
             switch self {
-            case .input, .iconRequest, .resync, .promptAnswer, .pageRequest, .claudeCompose, .ping, .pong:
+            case .input, .iconRequest, .resync, .promptAnswer, .pageRequest, .claudeCompose, .claudeSelect,
+                 .ping, .pong:
                 return .accept
             case .unknown:
                 return .reject(.unknownType)

@@ -117,7 +117,7 @@ enum ClaudeBridge {
     /// 127.0.0.1:4318 never sees prompts, commands or tool data, and its answer can never reach
     /// Claude Code as a hook decision. The script picks out four fields with plutil, sends only
     /// them (and the time the hook ran), prints nothing and always exits 0. For the chat view
-    /// it also passes `UserPromptSubmit` and `Stop` input to `run/claude.sock` (security.md
+    /// it also passes `UserPromptSubmit`, `Stop` and `SessionStart` input to `run/claude.sock` (security.md
     /// 5.16); both sends together stay under the 3 s hook timeout. Raw string: no Swift
     /// escapes inside.
     static let hookScript = #"""
@@ -146,10 +146,11 @@ enum ClaudeBridge {
       "$sid" "$ev" "$nt" "$folder" "$t")
     # Chat view (security.md 5.16): the prompt and Claude's end-of-turn answer go only over the
     # user-only Unix socket, after the same folder and socket checks as the permission hook.
-    # These two events are synchronous (3 s): each send gets at most 1 s.
+    # These events are synchronous (3 s): each send gets at most 1 s. SessionStart carries no
+    # text; it ties the session to its process for "Write" in the session detail.
     m=2
     case "$ev" in
-      UserPromptSubmit|Stop)
+      UserPromptSubmit|Stop|SessionStart)
         m=1
         dir="$HOME/Library/Application Support/deckOS/run"
         sock="$dir/claude.sock"

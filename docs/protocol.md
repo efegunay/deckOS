@@ -16,7 +16,8 @@ Basic rules:
 
 - The remote never sends a command, script, file path, URL or action definition. It only says
   "this control received this input". The single exception is the allow/deny answer to a Claude Code
-  permission prompt that the host opened (`prompt.answer`, section 7.7). What an action is lives only in the
+  permission prompt that the host opened (`prompt.answer`, section 7.7). (`claude.select`, 7.8, only
+  picks a host-given session id as the reply target, as a `claude.target` key does.) What an action is lives only in the
   configuration on the host
   ([security.md, K1](security.md#k1-the-remote-only-sends-input)).
 - The host holds the truth about state. On every connection the remote receives a full snapshot, then
@@ -537,13 +538,14 @@ with `state.patch`.
   the host sets this to `true` in only these fixed cases: while there is a waiting session in `claude.sessionList`
   or `codex.sessionList`, and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
 - New optional field `TileRow.info` (only `claude.sessionList` and `codex.sessionList`): when the row is tapped the remote shows this
-  information in a sheet on the iPad; nothing goes to the Mac (K1). Fields,
+  information in a sheet on the iPad; nothing goes to the Mac (K1), except "Write to Claude" (7.8). Fields,
   all optional: `started` and `active` (the moment DeckHost received the first and last hook from that session,
   Unix seconds by the Mac clock; if DeckHost restarts, `started` is that moment; the remote writes it like "3h ago"),
   `model` (at most 32 characters), `context` (context fullness 0-1), `cost` (estimated
   USD, 0-10⁶), `tokensIn`, `tokensCached`, `tokensOut` (since DeckHost first saw that session;
   input = `input` + `cacheCreation`, cache = `cacheRead`; each 0-10¹²; security.md
-  5.3). The host sends `info` only on a `claude.sessionList` tile that has no action (on a tile
+  5.3), `channel` (`claude.sessionList` only: the host's id of the session's channel helper, for
+  "Write to Claude" in the sheet, 7.8 "From a session"). The host sends `info` only on a `claude.sessionList` tile that has no action (on a tile
   with an action a tap is already an `input`). If a row has no `info`, the remote does not draw the row as tappable.
   The row list in the tile does not scroll (as many are drawn as fit). An old remote ignores the field.
 - New optional field `ControlState.bars` (only `mac.topApps`): a bar list of at most 5 rows
@@ -761,6 +763,25 @@ not be written). An unknown reason counts as not sent. With "Confirm Typed Text 
 comes after the Mac's answer (at most 30 s). The remote keeps one `claude.compose` open at a time,
 gives up after 45 s, and treats an `error` with the same `re` or a closed connection as not sent;
 it never resends by itself (K7).
+
+**From a session (`claudeSession.v1`).** Both sides also announce `claudeSession.v1`; without it a
+`claude.select` gets `unknown_type` and a `claude.compose` without `controlID` gets `not_allowed`.
+A `claude.sessionList` row's `info` may carry `channel` (integer > 0): the host's id of that
+session's channel helper while it can be the reply target. The remote shows "Write to Claude" in the
+row's detail and sends:
+
+```json
+{ "type": "claude.select", "id": 42, "body": { "channelID": 2 } }
+```
+
+The host makes that helper the target for every device (as a `claude.target` key does) and sends the
+new states and chat; if the id is not a candidate or the connection may not type to Claude, it
+answers `error` `action_failed` (same `re`) and changes nothing. At most 4 KiB and 1/s per
+connection; a select over the rate also gets `action_failed`, so the sheet never opens on the old
+session. The sheet then sends `claude.compose` without `controlID` and with the picked helper
+(`{ "text": "...", "channelID": 2 }`), checked as above with "It goes to the target you see"; if
+`channelID` is missing or is no longer the target (another device picked a session, or the helper
+left), the result is `target_changed` and nothing is sent.
 
 ### 7.9 Chat view (`claude.chat`)
 
@@ -1034,3 +1055,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |
 | 2026-12-12 | 1 | Chat view (7.9, security.md 5.16 "Chat view"): capability `claudeChat.v1`, new host → remote message `claude.chat`. |
 | 2026-12-12 | 1 | Page themes (7.6): remotes draw the `claude` and `codex` pages in their own colours. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Write from a session (7.8 "From a session"): capability `claudeSession.v1`, new remote → host message `claude.select`, optional `TileRowInfo.channel`, `claude.compose` without `controlID` but with `channelID`. |

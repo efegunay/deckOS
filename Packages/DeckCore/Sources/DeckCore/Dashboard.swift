@@ -279,6 +279,9 @@ public struct DashboardState: Equatable, Sendable {
     public var tokens: ClaudeTokenRate?
     /// Nil until the first Claude Code hook arrived; then the current list (may be empty).
     public var sessions: [ClaudeSessionInfo]?
+    /// Session id to the id of its channel helper when that helper can be the reply target
+    /// (`HostCore.refreshSessionChannels`, protocol.md 7.8). Shown as `TileRowInfo.channel`.
+    public var sessionChannels: [String: Int] = [:]
     /// Music or Spotify on this Mac (security.md 5.6).
     public var nowPlaying = NowPlayingTracker()
     /// Nil until the first forecast arrived (security.md 5.7).
@@ -477,7 +480,7 @@ public struct DashboardState: Equatable, Sendable {
                            context: status?.contextPercent.map { ($0 * 10).rounded() / 1000 },
                            cost: status?.costUSD.map { ($0 * 100).rounded() / 100 },
                            tokensIn: s.tokens?.input, tokensCached: s.tokens?.cached,
-                           tokensOut: s.tokens?.output)
+                           tokensOut: s.tokens?.output, channel: sessionChannels[s.sessionID])
     }
 
     /// Whether a stacked tile of this source asks to come to the front (protocol.md 7.6):
