@@ -86,9 +86,14 @@ struct KeyInspector: View {
         var text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { urlError = nil; return }
         // "youtube.com/…", "example.com:8080/x", "localhost:3000": a web address without https://.
-        let beforeColon = text.split(separator: ":", maxSplits: 1).first.map(String.init) ?? text
-        // "tel:5551234" stays an app link: only a host (a dot, or localhost) before ":" gets https://.
-        if !text.contains("://"), beforeColon.contains(".") || beforeColon == "localhost" {
+        // A host (a dot, or localhost) with no ":" before the first "/", or with ":port", gets
+        // https://. App links stay: "tel:5551234", "x-apple.systempreferences:com.apple…" (Codex #95).
+        let authority = text.prefix { $0 != "/" }
+        let parts = authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let host = parts.first.map(String.init) ?? ""
+        let hostLike = host.contains(".") || host == "localhost"
+        let port = parts.count > 1 ? parts[1] : ""
+        if !text.contains("://"), hostLike, parts.count == 1 || (!port.isEmpty && port.allSatisfy(\.isNumber)) {
             text = "https://" + text
         }
         guard Action.openableURL(text) != nil else {
