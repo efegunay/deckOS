@@ -2,8 +2,8 @@ import Foundation
 
 /// The colours a remote draws the Claude and Codex pages in (protocol.md 7.6 "Page themes"):
 /// each AI's own palette instead of the Fitness rings' pink, green and cyan. Chosen by the
-/// remote from the page's `pageID` alone; nothing on the wire changes, and the page background
-/// and cards stay the system ones. Display only.
+/// remote from the page's `pageID`, or for one tile from its `ControlState.theme` (Home's rings);
+/// the page background and cards stay the system ones. Display only.
 public enum PageTheme: String, CaseIterable, Sendable {
     /// Anthropic's clay (#D97757) with sand and olive.
     case claude

@@ -138,6 +138,10 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var levels: [Double]?
     /// The strip's colour in FL Studio, `0xRRGGBB` (protocol.md 7.5).
     public var color: UInt32?
+    /// The AI whose colours the tile is drawn in, a `PageTheme` raw value ("claude", "codex"), on
+    /// any page (protocol.md 7.6 "Page themes"). Set by the host on `claude.rings` and
+    /// `codex.rings`; a remote ignores a value it does not know. Display only.
+    public var theme: String?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -149,7 +153,8 @@ public struct ControlState: Codable, Equatable, Sendable {
                 weather: WeatherCard? = nil, tint: TileTint? = nil,
                 calendar: CalendarCard? = nil, clock: ClockCard? = nil, raise: Bool? = nil,
                 bars: [TileBar]? = nil, active: Bool? = nil, rings: [TileRing]? = nil,
-                compose: [String]? = nil, levels: [Double]? = nil, color: UInt32? = nil) {
+                compose: [String]? = nil, levels: [Double]? = nil, color: UInt32? = nil,
+                theme: String? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -173,6 +178,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.compose = compose
         self.levels = levels
         self.color = color
+        self.theme = theme
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -201,6 +207,7 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.compose.apply(to: &s.compose)
         patch.levels.apply(to: &s.levels)
         patch.color.apply(to: &s.color)
+        patch.theme.apply(to: &s.theme)
         return s
     }
 }
@@ -323,6 +330,7 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var compose: PatchField<[String]>
     public var levels: PatchField<[Double]>
     public var color: PatchField<UInt32>
+    public var theme: PatchField<String>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
@@ -335,7 +343,8 @@ public struct ControlStatePatch: Equatable, Sendable {
                 clock: PatchField<ClockCard> = .unchanged, raise: PatchField<Bool> = .unchanged,
                 bars: PatchField<[TileBar]> = .unchanged, active: PatchField<Bool> = .unchanged,
                 rings: PatchField<[TileRing]> = .unchanged, compose: PatchField<[String]> = .unchanged,
-                levels: PatchField<[Double]> = .unchanged, color: PatchField<UInt32> = .unchanged) {
+                levels: PatchField<[Double]> = .unchanged, color: PatchField<UInt32> = .unchanged,
+                theme: PatchField<String> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -359,6 +368,7 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.compose = compose
         self.levels = levels
         self.color = color
+        self.theme = theme
     }
 }
 
@@ -380,12 +390,12 @@ extension ControlStatePatch {
                   raise: field(old.raise, new.raise), bars: field(old.bars, new.bars),
                   active: field(old.active, new.active), rings: field(old.rings, new.rings),
                   compose: field(old.compose, new.compose), levels: field(old.levels, new.levels),
-                  color: field(old.color, new.color))
+                  color: field(old.color, new.color), theme: field(old.theme, new.theme))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars, active, rings, compose, levels, color }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars, active, rings, compose, levels, color, theme }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -417,6 +427,7 @@ extension ControlStatePatch: Codable {
         compose = try field(.compose)
         levels = try field(.levels)
         color = try field(.color)
+        theme = try field(.theme)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -451,6 +462,7 @@ extension ControlStatePatch: Codable {
         try put(compose, .compose)
         try put(levels, .levels)
         try put(color, .color)
+        try put(theme, .theme)
     }
 }
 
