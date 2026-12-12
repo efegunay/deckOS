@@ -1323,8 +1323,9 @@ any other Claude page is left as it is, and the key can be added in the page edi
 ### 5.20 Meeting keys (Zoom, Microsoft Teams, Google Meet)
 
 Mic, camera, raise hand, stop sharing and leave for a call in Zoom, Teams or Meet in a browser,
-with live on/off state (config.md "Meetings"). Code: `DeckCore/Meeting.swift` (PR1: tables and
-parsing only; the Mac monitor and the remote page follow).
+with live on/off state (config.md "Meetings"). Code: `DeckCore/Meeting.swift` (tables, parsing,
+key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan and press),
+`Apps/DeckRemote/MeetingView.swift` (the page).
 
 - **No local API.** Teams' local third-party control API (WebSocket on port 8124, "Manage API")
   was retired by Microsoft on 30 June 2026; deckOS does not use it or open any port for meetings.
@@ -1344,6 +1345,14 @@ parsing only; the Mac monitor and the remote page follow).
   `Meet - abc-defg-hij` (3-4-3 lowercase code), optionally followed by the browser's suffix. A page
   can set any title, so a fake title only shows the meeting keys; the keys send fixed Meet
   shortcuts to that browser, which a web page can already receive from the keyboard.
+- **Zoom and Teams in a browser.** A browser window whose title is `<name>'s Zoom Meeting` /
+  `Zoom Meeting`, or ends in `| Microsoft Teams`, is read like the app's call window. No shortcut
+  is ever sent there (`Meeting.isWeb`): the browser, not the meeting, would get it (Safari's ⌘⇧H
+  opens the home page). Only the page's own buttons are pressed through Accessibility.
+- **Reading web content.** Chromium browsers show page content to Accessibility only when asked:
+  DeckHost sets `AXManualAccessibility` once per browser process, only after it saw a meeting
+  window title there. The scan runs off the main queue, at most every second, with a 0.3 s
+  per-call timeout, a 0.4 s budget, 4000 nodes and depth 60; it reads button roles only.
 - **Never start a share.** There is no "start sharing" key: choosing what to share happens on the
   Mac. `Meeting.shortcut(.share, ...)` returns a shortcut only when the state says a share is
   running, because Zoom's ⌘⇧S both starts and stops one. The Mac re-reads the labels right
@@ -1355,7 +1364,8 @@ parsing only; the Mac monitor and the remote page follow).
   up", Meet "Leave call"); a lobby or a closed meeting shows nothing. The Mac reads only the
   call window (and Zoom's menu bar), not chat or team windows, where "Leave" also appears.
 - **Language.** Labels are English only for now; in another UI language the keys still work but
-  the state shows as unknown. Labels must be checked on a real call before the Mac side ships.
+  the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
+  the Zoom and Teams web labels are not yet, so they may show as unknown until checked.
 
 ## 6. Key and data storage
 
