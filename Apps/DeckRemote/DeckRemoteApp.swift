@@ -972,7 +972,10 @@ struct DeckGrid: View {
             let shown = shownPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } } ?? page
             ZStack {
                 Group {
-                    if DeckStyle.isPhone && heightClass != .compact {
+                    if AudioMixerView.isAudioPage(shown) {
+                        // Each app's volume, mute and output together, in every layout (7.5).
+                        audioMixer(view, shown)
+                    } else if DeckStyle.isPhone && heightClass != .compact {
                         if shown.slots(in: .phonePortrait) != nil {
                             phoneGrid(view, shown)
                         } else {
@@ -1146,16 +1149,6 @@ struct DeckGrid: View {
                     .frame(width: total, height: cellH)
                     .offset(y: CGFloat(dock.row) * (cellH + spacing))
                 }
-                // The Audio page with no app in it: say so where the app columns would be,
-                // beside the output fader (HIG: Empty states).
-                if let empty = emptyAudio(page, view, drawn.compactMap { placement.slot($0) },
-                                          cols: Int(cols), rows: Int(rows)) {
-                    AudioEmptyView(mixrOff: empty.mixrOff)
-                        .frame(width: span(empty.cols, cellW, spacing),
-                               height: span(empty.rows, cellH, spacing))
-                        .offset(x: CGFloat(empty.col) * (cellW + spacing),
-                                y: CGFloat(empty.row) * (cellH + spacing))
-                }
             }
             .frame(width: span(Int(cols), cellW, spacing), height: span(Int(rows), cellH, spacing),
                    alignment: .topLeading)
@@ -1198,34 +1191,6 @@ struct DeckGrid: View {
         return all.count <= 6 ? (phoneRow, all.map(\.controlID)) : nil
     }
 
-    /// The Audio page (protocol.md 7.5) with every app slot empty: whether Mixr is off (the
-    /// output fader's badge). Nil for any other page, or when an app is there.
-    private func audioEmptyState(_ page: PageLayout, _ view: RemoteViewState) -> Bool? {
-        let master = DynamicSlot.audioMaster.controlID
-        let prefix = DynamicLayout.reservedPrefix + "audio."
-        let apps = page.controls.filter {
-            $0.controlID.hasPrefix(prefix) && $0.controlID != master
-                && $0.controlID != DynamicSlot.audioMore.controlID
-        }
-        guard !apps.isEmpty,
-              apps.allSatisfy({ view.states[$0.controlID]?.hidden == true }) else { return nil }
-        return view.states[master]?.badge == MixrAPI.offBadge
-    }
-
-    /// Where the Audio page (protocol.md 7.5) shows its empty state: every app slot is empty
-    /// (no app plays sound, or Mixr is off). The columns left of everything drawn (the output
-    /// fader, "More ›"), or else the rows under it; nothing when no free area is left.
-    private func emptyAudio(_ page: PageLayout, _ view: RemoteViewState, _ used: [GridSlot],
-                            cols: Int, rows: Int)
-        -> (col: Int, row: Int, cols: Int, rows: Int, mixrOff: Bool)? {
-        guard let off = audioEmptyState(page, view) else { return nil }
-        let left = used.map(\.col).min() ?? cols
-        if left > 0 { return (0, 0, left, rows, off) }
-        let below = used.map { $0.row + $0.rowSpan }.max() ?? 0
-        guard below < rows else { return nil }
-        return (0, below, cols, rows - below, off)
-    }
-
     /// A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
     private func stackMap(_ page: PageLayout) -> [String: SmartStacks.StackKey] {
         Dictionary(uniqueKeysWithValues: controller.stacks.stacks.filter { $0.key.pageID == page.pageID }
@@ -1250,6 +1215,23 @@ struct DeckGrid: View {
                            controller: controller, key: key)
         } else {
             controlView(control, slot, view, inColumn: inColumn)
+        }
+    }
+
+    /// The Audio page as a card per app (`AudioMixerView`); on an iPhone in portrait under the
+    /// same large header as the other pages.
+    @ViewBuilder
+    private func audioMixer(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+        if DeckStyle.isPhone && heightClass != .compact {
+            VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
+                if controller.connected {
+                    PhoneHeader(controller: controller, onSettings: onSettings, onOverview: onOverview)
+                }
+                AudioMixerView(controller: controller, view: view, page: page)
+            }
+            .padding(.horizontal, PhoneMetrics.margin)
+        } else {
+            AudioMixerView(controller: controller, view: view, page: page)
         }
     }
 
@@ -1296,10 +1278,6 @@ struct DeckGrid: View {
                 }
                 ForEach(blocks, id: \.id) { block in
                     phoneBlock(block, byID, view, page, stackOf, iconsOnly: iconsOnly)
-                }
-                if let mixrOff = audioEmptyState(page, view) {
-                    AudioEmptyView(mixrOff: mixrOff)
-                        .frame(height: 220)
                 }
             }
             .padding(.horizontal, PhoneMetrics.margin)
