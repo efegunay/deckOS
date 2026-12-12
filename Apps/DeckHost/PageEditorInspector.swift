@@ -200,6 +200,8 @@ struct KeyInspector: View {
                 ForEach(SystemAction.allCases, id: \.self) { Text(SystemName.title($0)).tag($0) }
             }
             .labelsHidden()
+        case .claudeSession:
+            ClaudeSessionFields(action: control.action) { save(action: $0) }
         case .none, .other:
             EmptyView()
         }
@@ -246,7 +248,7 @@ struct KeyInspector: View {
 
 /// The kinds of action the editor offers; `other` stands for one set in the file only.
 enum ActionChoice: Hashable, CaseIterable {
-    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, other
+    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeSession, other
 
     init(_ action: Action?) {
         switch action {
@@ -259,6 +261,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case let a? where MixrChoice(a) != nil: self = .mixr
         case .page?: self = .page
         case .system?: self = .system
+        case .claudeNewSession?: self = .claudeSession
         default: self = .other
         }
     }
@@ -274,6 +277,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return "Mixr Audio"
         case .page: return "Go to Page"
         case .system: return "System"
+        case .claudeSession: return "New Claude Session"
         case .other: return "Set in config.json"
         }
     }
@@ -285,6 +289,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .mixr: return .mixrOutputMute
         case .page: return .page(.next)
         case .system: return .system(.lockScreen)
+        case .claudeSession: return .claudeNewSession(folder: nil, terminal: .terminal)
         default: return nil
         }
     }
@@ -584,5 +589,59 @@ enum ShortcutText {
 
     static func key(_ code: Int) -> String {
         names[code] ?? fKeys[code] ?? "Key \(code)"
+    }
+}
+
+/// Folder and terminal app of a `claude.newSession` key (security.md 5.18). The folder is chosen
+/// here on the Mac, never on the iPad (K2); it is written with `~` for the home folder.
+struct ClaudeSessionFields: View {
+    let action: Action?
+    let save: (Action) -> Void
+
+    private var folder: String? {
+        if case .claudeNewSession(let f, _)? = action { return f }
+        return nil
+    }
+
+    private var terminal: ClaudeTerminal {
+        if case .claudeNewSession(_, let t)? = action { return t }
+        return .terminal
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(folder ?? "~", systemImage: "folder")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(folder ?? "Home folder")
+                Spacer()
+                Button("Choose…") { chooseFolder() }
+            }
+            Picker("Open in", selection: Binding(get: { terminal },
+                                                 set: { save(.claudeNewSession(folder: folder, terminal: $0)) })) {
+                ForEach(ClaudeTerminal.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            Text("Starts claude-deck in this folder. Needs Allow Replies to Claude; confirm the channel "
+                 + "prompt in the terminal.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var path = url.path
+        if path == home { path = "~" } else if path.hasPrefix(home + "/") { path = "~" + path.dropFirst(home.count) }
+        guard ClaudeNewSession.isValidFolder(path) else {
+            NSSound.beep()
+            return
+        }
+        save(.claudeNewSession(folder: path == "~" ? nil : path, terminal: terminal))
     }
 }

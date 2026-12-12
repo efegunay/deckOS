@@ -1002,8 +1002,14 @@ final class ConnectionDriver {
         guard let control = core.config.control(id: controlID) else { return }
         let core = self.core
         let overVPN = self.overVPN
-        let current: (String) -> ControlConfig? = { id in
-            core.config.control(id: id).flatMap { core.isRunnable($0, overVPN: overVPN) ? $0 : nil }
+        // Checked again after "Run" on the Mac (K8): a new Claude session also needs the device
+        // mark still on, as a reply does (security.md 5.16, 5.18).
+        let current: (String) -> ControlConfig? = { [weak self] id in
+            guard let control = core.config.control(id: id), core.isRunnable(control, overVPN: overVPN) else {
+                return nil
+            }
+            if control.action?.needsClaudeReplyDevice == true, self?.session?.canReplyToClaude != true { return nil }
+            return control
         }
         runner.run(control, current: current) { [weak self] ok in
             guard let self, !ok else { return }

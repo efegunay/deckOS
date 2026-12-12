@@ -71,8 +71,11 @@ PANO_PAGES = [
         # The 5-hour and weekly limits and the session's context as Activity-style rings.
         tile("claudeHalkalar", 0, 0, "claude.rings", cs=2, rs=2),
         tile("claudeOturumlar", 2, 0, "claude.sessionList", cs=3, rs=2),
-        tile("claudeToken", 0, 2, "claude.tokenRate", cs=3),
-        tile("claudeMacDisi", 3, 2, "claude.offMac", cs=2),
+        tile("claudeToken", 0, 2, "claude.tokenRate", cs=2),
+        tile("claudeMacDisi", 2, 2, "claude.offMac", cs=2),
+        # Opens a new Claude Code session with the deckOS channel on the Mac (security.md 5.18).
+        {"controlID": "claudeYeni", "kind": "key", "col": 4, "row": 2, "title": "New Session",
+         "action": {"type": "claude.newSession"}},
     ]},
     {"pageID": "durum", "title": "Mac", "controls": [
         tile("durumCPU", 0, 0, "mac.cpu", cs=2, rs=2),
@@ -107,9 +110,9 @@ def stack_at(slot):
 
 
 # The layout update this output is (HostConfig.currentLayoutVersion in DeckCore; 2 = the default
-# pages, which are this script's output for the old sample). Written to the file, so DeckHost does
-# not apply an update to it a second time at its next launch.
-LAYOUT_VERSION = 2
+# pages, which are this script's output for the old sample; 3 = the Claude page's New Session key).
+# Written to the file, so DeckHost does not apply an update to it a second time at its next launch.
+LAYOUT_VERSION = 3
 
 
 # Own layouts for iPad portrait (3 x 5) and iPhone portrait (4 x 6), drawn after the approved
@@ -126,11 +129,11 @@ PANO_LAYOUTS = {
     "claude": {
         "padPortrait": {
             "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
-            "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
+            "claudeToken": at(0, 3, 2, 1), "claudeYeni": at(2, 3), "claudeMacDisi": at(0, 4, 3, 1),
         },
         "phonePortrait": {
             "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
-            "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
+            "claudeMacDisi": at(2, 2, 2, 1), "claudeYeni": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
         },
     },
     "durum": {
@@ -160,6 +163,16 @@ PHONE_DOCK_KEYS = 4
 # Layouts earlier versions of this script wrote, so a later run recognises them as its own.
 PREVIOUS_LAYOUTS = {
     "claude": [{
+        # Layout version 2, before the New Session key.
+        "padPortrait": {
+            "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
+            "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+            "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
+        },
+    }, {
         "padPortrait": {
             "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
             "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
