@@ -375,10 +375,15 @@ final class HostController: ObservableObject {
         commitPages { try $0.applying(edit, grid: HostStore.grid) }
     }
 
-    /// Adds a key on iPad portrait or an iPhone layout as one change (one save, one Undo): first
-    /// on the iPad layout at `baseSlot`, then to `slot` in `variant`.
+    /// Adds a key on iPad portrait or an iPhone layout as one change (one save, one Undo): an
+    /// automatic layout is first frozen as shown (so no other key moves), then the key goes on
+    /// the iPad layout at `baseSlot`, then to `slot` in `variant`.
     func addKey(pageID: String, variant: LayoutVariant, at slot: GridSlot, baseSlot: GridSlot) {
-        commitPages { config in
+        commitPages { loaded in
+            var config = loaded
+            if config.pages.first(where: { $0.pageID == pageID })?.layouts[variant] == nil {
+                config = try config.applying(.customize(pageID: pageID, variant: variant), grid: HostStore.grid)
+            }
             let before = Set(config.pages.flatMap { $0.controls.map(\.controlID) })
             let added = try config.applying(.addKey(pageID: pageID, at: baseSlot, title: "New Key", action: nil),
                                             grid: HostStore.grid)

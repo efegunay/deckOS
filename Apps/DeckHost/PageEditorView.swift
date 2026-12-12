@@ -310,7 +310,9 @@ struct PageEditorView: View {
         } else {
             controller.editPages(.addKey(pageID: page.pageID, at: slot, title: "New Key", action: nil))
         }
-        selected = self.page?.controls.first { !before.contains($0.controlID) }?.controlID
+        if controller.pageEditError == nil {
+            selected = self.page?.controls.first { !before.contains($0.controlID) }?.controlID
+        }
     }
 
     /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
@@ -495,17 +497,19 @@ enum EditorLayout: Hashable, CaseIterable {
         }
     }
 
-    /// The screen drawn in `space`: the iPad landscape fills it, the other layouts keep their
-    /// device's shape, and an iPhone is drawn smaller than an iPad.
+    /// The screen drawn in `space`: an iPad fills it in its shape, and an iPhone is 0.8 times
+    /// the iPad of the same orientation, in its own shape.
     func screenSize(in space: CGSize) -> CGSize {
-        let padLong = min(space.width, space.height * EditorLayout.padLandscape.aspect)
-        let long = padLong * (isPhone ? 0.8 : 1)
-        var size = aspect >= 1 ? CGSize(width: long, height: long / aspect)
-            : CGSize(width: long * aspect, height: long)
+        func fitted(_ aspect: CGFloat) -> CGSize {
+            let h = min(space.height, space.width / aspect)
+            return CGSize(width: h * aspect, height: h)
+        }
+        guard isPhone else { return fitted(aspect) }
+        let pad = fitted(self == .phonePortrait ? EditorLayout.padPortrait.aspect : EditorLayout.padLandscape.aspect)
+        let long = max(pad.width, pad.height) * 0.8
+        let size = aspect >= 1 ? CGSize(width: long, height: long / aspect) : CGSize(width: long * aspect, height: long)
         let fit = min(1, space.width / size.width, space.height / size.height)
-        size.width *= fit
-        size.height *= fit
-        return size
+        return CGSize(width: size.width * fit, height: size.height * fit)
     }
     var isPhone: Bool { self == .phonePortrait || self == .phoneLandscape }
     var isPortrait: Bool { self == .padPortrait || self == .phonePortrait }
