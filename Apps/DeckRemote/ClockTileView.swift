@@ -32,13 +32,15 @@ struct ClockTileView: View {
             }
         }
         .padding(.horizontal, 4)
+        .clipped()
         .opacity(connected ? 1 : 0.5)
         .accessibilityElement(children: .combine)
     }
 
     /// Big enough to fill the tile like the Lock Screen clock, never wider than the tile.
     private func timeSize(_ size: CGSize) -> CGFloat {
-        max(28, min(size.height * 0.6, size.width * 0.36))
+        // Leaves room for the status line in a one-row cell.
+        max(28, min(size.height * 0.6, size.height - 40, size.width * 0.36))
     }
 
     /// "Thursday, December 11 · ✦ 34% · ⚠ 1 waiting for permission"; items that do not fit are left out.

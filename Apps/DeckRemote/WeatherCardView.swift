@@ -25,18 +25,20 @@ struct WeatherCardView: View {
                         ViewThatFits(in: .vertical) {
                             large
                             medium
+                            headerOnly
                             compact
                         }
                     } else if roomy && rowSpan == 2 {
                         ViewThatFits(in: .vertical) {
                             medium
+                            headerOnly
                             compact
                         }
                     } else {
                         compact
                     }
                 }
-                .padding(roomy && rowSpan >= 2 && geo.size.height >= 160 ? 20 : 14)
+                .padding(roomy && rowSpan >= 2 && geo.size.height >= 240 ? 20 : 14)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }
@@ -108,6 +110,15 @@ struct WeatherCardView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    /// Between medium and one line (an iPhone landscape 2 x 2 stack): city, temperature,
+    /// condition, high and low, without the hourly strip.
+    private var headerOnly: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Spacer(minLength: 0)
         }
     }
 
