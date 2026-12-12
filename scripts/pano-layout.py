@@ -62,11 +62,10 @@ PANO_PAGES = [
         stacked("anaTakvim", "calendar.next"),
     ]},
     {"pageID": "claude", "title": "Claude", "controls": [
-        tile("claude5Saat", 0, 0, "claude.fiveHour"),
-        tile("claudeHafta", 1, 0, "claude.sevenDay"),
-        tile("claudeBaglam", 2, 0, "claude.sessions"),
-        tile("claudeToken", 3, 0, "claude.tokenRate", cs=2, rs=2),
-        tile("claudeOturumlar", 0, 1, "claude.sessionList", cs=3, rs=2),
+        # The 5-hour and weekly limits and the session's context as Activity-style rings.
+        tile("claudeHalkalar", 0, 0, "claude.rings", cs=2, rs=2),
+        tile("claudeOturumlar", 2, 0, "claude.sessionList", cs=3, rs=2),
+        tile("claudeToken", 0, 2, "claude.tokenRate", cs=3),
         tile("claudeMacDisi", 3, 2, "claude.offMac", cs=2),
     ]},
     {"pageID": "durum", "title": "Mac", "controls": [
@@ -114,14 +113,12 @@ PANO_LAYOUTS = {
     },
     "claude": {
         "padPortrait": {
-            "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
-            "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
-            "claudeMacDisi": at(0, 4, 3, 1),
+            "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
+            "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
         },
         "phonePortrait": {
-            "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
-            "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
-            "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+            "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+            "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
         },
     },
     "durum": {
@@ -149,6 +146,18 @@ PHONE_DOCK_KEYS = 4
 
 # Layouts earlier versions of this script wrote, so a later run recognises them as its own.
 PREVIOUS_LAYOUTS = {
+    "claude": [{
+        "padPortrait": {
+            "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
+            "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
+            "claudeMacDisi": at(0, 4, 3, 1),
+        },
+        "phonePortrait": {
+            "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
+            "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
+            "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+        },
+    }],
     "ana": [{
         "padPortrait": PANO_LAYOUTS["ana"]["padPortrait"],
         "phonePortrait": {"anaSaat": at(0, 0, 4, 2), **stack_at(at(0, 2, 4, 2))},
@@ -227,6 +236,26 @@ def is_dock_key(control, row):
             and control.get("colSpan", 1) == 1 and control.get("rowSpan", 1) == 1
             and isinstance(control.get("col"), int) and 0 <= control["col"] < 5
             and not is_page_key(control))
+
+
+def pack_deck(controls, report):
+    """Deck left with an empty top row (its app keys went to the Dock): its keys move up and left
+    in reading order, like Home Screen icons, so no holes are left. Only a page of one-cell keys
+    without own layouts, on the 5 x 3 base grid; a Deck with anything in row 0 stays as it is."""
+    keys = [c for c in controls if isinstance(c, dict)]
+    if not keys or len(keys) != len(controls) or len(keys) > 15:
+        return controls
+    if any(c.get("row") == 0 for c in keys):
+        return controls
+    if any(c.get("kind") != "key" or c.get("colSpan", 1) != 1 or c.get("rowSpan", 1) != 1
+           or "stack" in c or "show" in c or not isinstance(c.get("row"), int)
+           or not isinstance(c.get("col"), int) for c in keys):
+        return controls
+    ordered = sorted(keys, key=lambda c: (c["row"], c["col"]))
+    for i, c in enumerate(ordered):
+        c["col"], c["row"] = i % 5, i // 5
+    report.append("packed: Deck keys moved up and left to fill the empty top row")
+    return ordered
 
 
 def page_target(control):
@@ -310,6 +339,8 @@ def arrange(config):
                 c["row"] = DOCK_ROW
                 dock.append(c)
                 report.append("moved: key %s from Deck to the Home Dock" % c.get("controlID"))
+        if not deck.get("layouts"):
+            controls = pack_deck(controls, report)
         deck["controls"] = controls
 
     used = {c.get("controlID") for p in rest for c in (p.get("controls") or [])}

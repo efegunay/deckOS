@@ -278,7 +278,8 @@ final class HostServer {
     }
 
     static func hasClaudeLimitTile(_ config: HostConfig) -> Bool {
-        let tiles: Set<DashboardSource> = [.claudeFiveHour, .claudeSevenDay, .claudeOffMac]
+        let tiles: Set<DashboardSource> = [.claudeFiveHour, .claudeSevenDay, .claudeOffMac,
+                                              .claudeRings]
         return config.pages.contains { $0.controls.contains { $0.show.map(tiles.contains) == true } }
     }
 

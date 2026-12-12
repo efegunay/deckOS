@@ -602,6 +602,7 @@ extension DashboardSource {
     var editorSymbol: String {
         switch self {
         case .claudeFiveHour, .claudeSevenDay, .claudeOffMac: return "gauge.with.dots.needle.50percent"
+        case .claudeRings: return "circle.circle"
         case .claudeSessions, .claudeSessionList: return "terminal"
         case .claudeTokenRate: return "waveform.path.ecg"
         case .deckosConnection: return "wifi"
@@ -622,7 +623,7 @@ extension DashboardSource {
     var editorTint: Color {
         switch self {
         case .claudeFiveHour, .claudeSevenDay, .claudeOffMac, .claudeSessions, .claudeSessionList,
-             .claudeTokenRate: return .orange
+             .claudeTokenRate, .claudeRings: return .orange
         case .mediaNowPlaying: return .pink
         case .weather: return .cyan
         case .macCPU, .macGPU, .macMemory, .macNetwork, .macTopApps: return .green

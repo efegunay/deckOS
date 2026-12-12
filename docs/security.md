@@ -1054,7 +1054,8 @@ the terminal). If one does not hold, this section is updated before the code PR 
 
 ### 5.17 Claude limits via `/usage` and off-Mac usage estimate
 
-The Claude limit tiles (`claude.fiveHour`, `claude.sevenDay`) stay current even when no Claude Code
+The Claude limit tiles (`claude.fiveHour`, `claude.sevenDay`, and `claude.rings`, which shows the
+same limits and the session's context from 5.2 as rings) stay current even when no Claude Code
 session is open on the Mac; the `claude.offMac` tile shows an estimate of usage outside the Mac
 (cloud sessions, claude.ai chats, other computers) (protocol.md 7.6).
 
