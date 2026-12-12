@@ -445,8 +445,13 @@ extension ControlConfig {
     /// The name the editor shows: the title, else a Dashboard tile's own name, never a raw id.
     var displayTitle: String {
         if let title, !title.isEmpty { return title }
+        if show == .push, let push, !push.isEmpty { return push }
         if let show { return show.defaultTitle }
-        return kind == .key ? "Untitled" : "Fader"
+        switch kind {
+        case .key: return "Untitled"
+        case .fader: return "Fader"
+        case .rotary: return "Knob"
+        }
     }
 }
 
@@ -481,7 +486,8 @@ struct KeyTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(control.enabled ? 1 : 0.5)
         .contentShape(Rectangle())
-        .accessibilityLabel(control.displayTitle)
+        .accessibilityLabel(control.title?.isEmpty == false || control.show != nil
+                            ? control.displayTitle : control.controlID)
     }
 }
 

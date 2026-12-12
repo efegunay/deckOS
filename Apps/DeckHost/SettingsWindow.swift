@@ -50,9 +50,23 @@ struct ResizableWindow: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class Probe: NSView {
+        private var observer: NSObjectProtocol?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            window?.styleMask.insert(.resizable)
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let window else { return }
+            window.styleMask.insert(.resizable)
+            // Switching tabs resizes the window and may reset its style; put it back each time.
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: window, queue: .main) { note in
+                (note.object as? NSWindow)?.styleMask.insert(.resizable)
+            }
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
         }
     }
 }
