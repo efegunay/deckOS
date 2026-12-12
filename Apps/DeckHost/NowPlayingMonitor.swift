@@ -23,6 +23,11 @@ final class NowPlayingMonitor {
     /// A read was asked for while one ran: read again when it ends.
     private var readAgain = false
     private var observers: [NSObjectProtocol] = []
+    /// Apps DeckHost is quitting get no script (security.md 5.6): one would relaunch them.
+    private var quitGuard = PlaybackQuitGuard()
+    /// Scripts running per app; a quit waits for that app's to end.
+    private var inFlight: [PlaybackApp: Int] = [:]
+    private var waitingQuits: [PlaybackApp: [() -> Void]] = [:]
 
     static let scriptTimeout: TimeInterval = 3
     /// Hex of a 2 MB cover plus the `«data ...»` wrapper.
@@ -44,7 +49,10 @@ final class NowPlayingMonitor {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard let id = app?.bundleIdentifier, PlaybackApp(rawValue: id) != nil else { return }
+                guard let id = app?.bundleIdentifier, let playback = PlaybackApp(rawValue: id) else { return }
+                if name == NSWorkspace.didTerminateApplicationNotification {
+                    self?.quitGuard.terminated(playback, now: Self.now)
+                }
                 self?.refreshSoon()
             })
         }
@@ -75,12 +83,12 @@ final class NowPlayingMonitor {
         var left = PlaybackApp.allCases.count
         for app in PlaybackApp.allCases {
             // Never send a script to an app that is not running: `tell` would launch it.
-            guard Self.isRunning(app) else {
+            guard canScript(app) else {
                 onSample?(app, NowPlayingSample(app: app, status: .off))
                 left -= 1
                 continue
             }
-            Self.runScript(app.nowPlayingScript, maxBytes: NowPlayingSample.maxOutputBytes) { [weak self] output in
+            runScript(app, app.nowPlayingScript, maxBytes: NowPlayingSample.maxOutputBytes) { [weak self] output in
                 guard let self else { return }
                 self.onSample?(app, output.flatMap { NowPlayingSample.parse(app: app, output: $0) })
                 left -= 1
@@ -102,14 +110,56 @@ final class NowPlayingMonitor {
         !NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID).isEmpty
     }
 
+    /// Running, and not being quit by DeckHost (security.md 5.6).
+    private func canScript(_ app: PlaybackApp) -> Bool {
+        Self.isRunning(app) && quitGuard.allowsScripts(app, now: Self.now)
+    }
+
+    // MARK: Quit
+
+    /// Quits an app for a deckOS key. For Music or Spotify, no script goes to it from now on and
+    /// `terminate` runs once its scripts in flight ended (at most `scriptTimeout`): an Apple event
+    /// that reaches it while it quits would open it again (security.md 5.6).
+    func quit(bundleID: String?, then terminate: @escaping () -> Void) {
+        guard let app = bundleID.flatMap(PlaybackApp.init(rawValue:)) else { return terminate() }
+        quitGuard.quitRequested(app, now: Self.now)
+        guard inFlight[app, default: 0] > 0 else { return terminate() }
+        waitingQuits[app, default: []].append(terminate)
+        // The script times out by then anyway; never hold a quit longer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.scriptTimeout + 0.5) { [weak self] in
+            self?.runWaitingQuits(app)
+        }
+    }
+
+    private func runWaitingQuits(_ app: PlaybackApp) {
+        let waiting = waitingQuits.removeValue(forKey: app) ?? []
+        for terminate in waiting { terminate() }
+    }
+
+    /// `runScript` counted per app, so a quit can wait for it.
+    private func runScript(_ app: PlaybackApp, _ source: String, maxBytes: Int,
+                           completion: @escaping (String?) -> Void) {
+        inFlight[app, default: 0] += 1
+        Self.runScript(source, maxBytes: maxBytes) { [weak self] output in
+            if let self {
+                self.inFlight[app, default: 1] -= 1
+                if self.inFlight[app] == 0 {
+                    self.inFlight[app] = nil
+                    self.runWaitingQuits(app)
+                }
+            }
+            completion(output)
+        }
+    }
+
     // MARK: Cover art
 
     /// Fetches the cover of the track `key` as a PNG of at most `Limits.iconMaxBytes`, or nil.
     /// The player is read again afterwards: if the track changed meanwhile, the cover is dropped.
     func fetchArtwork(_ app: PlaybackApp, key: String, completion: @escaping (Data?) -> Void) {
-        fetchCurrentArtwork(app) { png in
-            guard let png else { return completion(nil) }
-            Self.runScript(app.nowPlayingScript, maxBytes: NowPlayingSample.maxOutputBytes) { output in
+        fetchCurrentArtwork(app) { [weak self] png in
+            guard let png, let self, self.canScript(app) else { return completion(nil) }
+            self.runScript(app, app.nowPlayingScript, maxBytes: NowPlayingSample.maxOutputBytes) { output in
                 let sample = output.flatMap { NowPlayingSample.parse(app: app, output: $0) }
                 completion(sample?.trackKey == key ? png : nil)
             }
@@ -117,9 +167,9 @@ final class NowPlayingMonitor {
     }
 
     private func fetchCurrentArtwork(_ app: PlaybackApp, completion: @escaping (Data?) -> Void) {
-        guard Self.isRunning(app) else { return completion(nil) }
+        guard canScript(app) else { return completion(nil) }
         let maxBytes = app == .music ? Self.artworkOutputBytes : 1024
-        Self.runScript(app.artworkScript, maxBytes: maxBytes) { output in
+        runScript(app, app.artworkScript, maxBytes: maxBytes) { output in
             guard let output else { return completion(nil) }
             switch app {
             case .music:

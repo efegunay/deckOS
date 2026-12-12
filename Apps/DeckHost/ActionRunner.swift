@@ -26,6 +26,9 @@ final class ActionRunner {
     var obs: OBSClient?
     /// Called after a Now Playing card button ran, so the card is read again soon (security.md 5.6).
     var onMediaCommand: (() -> Void)?
+    /// Runs `quit` when the app may be quit: Music and Spotify wait for Now Playing scripts in
+    /// flight, which would relaunch them (security.md 5.6). Nil: quit at once.
+    var beforeQuit: ((_ bundleID: String?, _ quit: @escaping () -> Void) -> Void)?
     /// Builds and sends the MIDI/OSC messages for an input on a control (security.md 5.13);
     /// false if they could not be sent. HostServer sets it: the values live in `HostCore.outputs`.
     var output: ((_ controlID: String, _ event: InputEvent) -> Bool)?
@@ -196,7 +199,7 @@ final class ActionRunner {
         case .app(.quit(let app)):
             // A normal quit: the app asks to save unsaved work. Never force (security.md 5.1).
             guard let running = Self.running(app), app.bundleID != "com.apple.finder" else { return completion(false) }
-            completion(running.terminate())
+            quitWhenSafe(app.bundleID) { completion(running.terminate()) }
         case .app(.playPause(let playback)):
             // Fixed AppleScript text from DeckCore, argv, no shell (K3, K8).
             runProcess("/usr/bin/osascript", ["-e", playback.appleScriptSource],
@@ -210,6 +213,11 @@ final class ActionRunner {
                 completion(ok)
             }
         }
+    }
+
+    /// Quits through `beforeQuit`, so Music and Spotify are not relaunched (security.md 5.6).
+    private func quitWhenSafe(_ bundleID: String?, _ quit: @escaping () -> Void) {
+        if let beforeQuit { beforeQuit(bundleID, quit) } else { quit() }
     }
 
     /// The app if it still runs with the same pid and bundle ID (a pid may have been reused).
@@ -292,7 +300,7 @@ final class ActionRunner {
             where app.activationPolicy == .regular && app.bundleIdentifier != own
                 && app.bundleIdentifier != "com.apple.finder" {
                 // A normal quit: apps still ask to save unsaved work.
-                app.terminate()
+                quitWhenSafe(app.bundleIdentifier) { app.terminate() }
             }
             completion(true)
         case .logOut:

@@ -603,6 +603,11 @@ the configuration has a `media.nowPlaying` tile; the song name in the summary of
   notifications (`com.apple.Music.playerInfo`, `com.spotify.client.PlaybackStateChanged`) are only
   a "read now" trigger, their content is not read (any process can send them). The trigger starts
   at most one reading per second.
+- An Apple event that reaches an app while it quits opens it again (the script's `running` check
+  passes, the app exits between two events). So when a deckOS key quits Music or Spotify (app menu
+  Quit, Quit All Apps), DeckHost first stops sending it scripts (`PlaybackQuitGuard`), waits for its
+  scripts in flight to end (at most the 3 s script limit), then quits it. Scripts stay off until 2 s
+  after the app ended, or 10 s if it never does.
 - On the first reading, macOS asks for the "DeckHost wants to control Music" permission (Automation;
   the same permission is also needed for play/pause). If the permission is missing, the card says
   "Nothing playing" and the buttons are dimmed.
