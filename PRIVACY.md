@@ -40,7 +40,7 @@ this repository.
 The Mac app makes these internet requests, and only these:
 
 - **Weather tile** (on the default Home page; remove the tile to stop it): the city name, set in
-  the Mac app's settings (İstanbul until you change it), goes to the Open-Meteo geocoding
+  the Mac app's settings (Istanbul until you change it), goes to the Open-Meteo geocoding
   service (`geocoding-api.open-meteo.com`) to find its coordinates, then those coordinates go to
   the Open-Meteo forecast service (`api.open-meteo.com`) for the forecast. Open-Meteo needs no
   account or key. See [open-meteo.com/en/terms](https://open-meteo.com/en/terms).
