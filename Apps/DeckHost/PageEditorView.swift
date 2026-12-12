@@ -323,6 +323,9 @@ struct PageEditorView: View {
         }
     }
 
+    /// The cell size tiles are drawn for; smaller cells shrink the whole tile.
+    private static let fullCell: CGFloat = 80
+
     /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
     /// Mouse gestures, not drag and drop: with a tap gesture on the same view, `.draggable` did not
     /// start on macOS. Global coordinates, because the resize handle moves with the mouse.
@@ -338,8 +341,14 @@ struct PageEditorView: View {
             width = min(max(cell, width + g.translation.width), span(grid.columns - s.col, cell, gap))
             height = min(max(cell, height + g.translation.height), span(grid.rows - s.row, cell, gap))
         }
+        // Small cells (an iPhone drawn at its real size next to the iPad) draw the tile as on a
+        // full-size cell and shrink it, so icons and widget samples stay inside their cells.
+        let scale = min(1, cell / Self.fullCell)
         return KeyTile(control: c, selected: selected == id, compactTitle: layout.isPhone)
-            .frame(width: width, height: height)
+            .frame(width: width / scale, height: height / scale)
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: width, height: height, alignment: .topLeading)
+            .contentShape(Rectangle())
             .overlay(alignment: .bottomTrailing) {
                 if selected == id {
                     ResizeHandle()
