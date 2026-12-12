@@ -30,4 +30,18 @@ final class TileThemeTests: XCTestCase {
         // A state without a theme sends no key: older remotes see nothing new.
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("theme"))
     }
+
+    func testHostSendsTheThemeForRingsOnHome() {
+        let core = HostCore(hostID: DeckCrypto.newHostID(), registry: DeviceRegistry(), config: HostConfig(pages: [
+            PageConfig(pageID: "ana", title: "Home", controls: [
+                ControlConfig(controlID: "rings", kind: .key, col: 0, row: 0, colSpan: 2, show: .claudeRings),
+                ControlConfig(controlID: "codex", kind: .key, col: 2, row: 0, colSpan: 2, show: .codexRings),
+                ControlConfig(controlID: "cpu", kind: .key, col: 4, row: 0, show: .macCPU),
+            ]),
+        ]), grid: Grid(columns: 5, rows: 3), app: AppInfo(name: "DeckHost", version: "0", build: "0"))
+        let states = core.controlStates()
+        XCTAssertEqual(states["rings"]?.theme, "claude")
+        XCTAssertEqual(states["codex"]?.theme, "codex")
+        XCTAssertNil(states["cpu"]?.theme)
+    }
 }
