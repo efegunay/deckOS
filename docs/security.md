@@ -821,11 +821,11 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
 
 ### 5.13 MIDI and OSC
 
-Two outputs for driving DAW, lighting and video software. Both only send, with one exception:
-FL Studio's mixer state ("From FL Studio" below). deckOS does not listen for OSC.
+Two outputs for driving DAW, lighting and video software. Both only send, with two exceptions:
+FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton Live" below). deckOS does not listen for OSC.
 
 - **MIDI:** DeckHost opens a virtual source named "deckOS" in CoreMIDI (only if the configuration
-  has a `midi.*` action or the FL Studio Mixer page). There is no network (network MIDI sessions are in macOS's Audio MIDI
+  has a `midi.*` action or the FL Studio or Ableton Live Mixer page). There is no network (network MIDI sessions are in macOS's Audio MIDI
   Setup; deckOS does not open them). Channel, note and control number are in the configuration on
   the Mac; the only value from the network is the fader/rotary number, clamped to 0...1 and
   converted to a 0-127 integer (K3). If a held note key disconnects or is cancelled, the note is
@@ -847,6 +847,22 @@ FL Studio's mixer state ("From FL Studio" below). deckOS does not listen for OSC
   messages with a fixed size limit are read (a track's colour and name and an effect's name, at most 48 bytes, control and format
   characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position), everything else is dropped. It changes only what that
   page shows on the iPad; it never runs an action.
+- **Ableton Live script:** the same way, only on "Add Page and Install Script" or "Install Script", DeckHost writes
+  one fixed file (`AbletonLive.script`), `__init__.py`, to `~/Music/Ableton/User Library/Remote Scripts/deckOS/`
+  (a different file already there is kept as `__init__.py.bak`, `.bak2`...). Live runs it in its own Python as a control
+  surface the user picks in Live's settings. It has no text from the network or the configuration, takes only CC 20-84
+  on channels 9 to 12 and CC 102-111 on channel 9 (Live's MIDI mapping keeps every other message), and can only select a
+  track, set the volume, mute (track activator), solo and record arm of the Main track and the first 64 tracks Live's mixer
+  shows, and press nine transport keys (play/stop, stop, arrangement record, session record, loop, metronome, tap tempo,
+  tempo -1 and +1). It cannot add, delete or rename anything, launch clips or change devices. As with FL Studio, an iPad can
+  start a recording of the tracks armed in Live. Channels 9-12 are apart from FL Studio's 13-16, so one app's script never
+  acts on the other's messages.
+- **From Ableton Live:** if the configuration has the Ableton Live Mixer page, DeckHost opens the same "deckOS"
+  destination. Only SysEx with Live's own header (`7D 64 41`, FL Studio's is `7D 64 4F`) and a fixed size limit is read:
+  a track's colour and name (at most 48 bytes, control and format characters removed), its volume step, four flags and at
+  most 16 printable ASCII characters of Live's volume text, transport flags, tempo, selected track and at most 16 printable
+  ASCII characters of position, and the levels of at most 65 tracks. Anything else, including CCs, is dropped. Like FL
+  Studio's, it changes only what the page shows; it never runs an action.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
   private IPv4 (`10/8`, `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) and IPv6 ULA

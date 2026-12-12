@@ -456,6 +456,18 @@ private struct IntegrationsSettings: View {
             } header: {
                 Text("FL Studio")
             }
+            // security.md 5.13: the Remote Script that moves Live's mixer from the Ableton Live page.
+            Section {
+                LabeledContent {
+                    Button("Install Script") { controller.installAbletonScript() }
+                } label: {
+                    Text("Mixer Script")
+                    Text(controller.abletonNote
+                        ?? "For the Ableton Live Mixer page (Edit Pages \u{2192} ready-made pages)")
+                }
+            } header: {
+                Text("Ableton Live")
+            }
             // security.md 5.11: local scripts only, token in push-auth.
             Section {
                 LabeledContent {

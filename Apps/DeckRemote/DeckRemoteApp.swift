@@ -1332,9 +1332,9 @@ struct DeckGrid: View {
             let shown = shownPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } } ?? page
             ZStack {
                 Group {
-                    if FLMixerView.isMixer(shown) {
+                    if let slots = MixerSlots.of(shown) {
                         // Channel strips instead of the grid (7.5).
-                        withPhoneHeader { FLMixerView(controller: controller, view: view) }
+                        withPhoneHeader { FLMixerView(controller: controller, view: view, slots: slots) }
                     } else if MeetingView.isMeeting(shown) {
                         // Five large meeting keys (security.md 5.20).
                         withPhoneHeader { MeetingView(controller: controller, view: view, page: shown) }

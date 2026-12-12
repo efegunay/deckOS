@@ -1,7 +1,49 @@
 import DeckCore
 import SwiftUI
 
-/// The FL Studio Mixer page (protocol.md 7.5): Master and eight tracks as channel strips, with the
+/// The slots of a mixer page, FL Studio's or Ableton Live's (integrations-design.md "Channel strip"): the
+/// same strips draw both.
+struct MixerSlots {
+    enum App { case flStudio, ableton }
+
+    let app: App
+    let master: DynamicSlot
+    let masterSelect: DynamicSlot
+    let masterSwitch: (FLStudioSwitch) -> DynamicSlot?
+    let volume: (Int) -> DynamicSlot
+    let trackSwitch: (FLStudioSwitch, Int) -> DynamicSlot
+    let select: (Int) -> DynamicSlot
+    let selected: DynamicSlot
+    let group: (Int) -> DynamicSlot
+    let groups: Int
+    let perGroup: Int
+    /// The app's 0 dB on its 0...1 fader.
+    let unity: Double
+
+    // Master has no solo in FL Studio: there is nothing else to silence. Live's Master has no switches.
+    static let flStudio = MixerSlots(
+        app: .flStudio, master: .flStudioMaster, masterSelect: .flStudioMasterSelect,
+        masterSwitch: { $0 == .solo ? nil : .flStudioMasterSwitch($0) }, volume: { .flStudioVolume($0) },
+        trackSwitch: { .flStudioSwitch($0, $1) }, select: { .flStudioSelect($0) }, selected: .flStudioSelected,
+        group: { .flStudioGroup($0) }, groups: FLStudioMixer.groups, perGroup: FLStudioMixer.perGroup,
+        unity: FLStudioMixer.unity)
+
+    static let ableton = MixerSlots(
+        app: .ableton, master: .abletonMaster, masterSelect: .abletonMasterSelect,
+        masterSwitch: { _ in nil }, volume: { .abletonVolume($0) },
+        trackSwitch: { .abletonSwitch($0, $1) }, select: { .abletonSelect($0) }, selected: .abletonSelected,
+        group: { .abletonGroup($0) }, groups: AbletonLive.groups, perGroup: AbletonLive.perGroup,
+        unity: AbletonLive.unity)
+
+    static func of(_ page: PageLayout) -> MixerSlots? {
+        for slots in [flStudio, ableton] where page.controls.contains(where: { $0.controlID == slots.master.controlID }) {
+            return slots
+        }
+        return nil
+    }
+}
+
+/// A mixer page (protocol.md 7.5): Master and eight tracks as channel strips, with the
 /// cards, round keys and colours of the Audio page, and the transport bar. Display only: every part sends the page's
 /// own control IDs, the same `down`/`up` and fader phases as a grid (security.md K1).
 ///
@@ -10,15 +52,14 @@ import SwiftUI
 struct FLMixerView: View {
     @ObservedObject var controller: RemoteController
     let view: RemoteViewState
+    let slots: MixerSlots
     /// iPhone in portrait: the half of the host's group of eight on screen (four strips fit).
     @State private var secondHalf = false
     /// The selected track's effects, sends and pan (`FLDetailView`) are open.
     @State private var showsDetail = false
     @Environment(\.verticalSizeClass) private var heightClass
 
-    static func isMixer(_ page: PageLayout) -> Bool {
-        page.controls.contains { $0.controlID == DynamicSlot.flStudioMaster.controlID }
-    }
+    static func isMixer(_ page: PageLayout) -> Bool { MixerSlots.of(page) != nil }
 
     private var halves: Bool { DeckStyle.isPhone && heightClass != .compact }
     /// iPhone in landscape: no height for a bar of its own, so the transport sits next to the ranges.
@@ -27,13 +68,13 @@ struct FLMixerView: View {
     private func state(_ slot: DynamicSlot) -> ControlState? { view.states[slot.controlID] }
 
     private var strips: [Int] {
-        let all = !halves ? 0..<FLStudioMixer.perGroup : secondHalf ? 4..<8 : 0..<4
-        return all.filter { state(.flStudioVolume($0))?.hidden != true }
+        let all = !halves ? 0..<slots.perGroup : secondHalf ? 4..<8 : 0..<4
+        return all.filter { state(slots.volume($0))?.hidden != true }
     }
 
     var body: some View {
         GeometryReader { geo in
-            let places = halves ? 4 : FLStudioMixer.perGroup
+            let places = halves ? 4 : slots.perGroup
             let metrics = FLStripMetrics(width: geo.size.width, tracks: places, phone: DeckStyle.isPhone, short: short)
             VStack(spacing: DeckStyle.isPhone ? 10 : 14) {
                 if short {
@@ -46,8 +87,7 @@ struct FLMixerView: View {
                 }
                 HStack(spacing: metrics.spacing) {
                     if metrics.panel { panel }
-                    // Master has no solo: there is nothing else to silence.
-                    strip(.flStudioMaster, .flStudioMasterSelect, metrics) { $0 == .solo ? nil : .flStudioMasterSwitch($0) }
+                    strip(slots.master, slots.masterSelect, nil, metrics, slots.masterSwitch)
                     // Master stands apart from the tracks.
                     Capsule()
                         .fill(Color(uiColor: .separator))
@@ -56,7 +96,9 @@ struct FLMixerView: View {
                         .padding(.horizontal, (metrics.divider - 2) / 2)
                         .accessibilityHidden(true)
                     ForEach(strips, id: \.self) { i in
-                        strip(.flStudioVolume(i), .flStudioSelect(i), metrics) { .flStudioSwitch($0, i) }
+                        strip(slots.volume(i), slots.select(i), group * slots.perGroup + i + 1, metrics) {
+                            slots.trackSwitch($0, i)
+                        }
                     }
                     // Strips keep their width when FL Studio has fewer tracks.
                     ForEach(strips.count..<max(strips.count, places), id: \.self) { _ in
@@ -106,35 +148,46 @@ struct FLMixerView: View {
 
     /// The strip of the selected track: two tracks may have the same name.
     private var selectedID: String {
-        "\(group)." + (0..<FLStudioMixer.perGroup).filter { state(.flStudioSelect($0))?.active == true }.map(String.init).joined()
+        "\(group)." + (0..<slots.perGroup).filter { state(slots.select($0))?.active == true }.map(String.init).joined()
     }
 
-    private func transport(_ style: FLTransportBar.Style) -> some View {
-        FLTransportBar(view: view, connected: controller.connected, style: style, press: tap)
+    @ViewBuilder private func transport(_ style: FLTransportBar.Style) -> some View {
+        switch slots.app {
+        case .flStudio: FLTransportBar(view: view, connected: controller.connected, style: style, press: tap)
+        case .ableton: AbletonTransportBar(view: view, connected: controller.connected, style: style, press: tap)
+        }
     }
 
-    /// FL Studio's selected track, like the large meter at the left of its own mixer.
+    /// FL Studio's tracks have a detail window; Live's not yet.
+    private var hasDetail: Bool { slots.app == .flStudio }
+
+    /// The app's selected track, like the large meter at the left of FL Studio's own mixer.
     private var panel: some View {
-        let state = state(.flStudioSelected)
-        return FLPeakPanel(name: state?.title ?? "", levels: state?.levels ?? []) { showsDetail = true }
+        let state = state(slots.selected)
+        return FLPeakPanel(name: state?.title ?? "", levels: state?.levels ?? [],
+                           onDetails: hasDetail ? { showsDetail = true } : nil)
     }
 
-    private func strip(_ volume: DynamicSlot, _ select: DynamicSlot, _ metrics: FLStripMetrics,
+    /// `number`: Live's track activator shows the track's number.
+    private func strip(_ volume: DynamicSlot, _ select: DynamicSlot, _ number: Int?, _ metrics: FLStripMetrics,
                        _ slot: (FLStudioSwitch) -> DynamicSlot?) -> some View {
         let state = state(volume)
         let selected = self.state(select)?.active == true
         return FLMixerStrip(
-            metrics: metrics, name: state?.title ?? "", color: state?.color, volume: state?.value ?? FLStudioMixer.unity,
+            metrics: metrics, name: state?.title ?? "", color: state?.color, volume: state?.value ?? slots.unity,
+            unity: slots.unity, valueText: slots.app == .ableton ? state?.subtitle ?? "" : nil,
             levels: state?.levels ?? [], selected: selected,
             switches: FLStudioSwitch.allCases.map { s in
-                let slot = slot(s)
+                // A switch the track does not have (Live: no arm on a group track) leaves its place empty.
+                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
                 return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
                                      press: slot.map { slot in { tap(slot) } })
             },
+            activator: slots.app == .ableton ? number : nil,
             enabled: controller.connected && state?.enabled == true,
             onVolume: { controller.fader(volume.controlID, $0, $1) },
             // The selected track's name opens its details.
-            onSelect: { if selected { showsDetail = true } else { tap(select) } })
+            onSelect: { if !selected { tap(select) } else if hasDetail { showsDetail = true } })
             // Another group's track is another fader: a drag never carries over.
             .id("\(volume.controlID).\(group)")
     }
@@ -147,7 +200,7 @@ struct FLMixerView: View {
     // MARK: Track groups
 
     private var group: Int {
-        (0..<FLStudioMixer.groups).first { state(.flStudioGroup($0))?.active == true } ?? 0
+        (0..<slots.groups).first { state(slots.group($0))?.active == true } ?? 0
     }
 
     private struct Range: Identifiable {
@@ -158,9 +211,9 @@ struct FLMixerView: View {
     }
 
     private var ranges: [Range] {
-        (0..<FLStudioMixer.groups).flatMap { g -> [Range] in
-            guard let s = state(.flStudioGroup(g)), s.hidden != true else { return [] }
-            let first = g * FLStudioMixer.perGroup + 1
+        (0..<slots.groups).flatMap { g -> [Range] in
+            guard let s = state(slots.group(g)), s.hidden != true else { return [] }
+            let first = g * slots.perGroup + 1
             guard halves else { return [Range(group: g, second: false, title: s.title ?? "")] }
             return [Range(group: g, second: false, title: "\(first)-\(first + 3)"),
                     Range(group: g, second: true, title: "\(first + 4)-\(first + 7)")]
@@ -189,7 +242,7 @@ struct FLMixerView: View {
                 let selected = range.group == group && (!halves || range.second == secondHalf)
                 Button {
                     secondHalf = range.second
-                    if range.group != group { tap(.flStudioGroup(range.group)) }
+                    if range.group != group { tap(slots.group(range.group)) }
                 } label: {
                     Text(range.title)
                         .font(.subheadline.weight(selected ? .semibold : .medium))
@@ -209,9 +262,9 @@ struct FLMixerView: View {
         .background(Capsule().fill(DeckStyle.surface))
     }
 
-    /// FL Studio sends nothing back: closed, or its "deckOS" output is not set up.
+    /// The app sends nothing back: closed, or its "deckOS" output is not set up.
     @ViewBuilder private var silentNote: some View {
-        if let badge = state(.flStudioMaster)?.badge { BadgePill(text: badge) }
+        if let badge = state(slots.master)?.badge { BadgePill(text: badge) }
     }
 }
 
@@ -259,13 +312,18 @@ private struct FLMixerStrip: View {
     let metrics: FLStripMetrics
     let name: String
     let color: UInt32?
-    /// FL Studio's 0...1, where 0.8 is 100%.
+    /// The app's 0...1, where `unity` is 0 dB (FL Studio's 100%).
     let volume: Double
+    let unity: Double
+    /// Live's own text for the volume, such as "-3.2 dB"; nil: FL Studio's percent.
+    let valueText: String?
     let levels: [Double]
     /// Selected in FL Studio.
     let selected: Bool
     /// Mute, solo, arm.
     let switches: [FLStripSwitch]
+    /// Live's track activator instead of a mute key: the track's number, lit while the track plays.
+    let activator: Int?
     let enabled: Bool
     let onVolume: (FaderPhase, Double) -> Void
     let onSelect: () -> Void
@@ -295,7 +353,8 @@ private struct FLMixerStrip: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            FLStripKeys(name: name, switches: switches, sideBySide: metrics.sideBySide, short: metrics.short).equatable()
+            FLStripKeys(name: name, switches: switches, activator: activator, sideBySide: metrics.sideBySide,
+                        short: metrics.short).equatable()
         }
         .padding(.vertical, metrics.short ? 8 : DeckStyle.isPhone ? 12 : 14)
         .padding(.horizontal, metrics.padding)
@@ -319,13 +378,13 @@ private struct FLMixerStrip: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == FLStudioMixer.unity)
+        .sensoryFeedback(.selection, trigger: shown == unity)
     }
 
     /// Percent, dB and the track's colour; a tap selects the track, like its name.
     private var values: some View {
         VStack(spacing: metrics.short ? 1 : 4) {
-            Text("\(percent)%")
+            Text(valueText ?? "\(percent)%")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(DeckStyle.text)
@@ -372,7 +431,7 @@ private struct FLMixerStrip: View {
                 Capsule()
                     .fill(Color(uiColor: .systemGray2))
                     .frame(width: 22, height: 2)
-                    .offset(y: (1 - FLStudioMixer.unity) * travel + metrics.knob.height / 2 - 1)
+                    .offset(y: (1 - unity) * travel + metrics.knob.height / 2 - 1)
                 Capsule()
                     .fill(Color.white)
                     .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
@@ -381,7 +440,7 @@ private struct FLMixerStrip: View {
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { set(FLStudioMixer.unity) }
+            .onTapGesture(count: 2) { set(unity) }
             // A touch without a move sends nothing, so a rest on the fader never changes the mix.
             .gesture(DragGesture(minimumDistance: 4)
                 .updating($touching) { _, touching, _ in touching = true }
@@ -391,7 +450,7 @@ private struct FLMixerStrip: View {
                     let start = drag?.start ?? shown
                     let first = drag == nil
                     var v = min(1, max(0, start - g.translation.height / travel))
-                    if abs(v - FLStudioMixer.unity) < 0.012 { v = FLStudioMixer.unity }
+                    if abs(v - unity) < 0.012 { v = unity }
                     drag = (start, v)
                     onVolume(first ? .begin : .change, v)
                 })
@@ -399,7 +458,7 @@ private struct FLMixerStrip: View {
         .frame(width: metrics.knob.width)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) volume")
-        .accessibilityValue("\(percent)%")
+        .accessibilityValue(valueText ?? "\(percent)%")
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
             set(shown + (direction == .increment ? Self.accessibilityStep : -Self.accessibilityStep))
@@ -507,7 +566,8 @@ struct FLPeakText: View {
 private struct FLPeakPanel: View {
     let name: String
     let levels: [Double]
-    let onDetails: () -> Void
+    /// Nil: the app has no detail window.
+    let onDetails: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -523,15 +583,17 @@ private struct FLPeakPanel: View {
                 FLMeter(levels: levels, barWidth: 18, spacing: 6)
             }
             .padding(.vertical, 6)
-            Button(action: onDetails) {
-                Text("Details")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DeckStyle.text)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Capsule().fill(DeckStyle.well))
-                    .contentShape(Capsule())
+            if let onDetails {
+                Button(action: onDetails) {
+                    Text("Details")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DeckStyle.text)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Capsule().fill(DeckStyle.well))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.vertical, 14)
         .padding(.horizontal, 8)
@@ -562,11 +624,12 @@ private struct FLScale: View, Equatable {
 private struct FLStripKeys: View, Equatable {
     let name: String
     let switches: [FLStripSwitch]
+    let activator: Int?
     let sideBySide: Bool
     let short: Bool
 
     static func == (a: Self, b: Self) -> Bool {
-        a.name == b.name && a.sideBySide == b.sideBySide && a.short == b.short
+        a.name == b.name && a.activator == b.activator && a.sideBySide == b.sideBySide && a.short == b.short
             && a.switches.map(\.on) == b.switches.map(\.on)
             && a.switches.map { $0.press == nil } == b.switches.map { $0.press == nil }
     }
@@ -593,26 +656,33 @@ private struct FLStripKeys: View, Equatable {
 
     private func has(_ kind: FLStudioSwitch) -> Bool { switches.contains { $0.kind == kind && $0.press != nil } }
 
-    private func key(_ kind: FLStudioSwitch) -> some View {
+    @ViewBuilder private func key(_ kind: FLStudioSwitch) -> some View {
         let on = switches.contains { $0.kind == kind && $0.on }
-        return Button { switches.first { $0.kind == kind }?.press?() } label: {
-            Group {
-                switch kind {
-                case .mute: Image(systemName: on ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                case .solo: Text("S").fontWeight(.bold)
-                case .arm: Image(systemName: on ? "record.circle.fill" : "record.circle")
+        if let press = switches.first(where: { $0.kind == kind })?.press {
+            Button(action: press) {
+                Group {
+                    switch kind {
+                    case .mute:
+                        if let activator { Text("\(activator)").fontWeight(.bold).monospacedDigit() }
+                        else { Image(systemName: on ? "speaker.slash.fill" : "speaker.wave.2.fill") }
+                    case .solo: Text("S").fontWeight(.bold)
+                    case .arm: Image(systemName: on ? "record.circle.fill" : "record.circle")
+                    }
                 }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(foreground(kind, on))
+                .frame(maxWidth: .infinity)
+                .frame(height: short ? 36 : 44)
+                .background(Capsule().fill(fill(kind, on)))
+                .contentShape(Capsule())
             }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(foreground(kind, on))
-            .frame(maxWidth: .infinity)
-            .frame(height: short ? 36 : 44)
-            .background(Capsule().fill(fill(kind, on)))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(label(kind, on)) \(name)")
+            .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            // Not on this track: its place stays empty, so the strips line up.
+            Color.clear.frame(maxWidth: .infinity).frame(height: short ? 36 : 44)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label(kind, on)) \(name)")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func label(_ kind: FLStudioSwitch, _ on: Bool) -> String {
@@ -625,6 +695,8 @@ private struct FLStripKeys: View, Equatable {
 
     private func foreground(_ kind: FLStudioSwitch, _ on: Bool) -> Color {
         switch kind {
+        // Live's activator is lit (yellow) while the track plays, dark when muted.
+        case .mute where activator != nil: return on ? DeckStyle.secondaryText : .black
         case .mute: return on ? .white : DeckStyle.text
         case .solo: return on ? .black : DeckStyle.text
         case .arm: return on ? DeckStyle.danger : DeckStyle.secondaryText
@@ -632,6 +704,7 @@ private struct FLStripKeys: View, Equatable {
     }
 
     private func fill(_ kind: FLStudioSwitch, _ on: Bool) -> Color {
+        if kind == .mute, activator != nil { return on ? DeckStyle.well : .yellow }
         guard on else { return DeckStyle.well }
         switch kind {
         case .mute: return DeckStyle.danger

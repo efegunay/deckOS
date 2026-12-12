@@ -70,6 +70,7 @@ final class HostController: ObservableObject {
     @Published var pushNote: String?
     /// What "Install Script" for FL Studio did, for Settings.
     @Published var flStudioNote: String?
+    @Published var abletonNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
     @Published var tokenReceiverError: String?
     /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
@@ -628,6 +629,17 @@ final class HostController: ObservableObject {
                 + "If it is not listed, restart FL Studio."
         } catch {
             flStudioNote = FLStudioScript.describe(error)
+        }
+    }
+
+    /// Copies the Ableton Live mixer script into Live's User Library (security.md 5.13).
+    func installAbletonScript() {
+        do {
+            try AbletonScript.install()
+            abletonNote = "Script installed. Restart Live, then in Settings \u{2192} Link, Tempo & MIDI choose "
+                + "\u{201C}deckOS\u{201D} as a Control Surface, with \u{201C}deckOS\u{201D} as its Input and Output."
+        } catch {
+            abletonNote = AbletonScript.describe(error)
         }
     }
 

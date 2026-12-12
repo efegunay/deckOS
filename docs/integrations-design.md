@@ -4,7 +4,8 @@ Every integration with a Mac app (FL Studio now; Logic, Ableton, Final Cut and o
 this page, so a new one is a list of blocks and commands, not a new design. The test for each control:
 **is it faster or better here than with the mouse?** If not, it does not go on the screen.
 
-Status: FL Studio's mixer is the first integration. "In use" below means it is built there; "planned"
+Status: FL Studio's mixer is the first integration; Ableton Live's mixer the second, on the same strips
+(`MixerSlots` in the remote). "In use" below means it is built there; "planned"
 means agreed but not built or tried yet. Change this page when trying it shows something else.
 
 ## Principles
@@ -30,7 +31,7 @@ means agreed but not built or tried yet. Change this page when trying it shows s
 
 | Block | For | Rules |
 |---|---|---|
-| Channel strip | Mixers | In use (`FLMixerView`): name, value, colour, fader, stereo meter, mute, solo, record arm. Names run along the strip, always in one size. The default value has a notch; a drag is relative, a double tap resets. Eight and the master on an iPad, four and the master on an iPhone in portrait, more in groups of eight |
+| Channel strip | Mixers | In use (`FLMixerView`, FL Studio and Ableton Live): name, value, colour, fader, stereo meter, mute, solo, record arm. Names run along the strip, always in one size. The default value has a notch; a drag is relative, a double tap resets. Eight and the master on an iPad, four and the master on an iPhone in portrait, more in groups of eight |
 | Transport bar | Play, stop, record, loop | In use (`FLTransportBar`). Shows position, tempo and which tracks record; rarely used options go into its "More" menu on narrow screens |
 | Detail window | One channel's other values | In use (`FLDetailView`): opens over the page from the selected channel, two columns on an iPad, a sheet on an iPhone. What the channel does not have is left out |
 | Pad grid | Instruments, clips, scenes | 4 x 4, colours from the app, sends on touch down |

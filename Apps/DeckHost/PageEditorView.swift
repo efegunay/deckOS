@@ -15,6 +15,7 @@ struct PageEditorView: View {
     @State private var selected: String?
     @State private var showRules = false
     @State private var askFLStudio = false
+    @State private var askAbleton = false
     /// What installing the FL Studio script did, shown once.
     @State private var flStudioResult: String?
     @State private var titleText = ""
@@ -64,7 +65,16 @@ struct PageEditorView: View {
                 + "FL Studio is in front. The script goes to "
                 + "FL Studio's Settings/Hardware folder; in FL Studio, choose \u{201C}deckOS\u{201D} in MIDI Settings (F10).")
         }
-        .alert("FL Studio", isPresented: Binding(get: { flStudioResult != nil },
+        .alert("Add Ableton Live Mixer?", isPresented: $askAbleton) {
+            Button("Add Page and Install Script") { addTemplate(.abletonMixer, installScript: true) }
+            Button("Add Page Only") { addTemplate(.abletonMixer, installScript: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Adds a mixer page with Master and up to 64 tracks. The iPad shows it in the App tab while "
+                + "Ableton Live is in front. The script goes to Live's User Library (Remote Scripts); in Live, "
+                + "choose \u{201C}deckOS\u{201D} as a Control Surface in Settings \u{2192} Link, Tempo & MIDI.")
+        }
+        .alert("Mixer Script", isPresented: Binding(get: { flStudioResult != nil },
                                                  set: { if !$0 { flStudioResult = nil } })) {
             Button("OK") { flStudioResult = nil }
         } message: {
@@ -125,6 +135,8 @@ struct PageEditorView: View {
                 Menu {
                     Button("FL Studio Mixer…") { askFLStudio = true }
                         .disabled(config?.hasFLStudioPage == true)
+                    Button("Ableton Live Mixer…") { askAbleton = true }
+                        .disabled(config?.hasAbletonPage == true)
                     // Zoom, Teams and Meet: shown in the App tab during a call (security.md 5.20).
                     Button("Meeting Keys") { addTemplate(.meeting, installScript: false) }
                         .disabled(config?.hasMeetingPage == true)
@@ -181,8 +193,13 @@ struct PageEditorView: View {
         guard controller.pageEditError == nil else { return }
         if let new = config?.pages.first(where: { !before.contains($0.pageID) }) { pageID = new.pageID }
         guard installScript else { return }
-        controller.installFLStudioScript()
-        flStudioResult = controller.flStudioNote
+        if template == .abletonMixer {
+            controller.installAbletonScript()
+            flStudioResult = controller.abletonNote
+        } else {
+            controller.installFLStudioScript()
+            flStudioResult = controller.flStudioNote
+        }
     }
 
     private func movePage(by delta: Int) {

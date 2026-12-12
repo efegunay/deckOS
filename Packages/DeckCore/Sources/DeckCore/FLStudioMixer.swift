@@ -9,11 +9,14 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     case flStudioMixer
     /// Meeting keys for Zoom, Teams and Meet (security.md 5.20).
     case meeting
+    /// Ableton Live's mixer (AbletonLive.swift, security.md 5.13).
+    case abletonMixer
 
     public var title: String {
         switch self {
         case .flStudioMixer: return "FL Studio Mixer"
         case .meeting: return "Meeting Keys"
+        case .abletonMixer: return "Ableton Live Mixer"
         }
     }
 }
@@ -400,6 +403,6 @@ extension HostConfig {
 
     /// DeckHost needs its MIDI source.
     public var usesMIDI: Bool {
-        hasFLStudioPage || pages.contains { $0.controls.contains { $0.action?.isMIDI == true } }
+        hasFLStudioPage || hasAbletonPage || pages.contains { $0.controls.contains { $0.action?.isMIDI == true } }
     }
 }
