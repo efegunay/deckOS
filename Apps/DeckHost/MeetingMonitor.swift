@@ -29,6 +29,12 @@ final class MeetingMonitor {
     /// Main queue only.
     private var scanning = false
     private(set) var call: MeetingCall?
+    /// Presses run one after another, each finished (a fallback shortcut posted, plus `settle`)
+    /// before the next reads the state, so a talk hold's mute never overtakes the press that
+    /// opened the mic (security.md 5.20, K7). Main queue only.
+    private var pressing = false
+    private var waitingPresses: [() -> Void] = []
+    static let settle: TimeInterval = 0.3
     /// Chromium apps already asked to expose their web pages (`AXManualAccessibility`); queue only.
     private var opened: Set<pid_t> = []
 
@@ -73,9 +79,28 @@ final class MeetingMonitor {
     /// shortcut, which brings the app to the front first; never for share, because the app could
     /// stop sharing while it comes forward and the same shortcut would then start a share.
     /// `onlyIfOpen`: the end of a talk hold; presses the mic only if it reads open right now.
-    func press(_ key: MeetingKey, onlyIfOpen: Bool = false, fallback: @escaping (KeyboardShortcut) -> Void,
+    func press(_ key: MeetingKey, onlyIfOpen: Bool = false,
+               fallback: @escaping (KeyboardShortcut, @escaping () -> Void) -> Void,
                completion: @escaping (Bool) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
+        waitingPresses.append { [weak self] in
+            self?.pressNow(key, onlyIfOpen: onlyIfOpen, fallback: fallback) { ok in
+                completion(ok)
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { self?.nextPress() }
+            }
+        }
+        if !pressing { nextPress() }
+    }
+
+    private func nextPress() {
+        guard !waitingPresses.isEmpty else { pressing = false; return }
+        pressing = true
+        waitingPresses.removeFirst()()
+    }
+
+    private func pressNow(_ key: MeetingKey, onlyIfOpen: Bool,
+                          fallback: @escaping (KeyboardShortcut, @escaping () -> Void) -> Void,
+                          completion: @escaping (Bool) -> Void) {
         guard AXIsProcessTrusted() else { return completion(false) }
         let candidates = Self.candidates()
         queue.async { [weak self] in
@@ -97,8 +122,8 @@ final class MeetingMonitor {
                 if self.timer != nil { self.publish(found.call) }
                 if pressed { return completion(true) }
                 guard let shortcut else { return completion(false) }
-                fallback(shortcut)
-                completion(true)
+                // Done only once the shortcut is posted (or given up), so the next press waits.
+                fallback(shortcut) { completion(true) }
             }
         }
     }

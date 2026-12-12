@@ -510,8 +510,8 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's
   label could not be read. Every key is disabled with the badge "No call" while there is none; `share` is enabled only
   while a share runs (it only stops one). A `down` presses the key once. The mic key also sends its `up` (or
-  `cancel`): when its `down` opened a muted mic, an `up` 0.35 s or more later, a `cancel`, or the connection ending
-  mutes it again (talk while held; the host times it, K7). Leave is sent only after a 0.6 s hold on the remote.
+  `cancel`): an `up` 0.35 s or more after the `down`, a `cancel`, or the connection ending closes the mic if it is
+  open then (talk while held; the host times it, K7). Leave is sent only after a 0.6 s hold on the remote.
   In a browser, Meet and the Zoom and Teams web apps get the camera symbol as the App tab icon. No menu page. A remote draws the page as five large keys (direction B), not as a grid.
 
 New optional fields (an old remote ignores them, the major version does not change):

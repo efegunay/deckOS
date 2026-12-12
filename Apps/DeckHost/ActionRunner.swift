@@ -299,9 +299,9 @@ final class ActionRunner {
 
     /// A meeting key without a button to press: DeckCore's fixed shortcut, sent to the call's app
     /// (or its browser) once it is in front (security.md 5.20).
-    func sendMeetingShortcut(_ shortcut: KeyboardShortcut) {
-        guard let bundleID = shortcut.bundleID else { return }
-        sendShortcut(shortcut, to: bundleID, controlID: "meeting.\(shortcut.keyCode)") { _ in }
+    func sendMeetingShortcut(_ shortcut: KeyboardShortcut, done: @escaping () -> Void) {
+        guard let bundleID = shortcut.bundleID else { return done() }
+        sendShortcut(shortcut, to: bundleID, controlID: "meeting.\(shortcut.keyCode)") { _ in done() }
     }
 
     /// Checks every 50 ms; once the app is frontmost, waits 100 ms more so a just-opened app has

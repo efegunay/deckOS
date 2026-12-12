@@ -157,10 +157,15 @@ extension AutoPagesTests {
         XCTAssertEqual(runs(link, id, .up, t: 5.1), [], "short tap: the mic stays open")
     }
 
-    func testOpenMicTapHasNoTalk() throws {
-        let (link, _, id) = try meetingLink(mic: true)
-        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
-        XCTAssertEqual(runs(link, id, .up, t: 4), [])
+    /// The cached state can be stale: every mic hold ends with a mute that only closes an open mic.
+    func testAnyMicHoldEndsWithAConditionalMute() throws {
+        for mic in [true, false, nil] as [Bool?] {
+            let (link, _, id) = try meetingLink(mic: mic)
+            XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
+            XCTAssertEqual(runs(link, id, .up, t: 4), [.meetingMute], "\(String(describing: mic))")
+            XCTAssertEqual(runs(link, id, .down, t: 5), [.meeting(.mic)])
+            XCTAssertEqual(runs(link, id, .up, t: 5.1), [], "short tap")
+        }
     }
 
     func testLostConnectionDuringTalkMutes() throws {

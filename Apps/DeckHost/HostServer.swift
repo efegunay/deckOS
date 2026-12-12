@@ -116,8 +116,9 @@ final class HostServer {
         }
         runner.meeting = { [weak self] key, onlyIfOpen, completion in
             guard let self else { return completion(false) }
-            self.meetings.press(key, onlyIfOpen: onlyIfOpen, fallback: { [weak self] shortcut in
-                self?.runner.sendMeetingShortcut(shortcut)
+            self.meetings.press(key, onlyIfOpen: onlyIfOpen, fallback: { [weak self] shortcut, done in
+                guard let self else { return done() }
+                self.runner.sendMeetingShortcut(shortcut, done: done)
             }, completion: completion)
         }
         runner.releaseOutput = { [weak self] controlID in

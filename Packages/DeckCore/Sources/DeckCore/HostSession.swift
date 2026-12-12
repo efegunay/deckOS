@@ -537,7 +537,7 @@ public final class HostConnection {
     private var lastPing: Double
     private var nextID = 1
     private var pressed: Set<String> = []
-    /// A meeting mic key that opened a muted mic and is still down: lifting it after
+    /// A meeting mic key that is still down: lifting it after
     /// `Meeting.talkHold`, or losing the connection, mutes again (security.md 5.20, K7).
     private var meetingTalk: (controlID: String, since: Double)?
     /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
@@ -1196,10 +1196,11 @@ public final class HostConnection {
         case .flStudioVolume:
             return []
         case .meeting(let key):
-            // Mic on a muted call: remembered until `up`, so a hold talks (security.md 5.20).
-            if key == .mic, core.meeting?.state.mic == false {
-                meetingTalk = (controlID, now)
-            }
+            // Every mic press is remembered until `up`, whatever the cached state says (it can be
+            // a second old): a long hold, a cancel or a drop then runs `meetingMute`, which closes
+            // the mic only if a fresh read shows it open, so a hold that muted stays muted
+            // (security.md 5.20, K7).
+            if key == .mic { meetingTalk = (controlID, now) }
             return [.runDynamic(.meeting(key), inputID: id)]
         case .back:
             return showPage(.back)
