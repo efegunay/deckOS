@@ -51,14 +51,17 @@ public enum FLStudioParameter: Hashable, Sendable {
         switch self {
         case .pan, .width:
             guard value.isFinite else { return Self.centre }
-            return Self.centre + Int(((min(max(value, 0), 1) * 2 - 1) * 63).rounded())
+            let side: Double = min(max(value, 0), 1) * 2 - 1
+            return Self.centre + Int((side * 63).rounded())
         case .mix, .effect, .send: return FLStudioMixer.step(value)
         }
     }
 
     func value(step: Int) -> Double {
         switch self {
-        case .pan, .width: return min(max((Double(step - Self.centre) / 63 + 1) / 2, 0), 1)
+        case .pan, .width:
+            let side = Double(step - Self.centre) / 63
+            return min(max((side + 1) / 2, 0), 1)
         case .send: return FLStudioMixer.value(step: step)
         case .mix, .effect: return Double(step) / 127
         }

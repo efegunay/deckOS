@@ -268,10 +268,10 @@ final class FLStudioMixerTests: XCTestCase {
             e = E(); e.status = b[0]; e.midiId = b[0] & 0xF0; e.midiChan = b[0] & 0xF
             e.data1, e.data2, e.handled = b[1], b[2], False
             d.OnMidiMsg(e); return e.handled
-        print([send(m) for m in \(messages.map { $0.map(Int.init) })])
+        print([send(m) for m in \(messages.map { m in m.map { Int($0) } })])
         mixer.count = 6  # Master, 4 inserts, Current
         send([0xBF, 25, 9])
-        for m in \(FLStudioTransport.allCases.map { bytes(host.flStudioTransportMessage($0)).map(Int.init) }): send(m)
+        for m in \(FLStudioTransport.allCases.map { bytes(host.flStudioTransportMessage($0)) }): send(m)
         send([0xBC, 102, 0])  # a release does nothing
         assert not send([0xBB, 7, 1])  # a key of the user's own
         mixer.unsafe = True
@@ -302,7 +302,7 @@ final class FLStudioMixerTests: XCTestCase {
         try p.run()
         let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
-        let lines = text.split(separator: "\n").map(String.init)
+        let lines = text.split(separator: "\n").map { String($0) }
         XCTAssertEqual(lines.prefix(2).joined(separator: "\n"), """
         [True, True, True, True, True, True, True, True, True, False, False, False]
         ['vol 1 1.000', 'vol 32 0.800', 'vol 0 0.000', 'mute 3 True', 'mute 3 False', 'solo 2', 'arm 0', 'select 1 1', 'play', 'stop', 'record', 'mode', 'global 110', \
@@ -310,11 +310,11 @@ final class FLStudioMixerTests: XCTestCase {
         """)
 
         // What FL Studio sends back, read by the host.
-        let sent = try JSONDecoder().decode([[[Int]]].self, from: Data(try XCTUnwrap(lines.last).utf8))
+        let sent = try JSONDecoder().decode([[[UInt8]]].self, from: Data(try XCTUnwrap(lines.last).utf8))
         XCTAssertEqual(sent[1], [[0, 5]], "nothing changed: only one track again")
         let core = try core()
-        func receive(_ m: [[Int]]) -> Bool {
-            core.receiveFLStudio(m.flatMap { Self.ump($0.map(UInt8.init)) }, now: 100)
+        func receive(_ m: [[UInt8]]) -> Bool {
+            core.receiveFLStudio(m.flatMap { Self.ump($0) }, now: 100)
         }
         XCTAssertTrue(receive(sent[0]))
         XCTAssertFalse(receive(sent[0]))
@@ -366,9 +366,12 @@ final class FLStudioMixerTests: XCTestCase {
         let chunks = stride(from: 0, to: data.count, by: 6).map { Array(data[$0 ..< min($0 + 6, data.count)]) }
         return chunks.enumerated().flatMap { i, c -> [UInt32] in
             let status: UInt32 = chunks.count == 1 ? 0 : i == 0 ? 1 : i == chunks.count - 1 ? 3 : 2
-            let b = (c + [0, 0, 0, 0, 0, 0]).map(UInt32.init)
-            return [0x3000_0000 | status << 20 | UInt32(c.count) << 16 | b[0] << 8 | b[1],
-                    b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]]
+            let padded: [UInt8] = c + [0, 0, 0, 0, 0, 0]
+            let b: [UInt32] = padded.map { UInt32($0) }
+            let head: UInt32 = 0x3000_0000 | status << 20 | UInt32(c.count) << 16
+            let first: UInt32 = head | b[0] << 8 | b[1]
+            let second: UInt32 = b[2] << 24 | b[3] << 16 | b[4] << 8 | b[5]
+            return [first, second]
         }
     }
 
