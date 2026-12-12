@@ -125,4 +125,49 @@ extension AutoPagesTests {
         }
         XCTAssertEqual(refused, [], "no call, nothing runs")
     }
+
+    private func meetingLink(mic: Bool?) throws -> (Link, HostCore, String) {
+        let c = core(rules: [])
+        let config = try c.config.applying(.addTemplate(.meeting), grid: c.grid)
+        let core = HostCore(hostID: c.hostID, registry: c.registry, config: config, grid: c.grid, app: c.app,
+                            supportedActions: [])
+        let page = try XCTUnwrap(config.pages.last?.pageID)
+        let link = Link(core, app: app)
+        core.meeting = MeetingCall(bundleID: Meeting.zoomBundleID, state: MeetingState(app: .zoom, mic: mic))
+        link.advance(to: 2)
+        link.deliver(link.remote.requestPage(PageRequestBody(pageID: page)))
+        return (link, core, DynamicSlot.meeting(.mic).controlID)
+    }
+
+    private func runs(_ link: Link, _ id: String, _ event: KeyEvent, t: Double) -> [DynamicRun] {
+        var runs: [DynamicRun] = []
+        for out in link.remote.press(controlID: id, event: event, t: t) {
+            guard case .send(let d) = out else { continue }
+            for case .runDynamic(let run, _) in link.host.receive(d, now: t) { runs.append(run) }
+        }
+        return runs
+    }
+
+    /// security.md 5.20, K7: a hold on a muted mic talks; the host times it and mutes on lift.
+    func testMutedMicHoldTalksAndTapToggles() throws {
+        let (link, _, id) = try meetingLink(mic: false)
+        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
+        XCTAssertEqual(runs(link, id, .up, t: 3 + Meeting.talkHold + 0.1), [.meetingMute], "hold: mute again")
+        XCTAssertEqual(runs(link, id, .down, t: 5), [.meeting(.mic)])
+        XCTAssertEqual(runs(link, id, .up, t: 5.1), [], "short tap: the mic stays open")
+    }
+
+    func testOpenMicTapHasNoTalk() throws {
+        let (link, _, id) = try meetingLink(mic: true)
+        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
+        XCTAssertEqual(runs(link, id, .up, t: 4), [])
+    }
+
+    func testLostConnectionDuringTalkMutes() throws {
+        let (link, _, id) = try meetingLink(mic: false)
+        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
+        XCTAssertFalse(link.host.endedMeetingTalk)
+        _ = link.host.transportClosed()
+        XCTAssertTrue(link.host.endedMeetingTalk)
+    }
 }

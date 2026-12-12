@@ -72,6 +72,8 @@ public enum Meeting {
     ]
 
     /// Input bounds (security.md 5.20): a longer title or label is ignored, extra labels are dropped.
+    /// A mic key held this long after it opened a muted mic was a talk: lifting it mutes again.
+    public static let talkHold: Double = 0.35
     public static let maxTitleBytes = 512
     public static let maxLabelBytes = 200
     public static let maxLabels = 400

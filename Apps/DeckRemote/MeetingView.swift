@@ -5,7 +5,8 @@ import SwiftUI
 /// Meet, with the app's live state. Display only: each key presses its own control ID with `down` and
 /// `up` (K1); the Mac decides what that does in the app.
 ///
-/// - Mic: a tap toggles. A hold while muted talks: the mic opens after `talkDelay` and closes on lift.
+/// - Mic: a tap toggles. A hold while muted talks: the mic opens on touch and closes on lift (the host
+///   times the hold, `Meeting.talkHold`, and mutes again if the connection drops).
 /// - Leave: held for `leaveHold` with a filling ring, so a stray tap never ends a call.
 /// - Stop Sharing: live only while a share runs; there is no key that starts one.
 struct MeetingView: View {
@@ -14,7 +15,6 @@ struct MeetingView: View {
     let page: PageLayout
     @Environment(\.verticalSizeClass) private var heightClass
 
-    static let talkDelay: Double = 0.35
     static let leaveHold: Double = 0.6
 
     static func isMeeting(_ page: PageLayout) -> Bool {
@@ -80,8 +80,6 @@ private struct MeetingKeyView: View {
 
     @State private var isDown = false
     @State private var holdTask: Task<Void, Never>?
-    /// Mic held while muted: it was opened for talking and closes on lift.
-    @State private var talking = false
     /// Leave: the ring fills while held.
     @State private var progress: Double = 0
 
@@ -149,14 +147,10 @@ private struct MeetingKeyView: View {
         isDown = true
         holdTask?.cancel()
         switch key {
-        case .mic where on == false:
-            // Muted: a hold talks.
-            holdTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(MeetingView.talkDelay * 1_000_000_000))
-                guard !Task.isCancelled, isDown else { return }
-                talking = true
-                tap()
-            }
+        case .mic:
+            // The host toggles on `down` and decides on `up` whether it was a talk hold; a lost
+            // connection mutes on the host (security.md 5.20, K7).
+            send(.down)
         case .leave:
             withAnimation(.linear(duration: MeetingView.leaveHold)) { progress = 1 }
             holdTask = Task { @MainActor in
@@ -177,24 +171,20 @@ private struct MeetingKeyView: View {
         switch key {
         case .leave:
             withAnimation(.easeOut(duration: 0.15)) { progress = 0 }
-        case .mic where talking:
-            // The hold opened the mic: lifting closes it again.
-            talking = false
-            tap()
+        case .mic:
+            send(.up)
         default:
             tap()
         }
     }
 
     private func cancel() {
+        let wasDown = isDown
         holdTask?.cancel()
         holdTask = nil
         isDown = false
         progress = 0
-        if talking {
-            talking = false
-            tap()
-        }
+        if wasDown && key == .mic { send(.cancel) }
     }
 }
 

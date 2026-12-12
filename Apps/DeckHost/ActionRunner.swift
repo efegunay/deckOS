@@ -32,7 +32,8 @@ final class ActionRunner {
     /// Sends messages the FL Studio Mixer page made (security.md 5.13). HostServer sets it.
     var sendMessages: (([OutputMessage]) -> Bool)?
     /// Presses a meeting key in the call's app (`MeetingMonitor`, security.md 5.20).
-    var meeting: ((MeetingKey, @escaping (Bool) -> Void) -> Void)?
+    /// The flag: only close an open mic (the end of a talk hold), never open one.
+    var meeting: ((MeetingKey, Bool, @escaping (Bool) -> Void) -> Void)?
     /// Runs `quit` when the app may be quit: Music and Spotify wait for Now Playing scripts in
     /// flight, which would relaunch them (security.md 5.6). Nil: quit at once.
     var beforeQuit: ((_ bundleID: String?, _ quit: @escaping () -> Void) -> Void)?
@@ -201,7 +202,10 @@ final class ActionRunner {
             completion(sendMessages?(messages) ?? false)
         case .meeting(let key):
             guard let meeting else { return completion(false) }
-            meeting(key, completion)
+            meeting(key, false, completion)
+        case .meetingMute:
+            guard let meeting else { return completion(false) }
+            meeting(.mic, true, completion)
         case .mixr(let action, let event):
             runMixr(action, event: event, completion)
         case .app(.activate(let app)):

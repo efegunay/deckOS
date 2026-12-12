@@ -1355,9 +1355,14 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   per-call timeout, a 0.4 s budget, 4000 nodes and depth 60; it reads button roles only.
 - **Never start a share.** There is no "start sharing" key: choosing what to share happens on the
   Mac. `Meeting.shortcut(.share, ...)` returns a shortcut only when the state says a share is
-  running, because Zoom's ⌘⇧S both starts and stops one. The Mac re-reads the labels right
-  before it sends this key (a cached state could be stale if the share just ended), or presses
-  the app's own "Stop Share" item instead.
+  running, because Zoom's ⌘⇧S both starts and stops one. DeckHost does not send that shortcut
+  at all: bringing the app forward takes time, and a share that ends meanwhile would turn the
+  stop into a start. It only presses the app's own "Stop Share" item or button, found by a fresh
+  read right before the press; without one the key does nothing.
+- **Talk hold (K7).** The mic key sends `down` and `up` like a held key. The host presses the
+  mic on `down` and remembers a hold that opened a muted mic; an `up` after `Meeting.talkHold`
+  (0.35 s), a `cancel`, or the connection ending mid-hold presses it again, but only if a fresh
+  read shows the mic open (`DynamicRun.meetingMute`), so a drop never leaves a talk mic open.
 - **Leave** is a hold key on the remote (0.6 s) so a stray tap does not end a call. Zoom and Meet
   have no direct leave shortcut; the Mac presses the app's own Leave button.
 - **In a call** only while an in-call label is seen (Zoom's audio menu item, Teams "Leave"/"Hang

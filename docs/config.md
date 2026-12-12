@@ -918,7 +918,7 @@ and Leave (hold). Each key shows the app's live state, or grey when it cannot be
 | Mic | ⌘⇧A | ⌘⇧M | ⌘D |
 | Camera | ⌘⇧V | ⌘⇧O | ⌘E |
 | Raise Hand | ⌥Y | ⌘⇧K | ⌃⌘H |
-| Stop Sharing | ⌘⇧S (only while sharing) | app's button | app's button |
+| Stop Sharing | app's Stop Share item | app's button | app's button |
 | Leave | app's button | ⌘⇧H | app's button |
 
 DeckHost presses the app's own button (or Zoom's menu item) through Accessibility, so the meeting app

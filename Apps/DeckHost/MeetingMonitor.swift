@@ -70,8 +70,10 @@ final class MeetingMonitor {
 
     /// Presses `key` in the call's app: its own button or menu item, read again right now so a share
     /// that just ended is never started (security.md 5.20). Without one, `fallback` gets the fixed
-    /// shortcut, which brings the app to the front first.
-    func press(_ key: MeetingKey, fallback: @escaping (KeyboardShortcut) -> Void,
+    /// shortcut, which brings the app to the front first; never for share, because the app could
+    /// stop sharing while it comes forward and the same shortcut would then start a share.
+    /// `onlyIfOpen`: the end of a talk hold; presses the mic only if it reads open right now.
+    func press(_ key: MeetingKey, onlyIfOpen: Bool = false, fallback: @escaping (KeyboardShortcut) -> Void,
                completion: @escaping (Bool) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard AXIsProcessTrusted() else { return completion(false) }
@@ -81,12 +83,15 @@ final class MeetingMonitor {
                 return DispatchQueue.main.async { completion(false) }
             }
             let app = found.call.state.app
+            if onlyIfOpen && found.call.state.mic != true {
+                return DispatchQueue.main.async { completion(true) }
+            }
             var pressed = false
             if let i = Meeting.pressIndex(key, app: app, labels: found.labels.map(\.text)) {
                 pressed = AXUIElementPerformAction(found.labels[i].element, kAXPressAction as CFString) == .success
             }
-            let shortcut = pressed ? nil : Meeting.shortcut(key, app: app, bundleID: found.call.bundleID,
-                                                            sharing: found.call.state.sharing)
+            let shortcut = pressed || key == .share ? nil
+                : Meeting.shortcut(key, app: app, bundleID: found.call.bundleID, sharing: found.call.state.sharing)
             DispatchQueue.main.async {
                 if self.timer != nil { self.publish(found.call) }
                 if pressed { return completion(true) }
