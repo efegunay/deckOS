@@ -1167,7 +1167,8 @@ struct DeckGrid: View {
                     // The "Write…" sheet (protocol.md 7.8); a permission card goes over it.
                     Color.clear.allowsHitTesting(false).sheet(isPresented: Binding(
                         get: { controller.composeControlID != nil && controller.prompts.current == nil },
-                        set: { shown in if !shown { controller.closeCompose() } })) {
+                        // Hidden for a permission card is not "closed": the sheet comes back after it.
+                        set: { shown in if !shown, controller.prompts.current == nil { controller.closeCompose() } })) {
                         ComposeSheet(controller: controller)
                     }
                 }

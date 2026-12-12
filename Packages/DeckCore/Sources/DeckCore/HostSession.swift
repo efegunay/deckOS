@@ -1157,7 +1157,7 @@ public final class HostConnection {
     /// DeckHost, after the Mac's confirmation: the text may still go only if this connection
     /// may still type and `channelID` is still the target (security.md 5.16, K8).
     public func mayStillSendCompose(controlID: String, channelID: Int) -> Bool {
-        guard canTypeToClaude, let control = core.config.control(id: controlID),
+        guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
               control.action == .claudeCompose, control.enabled else { return false }
         return core.claudeChannels.target?.id == channelID
     }
