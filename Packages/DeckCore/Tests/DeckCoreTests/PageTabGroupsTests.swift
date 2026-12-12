@@ -39,4 +39,13 @@ final class PageTabGroupsTests: XCTestCase {
         XCTAssertEqual(PageTabs.neighbour(of: "audio", direction: .previous, in: tabs) { _ in nil }, "claude")
         XCTAssertNil(PageTabs.neighbour(of: "muzik", direction: .next, in: tabs) { remembered[$0] })
     }
+
+    // A user page with a group's tab ID neither hides the group nor duplicates a tab ID.
+    func testPageNamedLikeAGroupKeepsTheGroup() {
+        func page(_ id: String) -> PageLayout { PageLayout(pageID: id, title: id, controls: []) }
+        let tabs = PageTabs.tabs(for: [page("audioGroup"), page("audio"), page("muzik"), page("ai")])
+        XCTAssertEqual(tabs.map(\.id), ["page.audioGroup", "audioGroup", "page.ai"])
+        XCTAssertEqual(tabs[1].pageIDs, ["audio", "muzik"])
+        XCTAssertEqual(Set(tabs.map(\.id)).count, tabs.count)
+    }
 }

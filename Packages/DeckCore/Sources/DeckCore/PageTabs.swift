@@ -58,18 +58,23 @@ public enum PageTabs {
         let visible = pages.filter { $0.hidden != true }
         let ids = Set(visible.map(\.pageID))
         var tabs: [PageTab] = []
+        var shownGroups: Set<String> = []
+        let groupIDs = Set(groups.map(\.id))
         for page in visible {
             if let group = group(of: page.pageID) {
                 // The switch order is the group's, whatever the order in config.json.
                 let present = group.pageIDs.filter { ids.contains($0) }
                 if present.count > 1 {
-                    if !tabs.contains(where: { $0.id == group.id }) {
+                    if shownGroups.insert(group.id).inserted {
                         tabs.append(PageTab(id: group.id, title: group.title, pageIDs: present))
                     }
                     continue
                 }
             }
-            tabs.append(PageTab(id: page.pageID, title: page.title, pageIDs: [page.pageID]))
+            // A page whose ID is a group's tab ID ("audioGroup") gets another tab ID, so tab IDs
+            // stay unique and the group still shows.
+            let id = groupIDs.contains(page.pageID) ? "page." + page.pageID : page.pageID
+            tabs.append(PageTab(id: id, title: page.title, pageIDs: [page.pageID]))
         }
         return tabs
     }
