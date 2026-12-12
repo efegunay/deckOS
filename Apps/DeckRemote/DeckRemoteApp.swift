@@ -1209,9 +1209,23 @@ struct DeckGrid: View {
     @State private var sessionWrite: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The last page change was inside one tab (Claude | Codex, Mixer | Music, Deck | Apps).
+    @State private var lastChangeInTab = false
+
+    /// True when `a` and `b` are pages of the same tab group (PageTabs.groups): the switch under
+    /// the title moves between them, so only the cards change.
+    private static func inOneTab(_ a: String, _ b: String?) -> Bool {
+        guard let b, a != b, let group = PageTabs.group(of: a) else { return false }
+        return group.pageIDs.contains(b)
+    }
+
     /// Next page: in from the trailing edge, the old one out the leading edge; back the other way.
-    private var pageTransition: AnyTransition {
-        if reduceMotion { return .opacity }
+    /// Inside one tab a crossfade, like a segmented control's content (HIG: Segmented controls).
+    /// `page` is the page wanted, `shown` the one on screen: while they differ the old page gets
+    /// the transition it leaves with; once they match, the new page keeps the same kind.
+    private func pageTransition(page: String, shown: String) -> AnyTransition {
+        let inTab = page != shown ? Self.inOneTab(page, shown) : lastChangeInTab
+        if reduceMotion || inTab { return .opacity }
         let forward = controller.pageForward
         return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading),
                            removal: .move(edge: forward ? .leading : .trailing))
@@ -1259,12 +1273,14 @@ struct DeckGrid: View {
                 .id(shown.pageID)
                 // Claude and Codex pages in their own colours (protocol.md 7.6 "Page themes").
                 .environment(\.pageTheme, PageTheme(pageID: shown.pageID))
-                .transition(pageTransition)
+                .transition(pageTransition(page: page.pageID, shown: shown.pageID))
             }
             .clipped()
             .onChange(of: page.pageID, initial: true) { _, id in
                 guard shownPageID != nil else { return shownPageID = id }
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) {
+                lastChangeInTab = Self.inOneTab(id, shownPageID)
+                withAnimation(reduceMotion || lastChangeInTab ? .easeInOut(duration: 0.2)
+                              : .smooth(duration: 0.35)) {
                     shownPageID = id
                 }
             }
