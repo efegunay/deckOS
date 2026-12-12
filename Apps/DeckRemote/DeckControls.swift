@@ -41,6 +41,17 @@ extension EnvironmentValues {
     }
 }
 
+/// A tile the host marks with an AI's theme (`ControlState.theme`, protocol.md 7.6 "Page themes"),
+/// e.g. the Claude rings on Home, is drawn in that AI's colours on any page; otherwise the page's.
+struct StateTheme: ViewModifier {
+    let raw: String?
+    @Environment(\.pageTheme) private var page
+
+    func body(content: Content) -> some View {
+        content.environment(\.pageTheme, raw.flatMap(PageTheme.init(rawValue:)) ?? page)
+    }
+}
+
 extension Color {
     /// A 0xRRGGBB colour from a `ThemePalette`.
     init(rgb: UInt32) {

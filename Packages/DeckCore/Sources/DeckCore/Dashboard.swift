@@ -401,10 +401,15 @@ public struct DashboardState: Equatable, Sendable {
             return codexState(long: source == .codexSevenDay, title: title)
         case .claudeOffMac:
             return offMacState(title: title)
+        // In the AI's own colours on any page, Home too (protocol.md 7.6 "Page themes").
         case .claudeRings:
-            return ringsState(title: title)
+            var state = ringsState(title: title)
+            state.theme = PageTheme.claude.rawValue
+            return state
         case .codexRings:
-            return codexRingsState(title: title)
+            var state = codexRingsState(title: title)
+            state.theme = PageTheme.codex.rawValue
+            return state
         case .codexSessionList, .codexTokenRate, .codexToday:
             return codexActivityState(for: source, title: title, rowInfo: rowInfo)
         case .homeNeedsYou:

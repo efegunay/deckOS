@@ -511,6 +511,7 @@ New optional fields (an old remote ignores them, the major version does not chan
 | `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
 | `ControlState.levels` | Left and right level, 0...1 (FL Studio Mixer volumes only). |
 | `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio Mixer volumes only). |
+| `ControlState.theme` | `"claude"` or `"codex"`: draw the tile in that AI's colours on any page (7.6 "Page themes"; `claude.rings`, `codex.rings`). |
 | `PageLayout.app` | `true`: a page for one Mac app, shown in the App tab (7.3). |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
@@ -703,8 +704,10 @@ own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`): the rin
 `series` chart, the dot of a `running` row and the round button of a key without an icon; the page title
 and a tile's large value are serif on the Claude page and monospaced on the Codex page. The page
 background and cards stay the system ones, light and dark mode both; text keeps 4.5:1 and graphics
-3:1 against the card (WCAG AA). Other pages, including Claude tiles on other pages, are unchanged.
-Nothing on the wire changes.
+3:1 against the card (WCAG AA). On other pages a tile is drawn in an AI's colours only when its
+`ControlState.theme` names that AI: the host sets `"claude"` on `claude.rings` and `"codex"` on
+`codex.rings` tiles, wherever they are (Home's rings). A remote ignores a value it does not know and an
+older remote ignores the field. Other tiles on other pages are unchanged.
 
 ### 7.7 Claude Code permission prompts
 
@@ -1121,3 +1124,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Tabs (7.3): the iPhone shows an icon-only tab bar instead of page dots, with a "Needs You" badge; pages slide by tab order. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Tabs (7.3): an iPhone held sideways shows the tab icons in the title bar. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | FL Studio Mixer page (7.5) and App tab (7.3): optional `ControlState.levels`, `ControlState.color` and `PageLayout.app`, state `deckos.appTab`. No new messages. An old remote draws the page as an overlapping grid: update the iPad app. |
+| 2026-12-12 | 1 | Page themes (7.6): optional `ControlState.theme` ("claude", "codex") on `claude.rings` and `codex.rings`, so Home's rings use the AI's colours. Older remotes ignore it. |
