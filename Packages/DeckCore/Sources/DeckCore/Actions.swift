@@ -147,6 +147,22 @@ public enum Action: Equatable, Sendable {
         }
     }
 
+    /// The address `url.open` opens (security.md 5.18): from the Mac's config only, up to 2048
+    /// bytes, no spaces or control characters, a scheme of letters, digits, `+`, `-`, `.`, and
+    /// not `file:` (a key never opens a local file or folder). nil when it is not allowed.
+    public static func openableURL(_ text: String) -> URL? {
+        guard !text.isEmpty, text.utf8.count <= 2048,
+              !text.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7F }),
+              let colon = text.firstIndex(of: ":") else { return nil }
+        let scheme = text[..<colon].lowercased()
+        guard let first = scheme.unicodeScalars.first, ("a"..."z").contains(first),
+              scheme.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0)
+                  || $0 == "+" || $0 == "-" || $0 == "." }),
+              scheme != "file", text.count > scheme.count + 1,
+              let url = URL(string: text), url.scheme?.lowercased() == scheme else { return nil }
+        return url
+    }
+
     /// Control kinds this action can be bound to.
     public var supportedControlKinds: Set<ControlKind> {
         acceptsValue ? [.key, .fader, .rotary] : [.key]

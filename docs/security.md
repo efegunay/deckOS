@@ -1099,6 +1099,16 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
   integers.
 - Only percentages, reset time, pace and estimate numbers go to the iPad; also over VPN.
 
+### 5.18 Open URL keys (`url.open`)
+
+- The address is in the Mac's `config.json`; the iPad only says "pressed" (K1, K3). DeckHost opens
+  it with `NSWorkspace.open`, which hands it to the default browser or the app that owns the scheme.
+- Allowed (`Action.openableURL`, checked by the page editor before it saves and again before every
+  open): at most 2048 bytes, no spaces or control characters, a scheme of letters, digits, `+`, `-`,
+  `.` starting with a letter, something after the colon, and never `file:`. A key never opens a
+  local file or folder. An address that fails the rule does nothing and the key reports a failure.
+- No permission is needed. "Confirm on Mac" (K8) can be turned on per key like other one-shot keys.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

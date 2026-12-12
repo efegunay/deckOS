@@ -11,7 +11,8 @@ import os
 /// shortcut name) comes from the Mac's config; the network only says "key down" (security.md
 /// K1, K2, K3, section 5). Main queue only.
 final class ActionRunner {
-    static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
+    static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .openURL, .keyboardShortcut,
+                                                               .appleShortcut,
                                                                .system, .mediaKey,
                                                                // Sent by HostServer to a channel helper,
                                                                // never run here (security.md 5.16).
@@ -68,6 +69,10 @@ final class ActionRunner {
             } else {
                 completion(Self.post(shortcut))
             }
+        case .openURL(let text):
+            // The address is from the Mac's config; the iPad only said "down" (security.md 5.18).
+            guard let url = Action.openableURL(text) else { return completion(false) }
+            completion(NSWorkspace.shared.open(url))
         case .mediaKey(let key):
             completion(Self.post(key))
         case .appleShortcut(let name):

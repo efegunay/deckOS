@@ -20,6 +20,8 @@ struct KeyInspector: View {
     @State private var shortcutName = ""
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
+    @FocusState private var urlFocused: Bool
+    @State private var urlError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -74,6 +76,25 @@ struct KeyInspector: View {
         choice = ActionChoice(control.action)
         if case .openURL(let u)? = control.action { urlText = u } else { urlText = "" }
         if case .appleShortcut(let n)? = control.action { shortcutName = n } else { shortcutName = "" }
+    }
+
+    /// "youtube.com/…" becomes "https://youtube.com/…"; the address must pass the url.open rule
+    /// (security.md 5.18) before it is saved.
+    private func saveURL() {
+        var text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { urlError = nil; return }
+        if !text.contains(":"), text.contains(".") { text = "https://" + text }
+        guard Action.openableURL(text) != nil else {
+            urlError = "Not an address deckOS can open. Use a web address (https://…) or an app link."
+            return
+        }
+        urlError = nil
+        urlText = text
+        if case .openURL(text)? = control.action { return }
+        if title.isEmpty || title == "New Key", let host = URL(string: text)?.host {
+            title = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        save(action: .openURL(text))
     }
 
     private func saveTitle() {
@@ -163,8 +184,16 @@ struct KeyInspector: View {
         case .url:
             TextField("https://…", text: $urlText)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { if !urlText.isEmpty { save(action: .openURL(urlText)) } }
-            note("A web address or an app link. Press Return to save.")
+                .focused($urlFocused)
+                .onSubmit { saveURL() }
+                // Saved when the field loses focus too, not only on Return.
+                .onChange(of: urlFocused) { _, now in if !now { saveURL() } }
+            if let urlError {
+                Text(urlError).font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                note("A web address or an app link. Saved when you press Return or leave the field.")
+            }
         case .media:
             Picker("Key", selection: Binding(
                 get: { if case .mediaKey(let k)? = control.action { return k }; return MediaKey.playPause },
