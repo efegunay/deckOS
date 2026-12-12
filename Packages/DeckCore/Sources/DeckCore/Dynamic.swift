@@ -266,19 +266,26 @@ public enum DynamicLayout {
         case (.flStudio, false):
             // Remotes draw this page as a mixer, not from these cells: more strips than columns.
             let strips = cols - 1
-            return [fader(.flStudioMaster, col: cols - 1, rows: grid.rows - 1),
-                    // Master has no solo: there is nothing else to silence.
-                    key(.flStudioMasterSwitch(.mute), cell: last), key(.flStudioMasterSwitch(.arm), cell: last),
-                    key(.flStudioMasterSelect, cell: last), key(.flStudioSelected, cell: last)]
-                + (0..<FLStudioMixer.perGroup).flatMap { i in
-                    [fader(.flStudioVolume(i), col: i % strips, rows: grid.rows - 1)]
-                        + FLStudioSwitch.allCases.map { key(.flStudioSwitch($0, i), cell: last - strips + i % strips) }
-                        + [key(.flStudioSelect(i), cell: last - strips + i % strips)]
-                } + FLStudioTransport.allCases.map { key(.flStudioTransport($0), cell: $0.rawValue % cols) }
-                + (0..<FLStudioMixer.groups).map { key(.flStudioGroup($0), cell: $0 % cols) }
-                + FLStudioDetailSlot.all.map {
-                    $0.isKey ? key(.flStudioDetail($0), cell: last) : fader(.flStudioDetail($0), col: cols - 1, rows: grid.rows - 1)
+            let bottom = last - strips
+            // Master has no solo: there is nothing else to silence.
+            var slots = [fader(.flStudioMaster, col: cols - 1, rows: grid.rows - 1),
+                         key(.flStudioMasterSwitch(.mute), cell: last), key(.flStudioMasterSwitch(.arm), cell: last),
+                         key(.flStudioMasterSelect, cell: last), key(.flStudioSelected, cell: last)]
+            // One by one: as a single expression older compilers give up on it.
+            for i in 0..<FLStudioMixer.perGroup {
+                slots.append(fader(.flStudioVolume(i), col: i % strips, rows: grid.rows - 1))
+                for s in FLStudioSwitch.allCases {
+                    slots.append(key(.flStudioSwitch(s, i), cell: bottom + i % strips))
                 }
+                slots.append(key(.flStudioSelect(i), cell: bottom + i % strips))
+            }
+            for t in FLStudioTransport.allCases { slots.append(key(.flStudioTransport(t), cell: t.rawValue % cols)) }
+            for g in 0..<FLStudioMixer.groups { slots.append(key(.flStudioGroup(g), cell: g % cols)) }
+            for d in FLStudioDetailSlot.all {
+                slots.append(d.isKey ? key(.flStudioDetail(d), cell: last)
+                    : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
+            }
+            return slots
         case (.flStudio, true):
             return []
         }
