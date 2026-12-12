@@ -219,12 +219,17 @@ public struct TileRow: Codable, Equatable, Sendable {
     /// Mac (protocol.md 7.6 `TileRow.info`, K1). Only on a session list tile (Claude, Codex) without an
     /// action; a row without it is not tappable.
     public var info: TileRowInfo?
+    /// Which AI the row is about, `claude` or `codex`: only on a `home.needsYou` row, where the
+    /// remote draws that AI's mark (protocol.md 7.6). A remote draws an unknown value without one.
+    public var tool: String?
 
-    public init(label: String, status: String, detail: String? = nil, info: TileRowInfo? = nil) {
+    public init(label: String, status: String, detail: String? = nil, info: TileRowInfo? = nil,
+                tool: String? = nil) {
         self.label = label
         self.status = status
         self.detail = detail
         self.info = info
+        self.tool = tool
     }
 }
 

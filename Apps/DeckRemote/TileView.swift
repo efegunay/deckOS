@@ -494,11 +494,29 @@ private struct TileRowView: View {
         default: Color(uiColor: .systemGray)
         }
         HStack(spacing: 12) {
-            Circle()
-                .fill(color.opacity(0.2))
-                .frame(width: 32, height: 32)
-                .overlay(Circle().fill(color).frame(width: 11, height: 11))
-                .accessibilityHidden(true)
+            if let mark = ToolMark(tool: row.tool) {
+                // Home "Needs You": which AI the row is about, in its own colour (protocol.md 7.6).
+                let tint = Color(rgb: mark.theme.palette(scheme).chart)
+                Circle()
+                    .fill(tint.opacity(0.2))
+                    .frame(width: 32, height: 32)
+                    .overlay(Image(systemName: mark.symbol)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(tint))
+                    .overlay(alignment: .topTrailing) {
+                        // Waiting keeps its red dot; a finished turn gets none.
+                        if row.status == "waiting" {
+                            Circle().fill(DeckStyle.danger).frame(width: 10, height: 10)
+                        }
+                    }
+                    .accessibilityLabel(mark.name)
+            } else {
+                Circle()
+                    .fill(color.opacity(0.2))
+                    .frame(width: 32, height: 32)
+                    .overlay(Circle().fill(color).frame(width: 11, height: 11))
+                    .accessibilityHidden(true)
+            }
             Text(row.label)
                 .font(.headline)
                 .foregroundStyle(row.status == "waiting" ? DeckStyle.danger : DeckStyle.text)
@@ -520,6 +538,22 @@ private struct TileRowView: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+}
+
+/// The AI a "Needs You" row is about (`TileRow.tool`, protocol.md 7.6): its theme colour, a
+/// symbol and a name for VoiceOver. Nil for any other row or an unknown value.
+private struct ToolMark {
+    let theme: PageTheme
+    let symbol: String
+    let name: String
+
+    init?(tool: String?) {
+        switch tool {
+        case NeedsYou.claudeTool: (theme, symbol, name) = (.claude, "asterisk", "Claude")
+        case NeedsYou.codexTool: (theme, symbol, name) = (.codex, "chevron.left.forwardslash.chevron.right", "Codex")
+        default: return nil
+        }
     }
 }
 
