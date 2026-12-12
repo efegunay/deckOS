@@ -86,7 +86,8 @@ struct NowPlayingCard: View {
                 Text(media.title)
                     .font(large ? .title3.weight(.semibold) : .headline)
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    // A short card (an iPhone landscape stack) has room for one line at large text sizes.
+                    .lineLimit(size.height < 200 ? 1 : 2)
                 if let artist = media.artist {
                     Text(artist)
                         .font(large ? .title3 : .subheadline)

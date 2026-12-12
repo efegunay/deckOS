@@ -136,7 +136,9 @@ landscape: the base grid as it is).
 
 - Each entry gives a control's place in that layout (`colSpan`/`rowSpan` default to 1), or
   `{ "hidden": true }` to leave it out of that layout only. The control stays on the page
-  everywhere else.
+  everywhere else. One exception: on the first page, a key of the bottom row (the Dock) hidden in
+  `phonePortrait` while the other Dock keys are in that layout's bottom row is still drawn there,
+  in the Dock row (protocol.md 7.1 "Dock row").
 - A control the layout does not name (for example, a key added later) goes to the first free place
   in the base reading order (row, then column), with its base size cut to fit the grid. If there is
   no room, it is hidden in that layout.
@@ -343,7 +345,8 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
 widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
 for one of these pages in the Mac page editor is kept on later runs. On iPhone portrait the Dock is
-the bottom row with its first 4 keys, like the iPhone's own Dock; a 5th key is hidden there only.
+the bottom row. The layout names its first 4 keys and hides a 5th, and the iPhone draws all 5
+evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").
 
 Each data source has one place; only Now Playing and the session list are both in the Smart
 Stack (which raises them when music plays or a session waits) and on their own page.

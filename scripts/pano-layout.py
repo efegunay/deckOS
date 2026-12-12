@@ -139,7 +139,8 @@ PANO_LAYOUTS = {
 
 
 # iPhone portrait has 4 columns: the Dock is the bottom row (6) with its first 4 keys, like the
-# iPhone's own Dock; a 5th key is hidden there (it stays in iPad and landscape layouts).
+# iPhone's own Dock; a 5th key is hidden in the layout, and the iPhone draws it in the Dock row
+# with the others (protocol.md 7.1 "Dock row").
 PHONE_DOCK_ROW = 5
 PHONE_DOCK_KEYS = 4
 

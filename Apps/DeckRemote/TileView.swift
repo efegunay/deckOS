@@ -82,7 +82,7 @@ struct TileView: View {
                     } else if let rows, !rows.isEmpty, geo.size.height >= 132 {
                         list(rows, height: geo.size.height)
                     } else if let series, series.count > 1 {
-                        chart(series)
+                        chart(series, short: geo.size.height < 110)
                     } else if let value {
                         ring(value, size: geo.size)
                     } else {
@@ -166,11 +166,12 @@ struct TileView: View {
         if isStateText {
             unavailable(short: height < 150)
         } else {
-            plainValue
+            plainValue(short: height < 120)
         }
     }
 
-    private var plainValue: some View {
+    /// `short`: a one-row cell (an iPhone in landscape), where the detail keeps one line.
+    private func plainValue(short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             header
             Spacer(minLength: 0)
@@ -187,7 +188,7 @@ struct TileView: View {
                 Text(detail)
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(short ? 1 : 2)
                     .minimumScaleFactor(0.8)
             }
         }
@@ -203,7 +204,7 @@ struct TileView: View {
         let inner = CGSize(width: size.width - 2 * Self.padding, height: size.height - 2 * Self.padding)
         let side = inner.width >= inner.height * 1.3
         let diameter = side
-            ? max(40, min(inner.height - 28, inner.width * 0.45))
+            ? max(40, min(inner.height - 28 - 12, inner.width * 0.45))  // header + its gaps
             : max(40, min(inner.width, inner.height - 28 - 22 * CGFloat(rings.count)))
         let line = max(6, diameter / CGFloat(2 * rings.count + 2) * 0.9)
         let nested = ZStack {
@@ -363,7 +364,8 @@ struct TileView: View {
     }
 
     /// Like the Stocks widget: title and detail left, the value right, a line chart under them.
-    private func chart(_ series: [Double]) -> some View {
+    /// `short`: a one-row cell (an iPhone in landscape) has no room for the chart; value and note stay.
+    private func chart(_ series: [Double], short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -390,8 +392,10 @@ struct TileView: View {
                 }
             }
             Spacer(minLength: 0)
-            Sparkline(values: series, color: chartColor)
-                .frame(maxHeight: 110)
+            if !short {
+                Sparkline(values: series, color: chartColor)
+                    .frame(maxHeight: 110)
+            }
             if let note {
                 Text(note)
                     .font(.footnote.weight(.semibold))
