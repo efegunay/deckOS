@@ -385,7 +385,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   The remote keeps the choice itself and sends it again after every connection. Only a host that announces
   `pageRequest.v1` may announce `pagePin.v1`; `pin` is not sent to an old host that does not announce it
   (its body would be `bad_message` to it).
-- **Tabs** (remote only): the iPad tab bar and the iPhone page dots show one tab per page that is not
+- **Tabs** (remote only): the iPad tab bar and the iPhone tab bar show one tab per page that is not
   hidden, except pages of a group, which share one tab when two or more of them are in the layout: "AI"
   (the Claude page `claude`, the Codex page `codex`), "Audio" (the Mixr page `audio`, the Music page
   `muzik`) and "Deck" (`main`, the Apps page `apps`), in that switch order. The tab sits at the place of the
@@ -393,7 +393,12 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   normal tab under its own title (DeckCore `PageTabs`). Tapping a group tab asks for the page of it this
   device showed last. While pages share a tab, a swipe moves by tab: the remote sends
   `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and nothing at the
-  ends. Nothing on the wire changes and the host still decides (K1).
+  ends. The iPhone's tab bar is a floating capsule of icons under the deck (DeckCore `PageTabSymbols`:
+  a filled SF Symbol per group or default page, else the title's first letter in a circle; VoiceOver
+  reads the title). A red badge shows how many sessions wait in a "Needs You" tile on that tab (rows
+  with `tool` and status `waiting`, 7.6); a long press shows every page. A page change slides by the tabs'
+  order (`PageTabs.isForward`), not config.json's, so it moves the way the swipe went. Nothing on the wire changes and
+  the host still decides (K1).
 - **Automatic page** (config.md `autoPages`, `settings.idleHomeMinutes`): the host may also
   move a connection itself; the message is the same `page.show`. When a rule becomes active the host takes the connection
   to the rule's page; when the rule ends, if the connection is still on that page, it returns to its previous page.
@@ -1078,3 +1083,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: `home.needsYou` tile, optional `TileRow.tool`, row status `done` (7.6). No new messages. |
 | 2026-12-12 | 1 | Tabs (7.3): Audio (`audio`, `muzik`) and Deck (`main`, `apps`) tabs with a switch, like AI. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Dynamic pages (7.5): without Mixr the audio page is left out of the layout and `mixr.*` controls are sent `hidden`. No new messages or fields. |
+| 2026-12-12 | 1 | Tabs (7.3): the iPhone shows an icon-only tab bar instead of page dots, with a "Needs You" badge; pages slide by tab order. Remote only; no new messages or fields. |

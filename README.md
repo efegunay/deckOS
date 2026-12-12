@@ -199,7 +199,7 @@ The steps it runs can also be run one by one:
   invalid, the panel and Settings say why and the last good configuration keeps running. Format and every
   action type: [docs/config.md](docs/config.md); a full example:
   [docs/examples/phonebox-config.json](docs/examples/phonebox-config.json).
-- **Pages:** swipe left and right; on the iPad use the tab bar at the top, on the iPhone the page dots.
+- **Pages:** swipe left and right; on the iPad use the tab bar at the top, on the iPhone the icon tab bar at the bottom.
 - **Smart stacks:** swipe up or down on a stacked tile.
 - **Push values to a tile** from a script on the Mac:
 

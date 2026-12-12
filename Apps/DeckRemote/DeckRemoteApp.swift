@@ -712,10 +712,12 @@ final class RemoteController: ObservableObject {
             awaitingFirstView = false
             if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
                page.hidden != true {
-                let order = v.layout.pages.map(\.pageID)
+                // By the tabs' order, not config.json's: grouped pages (Codex last in the file) slide
+                // the way the tab bar is drawn and the swipe went (protocol.md 7.3 "Tabs").
                 if let old = backdropPageID, old != page.pageID,
-                   let from = order.firstIndex(of: old), let to = order.firstIndex(of: page.pageID) {
-                    pageForward = to > from
+                   let forward = PageTabs.isForward(from: old, to: page.pageID,
+                                                    in: PageTabs.tabs(for: v.layout.pages)) {
+                    pageForward = forward
                 }
                 backdropPageID = page.pageID
             }
@@ -771,7 +773,7 @@ struct ContentView: View {
     /// a key, fader or rotary (that touch already went to the Mac). Keyed by the start point,
     /// so a drag SwiftUI cancelled without `onEnded` cannot leave a stale answer.
     @State private var swipe: (start: CGPoint, allowed: Bool)?
-    /// All pages at once, from a long press on the page dots.
+    /// All pages at once, from a long press on the page dots or the iPhone tab bar.
     @State private var showingOverview = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
     @Environment(\.verticalSizeClass) private var heightClass
@@ -796,12 +798,6 @@ struct ContentView: View {
                              onOverview: openOverview)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    // iPhone: Home Screen page dots under the deck; the iPad has its tab bar.
-                    if DeckStyle.isPhone, let layout = controller.view?.layout {
-                        PageDots(layout: layout,
-                                 onSelect: { controller.requestTab($0) },
-                                 onOverview: openOverview)
-                    }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
@@ -813,6 +809,15 @@ struct ContentView: View {
                     if !DeckStyle.isPhone, let layout = controller.view?.layout {
                         PageTabBar(layout: layout, onSelect: { controller.requestTab($0) })
                             .padding(.horizontal, 32)
+                    }
+                }
+                // iPhone: an icon-only tab bar under the deck, outside the swipe too, so scrolling
+                // a long bar never turns the page.
+                .safeAreaInset(edge: .bottom, spacing: 8) {
+                    if DeckStyle.isPhone, let view = controller.view {
+                        PhoneTabBar(layout: view.layout, states: view.states,
+                                    onSelect: { controller.requestTab($0) },
+                                    onOverview: openOverview)
                     }
                 }
                 .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
@@ -1846,45 +1851,76 @@ struct Placement {
     }
 }
 
-/// One dot per page, like UIPageControl, under the deck. Tapping a dot asks the Mac for that
-/// page (`page.request`, protocol.md 7.3); the Mac decides and answers with `page.show`.
-struct PageDots: View {
+/// iPhone: the tabs as a floating, centred glass capsule of icons under the deck, like iOS 26's tab
+/// bar (HIG: Tab bars), with no titles so it stays small; VoiceOver reads each tab's title. One
+/// filled SF Symbol per tab (`PageTabSymbols`), the current tab highlighted, a red badge on the tab
+/// whose "Needs You" tile has sessions waiting. A tap asks the Mac for that tab's page
+/// (`page.request`, protocol.md 7.3), which decides and answers with `page.show`; a long press
+/// shows every page (`PageOverview`). Too many tabs for the width scroll sideways.
+struct PhoneTabBar: View {
     let layout: DeckCore.Layout
+    let states: [String: ControlState]
     let onSelect: (PageTab) -> Void
-    /// Long press: every page at once (`PageOverview`), like the Home Screen's page dots.
     var onOverview: (() -> Void)? = nil
 
     var body: some View {
-        // One dot per tab: menu pages have none (protocol.md 7.5), Claude and Codex share the AI
-        // tab's (7.3 "Tabs").
         let tabs = PageTabs.tabs(for: layout.pages)
-        let index = PageTabs.index(of: layout.currentPageID, in: tabs)
-        HStack(spacing: 0) {
-            ForEach(Array(tabs.enumerated()), id: \.element.id) { i, tab in
-                Circle()
-                    .fill(i == index ? DeckStyle.text : DeckStyle.text.opacity(0.25))
-                    .frame(width: 8, height: 8)
-                    // A bigger tap target than the dot itself.
-                    .frame(width: 18, height: 28)
-                    .contentShape(Rectangle())
+        if tabs.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                row(tabs)
+                ScrollView(.horizontal) { row(tabs) }
+                    .scrollIndicators(.hidden)
+                    .clipShape(Capsule())
+            }
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+            .frame(maxWidth: .infinity)
+            // Above the tabs' own taps, so a held tab opens the overview instead of its page.
+            .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
+            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+        }
+    }
+
+    private func row(_ tabs: [PageTab]) -> some View {
+        HStack(spacing: 2) {
+            ForEach(tabs, id: \.id) { tab in
+                let selected = tab.pageIDs.contains(layout.currentPageID)
+                let badge = PageTabSymbols.badge(for: tab, layout: layout, states: states)
+                Image(systemName: PageTabSymbols.symbol(for: tab))
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
+                    // HIG: at least a 44 pt target.
+                    .frame(width: 56, height: 44)
+                    .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text("\(badge)")
+                                .font(.caption2.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .frame(minWidth: 18, minHeight: 18)
+                                .background(Capsule().fill(DeckStyle.danger))
+                                .offset(x: -6, y: 0)
+                        }
+                    }
+                    .contentShape(Capsule())
+                    // A tap gesture, not a Button, like the page dots: the bar's long press above
+                    // then wins cleanly and a held tab does not also open its page.
                     .onTapGesture { onSelect(tab) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { onSelect(tab) }
+                    .accessibilityAction(named: "All Pages") { onOverview?() }
+                    .accessibilityLabel(tab.title.isEmpty ? "Page" : tab.title)
+                    .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .frame(height: 28)
-        .padding(.horizontal, 12)
-        .contentShape(Rectangle())
-        // Above the dots' own taps, so a held dot opens the overview instead of its page.
-        .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
-        .opacity(tabs.count > 1 ? 1 : 0)
-        .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(index.map { "Page \($0 + 1) of \(tabs.count)" } ?? "")
-        .accessibilityAdjustableAction { direction in
-            guard let index else { return }
-            let next = direction == .increment ? index + 1 : index - 1
-            if tabs.indices.contains(next) { onSelect(tabs[next]) }
-        }
-        .accessibilityAction(named: "All Pages") { onOverview?() }
+        .padding(4)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
