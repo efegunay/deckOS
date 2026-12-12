@@ -51,6 +51,7 @@ public enum KeySymbols {
     static let display = KeySymbol("display", .teal)
     static let claudeReply = KeySymbol("text.bubble.fill", .orange)
     static let claudeTarget = KeySymbol("arrow.triangle.2.circlepath", .orange)
+    static let claudeNewSession = KeySymbol("plus.bubble.fill", .orange)
     static let obsScene = KeySymbol("rectangle.on.rectangle", .purple)
     static let record = KeySymbol("record.circle", .red)
     static let recordPause = KeySymbol("pause.circle.fill", .orange)
@@ -66,7 +67,7 @@ public enum KeySymbols {
         back, forward, more, page, link, command, shortcut, speaker, speakerMuted, output, playPause,
         next, previous, volumeUp, volumeDown, mediaMute, shutDown, restart, logOut, quitAll, sleep, lock,
         shell, appleScript, front, quit, display, obsScene, record, recordPause, stream, camera, mic, micMuted,
-        midi, osc, claudeReply, claudeTarget,
+        midi, osc, claudeReply, claudeTarget, claudeNewSession,
     ]
 
     /// The symbol of a config key. Nil for `app.open`: that key shows the app's own icon.
@@ -113,6 +114,7 @@ public enum KeySymbols {
         case .claudeReply: return claudeReply
         case .claudeTarget: return claudeTarget
         case .claudeCompose: return claudeReply
+        case .claudeNewSession: return claudeNewSession
         case .obs(let a):
             switch a {
             case .scene: return obsScene

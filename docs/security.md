@@ -910,7 +910,8 @@ Claude's.
   `account/rateLimits/updated` notification. Undocumented paths (reading the token in
   `~/.codex/auth.json` and calling ChatGPT's internal endpoint) are not used: DeckHost does not read
   Codex's session files and sees no token; Codex itself does the session and the network request.
-- DeckHost starts the app-server only while the configuration has a `codex.*` tile, and stops it
+- DeckHost starts the app-server only while the configuration has a `codex.fiveHour`, `codex.sevenDay`
+  or `codex.rings` tile, and stops it
   when the last tile is gone. When DeckHost closes, the app-server sees stdin close and exits.
 - The executable is searched for only in fixed paths (`CodexAppServer.executableCandidates`:
   Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app); no
@@ -937,6 +938,35 @@ Claude's.
   answering (for example an old Codex CLI without `app-server`), it says "Codex did not start".
 - Only the percentage, reset time and pace go to the iPad. It also goes over VPN; like the Claude
   limits, it is not considered secret.
+
+**Codex page: sessions and tokens from Codex hooks.** The `codex.sessionList`, `codex.tokenRate`
+and `codex.today` tiles (and the context ring of `codex.rings`) come from Codex's documented
+command hooks, the same model as Claude's session list (5.4):
+
+- Codex runs `~/Library/Application Support/deckOS/bin/deckos-codex-hook` (0700, text fixed in
+  DeckCore `CodexHooks.script`) on `SessionStart`, `UserPromptSubmit`, `PermissionRequest`,
+  `PostToolUse` and `PostModelRequest` (both async), `Stop`, `Interrupt` and `SessionEnd`. The script reads the hook
+  input (at most 1 MiB), keeps only `session_id` ([A-Za-z0-9-], 1-64), `hook_event_name`, the last
+  path component of `cwd`, the model name ([A-Za-z0-9._ -], 32 characters) and, for
+  `PostModelRequest`, the digits of `token_usage.input_tokens`, `cached_input_tokens`,
+  `output_tokens` and `model_context_window`, and posts them with the time it ran to
+  `http://127.0.0.1:4318/v1/codex/hooks` (curl, 2 s limit). It never reads `prompt`, `tool_input`,
+  `last_assistant_message` or `transcript_path`, prints nothing and always exits 0, so it never
+  answers a `PermissionRequest` (Codex keeps its own approval prompt) and never blocks a turn.
+- DeckHost's listener applies the same Host, method and content type checks as the Claude hooks
+  route (5.3). `CodexHook.parse` decodes only those fields; anything of the wrong type or out of
+  range is dropped. Any local process can post, so a fake post only changes what the Codex tiles
+  show. Session ids stay on the Mac; the iPad gets the folder name, the state,
+  durations, the model and token counts, like the Claude session list. Memory only.
+- The hooks are added to `~/.codex/hooks.json` only from the setup window, after the diff is shown
+  and the user presses the button, with the Claude settings rules (5.2): the file must still have
+  the text shown, a 0600 backup first, the user's own hooks and keys stay, earlier deckOS entries
+  (commands under `deckOS/bin/deckos-codex-`) are replaced. Codex itself runs a new or changed
+  hook only after the user trusts it with `/hooks`.
+- The Codex page is added to `config.json` once, when DeckHost finds Codex at one of the fixed
+  paths above, with a backup first (config.md "Codex page"); it adds display tiles only, no action.
+  Codex's hook input currently has no context window field, so the context ring stays off until
+  Codex sends one.
 
 ### 5.16 Fixed reply from the iPad to Claude (Claude Code channels)
 
@@ -1138,6 +1168,77 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
   estimate at list prices; the plan's real token budget is not published, and percentages are
   integers.
 - Only percentages, reset time, pace and estimate numbers go to the iPad; also over VPN.
+
+### 5.18 New Claude Code session from the iPad
+
+A key on the iPad or iPhone opens a new Terminal (or iTerm) window on the Mac, in a folder set on
+the Mac, running Claude Code with the deckOS channel (`claude --dangerously-load-development-channels
+server:deckos`, what `claude-deck` runs, 5.16), so the reply keys can reach it. Efe's request of
+2026-12-12: it comes by default for those who set up replies. It starts a process on the Mac, so it
+is a risky change; a Codex review is asked for before merge.
+
+**Action: `claude.newSession`.** `{ "type": "claude.newSession", "folder": "~/Developer/deckOS",
+"terminal": "iterm" }`; both fields are optional (no `folder`: the home folder; `terminal`:
+`terminal`, the default, or `iterm`). Everything is in the configuration on the Mac (K2); the
+iPad only reports the press with a normal `input` (K1 does not change, there is no new message) and
+sends no folder, command or app (K3). The Mac page editor sets the folder with a folder chooser on
+the Mac.
+
+- **Folder rule** (when loading the configuration): an absolute path, `~` or `~/...`; 1-1024
+  bytes; no control characters, so no line break can end the quoted text. At the press DeckHost
+  expands `~` and checks that the folder exists and is a folder; otherwise `action_failed`.
+- **Fixed command, no shell from the network.** DeckHost writes a new file
+  `~/Library/Application Support/deckOS/run/new-session-<random>.command` (folder 0700 of this
+  user, not a link; file created with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0700) with fixed lines: delete
+  itself, `cd -- '<folder>' || exit 1`, the fixed `claude` command, then `exec "$SHELL" -l` so a shell
+  stays in the folder. The folder is the only value and is one single-quoted word (`'` written as
+  `'\''`): nothing in it is expanded or run. Then Launch Services opens the file with the terminal
+  app chosen by bundle ID (`com.apple.Terminal`, `com.googlecode.iterm2`); DeckHost runs no shell
+  and sends no Apple Event, so no Automation permission is needed. A script the terminal never ran
+  is removed a minute after it was opened (and stale ones at the next press). After "Confirm on
+  Mac", the device mark is checked again before the window opens. `claude` is found on the user's
+  own `PATH` in the new window, as when they type `claude-deck`.
+- **Gates, the same as `claude.reply` (5.16):** `settings.claudeReplies` on (otherwise the key shows
+  "Off on the Mac" and is disabled), the device marked "Can Reply to Claude", and not over VPN; else
+  `action_failed`. No open session is needed.
+- **Rate (K8):** at most one new session per 5 s from all devices together; a press in between is
+  ignored. With "Confirm on Mac" the window opens only after "Run".
+- **Imported** configurations: the key comes disabled like a reply (K4) and is turned on on the Mac;
+  changing its folder or terminal in the page editor also turns it on, because the user then set it
+  on the Mac.
+- **Key state:** `subtitle` "in <folder name>" (last component of the configured folder, at most 32
+  characters, "Home" for the home folder; from the file, no disk access), `note` "Confirm the channel
+  prompt on the Mac". The same for all connections (protocol.md 8). No tile (`show`) on the key.
+- **Log:** "claude.newSession opened/failed" and the terminal app; not the folder (section 11).
+
+**Known limits.** Claude Code shows the "Development channels" confirmation (and folder trust for a
+new folder) at startup; only the local terminal can answer them, and deckOS does not type into the
+terminal (5.16), so someone at the Mac confirms once per session. Project settings and hooks in the
+chosen folder run as they would if the user started `claude` there; that is why the folder is set
+only on the Mac. Whether iTerm runs a `.command` file opened this way is to be verified on the Mac;
+success means only that the app accepted the file (an iTerm that does not run it still counts as
+sent, and the file is removed a minute later). Terminal stays the default.
+
+**Layout update 3.** The default Claude page has the key (`claudeYeni`, "New Session"). A Claude page
+that is still exactly version 2's default gets it at launch (config.md "Layouts after an update");
+any other Claude page is left as it is, and the key can be added in the page editor.
+
+### 5.19 Open URL keys (`url.open`)
+
+- The address is in the Mac's `config.json`; the iPad only says "pressed" (K1, K3). DeckHost opens
+  it with `NSWorkspace.open`, which hands it to the default browser or the app that owns the scheme.
+- Allowed (`Action.openableURL`, checked by the page editor before it saves and again before every
+  open): at most 2048 bytes, no spaces or control characters, a scheme of letters, digits, `+`, `-`,
+  `.` starting with a letter, something after the colon, and never `file:`. A key never opens a
+  local file or folder. An address that fails the rule does nothing and the key reports a failure.
+- No permission is needed. "Confirm on Mac" (K8) can be turned on per key like other one-shot keys.
+- Import (`preparedForImport`): a `url.open` key whose scheme is not `http`, `https` or `mailto`
+  (for example `smb:`, `vnc:` or an app's own scheme) gets "Confirm on Mac" turned on, so a shared
+  file cannot mount a share or call an app handler on a press from the iPad without the Mac asking.
+- Hidden characters are refused too: C1 controls, no-break space, line and paragraph separators,
+  and every Unicode format character (zero-width, bidirectional marks, soft hyphen, byte order mark).
+- The Mac's confirm prompt always shows the key's scheme and host (`smb://host`, percent-encoded as
+  written) next to its title, so a title cannot hide where the key goes.
 
 ## 6. Key and data storage
 

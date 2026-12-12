@@ -80,7 +80,7 @@ page keys (below). Every page uses the same 5 × 3 grid.
 | `allowScripts` | `false` | Allow shell and AppleScript actions (K4). Scripts do not run yet. |
 | `allowVPN` | `false` | Allow access over VPN (security.md 9). The switch in Settings → Devices writes this field. |
 | `allowScriptsOverVPN` | `false` | Run scripts on remote (VPN) connections (security.md 9). Can only be turned on in the file. |
-| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16). The switch in Settings → Claude writes this field. |
+| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16) and new sessions (`claude.newSession`, 5.18). The switch in Settings → Claude writes this field. |
 | `claudeApprovals` | `false` | Send Claude Code permission prompts to the iPad (security.md 5.5). The switch in Settings → Claude writes this field. Which iPad may answer is chosen per device, under **Can Reply to Claude** in Settings → Claude. |
 | `obsPort` | `4455` | OBS WebSocket port, 1024-65535 (`127.0.0.1` only, security.md 5.12). Kept on import. |
 | `idleHomeMinutes` | `5` | An iPad left untouched for this many minutes returns to the first page. `0` turns it off, at most 240. It does not return while an automatic page rule is in effect. |
@@ -156,7 +156,7 @@ landscape: the base grid as it is).
 
 New layouts for the Dashboard pages come with the app; you do not run a script after an update.
 When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
-version this build ships (now `2`), DeckHost:
+version this build ships (now `3`), DeckHost:
 
 1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
 2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
@@ -171,6 +171,10 @@ not one page, key or title changed: its pages become the default above (the apps
 Dock, the shortcuts and system keys to Deck, Media and the page keys go, as the script does).
 Settings and automatic page rules stay; a rule to the old Media page counts as an edit. A file you
 changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboard pages then.
+`3` adds the **New Session** key (`claude.newSession`, "New Claude session" below) to a Claude page
+that is still exactly version 2's default (same tiles, places, layouts and title): the page becomes
+today's default, where the token and off-Mac tiles are narrower to make room. A Claude page you
+changed keeps its tiles; add the key in the page editor (+, then **New Claude Session**).
 With the Dashboard tiles the host starts what they read (security.md 5): macOS asks for Calendar
 access, the weather tile asks Open-Meteo for the city in Settings (Istanbul until you set one), and
 Now Playing reads Music/Spotify (macOS may ask for Automation). The Music page's volume fader
@@ -286,6 +290,10 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `claude.rings` | The 5-hour limit, the weekly limit and the active session's context as three nested rings, like the Fitness app's Activity rings; best at 2 × 2 or larger. Runs `claude -p /usage` like the two limit tiles |
 | `claude.offMac` | Estimate of Claude usage off the Mac (cloud sessions, claude.ai): how many dollars and tokens today, what percentage of the 5-hour limit. It is calibrated by the spend per percent of the sessions on the Mac; until the first Mac session it shows only the percentage |
 | `codex.fiveHour`, `codex.sevenDay` | Codex's 5-hour and weekly usage limits, in the same format as Claude's (including pace). Codex CLI must be installed on the Mac and signed in with ChatGPT; DeckHost runs `codex app-server` only while this tile exists (security.md 5.15) |
+| `codex.rings` | Codex's two usage limits as nested rings like `claude.rings`, and a third ring for the context of the newest request when Codex reports the model's context window. Runs `codex app-server` like the two limit tiles |
+| `codex.sessionList` | Codex sessions on the Mac like `claude.sessionList` (waiting for approval, running, idle; folder name and duration). Needs the Codex hooks: deckOS Settings → **Integrations** → Codex → Set Up… (security.md 5.15) |
+| `codex.tokenRate` | Tokens of Codex model requests in the last 60 seconds and a graph of the last 10 minutes, like `claude.tokenRate`. Needs the Codex hooks |
+| `codex.today` | Codex tokens (input including cached input, and output, of every model request) and prompts since midnight. Kept in memory: after DeckHost restarts it counts from zero. Needs the Codex hooks |
 | `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
 | `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
 | `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
@@ -359,6 +367,23 @@ bridge, and the terminal display stays the same, e.g.
   first response; the value belongs to the whole account (including sessions running in the
   cloud), but it is refreshed only when a Claude Code session on the Mac makes a request.
 - The status line is a feature of Claude Code's terminal (CLI).
+
+### Codex page
+
+When DeckHost starts and finds the Codex CLI (or the Codex app) at one of its known paths
+(security.md 5.15), it adds a **Codex** page once, right after the Claude page: `codex.rings`
+(2 × 2), `codex.sessionList` (3 × 2), `codex.tokenRate` (3 × 1) and `codex.today` (2 × 1), with
+the Claude page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs
+up `config.json` first (`backups/`, like a layout update) and changes nothing else. It is offered
+only once: if you delete the page, it is not added again; if any page already has a `codex.*` tile,
+or the page ID `codex` or one of its control IDs is taken (or the file would not validate with it),
+nothing is added and it is not offered again. Without Codex nothing
+is written and the next launch looks again.
+
+The limits need no setup (Codex signed in with ChatGPT). Sessions, tokens and today's total come
+from Codex hooks: deckOS Settings → **Integrations** → Codex → **Set Up…** shows the change to
+`~/.codex/hooks.json` and writes it with a backup; then type `/hooks` in Codex and trust the deckOS
+hooks (Codex skips new hooks until you do).
 
 ### Phonebox layout
 
@@ -435,6 +460,16 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
   macOS puts it on the main display.
 - Moving a window needs the Accessibility permission; without it the key says "Permission needed".
   Full-screen windows are not moved.
+
+### Open URL
+
+```json
+{ "type": "url.open", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
+```
+
+- Opens a web address in the default browser, or an app link (`spotify:`, `mailto:`, …) in its app.
+- Not allowed: `file:` addresses, spaces, addresses over 2048 bytes (security.md 5.19). In the page
+  editor, "youtube.com/…" is saved as "https://youtube.com/…".
 
 ### Keyboard shortcut
 
@@ -540,6 +575,28 @@ recently opened session.
 - It comes in turned off in an imported configuration.
 - `show` cannot be used on these two keys (the configuration is not loaded): the key shows the target
   session. With `"confirmOnMac": true` the reply is sent when you choose "Run" on the Mac (K8).
+
+### New Claude session
+
+```json
+{ "type": "claude.newSession" }
+{ "type": "claude.newSession", "folder": "~/Developer/deckOS", "terminal": "iterm" }
+```
+
+Opens a new Terminal window on the Mac in `folder` and starts `claude-deck` there (`claude
+--dangerously-load-development-channels server:deckos`), so reply keys reach the new session
+(security.md 5.18). The default Claude page has this key ("New Session").
+
+- `folder`: optional; an absolute path, `~` or `~/...`. Without it, the home folder. In the page editor
+  choose **New Claude Session** and **Choose…** to pick it. The key shows the folder name (`in deckOS`).
+- `terminal`: optional; `terminal` (default) or `iterm`.
+- It needs what replies need: **Allow Replies to Claude** on, the device under **Can Reply to Claude**,
+  and the local network (not over VPN). Without the switch the key says "Off on the Mac".
+- Claude Code asks you to confirm the development channel (and to trust a new folder) in the new
+  window; answer it on the Mac. deckOS does not type into the terminal.
+- `claude` must be on your `PATH` in a new Terminal window (it is after a normal install).
+- One new session per 5 s at most. It comes in turned off in an imported configuration; `show` cannot
+  be used on it.
 
 ## Mixr actions (Stage 4)
 
@@ -762,4 +819,4 @@ and scene names are written the same as in the Home app.
 
 The configuration model already recognizes the following but the host does not run them yet; the
 control appears disabled:
-`url.open`, `system.volume`, `system.mute`, shell and AppleScript scripts (`script.*`, K4).
+`system.volume`, `system.mute`, shell and AppleScript scripts (`script.*`, K4).

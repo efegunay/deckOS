@@ -415,6 +415,17 @@ private struct IntegrationsSettings: View {
             } header: {
                 Text("Weather")
             }
+            // security.md 5.15: Codex hooks for the Codex page, added from the setup window.
+            Section {
+                LabeledContent {
+                    Button("Set Up…") { controller.openSetupAssistant(step: .codex) }
+                } label: {
+                    Text("Codex Hooks")
+                    Text("Sessions and tokens on the Codex page")
+                }
+            } header: {
+                Text("Codex")
+            }
             // security.md 5.12: typed here, kept in the Keychain only.
             Section {
                 LabeledContent {

@@ -6,7 +6,8 @@ import os
 /// A tiny OTLP/HTTP JSON receiver for Claude Code's metrics (protocol.md 7.6, security.md 5.3).
 /// Listens on 127.0.0.1:4318 only, accepts `POST /v1/metrics`, keeps only
 /// `claude_code.token.usage`, and `POST /v1/claude/hooks` from the Claude Code hook script (session
-/// list, security.md 5.4) and token-checked `POST /v1/push/<name>` (push tiles, security.md 5.11).
+/// list, security.md 5.4), `POST /v1/codex/hooks` from the Codex hook script (Codex page,
+/// security.md 5.15) and token-checked `POST /v1/push/<name>` (push tiles, security.md 5.11).
 /// Answers every request with an empty JSON object. Separate from the
 /// deckOS listener; nothing here reaches the network. Main queue only.
 final class OTLPReceiver {
@@ -22,6 +23,9 @@ final class OTLPReceiver {
     /// Called on the main queue with the session list after each Claude Code hook
     /// (security.md 5.4), and when stale sessions drop out.
     var onSessionsChange: ([ClaudeSessionInfo]) -> Void = { _ in }
+    /// Called on the main queue with the Codex page's data after each Codex hook, and every few
+    /// seconds while there is any (the rate falls, sessions go stale, the day turns).
+    var onCodexChange: (CodexActivitySnapshot) -> Void = { _ in }
     /// A pushed value for a configured name (security.md 5.11). Returns the HTTP status (200,
     /// or 429 past the rate limit).
     var onPush: (String, PushValue) -> Int = { _, _ in 404 }
@@ -40,6 +44,9 @@ final class OTLPReceiver {
     private var last: ClaudeTokenRate?
     private var sessions = ClaudeSessionTracker()
     private var lastSessions: [ClaudeSessionInfo]?
+    private var codex = CodexActivity()
+    private var codexSeen = false
+    private var lastCodex: CodexActivitySnapshot?
     private var timer: Timer?
 
     func start() {
@@ -118,7 +125,7 @@ final class OTLPReceiver {
                   let value = PushValue.parse(r.body, now: Date().timeIntervalSince1970) else { return 400 }
             return onPush(name, value)
         }
-        let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath]
+        let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath, CodexHooks.path]
         if let status = LocalHTTP.checkLocalRequest(r, port: Self.port, paths: paths) { return status }
         if r.path == LocalHTTP.hooksPath {
             // Unknown events and bad bodies still get 200: a hook error would only add noise
@@ -126,6 +133,15 @@ final class OTLPReceiver {
             if let event = ClaudeHookEvent.parse(r.body) {
                 sessions.apply(event, at: Date().timeIntervalSince1970)
                 publishSessions()
+            }
+            return 200
+        }
+        if r.path == CodexHooks.path {
+            // Same as Claude's hooks: always 200, the body only feeds the Codex page (5.15).
+            if let hook = CodexHook.parse(r.body) {
+                codex.apply(hook, at: Date().timeIntervalSince1970, timeZone: .current)
+                codexSeen = true
+                publishCodex()
             }
             return 200
         }
@@ -150,8 +166,17 @@ final class OTLPReceiver {
         onSessionsChange(list)
     }
 
+    private func publishCodex() {
+        guard codexSeen else { return }
+        let snapshot = codex.snapshot(now: Date().timeIntervalSince1970, timeZone: .current)
+        guard snapshot != lastCodex else { return }
+        lastCodex = snapshot
+        onCodexChange(snapshot)
+    }
+
     private func publish() {
         publishSessions()
+        publishCodex()
         guard tracker.hasData else { return }
         let rate = tracker.rate(now: Date().timeIntervalSince1970)
         guard rate != last else { return }

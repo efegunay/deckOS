@@ -205,6 +205,14 @@ final class HostServer {
             self.core.dashboard.tokens = rate
             self.broadcastStates()
         }
+        // Codex sessions and tokens from Codex hooks (security.md 5.15).
+        tokens.onCodexChange = { [weak self] snapshot in
+            guard let self else { return }
+            self.core.dashboard.codexActivity = snapshot
+            self.core.dashboard.timeZone = .current
+            self.core.dashboard.now = Date().timeIntervalSince1970
+            self.broadcastStates()
+        }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
         // Values pushed by local scripts (security.md 5.11).
         tokens.onPush = { [weak self] name, value in self?.pushed(name, value) ?? 404 }
@@ -288,7 +296,8 @@ final class HostServer {
     }
 
     static func hasCodexTile(_ config: HostConfig) -> Bool {
-        let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay]
+        // Tiles that read the app-server's limits; the hook tiles need no process (5.15).
+        let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay, .codexRings]
         return config.pages.contains { $0.controls.contains { $0.show.map(codexTiles.contains) == true } }
     }
 
@@ -818,7 +827,7 @@ final class HostServer {
         // The calendar countdown and Codex limits too (security.md 5.9, 5.15).
         if ticks % 60 == 0,
            core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil
-            || core.dashboard.codex != nil {
+            || core.dashboard.codex != nil || core.dashboard.codexActivity != nil {
             core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
             broadcastStates()
         }
@@ -1056,8 +1065,14 @@ final class ConnectionDriver {
         guard let control = core.config.control(id: controlID) else { return }
         let core = self.core
         let overVPN = self.overVPN
-        let current: (String) -> ControlConfig? = { id in
-            core.config.control(id: id).flatMap { core.isRunnable($0, overVPN: overVPN) ? $0 : nil }
+        // Checked again after "Run" on the Mac (K8): a new Claude session also needs the device
+        // mark still on, as a reply does (security.md 5.16, 5.18).
+        let current: (String) -> ControlConfig? = { [weak self] id in
+            guard let control = core.config.control(id: id), core.isRunnable(control, overVPN: overVPN) else {
+                return nil
+            }
+            if control.action?.needsClaudeReplyDevice == true, self?.session?.canReplyToClaude != true { return nil }
+            return control
         }
         runner.run(control, current: current) { [weak self] ok in
             guard let self, !ok else { return }

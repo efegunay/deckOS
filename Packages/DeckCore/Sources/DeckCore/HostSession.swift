@@ -53,6 +53,16 @@ public final class HostCore {
     /// Connected Claude Code channel helpers and the reply target (security.md 5.16). DeckHost
     /// adds and removes helpers, then calls `HostConnection.statesChanged`.
     public var claudeChannels = ClaudeChannelRegistry()
+    /// When the last `claude.newSession` press was let through, from any device (security.md 5.18).
+    var lastNewSession: Double?
+
+    /// At most one new Claude session per `ClaudeNewSession.minimumInterval` seconds from all
+    /// devices together (K8); a press in between is ignored. Records the press when it passes.
+    func allowNewSession(now: Double) -> Bool {
+        if let last = lastNewSession, now - last < ClaudeNewSession.minimumInterval, now >= last { return false }
+        lastNewSession = now
+        return true
+    }
 
     /// Mixr actions; DeckHost runs them through Mixr's local API.
     public static let mixrActions: Set<Action.Kind> = [.mixrAppVolume, .mixrAppMute, .mixrAppOutput,
@@ -228,6 +238,8 @@ public final class HostCore {
         if action.isClaudeChannel {
             guard config.settings.claudeReplies, claudeChannels.target != nil else { return false }
         }
+        // A new session loads the channel: the same Mac switch, no session needed (5.18).
+        if action.kind == .claudeNewSession, !config.settings.claudeReplies { return false }
         // OBS keys only while OBS is connected (security.md 5.12).
         if case .obs(let a) = action { return obs.display(for: a).available }
         // Mixr controls are usable only while Mixr runs and the app plays (protocol.md 9.1).
@@ -273,6 +285,9 @@ public final class HostCore {
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
             if let action = control.action, action.isClaudeChannel {
                 claudeKeyState(&state, action)
+            }
+            if case .claudeNewSession(let folder, _)? = control.action {
+                newSessionKeyState(&state, folder: folder)
             }
             state.active = active
             // A dashboard tile shows host data (7.6); an action, if any, still runs as usual.
@@ -354,9 +369,27 @@ public final class HostCore {
 
     /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
     /// (`KeySymbols`), if DeckHost has rendered it (protocol.md 7.4).
+    /// A new session key shows the folder it opens, from the config (security.md 5.18). The same
+    /// for every connection (protocol.md 8).
+    func newSessionKeyState(_ state: inout ControlState, folder: String?) {
+        guard config.settings.claudeReplies else {
+            state.subtitle = "Off on the Mac"
+            return
+        }
+        state.subtitle = "in " + ClaudeNewSession.label(folder)
+        state.note = "Confirm the channel prompt on the Mac"
+    }
+
+    /// An `app.open` key, and a keyboard shortcut sent to a chosen app, show that app's icon;
+    /// other keys show the symbol of their action kind (`KeySymbols`), if DeckHost has rendered
+    /// it (protocol.md 7.4).
     func iconHash(_ control: ControlConfig) -> String? {
         guard let action = control.action else { return nil }
         if case .openApp(let bundleID, _) = action { return icons.iconHash(bundleID: bundleID) }
+        if case .keyboardShortcut(let shortcut) = action, let bundleID = shortcut.bundleID,
+           let hash = icons.iconHash(bundleID: bundleID) {
+            return hash
+        }
         var muted = false
         if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
@@ -366,11 +399,12 @@ public final class HostCore {
     }
 
     /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`
-    /// keys, open apps (apps page), apps on the audio page and `mac.topApps` bars.
+    /// keys, keyboard shortcuts sent to an app, open apps (apps page), apps on the audio page and `mac.topApps` bars.
     public var appsMissingIcons: Set<String> {
         var ids = Set<String>()
         for control in config.pages.flatMap(\.controls) {
             if case .openApp(let bundleID, _)? = control.action { ids.insert(bundleID) }
+            if case .keyboardShortcut(let s)? = control.action, let bundleID = s.bundleID { ids.insert(bundleID) }
             if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
             if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }
@@ -851,6 +885,11 @@ public final class HostConnection {
             if case .page(let target)? = control.action { return showPage(target) }
             if let action = control.action, action.isClaudeChannel {
                 return claudeKeyDown(control.controlID, action, id: id, now: now)
+            }
+            // A new Claude session: the same device and VPN rule as replies (security.md 5.18).
+            if control.action?.kind == .claudeNewSession {
+                guard canReplyToClaude else { return [send(.error(ErrorBody(code: .actionFailed)), re: id)] }
+                guard core.allowNewSession(now: now) else { return [] }
             }
             pressed.insert(body.controlID)
             return [.runAction(controlID: body.controlID, inputID: id)]

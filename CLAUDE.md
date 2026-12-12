@@ -77,6 +77,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),
   `Apps/DeckHost/ClaudeUsageMonitor.swift` (installs the hook script), `Apps/DeckRemote/PromptCard.swift`:
   answering Claude Code permission prompts from the iPad (security.md 5.5, K1 exception, protocol.md 7.7).
+- `DeckCore/ClaudeNewSession.swift` (folder rule, fixed script), `Apps/DeckHost/ClaudeLauncher.swift` (writes
+  the `.command` file, opens Terminal/iTerm): new Claude Code session from the iPad (security.md 5.18).
 - `DeckCore/ClaudeReply.swift` (reply text rule, helper registry and target, MCP lines),
   `claude.*` handling in `HostSession.swift`, `Apps/DeckHost/ClaudeChannelServer.swift`
   (`run/channel.sock`, peer uid/pid/executable checks), `ClaudeChannelHelper.swift` (DeckHost
@@ -91,6 +93,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   over VPN (security.md 5.9).
 - `DeckCore/Codex.swift`, `Apps/DeckHost/CodexUsageMonitor.swift`: runs the user's `codex app-server`,
   fixed paths and lines, untrusted JSON-RPC output (security.md 5.15).
+  `DeckCore/CodexHooks.swift`, `CodexActivity.swift`, `CodexPage.swift`, `Apps/DeckHost/CodexSetup.swift`,
+  the `/v1/codex/hooks` route in `OTLPReceiver.swift`: Codex hook script, writes `~/.codex/hooks.json`,
+  adds the Codex page to config.json (security.md 5.15).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions

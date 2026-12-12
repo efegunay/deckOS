@@ -20,6 +20,8 @@ struct KeyInspector: View {
     @State private var shortcutName = ""
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
+    @FocusState private var urlFocused: Bool
+    @State private var urlError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -74,6 +76,37 @@ struct KeyInspector: View {
         choice = ActionChoice(control.action)
         if case .openURL(let u)? = control.action { urlText = u } else { urlText = "" }
         if case .appleShortcut(let n)? = control.action { shortcutName = n } else { shortcutName = "" }
+    }
+
+    /// "youtube.com/…" becomes "https://youtube.com/…"; the address must pass the url.open rule
+    /// (security.md 5.19) before it is saved.
+    private func saveURL() {
+        // The field closes when another action is picked; its focus loss must not save over it.
+        guard choice == .url else { return }
+        var text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { urlError = nil; return }
+        // "youtube.com/…", "example.com:8080/x", "localhost:3000": a web address without https://.
+        // A host (a dot, or localhost) with no ":" before the first "/", or with ":port", gets
+        // https://. App links stay: "tel:5551234", "x-apple.systempreferences:com.apple…" (Codex #95).
+        let authority = text.prefix { $0 != "/" }
+        let parts = authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let host = parts.first.map(String.init) ?? ""
+        let hostLike = host.contains(".") || host == "localhost"
+        let port = parts.count > 1 ? parts[1] : ""
+        if !text.contains("://"), hostLike, parts.count == 1 || (!port.isEmpty && port.allSatisfy(\.isNumber)) {
+            text = "https://" + text
+        }
+        guard Action.openableURL(text) != nil else {
+            urlError = "Not an address deckOS can open. Use a web address (https://…) or an app link."
+            return
+        }
+        urlError = nil
+        urlText = text
+        if case .openURL(text)? = control.action { return }
+        if title.isEmpty || title == "New Key", let host = URL(string: text)?.host {
+            title = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        save(action: .openURL(text))
     }
 
     private func saveTitle() {
@@ -163,8 +196,16 @@ struct KeyInspector: View {
         case .url:
             TextField("https://…", text: $urlText)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { if !urlText.isEmpty { save(action: .openURL(urlText)) } }
-            note("A web address or an app link. Press Return to save.")
+                .focused($urlFocused)
+                .onSubmit { saveURL() }
+                // Saved when the field loses focus too, not only on Return.
+                .onChange(of: urlFocused) { _, now in if !now { saveURL() } }
+            if let urlError {
+                Text(urlError).font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                note("A web address or an app link. Saved when you press Return or leave the field.")
+            }
         case .media:
             Picker("Key", selection: Binding(
                 get: { if case .mediaKey(let k)? = control.action { return k }; return MediaKey.playPause },
@@ -202,6 +243,8 @@ struct KeyInspector: View {
             .labelsHidden()
         case .claudeWrite:
             note("Opens a sheet on the device to type to Claude. Needs Can Type to Claude in Settings.")
+        case .claudeSession:
+            ClaudeSessionFields(action: control.action) { save(action: $0) }
         case .none, .other:
             EmptyView()
         }
@@ -248,7 +291,7 @@ struct KeyInspector: View {
 
 /// The kinds of action the editor offers; `other` stands for one set in the file only.
 enum ActionChoice: Hashable, CaseIterable {
-    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeWrite, other
+    case none, app, shortcut, appleShortcut, url, media, mixr, page, system, claudeWrite, claudeSession, other
 
     init(_ action: Action?) {
         switch action {
@@ -262,6 +305,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .page?: self = .page
         case .system?: self = .system
         case .claudeCompose?: self = .claudeWrite
+        case .claudeNewSession?: self = .claudeSession
         default: self = .other
         }
     }
@@ -278,6 +322,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .page: return "Go to Page"
         case .system: return "System"
         case .claudeWrite: return "Write to Claude"
+        case .claudeSession: return "New Claude Session"
         case .other: return "Set in config.json"
         }
     }
@@ -291,6 +336,7 @@ enum ActionChoice: Hashable, CaseIterable {
         case .system: return .system(.lockScreen)
         // Opens the "Write…" sheet on the device; no text is stored (security.md 5.16).
         case .claudeWrite: return .claudeCompose
+        case .claudeSession: return .claudeNewSession(folder: nil, terminal: .terminal)
         default: return nil
         }
     }
@@ -590,5 +636,59 @@ enum ShortcutText {
 
     static func key(_ code: Int) -> String {
         names[code] ?? fKeys[code] ?? "Key \(code)"
+    }
+}
+
+/// Folder and terminal app of a `claude.newSession` key (security.md 5.18). The folder is chosen
+/// here on the Mac, never on the iPad (K2); it is written with `~` for the home folder.
+struct ClaudeSessionFields: View {
+    let action: Action?
+    let save: (Action) -> Void
+
+    private var folder: String? {
+        if case .claudeNewSession(let f, _)? = action { return f }
+        return nil
+    }
+
+    private var terminal: ClaudeTerminal {
+        if case .claudeNewSession(_, let t)? = action { return t }
+        return .terminal
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(folder ?? "~", systemImage: "folder")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(folder ?? "Home folder")
+                Spacer()
+                Button("Choose…") { chooseFolder() }
+            }
+            Picker("Open in", selection: Binding(get: { terminal },
+                                                 set: { save(.claudeNewSession(folder: folder, terminal: $0)) })) {
+                ForEach(ClaudeTerminal.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            Text("Starts claude-deck in this folder. Needs Allow Replies to Claude; confirm the channel "
+                 + "prompt in the terminal.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var path = url.path
+        if path == home { path = "~" } else if path.hasPrefix(home + "/") { path = "~" + path.dropFirst(home.count) }
+        guard ClaudeNewSession.isValidFolder(path) else {
+            NSSound.beep()
+            return
+        }
+        save(.claudeNewSession(folder: path == "~" ? nil : path, terminal: terminal))
     }
 }

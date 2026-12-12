@@ -64,13 +64,14 @@ final class SetupWindow: NSObject, NSWindowDelegate {
 }
 
 enum SetupStep: Int, CaseIterable {
-    case welcome, permissions, claude, pair, finish
+    case welcome, permissions, claude, codex, pair, finish
 
     var title: String {
         switch self {
         case .welcome: return "Welcome"
         case .permissions: return "Permissions"
         case .claude: return "Claude Code"
+        case .codex: return "Codex"
         case .pair: return "Pair iPad"
         case .finish: return "Finish"
         }
@@ -90,6 +91,9 @@ final class SetupState: ObservableObject {
     /// What the last Claude Code write did, or why it failed.
     @Published var claudeResult: String?
     @Published var claudeFailed = false
+    @Published var codex = CodexSetup.Check()
+    @Published var codexResult: String?
+    @Published var codexFailed = false
     /// "Open at Login" choice, applied by Done (it restarts DeckHost once, LoginItem.set).
     @Published var openAtLogin = true
     /// The pairing code shown in the Pair step was opened by this window.
@@ -107,6 +111,7 @@ final class SetupState: ObservableObject {
         guard timer == nil else { return }
         refresh()
         refreshClaude()
+        refreshCodex()
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -134,6 +139,13 @@ final class SetupState: ObservableObject {
         queue.async { [weak self] in
             let check = ClaudeSetup.check()
             DispatchQueue.main.async { self?.claude = check }
+        }
+    }
+
+    func refreshCodex() {
+        queue.async { [weak self] in
+            let check = CodexSetup.check()
+            DispatchQueue.main.async { self?.codex = check }
         }
     }
 
@@ -203,6 +215,30 @@ final class SetupState: ObservableObject {
                 self?.claudeResult = result.0
                 self?.claudeFailed = result.1
                 self?.claude = check
+            }
+        }
+    }
+}
+
+extension SetupState {
+    // MARK: Codex (security.md 5.15)
+
+    func applyCodex() {
+        guard let plan = codex.plan else { return }
+        queue.async { [weak self] in
+            let result: (String, Bool)
+            do {
+                let backup = try CodexSetup.apply(plan)
+                let trust = "In Codex, type /hooks and trust the deckOS hooks; Codex skips them until then."
+                result = (backup.map { "Done. Backup: \($0). \(trust)" } ?? "Done. \(trust)", false)
+            } catch {
+                result = (CodexSetup.describe(error), true)
+            }
+            let check = CodexSetup.check()
+            DispatchQueue.main.async {
+                self?.codexResult = result.0
+                self?.codexFailed = result.1
+                self?.codex = check
             }
         }
     }
@@ -367,6 +403,7 @@ struct SetupView: View {
                 case .welcome: welcome
                 case .permissions: permissions
                 case .claude: claude
+                case .codex: codex
                 case .pair: pair
                 case .finish: finish
                 }
@@ -449,7 +486,7 @@ struct SetupView: View {
                 .accessibilityHidden(true)
             Text("Welcome to deckOS").font(.largeTitle.weight(.semibold))
             Text("deckOS turns your iPad into a control deck for this Mac. This short setup gives deckOS "
-                 + "the permissions it needs, connects Claude Code and pairs your iPad.")
+                 + "the permissions it needs, connects Claude Code and Codex and pairs your iPad.")
                 .fixedSize(horizontal: false, vertical: true)
             Text("Every step can be skipped and done later from deckOS Settings "
                  + "(General → Setup Assistant).")
@@ -554,6 +591,63 @@ struct SetupView: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private var codex: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header("Codex", "Sessions and tokens on the Codex page come from Codex hooks. Usage limits come "
+                   + "from the Codex CLI itself and need no setup.")
+            codexStatus
+            if let plan = state.codex.plan, !plan.unchanged {
+                Text("deckOS adds these hooks to ~/.codex/hooks.json. Your own hooks stay; a backup is made "
+                     + "first. The hook sends only the session, the folder name, the model and token counts.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(plan.notes, id: \.self) { note in
+                    Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                }
+                DiffView(lines: state.codex.diff)
+            }
+            HStack {
+                if state.codex.plan != nil, !state.codex.isSetUp {
+                    Button(state.codex.plan?.unchanged == true ? "Install Script" : "Add to hooks.json") {
+                        state.applyCodex()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Button("Check Again") {
+                    state.codexResult = nil
+                    state.refreshCodex()
+                }
+            }
+            if let result = state.codexResult {
+                Text(result)
+                    .font(.caption)
+                    .foregroundStyle(state.codexFailed ? Color.red : Color.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var codexStatus: some View {
+        let check = state.codex
+        if !check.checked {
+            SetupRow(symbol: "chevron.left.forwardslash.chevron.right", tint: .teal, title: "Checking…",
+                     detail: nil, status: .unknown)
+        } else if let error = check.error {
+            SetupRow(symbol: "chevron.left.forwardslash.chevron.right", tint: .teal, title: "Cannot set up",
+                     detail: error, status: .warning)
+        } else if check.isSetUp {
+            SetupRow(symbol: "chevron.left.forwardslash.chevron.right", tint: .teal, title: "Codex hooks are added",
+                     detail: "If the Codex page stays empty, type /hooks in Codex and trust the deckOS hooks.",
+                     status: .done)
+        } else {
+            SetupRow(symbol: "chevron.left.forwardslash.chevron.right", tint: .teal, title: "Not connected yet",
+                     detail: check.codexFound ? nil : "Codex was not found. Install the Codex CLI or app first, "
+                         + "or set it up now and it is used once Codex is installed.",
+                     status: .todo)
         }
     }
 

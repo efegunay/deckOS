@@ -11,11 +11,14 @@ import os
 /// shortcut name) comes from the Mac's config; the network only says "key down" (security.md
 /// K1, K2, K3, section 5). Main queue only.
 final class ActionRunner {
-    static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .keyboardShortcut, .appleShortcut,
+    static let supported: Set<Action.Kind> = Set<Action.Kind>([.openApp, .openURL, .keyboardShortcut,
+                                                               .appleShortcut,
                                                                .system, .mediaKey,
                                                                // Sent by HostServer to a channel helper,
                                                                // never run here (security.md 5.16).
-                                                               .claudeReply, .claudeTarget, .claudeCompose])
+                                                               .claudeReply, .claudeTarget, .claudeCompose,
+                                                               // Opens Terminal or iTerm (security.md 5.18).
+                                                               .claudeNewSession])
         .union(HostCore.mixrActions)
         .union(HostCore.obsActions)
         .union(HostCore.outputActions)
@@ -49,7 +52,7 @@ final class ActionRunner {
         guard control.confirmOnMac else { return perform(action, controlID: control.controlID, completion) }
         // "Confirm on Mac" (K8): the action runs only after "Run" on the Mac.
         guard running.begin(control.controlID) else { return }
-        ConfirmPrompt.ask(title: control.title ?? Self.describe(action)) { [weak self] ok in
+        ConfirmPrompt.ask(title: Self.promptTitle(control.title, action)) { [weak self] ok in
             guard let self else { return }
             self.running.end(control.controlID)
             // "Cancel" is the user's choice, not a failure; a changed control does not run.
@@ -68,6 +71,10 @@ final class ActionRunner {
             } else {
                 completion(Self.post(shortcut))
             }
+        case .openURL(let text):
+            // The address is from the Mac's config; the iPad only said "down" (security.md 5.19).
+            guard let url = Action.openableURL(text) else { return completion(false) }
+            completion(NSWorkspace.shared.open(url))
         case .mediaKey(let key):
             completion(Self.post(key))
         case .appleShortcut(let name):
@@ -85,6 +92,9 @@ final class ActionRunner {
         case .midi, .osc:
             // Channel, note, address and arguments come from the Mac's config (K3).
             completion(output?(controlID, .key(.down)) ?? false)
+        case .claudeNewSession(let folder, let terminal):
+            // Fixed command, folder from the Mac's config; DeckCore checked the device (5.18).
+            ClaudeLauncher.launch(folder: folder, terminal: terminal, completion: completion)
         case .mixrInputTalk:
             // Held, not run once: HostServer opens the microphone while the key is pressed
             // (`updateTalk`). Here only report whether Mixr can do it.
@@ -433,6 +443,24 @@ final class ActionRunner {
         }
     }
 
+    /// The confirm prompt's title. An Open URL key always shows where it goes (scheme and host),
+    /// so a title from an imported file cannot hide an `smb:` or app link (security.md 5.19).
+    static func promptTitle(_ title: String?, _ action: Action) -> String {
+        if case .openURL(let url) = action {
+            let summary = urlSummary(url)
+            guard let title, !title.isEmpty, title != summary else { return summary }
+            return "\(title) (\(summary))"
+        }
+        return title ?? describe(action)
+    }
+
+    /// "smb://evil", "https://youtube.com", "vscode:": scheme and host, no path or query.
+    static func urlSummary(_ text: String) -> String {
+        guard let url = URL(string: text), let scheme = url.scheme else { return text }
+        if let host = url.host(percentEncoded: true), !host.isEmpty { return "\(scheme)://\(host)" }
+        return "\(scheme):"
+    }
+
     /// Fallback title for the confirm prompt when the control has none.
     static func describe(_ action: Action) -> String {
         switch action {
@@ -443,8 +471,10 @@ final class ActionRunner {
         case .system(.sleep): return "Sleep"
         case .system(.lockScreen): return "Lock Screen"
         case .openApp(let id, _): return id
+        case .openURL(let url): return Self.urlSummary(url)
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
+        case .claudeNewSession(let folder, _): return "New Claude Session in " + ClaudeNewSession.label(folder)
         default: return action.kind.rawValue
         }
     }
