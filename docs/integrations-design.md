@@ -1,0 +1,60 @@
+# App integrations: design rule
+
+Every integration with a Mac app (FL Studio now; Logic, Ableton, Final Cut and others later) follows
+this page, so a new one is a list of blocks and commands, not a new design. The test for each control:
+**is it faster or better here than with the mouse?** If not, it does not go on the screen.
+
+Status: FL Studio's mixer is the first integration. "In use" below means it is built there; "planned"
+means agreed but not built or tried yet. Change this page when trying it shows something else.
+
+## Principles
+
+| # | Principle | Status |
+|---|---|---|
+| 1 | **The screen follows the work.** The app in front chooses the page; the selected channel or plug-in comes forward by itself. The user does not look for things in menus, and the page never changes under a finger. | App in front: in use (App tab). Selected track: in use (large meter). Plug-in: planned |
+| 2 | **Only what touch does better:** several faders at once, knobs, pads, transport with one hand. Plain menu commands stay on the Mac, except a few shortcuts used all the time. | Faders, transport: in use. Rest: planned |
+| 3 | **At most 3-4 areas** per app (e.g. Mixer, Pads, Transport). Everything else is in "More", or the user adds it. | Planned (FL Studio has one area) |
+| 4 | **Show, do not only send:** levels, names and colours from the app, tempo, position, recording. A control always shows the app's real value. | In use |
+| 5 | **Order learns from use:** keys used most come first, unused ones fade back. Never while the page is on screen, and faders, pads and transport keep their place: hands remember them. | Planned |
+| 6 | **Ready at first open:** one "Connect <app>" step on the Mac, good defaults, editing is optional. | Partly: one button adds the page and script; FL Studio's MIDI settings are still by hand |
+
+## Frame
+
+1. **App tab** (protocol.md 7.3): one tab, with the app's icon, for all integrations. It opens the page of the app in front;
+   "Stay on This Page" keeps it.
+2. **Area tabs** inside the page, at most four, the last one "More" when needed. One area: no tabs.
+3. **Blocks** fill the area (below).
+4. **Transport bar** at the bottom, the same in every area, for apps that play or record.
+
+## Blocks
+
+| Block | For | Rules |
+|---|---|---|
+| Channel strip | Mixers | In use (`FLMixerView`): name, value, colour, fader, stereo meter, mute, solo, record arm. Names run along the strip, always in one size. The default value has a notch; a drag is relative, a double tap resets. Eight and the master on an iPad, four and the master on an iPhone in portrait, more in groups of eight |
+| Transport bar | Play, stop, record, loop | In use (`FLTransportBar`). Shows position, tempo and which tracks record; rarely used options go into its "More" menu on narrow screens |
+| Detail window | One channel's other values | In use (`FLDetailView`): opens over the page from the selected channel, two columns on an iPad, a sheet on an iPhone. What the channel does not have is left out |
+| Pad grid | Instruments, clips, scenes | 4 x 4, colours from the app, sends on touch down |
+| Knob / fader row | The selected plug-in or effect | Eight at a time, names and values from the app |
+| Shortcut keys | The few commands used all the time | The deck's normal keys and icons |
+
+Blocks that show live data update about 20 times a second: work sizes out once from the page's width (no
+`ViewThatFits`), and make the parts that rarely change `Equatable`.
+
+A block becomes shared code when the second app needs it, not before.
+
+## Look
+
+The deckOS style everywhere: flat cards on the system background, no glows or borders, system colours,
+SF Pro, light and dark. The app's own colours mark channels, pads and clips; they never paint the page.
+Touch targets are at least 44 pt.
+
+## Checklist for a new app
+
+- The 3-4 areas, and for every control why it beats the mouse.
+- How the app is controlled and how it reports back (API, script, MIDI, OSC). Without a way back, say so on
+  the page instead of showing made-up values.
+- Data from the app is untrusted: it changes what is shown and never runs an action (security.md 5.13 is the
+  model). The iPad sends only control IDs and values (K1).
+- What the page shows when the app is closed or not set up.
+- Its bundle ID in `DynamicPageKind.appBundleID`, so the App tab finds it.
+- A picture of each area for approval before it is coded.
