@@ -1320,6 +1320,43 @@ any other Claude page is left as it is, and the key can be added in the page edi
 - The Mac's confirm prompt always shows the key's scheme and host (`smb://host`, percent-encoded as
   written) next to its title, so a title cannot hide where the key goes.
 
+### 5.20 Meeting keys (Zoom, Microsoft Teams, Google Meet)
+
+Mic, camera, raise hand, stop sharing and leave for a call in Zoom, Teams or Meet in a browser,
+with live on/off state (config.md "Meetings"). Code: `DeckCore/Meeting.swift` (PR1: tables and
+parsing only; the Mac monitor and the remote page follow).
+
+- **No local API.** Teams' local third-party control API (WebSocket on port 8124, "Manage API")
+  was retired by Microsoft on 30 June 2026; deckOS does not use it or open any port for meetings.
+  Zoom has no AppleScript dictionary. All three apps are driven the same way: fixed shortcuts
+  (`Meeting.shortcut`) and, where none exists, the app's own button pressed through Accessibility.
+  DeckHost already has that permission (section 10); no new permission is asked for.
+- **Untrusted input.** The app's Accessibility labels (Zoom: the "Meeting" menu items; Teams and
+  Meet: the call window's button titles/descriptions) and the browser window title are written by
+  the app or a web page. They are bounded (title 512 bytes, label 200 bytes, at most 400 labels;
+  longer ones are ignored, extra ones dropped), titles with control characters are refused, and
+  both are only matched against fixed tables. A label that is not in the table, or both labels of
+  a pair seen together, leaves the value unknown (nil).
+- **What leaves the Mac.** Only `MeetingState`: the app id (`zoom`, `teams`, `meet`) and four
+  optional booleans. Never a meeting title, label, URL, meeting code or participant name, so the
+  iPad shows nothing a screen-share viewer or a VPN path could not already see (K1, section 9).
+- **Meet detection.** Only in a known browser (`Meeting.browserBundleIDs`) whose window title is
+  `Meet - abc-defg-hij` (3-4-3 lowercase code), optionally followed by the browser's suffix. A page
+  can set any title, so a fake title only shows the meeting keys; the keys send fixed Meet
+  shortcuts to that browser, which a web page can already receive from the keyboard.
+- **Never start a share.** There is no "start sharing" key: choosing what to share happens on the
+  Mac. `Meeting.shortcut(.share, ...)` returns a shortcut only when the state says a share is
+  running, because Zoom's ⌘⇧S both starts and stops one. The Mac re-reads the labels right
+  before it sends this key (a cached state could be stale if the share just ended), or presses
+  the app's own "Stop Share" item instead.
+- **Leave** is a hold key on the remote (0.6 s) so a stray tap does not end a call. Zoom and Meet
+  have no direct leave shortcut; the Mac presses the app's own Leave button.
+- **In a call** only while an in-call label is seen (Zoom's audio menu item, Teams "Leave"/"Hang
+  up", Meet "Leave call"); a lobby or a closed meeting shows nothing. The Mac reads only the
+  call window (and Zoom's menu bar), not chat or team windows, where "Leave" also appears.
+- **Language.** Labels are English only for now; in another UI language the keys still work but
+  the state shows as unknown. Labels must be checked on a real call before the Mac side ships.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

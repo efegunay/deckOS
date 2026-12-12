@@ -903,6 +903,25 @@ and scene names are written the same as in the Home app.
 - If DeckHome is off the keys say "Home off". If you only want to run scenes, Shortcuts
   (`shortcuts.run`) also works, but it does not show state.
 
+### Meetings (Zoom, Teams, Meet)
+
+Coming next: the tables are in DeckCore; the Mac side and the remote page are not in this
+version yet. Not in `config.json`: the meeting keys are built in. When a call runs in Zoom
+(`us.zoom.xos`), Microsoft Teams (`com.microsoft.teams2`, classic `com.microsoft.teams`) or Google
+Meet in Chrome, Safari, Edge, Brave, Arc or Firefox, the App tab shows five equal keys: Mic (tap;
+hold to talk), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
+and Leave (hold). Each key shows the app's live state, or grey when it cannot be read.
+
+| Key | Zoom | Teams | Meet |
+|---|---|---|---|
+| Mic | ⌘⇧A | ⌘⇧M | ⌘D |
+| Camera | ⌘⇧V | ⌘⇧O | ⌘E |
+| Raise Hand | ⌥Y | ⌘⇧K | ⌃⌘H |
+| Stop Sharing | ⌘⇧S (only while sharing) | app's button | app's button |
+| Leave | app's button | ⌘⇧H | app's button |
+
+Needs the Accessibility permission (security.md 5.20). State is read from English labels only.
+
 ## Not Working at This Stage
 
 The configuration model already recognizes the following but the host does not run them yet; the
