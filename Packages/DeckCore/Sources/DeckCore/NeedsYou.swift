@@ -14,7 +14,8 @@ public enum NeedsYou {
 }
 
 extension DashboardState {
-    /// Waiting sessions first (longest waiting first), then turns that ended in the last
+    /// Waiting sessions first (longest waiting first), then turns that ended (Claude Code's `Stop`,
+    /// Codex's `Stop` or `Interrupt`) in the last
     /// `NeedsYou.finishedWindow` (newest first); at most `ControlState.maxRows` rows. With nothing
     /// to show: "Nothing waiting", no rows.
     func needsYouState(title: String) -> ControlState {
@@ -49,8 +50,7 @@ extension DashboardState {
         let finished = items.count - waiting
         let parts = [waiting > 0 ? "\(waiting) waiting" : nil, finished > 0 ? "\(finished) finished" : nil]
             .compactMap { $0 }
-        return ControlState(title: title, badge: waiting > 0 ? String(waiting) : nil,
-                            subtitle: parts.joined(separator: "\n"),
+        return ControlState(title: title, subtitle: parts.joined(separator: "\n"),
                             rows: Array(items.prefix(ControlState.maxRows).map(\.row)))
     }
 }
