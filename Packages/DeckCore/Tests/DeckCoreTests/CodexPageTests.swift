@@ -14,7 +14,7 @@ final class CodexPageTests: XCTestCase {
     func testParseMapsCodexEventsToSessionStates() {
         let cases: [(String, ClaudeHookEvent.Kind, String?)] = [
             ("SessionStart", .sessionStart, nil), ("UserPromptSubmit", .userPromptSubmit, nil),
-            ("PostModelRequest", .postToolUse, nil), ("PermissionRequest", .notification, "permission_prompt"),
+            ("PostModelRequest", .postToolUse, nil), ("PostToolUse", .postToolUse, nil), ("PermissionRequest", .notification, "permission_prompt"),
             ("Stop", .stop, nil), ("Interrupt", .stop, nil), ("SessionEnd", .sessionEnd, nil),
         ]
         for (name, kind, type) in cases {

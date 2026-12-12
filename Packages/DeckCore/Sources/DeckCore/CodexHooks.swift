@@ -10,7 +10,8 @@ import Foundation
 /// One Codex hook call, reduced to what the Codex page needs (security.md 5.15).
 public struct CodexHook: Equatable, Sendable {
     /// The session list event, with Codex's event mapped onto the Claude session states:
-    /// `PermissionRequest` waits for the user, `PostModelRequest` runs (async, like a tool hook),
+    /// `PermissionRequest` waits for the user, `PostToolUse` and `PostModelRequest` run (async, like
+    /// Claude's tool hooks),
     /// `Stop` and `Interrupt` end the turn.
     public var event: ClaudeHookEvent
     /// Model name, cleaned like a folder name (at most `TileRowInfo.maxModelLength`).
@@ -25,6 +26,8 @@ public struct CodexHook: Equatable, Sendable {
         "SessionStart": .sessionStart,
         "UserPromptSubmit": .userPromptSubmit,
         "PostModelRequest": .postToolUse,
+        // After an approved tool ran: the session runs again (no event marks the approval itself).
+        "PostToolUse": .postToolUse,
         "PermissionRequest": .notification,
         "Stop": .stop,
         "Interrupt": .stop,
@@ -130,10 +133,10 @@ public enum CodexHooks {
     public static let path = "/v1/codex/hooks"
 
     /// Events the script is registered for, in this order.
-    public static let events = ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostModelRequest",
-                                "Stop", "Interrupt", "SessionEnd"]
-    /// Run in the background so a model request never waits for the script (Codex `async`).
-    public static let asyncEvents: Set<String> = ["PostModelRequest"]
+    public static let events = ["SessionStart", "UserPromptSubmit", "PermissionRequest", "PostToolUse",
+                                "PostModelRequest", "Stop", "Interrupt", "SessionEnd"]
+    /// Run in the background so a tool call or model request never waits for the script (Codex `async`).
+    public static let asyncEvents: Set<String> = ["PostToolUse", "PostModelRequest"]
     /// Seconds; curl in the script stops after 2. `SessionEnd` and `Interrupt` allow at most 3.
     public static let timeoutSeconds = 3
 

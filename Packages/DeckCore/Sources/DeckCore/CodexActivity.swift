@@ -1,7 +1,7 @@
 import Foundation
 
 /// Codex sessions, tokens per minute and today's totals from Codex hooks (security.md 5.15). Kept
-/// by DeckHost in memory only; the session ids and models stay on the Mac. Reuses the Claude
+/// by DeckHost in memory only; the session ids stay on the Mac. Reuses the Claude
 /// session and token trackers: the states (waiting, running, idle), staleness, late async events
 /// and the 10-minute rate work the same way.
 public struct CodexActivity: Equatable, Sendable {

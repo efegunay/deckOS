@@ -289,7 +289,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `codex.rings` | Codex's two usage limits as nested rings like `claude.rings`, and a third ring for the context of the newest request when Codex reports the model's context window. Runs `codex app-server` like the two limit tiles |
 | `codex.sessionList` | Codex sessions on the Mac like `claude.sessionList` (waiting for approval, running, idle; folder name and duration). Needs the Codex hooks: deckOS Settings → **Integrations** → Codex → Set Up… (security.md 5.15) |
 | `codex.tokenRate` | Tokens of Codex model requests in the last 60 seconds and a graph of the last 10 minutes, like `claude.tokenRate`. Needs the Codex hooks |
-| `codex.today` | Codex tokens and prompts since midnight. Kept in memory: after DeckHost restarts it counts from zero. Needs the Codex hooks |
+| `codex.today` | Codex tokens (input including cached input, and output, of every model request) and prompts since midnight. Kept in memory: after DeckHost restarts it counts from zero. Needs the Codex hooks |
 | `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
 | `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
 | `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
@@ -372,7 +372,8 @@ When DeckHost starts and finds the Codex CLI (or the Codex app) at one of its kn
 the Claude page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs
 up `config.json` first (`backups/`, like a layout update) and changes nothing else. It is offered
 only once: if you delete the page, it is not added again; if any page already has a `codex.*` tile,
-or the page ID `codex` or one of its control IDs is taken, nothing is added. Without Codex nothing
+or the page ID `codex` or one of its control IDs is taken (or the file would not validate with it),
+nothing is added and it is not offered again. Without Codex nothing
 is written and the next launch looks again.
 
 The limits need no setup (Codex signed in with ChatGPT). Sessions, tokens and today's total come

@@ -939,7 +939,7 @@ command hooks, the same model as Claude's session list (5.4):
 
 - Codex runs `~/Library/Application Support/deckOS/bin/deckos-codex-hook` (0700, text fixed in
   DeckCore `CodexHooks.script`) on `SessionStart`, `UserPromptSubmit`, `PermissionRequest`,
-  `PostModelRequest` (async), `Stop`, `Interrupt` and `SessionEnd`. The script reads the hook
+  `PostToolUse` and `PostModelRequest` (both async), `Stop`, `Interrupt` and `SessionEnd`. The script reads the hook
   input (at most 1 MiB), keeps only `session_id` ([A-Za-z0-9-], 1-64), `hook_event_name`, the last
   path component of `cwd`, the model name ([A-Za-z0-9._ -], 32 characters) and, for
   `PostModelRequest`, the digits of `token_usage.input_tokens`, `cached_input_tokens`,
@@ -950,7 +950,7 @@ command hooks, the same model as Claude's session list (5.4):
 - DeckHost's listener applies the same Host, method and content type checks as the Claude hooks
   route (5.3). `CodexHook.parse` decodes only those fields; anything of the wrong type or out of
   range is dropped. Any local process can post, so a fake post only changes what the Codex tiles
-  show. Session ids and model names stay on the Mac; the iPad gets the folder name, the state,
+  show. Session ids stay on the Mac; the iPad gets the folder name, the state,
   durations, the model and token counts, like the Claude session list. Memory only.
 - The hooks are added to `~/.codex/hooks.json` only from the setup window, after the diff is shown
   and the user presses the button, with the Claude settings rules (5.2): the file must still have
@@ -959,6 +959,8 @@ command hooks, the same model as Claude's session list (5.4):
   hook only after the user trusts it with `/hooks`.
 - The Codex page is added to `config.json` once, when DeckHost finds Codex at one of the fixed
   paths above, with a backup first (config.md "Codex page"); it adds display tiles only, no action.
+  Codex's hook input currently has no context window field, so the context ring stays off until
+  Codex sends one.
 
 ### 5.16 Fixed reply from the iPad to Claude (Claude Code channels)
 
