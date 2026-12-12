@@ -170,4 +170,10 @@ extension AutoPagesTests {
         _ = link.host.transportClosed()
         XCTAssertTrue(link.host.endedMeetingTalk)
     }
+
+    func testCancelMutesEvenAfterAShortHold() throws {
+        let (link, _, id) = try meetingLink(mic: false)
+        XCTAssertEqual(runs(link, id, .down, t: 3), [.meeting(.mic)])
+        XCTAssertEqual(runs(link, id, .cancel, t: 3.05), [.meetingMute])
+    }
 }

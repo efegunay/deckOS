@@ -729,6 +729,7 @@ public final class HostConnection {
         guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
+            && meetingTalk == nil
         let target = core.autoPageTarget
         let first = core.layout().pages.homePageID
         let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
@@ -868,12 +869,12 @@ public final class HostConnection {
         }
     }
 
-    /// True while this connection holds `controlID` down. DeckHost ends a shared held output
-    /// (a MIDI note) only when no other connection still holds that key (K7).
     /// The transport closed while a meeting talk hold was down: the host mutes the mic again
     /// (K7, security.md 5.20). Read after `transportClosed()`.
     public private(set) var endedMeetingTalk = false
 
+    /// True while this connection holds `controlID` down. DeckHost ends a shared held output
+    /// (a MIDI note) only when no other connection still holds that key (K7).
     public func isPressing(_ controlID: String) -> Bool {
         isAuthenticated && pressed.contains(controlID)
     }
@@ -1101,7 +1102,7 @@ public final class HostConnection {
             pageBeforeAuto = nil
             return []
         }
-        guard pressed.isEmpty, dragging.isEmpty else { return [] }
+        guard pressed.isEmpty, dragging.isEmpty, meetingTalk == nil else { return [] }
         let visible = core.layout().pages.filter { $0.hidden != true }.map(\.pageID)
         // A swipe walks the tabs; the overview may also ask for an app's page without one now.
         let tabs = core.tabPageIDs(current: shownPageID)

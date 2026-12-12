@@ -80,7 +80,8 @@ final class MeetingMonitor {
         let candidates = Self.candidates()
         queue.async { [weak self] in
             guard let self, let found = self.find(in: candidates) else {
-                return DispatchQueue.main.async { completion(false) }
+                // No call any more: a talk hold's mute has nothing left to close.
+                return DispatchQueue.main.async { completion(onlyIfOpen) }
             }
             let app = found.call.state.app
             if onlyIfOpen && found.call.state.mic != true {
