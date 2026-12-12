@@ -255,6 +255,7 @@ public enum AbletonLive {
                     self._scene = value
                 for key in [k for k in self._sent if isinstance(k, tuple) and k[0] in ("clip", "scene")]:
                     del self._sent[key]
+                self._sent.pop("scenes", None)  # it carries the window
 
         def _send(self, key, data):
             if self._sent.get(key) != data:
@@ -279,6 +280,7 @@ public enum AbletonLive {
             if self._resend == 0:
                 self._sent.pop("transport", None)
                 self._sent.pop("levels", None)
+                self._sent.pop("scenes", None)
             levels = [4]
             for i, track in enumerate(tracks):
                 # One track Live cannot read (another kind, another version) leaves the others working.
@@ -298,7 +300,8 @@ public enum AbletonLive {
 
         def _send_session(self, song, tracks):
             scenes = list(song.scenes)[:SCENES]
-            self._send("scenes", [7, len(scenes)])
+            # With the window Live reports: after a restart Live is back at the first one.
+            self._send("scenes", [7, len(scenes), self._group, self._scene])
             shown = range(self._scene, min(len(scenes), self._scene + SCENES_SHOWN))
             for s in shown:
                 try:
@@ -372,7 +375,7 @@ public struct AbletonFeedback: Equatable, Sendable {
         /// A clip slot of the window Live reports; nil when it is empty (AbletonClips.swift).
         case clip(AbletonSession.Slot, AbletonClip?)
         case scene(Int, name: String, color: UInt32, queued: Bool)
-        case sceneCount(Int)
+        case sceneCount(Int, window: AbletonWindow)
     }
 
     static let sysExHeader: [UInt8] = [0x7D, 0x64, 0x41]
@@ -564,8 +567,10 @@ extension HostCore {
         var session = abletonSession
         let wasConnected = ableton.connected
         func settled(_ track: Int) -> Bool { new.moved[track].map { now - $0 >= AbletonState.settle } ?? true }
+        var lastSceneCount: AbletonFeedback.Event?
         for event in abletonFeedback.receive(words) {
             new.lastHeard = now
+            if case .sceneCount = event { lastSceneCount = event }
             switch event {
             case .track(let track, let name, let color):
                 new.names[track] = name
@@ -591,6 +596,9 @@ extension HostCore {
         ableton = new
         // Live (again) after a silence: it reports its first window until asked for this one.
         if !wasConnected, new.connected { abletonWantsWindow = true }
+        // Live restarted its script (a set loaded) without a silence, or is still on a window from before:
+        // ask again for this one.
+        if case .sceneCount(_, let window)? = lastSceneCount, window != abletonWindow { abletonWantsWindow = true }
         let sessionChanged = session != abletonSession
         abletonSession = session
         return before != new || sessionChanged
@@ -708,12 +716,14 @@ extension HostCore {
         return [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.selectCC), UInt8(track)])]
     }
 
-    /// One press; what it did comes back from Live.
-    /// True once after Live starts answering: DeckHost then sends `abletonWindowMessages`.
+    /// True once after Live starts answering, or reports another window: DeckHost then sends
+    /// `abletonWindowMessages`.
     public func takeAbletonWindowRequest() -> Bool {
         defer { abletonWantsWindow = false }
         return abletonWantsWindow
     }
+
+    /// One press; what it did comes back from Live.
 
     func abletonTransportMessage(_ key: AbletonTransport) -> [OutputMessage] {
         [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.firstCC + key.rawValue), 127])]

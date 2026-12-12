@@ -49,12 +49,21 @@ public struct AbletonSession: Equatable, Sendable {
     }
 
     var clips: [Slot: AbletonClip] = [:]
-    /// Empty slots Live shows a stop button in, or not: only for armed tracks it records.
     var sceneNames: [Int: String] = [:]
     var sceneColors: [Int: UInt32] = [:]
     var sceneQueued: Set<Int> = []
     /// Scenes in Live; all of them until Live says.
     var sceneCount: Int?
+    /// The window Live last said it reports; nil until it says.
+    var liveWindow: AbletonWindow?
+
+    /// Clips and scenes of a window no longer reported; the scene count stays.
+    mutating func clearWindow() {
+        clips = [:]
+        sceneNames = [:]
+        sceneColors = [:]
+        sceneQueued = []
+    }
 
     var scenes: Int { min(AbletonClips.scenes, sceneCount ?? AbletonClips.scenes) }
 
@@ -83,8 +92,11 @@ extension AbletonFeedback {
                   bytes.count >= 3 else { return nil }
             return .scene(Int(body[0]), name: name(bytes.dropFirst(3)), color: color(bytes), queued: body[1] & 1 != 0)
         case 7:
-            guard body.count == 1 else { return nil }
-            return .sceneCount(Int(body[0]))
+            // The count, then the window Live reports.
+            guard body.count == 3, Int(body[1]) < AbletonLive.groups, Int(body[2]) < AbletonClips.scenes else {
+                return nil
+            }
+            return .sceneCount(Int(body[0]), window: AbletonWindow(group: Int(body[1]), scene: Int(body[2])))
         default:
             return nil
         }
@@ -95,13 +107,21 @@ extension AbletonFeedback {
 
 extension HostCore {
     func applyAbleton(_ event: AbletonFeedback.Event, to session: inout AbletonSession) {
+        // Clips and scenes of another window than the one asked for are dropped (stale, or Live restarted).
+        switch event {
+        case .clip, .scene: guard session.liveWindow == abletonWindow else { return }
+        default: break
+        }
         switch event {
         case .clip(let slot, let clip): session.clips[slot] = clip
         case .scene(let scene, let name, let color, let queued):
             session.sceneNames[scene] = name
             session.sceneColors[scene] = color
             if queued { session.sceneQueued.insert(scene) } else { session.sceneQueued.remove(scene) }
-        case .sceneCount(let count): session.sceneCount = count
+        case .sceneCount(let count, let window):
+            session.sceneCount = count
+            if session.liveWindow != window { session.clearWindow() }
+            session.liveWindow = window
         default: break
         }
     }
@@ -124,6 +144,8 @@ extension HostCore {
         let window = AbletonWindow(group: view.abletonGroup % ableton.groupCount, scene: abletonSceneOffset(view))
         guard window != abletonWindow else { return [] }
         abletonWindow = window
+        // What Live reported was for the old window: no stale clips until it reports this one.
+        abletonSession.clearWindow()
         return abletonWindowMessages()
     }
 
@@ -171,7 +193,7 @@ extension HostCore {
             // Its title is the range shown, on both keys.
             let last = min(first + AbletonClips.perPage, session.scenes)
             let can = up ? first > 0 : first + AbletonClips.perPage < session.scenes
-            return DynamicControl(state: ControlState(title: "\(first + 1)-\(last)", enabled: can),
+            return DynamicControl(state: ControlState(title: last > first ? "\(first + 1)-\(last)" : "-", enabled: can),
                                   behavior: .abletonScenes(up: up))
         default:
             return hidden

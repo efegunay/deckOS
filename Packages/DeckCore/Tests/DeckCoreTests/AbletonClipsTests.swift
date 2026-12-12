@@ -38,7 +38,7 @@ final class AbletonClipsTests: XCTestCase {
         func s(_ id: String) -> ControlState? { core.controlStates(view: view)["deckos.ableton." + id] }
         // Ten tracks and twelve scenes.
         _ = core.receiveAbleton(Self.sysEx([4] + [UInt8](repeating: 0, count: 44)), now: 1)
-        _ = core.receiveAbleton(Self.sysEx([7, 12]), now: 1)
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 0]), now: 1)
         XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 1, 0, 0b0011] + Self.hex("ff7a45", "Beat A")), now: 1))
         XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 2, 1, 0b0101] + Self.hex("30d158", "Bass 2")), now: 1))
         XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 3, 2, 0b1001] + Self.hex("000000", "Rec")), now: 1))
@@ -81,6 +81,41 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertEqual(core.abletonSession, AbletonSession())
     }
 
+    /// Live restarts its script (another set) without a silence, or still reports an older window.
+    func testOtherWindowFromLive() throws {
+        let core = try core()
+        var view = DynamicView()
+        func s(_ id: String) -> ControlState? { core.controlStates(view: view)["deckos.ableton." + id] }
+        _ = core.receiveAbleton(Self.sysEx([4] + [UInt8](repeating: 0, count: 44)), now: 1)
+        view.abletonScene = 5
+        _ = core.showAbletonWindow(view)
+        _ = core.takeAbletonWindowRequest()
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 5]), now: 1)
+        XCTAssertFalse(core.takeAbletonWindowRequest(), "Live reports this window")
+        _ = core.receiveAbleton(Self.sysEx([5, 1, 5, 1] + Self.hex("ff7a45", "Beat A")), now: 1)
+        XCTAssertEqual(s("clip.0.0")?.title, "Beat A")
+
+        // A new set: Live is back at its first window and sends that one's clips.
+        _ = core.receiveAbleton(Self.sysEx([7, 4, 0, 0]), now: 2)
+        XCTAssertTrue(core.takeAbletonWindowRequest(), "asks for this window again")
+        XCTAssertNil(s("clip.0.0")?.title, "the old clips are gone")
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([5, 1, 0, 1] + Self.hex("30d158", "Other")), now: 2),
+                       "a clip of the other window is dropped")
+        XCTAssertNil(core.abletonSession.clips[AbletonSession.Slot(track: 1, scene: 0)])
+
+        // Another window shown here: Live's clips for the old one are dropped until it reports the new one.
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 5]), now: 3)
+        view.abletonScene = 10
+        XCTAssertFalse(core.showAbletonWindow(view).isEmpty)
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([5, 1, 6, 1] + Self.hex("30d158", "Old")), now: 3))
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 10]), now: 3)
+        XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 1, 10, 1] + Self.hex("30d158", "New")), now: 3))
+        XCTAssertEqual(s("clip.0.0")?.title, "New")
+        // No scenes at all.
+        _ = core.receiveAbleton(Self.sysEx([7, 0, 0, 10]), now: 4)
+        XCTAssertEqual(s("scenes.up")?.title, "-")
+    }
+
     func testMessages() throws {
         let core = try core()
         XCTAssertEqual(core.fireAbletonClip(track: 9, scene: 3), [.midi([0xB4, 112, 9]), .midi([0xB4, 113, 3])])
@@ -91,7 +126,7 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertEqual(core.showAbletonWindow(view), [.midi([0xB4, 117, 1]), .midi([0xB4, 118, 5])])
         XCTAssertEqual(core.showAbletonWindow(view), [], "already that window")
         XCTAssertFalse(core.takeAbletonWindowRequest())
-        _ = core.receiveAbleton(Self.sysEx([7, 3]), now: 1)
+        _ = core.receiveAbleton(Self.sysEx([7, 3, 1, 5]), now: 1)
         XCTAssertTrue(core.takeAbletonWindowRequest(), "Live started answering")
         XCTAssertFalse(core.takeAbletonWindowRequest())
         XCTAssertEqual(core.abletonWindowMessages(), [.midi([0xB4, 117, 1]), .midi([0xB4, 118, 5])])
@@ -106,7 +141,9 @@ final class AbletonClipsTests: XCTestCase {
             [5, 1, 0, 1] + Array("zz".utf8),           // not hex
             [5, 1],                                    // too short
             [6, 64, 0] + Self.hex("ff0000", "x"),
-            [7, 1, 2],
+            [7, 1, 2],                                 // no window
+            [7, 1, 8, 0],                              // no such group
+            [7, 1, 0, 64],                             // no such scene
         ]
         for data in bad { XCTAssertFalse(core.receiveAbleton(Self.sysEx(data), now: 1), "\(data)") }
         XCTAssertEqual(core.abletonSession, AbletonSession())
@@ -214,7 +251,7 @@ final class AbletonClipsTests: XCTestCase {
         let sent = try JSONDecoder().decode([[UInt8]].self, from: Data(try XCTUnwrap(lines.last).utf8))
         XCTAssertEqual(sent.filter { $0[4] == 5 }.count, 6)
         XCTAssertEqual(sent.filter { $0[4] == 6 }.map { $0[5] }, [5, 6, 7])
-        XCTAssertTrue(sent.contains([0xF0, 0x7D, 0x64, 0x41, 7, 8, 0xF7]))
+        XCTAssertTrue(sent.contains([0xF0, 0x7D, 0x64, 0x41, 7, 8, 0, 5, 0xF7]))
         _ = host.receiveAbleton(Self.sysEx([4] + [UInt8](repeating: 0, count: 12)), now: 1)
         XCTAssertTrue(host.receiveAbleton(sent.flatMap { FLStudioMixerTests.ump($0) }, now: 1))
         let states = host.controlStates(view: view)
