@@ -210,6 +210,62 @@
             "colSpan": 2,
             "rowSpan": 2
           }
+        },
+        "phoneLandscape": {
+          "anaHalkalar": {
+            "col": 0,
+            "row": 0,
+            "colSpan": 2,
+            "rowSpan": 2
+          },
+          "anaMuzik": {
+            "col": 2,
+            "row": 0,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaHava": {
+            "col": 2,
+            "row": 0,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaTakvim": {
+            "col": 2,
+            "row": 0,
+            "colSpan": 3,
+            "rowSpan": 2
+          },
+          "anaIhtiyac": {
+            "col": 0,
+            "row": 2,
+            "colSpan": 3
+          },
+          "anaCPU": {
+            "col": 3,
+            "row": 2,
+            "colSpan": 2
+          },
+          "anaBellek": {
+            "col": 3,
+            "row": 2,
+            "colSpan": 2
+          },
+          "anaGPU": {
+            "col": 3,
+            "row": 2,
+            "colSpan": 2
+          },
+          "anaAg": {
+            "col": 3,
+            "row": 2,
+            "colSpan": 2
+          },
+          "anaEnCokCPU": {
+            "col": 3,
+            "row": 2,
+            "colSpan": 2
+          }
         }
       }
     },

@@ -73,6 +73,10 @@ home = {
                         **members(STACK, slot(0, 3, 3)), **members(MAC, slot(0, 4, 3))},
         "phonePortrait": {"anaIhtiyac": slot(0, 0, 4, 2), "anaHalkalar": slot(0, 2, 4, 2),
                           **members(STACK, slot(0, 4, 2, 2)), **members(MAC, slot(2, 4, 2, 2))},
+        # iPhone sideways: rows are short, so the rings and the Now Playing stack get two rows and
+        # Needs You and the Mac stack share the bottom row (the Home tab's badge counts waits).
+        "phoneLandscape": {"anaHalkalar": slot(0, 0, 2, 2), **members(STACK, slot(2, 0, 3, 2)),
+                           "anaIhtiyac": slot(0, 2, 3), **members(MAC, slot(3, 2, 2))},
     },
 }
 
