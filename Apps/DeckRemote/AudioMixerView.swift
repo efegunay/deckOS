@@ -114,12 +114,13 @@ struct AudioMixerView: View {
                 card {
                     VStack(spacing: 10) {
                         if let master { fader(master, horizontal: false) } else { Spacer(minLength: 0) }
-                        // Level with the app columns' buttons.
-                        Group {
-                            if let more { moreButton(more) } else { Color.clear }
+                        // Without "More" the fader fills the card.
+                        if let more {
+                            moreButton(more)
+                                // Level with the app columns' buttons.
+                                .frame(height: stacked && !strips.isEmpty ? 2 * Self.button + 10 : Self.button,
+                                       alignment: .bottom)
                         }
-                        .frame(height: stacked && !strips.isEmpty ? 2 * Self.button + 10 : Self.button,
-                               alignment: .bottom)
                     }
                 }
                 .frame(width: width)
