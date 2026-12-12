@@ -94,6 +94,10 @@ final class HostServer {
         runner.mixr = mixr
         runner.obs = obs
         runner.onMediaCommand = { [weak self] in self?.nowPlaying.refreshSoon() }
+        runner.beforeQuit = { [weak self] bundleID, quit in
+            guard let self else { return quit() }
+            self.nowPlaying.quit(bundleID: bundleID, then: quit)
+        }
         runner.output = { [weak self] controlID, event in
             guard let self else { return false }
             let messages = self.core.outputMessages(controlID: controlID, event: event)
@@ -278,7 +282,8 @@ final class HostServer {
     }
 
     static func hasClaudeLimitTile(_ config: HostConfig) -> Bool {
-        let tiles: Set<DashboardSource> = [.claudeFiveHour, .claudeSevenDay, .claudeOffMac]
+        let tiles: Set<DashboardSource> = [.claudeFiveHour, .claudeSevenDay, .claudeOffMac,
+                                              .claudeRings]
         return config.pages.contains { $0.controls.contains { $0.show.map(tiles.contains) == true } }
     }
 

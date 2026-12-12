@@ -23,10 +23,11 @@ struct DeckHostApp: App {
         Window("Pair Device", id: "pair") {
             PairingView(controller: controller)
         }
-        .windowResizability(.contentSize)
+        .windowResizability(.contentMinSize)
         Settings {
             SettingsView(controller: controller)
         }
+        .windowResizability(.contentMinSize)
     }
 }
 
@@ -903,7 +904,7 @@ struct PairingView: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 340)
+        .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
         .onDisappear { if controller.pending == nil { controller.stopPairing() } }
     }
 

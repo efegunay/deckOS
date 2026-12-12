@@ -15,6 +15,8 @@ struct PageEditorView: View {
     @State private var selected: String?
     @State private var showRules = false
     @State private var titleText = ""
+    /// A key being moved or resized with the mouse, and how far.
+    @State private var gesture: TileGesture?
 
     private var config: HostConfig? { controller.editorConfig }
     private var page: PageConfig? {
@@ -23,13 +25,16 @@ struct PageEditorView: View {
     }
 
     var body: some View {
+        // The three panes always fit: the sidebar and inspector keep their width and the canvas
+        // takes the rest, down to `PageEditorView.minCenterWidth` (the window's minimum size).
         HStack(spacing: 0) {
-            sidebar.frame(width: 190)
+            sidebar.frame(width: Self.sidebarWidth)
             Divider()
-            center.frame(maxWidth: .infinity)
+            center.frame(minWidth: Self.minCenterWidth, maxWidth: .infinity)
             Divider()
-            ScrollView { inspector.padding(14) }.frame(width: 280)
+            ScrollView { inspector.padding(14) }.frame(width: Self.inspectorWidth)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             controller.pageEditError = nil
             controller.updateAutoPages()
@@ -44,6 +49,7 @@ struct PageEditorView: View {
             // The page or key may be gone (Reload, Undo).
             if page?.pageID != pageID { pageID = page?.pageID }
             if let id = selected, control(id) == nil { selected = nil }
+            gesture = nil  // a drag cut short by a reload leaves nothing behind
             titleText = page?.title ?? ""
         }
         .sheet(isPresented: $showRules) {
@@ -58,6 +64,13 @@ struct PageEditorView: View {
             .frame(width: 480, height: 560)
         }
     }
+
+    static let sidebarWidth: CGFloat = 210
+    static let inspectorWidth: CGFloat = 290
+    static let minCenterWidth: CGFloat = 540
+    /// The Pages tab's smallest size: every pane in full.
+    static let minWidth = sidebarWidth + minCenterWidth + inspectorWidth + 2
+    static let minHeight: CGFloat = 620
 
     private func control(_ id: String) -> ControlConfig? {
         page?.controls.first { $0.controlID == id }
@@ -136,16 +149,29 @@ struct PageEditorView: View {
             HStack(spacing: 10) {
                 TextField("Title", text: $titleText)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 180)
+                    .frame(minWidth: 120, maxWidth: 240)
                     .onSubmit { renamePage() }
                     .disabled(page == nil)
-                Spacer()
-                Picker("Layout", selection: $layout) {
-                    ForEach(EditorLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                Spacer(minLength: 8)
+                // Two small pickers instead of one four-way one, so the header fits narrow windows.
+                Picker("Device", selection: Binding(
+                    get: { layout.isPhone }, set: { layout = EditorLayout($0, portrait: layout.isPortrait) })) {
+                    Text("iPad").tag(false)
+                    Text("iPhone").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                .help("Which device's layout to edit")
+                Picker("Orientation", selection: Binding(
+                    get: { layout.isPortrait }, set: { layout = EditorLayout(layout.isPhone, portrait: $0) })) {
+                    Label("Landscape", systemImage: "rectangle").tag(false)
+                    Label("Portrait", systemImage: "rectangle.portrait").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Which orientation to edit")
             }
             if let page {
                 if page.dynamic != nil {
@@ -244,18 +270,17 @@ struct PageEditorView: View {
                         return true
                     }
                 }
+                if let g = gesture, let s = slots[g.id] {
+                    // Where the key lands when the mouse is let go.
+                    let t = target(g, from: s, cell: cell, gap: gap)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: span(t.colSpan, cell, gap), height: span(t.rowSpan, cell, gap))
+                        .offset(x: CGFloat(t.col) * (cell + gap), y: CGFloat(t.row) * (cell + gap))
+                        .allowsHitTesting(false)
+                }
                 ForEach(drawn, id: \.controlID) { c in
-                    let s = slots[c.controlID]!
-                    KeyTile(control: c, selected: selected == c.controlID, compactTitle: layout.isPhone)
-                        .frame(width: span(s.colSpan, cell, gap), height: span(s.rowSpan, cell, gap))
-                        .offset(x: CGFloat(s.col) * (cell + gap), y: CGFloat(s.row) * (cell + gap))
-                        .onTapGesture { selected = c.controlID }
-                        .draggable(c.controlID)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, id != c.controlID else { return false }
-                            move(id, to: s.col, s.row, page: page, slots: slots)
-                            return true
-                        }
+                    tile(c, at: slots[c.controlID]!, cell: cell, gap: gap, page: page, slots: slots)
                 }
             }
             .frame(width: w, height: h, alignment: .topLeading)
@@ -266,6 +291,82 @@ struct PageEditorView: View {
         }
         .frame(minHeight: 260)
         .opacity(layout.variant != nil && page.layouts[layout.variant!] == nil ? 0.75 : 1)
+    }
+
+    /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
+    /// Mouse gestures, not drag and drop: with a tap gesture on the same view, `.draggable` did not
+    /// start on macOS. Global coordinates, because the resize handle moves with the mouse.
+    private func tile(_ c: ControlConfig, at s: GridSlot, cell: CGFloat, gap: CGFloat,
+                      page: PageConfig, slots: [String: GridSlot]) -> some View {
+        let id = c.controlID
+        let g = gesture?.id == id ? gesture : nil
+        let moving = g.map { $0.kind == .move ? $0.translation : .zero } ?? .zero
+        var width = span(s.colSpan, cell, gap), height = span(s.rowSpan, cell, gap)
+        if let g, g.kind == .resize {
+            // Follows the mouse, kept inside the grid.
+            let grid = layout.grid
+            width = min(max(cell, width + g.translation.width), span(grid.columns - s.col, cell, gap))
+            height = min(max(cell, height + g.translation.height), span(grid.rows - s.row, cell, gap))
+        }
+        return KeyTile(control: c, selected: selected == id, compactTitle: layout.isPhone)
+            .frame(width: width, height: height)
+            .overlay(alignment: .bottomTrailing) {
+                if selected == id {
+                    ResizeHandle()
+                        .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { gesture = TileGesture(id: id, kind: .resize, translation: $0.translation) }
+                            .onEnded { v in
+                                finish(TileGesture(id: id, kind: .resize, translation: v.translation),
+                                       from: s, cell: cell, gap: gap)
+                            })
+                }
+            }
+            .offset(x: CGFloat(s.col) * (cell + gap) + moving.width,
+                    y: CGFloat(s.row) * (cell + gap) + moving.height)
+            .zIndex(g == nil ? 0 : 1)
+            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
+            .onTapGesture { selected = id }
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                .onChanged {
+                    selected = id
+                    gesture = TileGesture(id: id, kind: .move, translation: $0.translation)
+                }
+                .onEnded { v in
+                    finish(TileGesture(id: id, kind: .move, translation: v.translation),
+                           from: s, cell: cell, gap: gap)
+                })
+            .dropDestination(for: String.self) { ids, _ in
+                guard let dropped = ids.first, dropped != id else { return false }
+                move(dropped, to: s.col, s.row, page: page, slots: slots)
+                return true
+            }
+    }
+
+    /// The cells a move or resize ends on, snapped to the grid and kept inside it.
+    private func target(_ g: TileGesture, from s: GridSlot, cell: CGFloat, gap: CGFloat) -> GridSlot {
+        let grid = layout.grid
+        let step = cell + gap
+        switch g.kind {
+        case .move:
+            let w = min(s.colSpan, grid.columns), h = min(s.rowSpan, grid.rows)
+            let col = Int((CGFloat(s.col) + g.translation.width / step).rounded())
+            let row = Int((CGFloat(s.row) + g.translation.height / step).rounded())
+            return GridSlot(col: min(max(col, 0), grid.columns - w), row: min(max(row, 0), grid.rows - h),
+                            colSpan: w, rowSpan: h)
+        case .resize:
+            let w = Int((CGFloat(s.colSpan) + g.translation.width / step).rounded())
+            let h = Int((CGFloat(s.rowSpan) + g.translation.height / step).rounded())
+            return GridSlot(col: s.col, row: s.row, colSpan: min(max(w, 1), grid.columns - s.col),
+                            rowSpan: min(max(h, 1), grid.rows - s.row))
+        }
+    }
+
+    private func finish(_ g: TileGesture, from s: GridSlot, cell: CGFloat, gap: CGFloat) {
+        gesture = nil
+        let t = target(g, from: s, cell: cell, gap: gap)
+        guard t != s else { return }
+        controller.editPages(.moveControl(controlID: g.id, variant: layout.variant, to: t))
+        selected = g.id
     }
 
     private func span(_ n: Int, _ cell: CGFloat, _ gap: CGFloat) -> CGFloat {
@@ -288,18 +389,19 @@ struct PageEditorView: View {
         if let variant = layout.variant, let given = page.resolvedLayout(variant) {
             let hidden = page.controls.filter { given[$0.controlID] == .hidden }
             if !hidden.isEmpty {
-                HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                     Text("Hidden on \(layout.title):").font(.caption).foregroundStyle(.secondary)
                     ForEach(hidden, id: \.controlID) { c in
-                        Text(c.title ?? c.controlID)
+                        Text(c.displayTitle)
                             .font(.caption)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(.quaternary))
                             .draggable(c.controlID)
-                            .onTapGesture { selected = c.controlID }
+                            // Simultaneous, so the tap does not keep the drag from starting.
+                            .simultaneousGesture(TapGesture().onEnded { selected = c.controlID })
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
-                }
+                } }
             }
         }
     }
@@ -352,8 +454,18 @@ enum EditorLayout: Hashable, CaseIterable {
         }
     }
 
+    init(_ phone: Bool, portrait: Bool) {
+        switch (phone, portrait) {
+        case (false, false): self = .padLandscape
+        case (false, true): self = .padPortrait
+        case (true, true): self = .phonePortrait
+        case (true, false): self = .phoneLandscape
+        }
+    }
+
     var grid: DeckCore.Grid { variant?.grid ?? HostStore.grid }
     var isPhone: Bool { self == .phonePortrait || self == .phoneLandscape }
+    var isPortrait: Bool { self == .padPortrait || self == .phonePortrait }
 
     var title: String {
         switch self {
@@ -371,6 +483,27 @@ enum EditorLayout: Hashable, CaseIterable {
         default:
             return "Automatic: follows the iPad layout. Drag a key to make your own."
         }
+    }
+}
+
+struct TileGesture {
+    enum Kind { case move, resize }
+    let id: String
+    let kind: Kind
+    let translation: CGSize
+}
+
+/// The corner handle that resizes the selected key.
+private struct ResizeHandle: View {
+    var body: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(Color.accentColor))
+            .padding(4)
+            .contentShape(Rectangle())
+            .help("Drag to resize")
     }
 }
 
@@ -408,30 +541,197 @@ private struct EmptyCell: View {
     }
 }
 
-/// A key as the editor draws it: an icon for its action and its title.
+extension ControlConfig {
+    /// The name the editor shows: the title, else a Dashboard tile's own name, never a raw id.
+    var displayTitle: String {
+        if let title, !title.isEmpty { return title }
+        if show == .push, let push, !push.isEmpty { return push }
+        if let show { return show.defaultTitle }
+        switch kind {
+        case .key: return "Untitled"
+        case .fader: return "Fader"
+        case .rotary: return "Knob"
+        }
+    }
+}
+
+/// A key as the editor draws it: an icon for its action and its title. A Dashboard tile is drawn
+/// as a sketch of the tile the device shows (`WidgetPreview`), not as a key.
 struct KeyTile: View {
     let control: ControlConfig
     let selected: Bool
     var compactTitle = false
 
     var body: some View {
-        VStack(spacing: 4) {
-            ActionIcon(control: control)
-                .frame(width: 34, height: 34)
-            Text(control.title ?? (control.show != nil ? control.show!.rawValue : "Untitled"))
-                .font(compactTitle ? .caption2 : .caption)
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(1)
-                .padding(.horizontal, 4)
+        Group {
+            if let source = control.show {
+                WidgetPreview(source: source, title: control.displayTitle, compact: compactTitle)
+            } else {
+                VStack(spacing: 4) {
+                    ActionIcon(control: control)
+                        .frame(width: 34, height: 34)
+                    Text(control.displayTitle)
+                        .font(compactTitle ? .caption2 : .caption)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .padding(.horizontal, 4)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color.white.opacity(selected ? 0.22 : 0.1)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(control.enabled ? 1 : 0.5)
         .contentShape(Rectangle())
-        .accessibilityLabel(control.title ?? control.controlID)
+        .accessibilityLabel(control.title?.isEmpty == false || control.show != nil
+                            ? control.displayTitle : control.controlID)
+    }
+}
+
+/// A Dashboard tile in the editor: its symbol and name at the top, and below, when there is room,
+/// a sample of what the device draws there. Sample values only; nothing is read from the Mac.
+struct WidgetPreview: View {
+    let source: DashboardSource
+    let title: String
+    var compact = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let roomy = geo.size.height > 90 && geo.size.width > 90
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: source.editorSymbol)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(source.editorTint))
+                    Text(title)
+                        .font(compact ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                }
+                if roomy {
+                    sample(geo.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else {
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(8)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder private func sample(_ size: CGSize) -> some View {
+        let big = Font.system(size: min(max(size.height * 0.22, 16), 44), weight: .semibold, design: .rounded)
+        switch source {
+        case .clock:
+            TimelineView(.everyMinute) { ctx in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ctx.date, format: .dateTime.hour().minute()).font(big).monospacedDigit()
+                    Text(ctx.date, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.white)
+        case .mediaNowPlaying:
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxHeight: min(size.height * 0.45, 70))
+                    .overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.85)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Song title").font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text("Artist").font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Image(systemName: "backward.fill")
+                        Image(systemName: "playpause.fill")
+                        Image(systemName: "forward.fill")
+                    }
+                    .font(.caption).foregroundStyle(.white.opacity(0.8)).padding(.top, 2)
+                }
+            }
+        case .claudeFiveHour, .claudeSevenDay, .codexFiveHour, .codexSevenDay, .claudeOffMac:
+            VStack(alignment: .leading, spacing: 4) {
+                Text("42%").font(big).foregroundStyle(.white)
+                ProgressView(value: 0.42).tint(source.editorTint)
+                Text("Resets in 3 h").font(.caption2).foregroundStyle(.secondary)
+            }
+        case .macCPU, .macGPU, .macMemory, .macNetwork, .claudeTokenRate:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(source == .macNetwork ? "1.2 MB/s" : source == .claudeTokenRate ? "850" : "23%")
+                    .font(big).foregroundStyle(.white)
+                SampleChart().stroke(source.editorTint, lineWidth: 1.5)
+            }
+        case .weather:
+            HStack(spacing: 6) {
+                Image(systemName: "sun.max.fill").symbolRenderingMode(.multicolor).font(big)
+                Text("18°").font(big).foregroundStyle(.white)
+            }
+        default:
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(0 ..< 3, id: \.self) { i in
+                    Capsule().fill(Color.white.opacity(0.18))
+                        .frame(width: size.width * [0.7, 0.5, 0.6][i] - 16, height: 6)
+                }
+            }
+        }
+    }
+}
+
+/// A fixed wavy line standing in for a chart.
+private struct SampleChart: Shape {
+    func path(in rect: CGRect) -> Path {
+        let values: [CGFloat] = [0.3, 0.45, 0.35, 0.6, 0.5, 0.7, 0.4, 0.55, 0.65, 0.5]
+        var p = Path()
+        for (i, v) in values.enumerated() {
+            let pt = CGPoint(x: rect.minX + rect.width * CGFloat(i) / CGFloat(values.count - 1),
+                             y: rect.maxY - rect.height * v)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        return p
+    }
+}
+
+extension DashboardSource {
+    /// The symbol the editor draws for this tile.
+    var editorSymbol: String {
+        switch self {
+        case .claudeFiveHour, .claudeSevenDay, .claudeOffMac: return "gauge.with.dots.needle.50percent"
+        case .claudeRings: return "circle.circle"
+        case .claudeSessions, .claudeSessionList: return "terminal"
+        case .claudeTokenRate: return "waveform.path.ecg"
+        case .deckosConnection: return "wifi"
+        case .mediaNowPlaying: return "music.note"
+        case .weather: return "sun.max.fill"
+        case .macCPU: return "cpu"
+        case .macGPU: return "square.stack.3d.up"
+        case .macMemory: return "memorychip"
+        case .macNetwork: return "network"
+        case .calendarNext: return "calendar"
+        case .clock: return "clock"
+        case .macTopApps: return "list.number"
+        case .codexFiveHour, .codexSevenDay: return "chevron.left.forwardslash.chevron.right"
+        case .push: return "arrow.down.circle"
+        }
+    }
+
+    var editorTint: Color {
+        switch self {
+        case .claudeFiveHour, .claudeSevenDay, .claudeOffMac, .claudeSessions, .claudeSessionList,
+             .claudeTokenRate, .claudeRings: return .orange
+        case .mediaNowPlaying: return .pink
+        case .weather: return .cyan
+        case .macCPU, .macGPU, .macMemory, .macNetwork, .macTopApps: return .green
+        case .calendarNext: return .red
+        case .clock: return .indigo
+        case .codexFiveHour, .codexSevenDay: return .teal
+        case .deckosConnection, .push: return .blue
+        }
     }
 }
 
@@ -453,7 +753,7 @@ struct ActionIcon: View {
     }
 
     private var symbol: String {
-        if control.show != nil { return "chart.bar.fill" }
+        if let source = control.show { return source.editorSymbol }
         if control.kind != .key { return "slider.vertical.3" }
         switch control.action {
         case nil: return "square.dashed"
@@ -471,6 +771,7 @@ struct ActionIcon: View {
     }
 
     private var tint: Color {
+        if let source = control.show { return source.editorTint }
         switch control.action {
         case nil: return .gray.opacity(0.5)
         case .keyboardShortcut?: return .gray

@@ -10,34 +10,54 @@ struct CalendarCardView: View {
     let connected: Bool
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            wide
-            narrow
+        GeometryReader { geo in
+            // As many events as fit the cell,
+            // beside the date or under it. The card never grows past its cell (seen on an
+            // iPhone in landscape, where three events pushed the date out of the top).
+            // Width picks the shape (as before); only height picks how many events, so long
+            // titles truncate instead of failing the fit.
+            Group {
+                if geo.size.width - 32 >= 90 + 16 + 200 {
+                    ViewThatFits(in: .vertical) {
+                        wide(3)
+                        wide(2)
+                        wide(1)
+                    }
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        narrow(2)
+                        narrow(1)
+                        narrow(0)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DeckStyle.surface)
         .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         .opacity(connected ? 1 : 0.5)
         .accessibilityElement(children: .combine)
     }
 
-    /// Date on the left, events on the right (tiles two or more cells wide).
-    private var wide: some View {
+    /// Date on the left, the first `count` events on the right (tiles two or more cells wide).
+    private func wide(_ count: Int) -> some View {
         HStack(alignment: .top, spacing: 16) {
             dateBlock
                 .frame(minWidth: 90, alignment: .leading)
-            events
+            events(count)
                 .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Date on top, events below (one cell wide).
-    private var narrow: some View {
+    /// Date on top, the first `count` events below (one cell wide).
+    private func narrow(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             dateBlock
-            events
+            if count > 0 { events(count) }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var dateBlock: some View {
@@ -59,14 +79,14 @@ struct CalendarCardView: View {
         }
     }
 
-    @ViewBuilder private var events: some View {
+    @ViewBuilder private func events(_ count: Int) -> some View {
         if calendar.items.isEmpty {
             Text("No upcoming events")
                 .font(.subheadline)
                 .foregroundStyle(DeckStyle.secondaryText)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(calendar.items.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(calendar.items.prefix(count).enumerated()), id: \.offset) { _, item in
                     row(item)
                 }
             }

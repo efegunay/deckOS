@@ -44,6 +44,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     /// the 5-hour limit (security.md 5.17).
     case claudeOffMac = "claude.offMac"
 
+    /// Claude Code's 5-hour and weekly limits and the active session's context as nested rings,
+    /// like the Fitness app's (protocol.md 7.6 `rings`).
+    case claudeRings = "claude.rings"
+
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
 
@@ -69,6 +73,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexSevenDay: return "Codex weekly"
         case .push: return "Value"
         case .claudeOffMac: return "Claude cloud"
+        case .claudeRings: return "Claude"
         }
     }
 }
@@ -380,6 +385,8 @@ public struct DashboardState: Equatable, Sendable {
             return codexState(long: source == .codexSevenDay, title: title)
         case .claudeOffMac:
             return offMacState(title: title)
+        case .claudeRings:
+            return ringsState(title: title)
         }
     }
 

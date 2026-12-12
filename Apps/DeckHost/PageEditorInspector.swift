@@ -36,7 +36,7 @@ struct KeyInspector: View {
             if control.kind != .key {
                 note("A fader or knob. Its action is set in config.json.")
             } else if let source = control.show {
-                note("A Dashboard tile (\(source.rawValue)). What it shows is set in config.json.")
+                note("A Dashboard tile: \(source.defaultTitle). What it shows is set in config.json.")
             } else {
                 actionSection
                 Toggle("Ask on the Mac before running", isOn: Binding(
@@ -115,6 +115,22 @@ struct KeyInspector: View {
         }
     }
 
+    /// A new app renames the key to the app's name, unless the user typed a title of their own
+    /// (anything other than empty, "New Key" or the old app's name).
+    private func pickApp(_ action: Action) {
+        if case .openApp(let newID, _) = action {
+            var oldID: String?
+            if case .openApp(let id, _)? = control.action { oldID = id }
+            let current = title.trimmingCharacters(in: .whitespaces)
+            let oldNames = [oldID, oldID.flatMap(AppField.name(for:))].compactMap { $0 }
+            if newID != oldID, current.isEmpty || current == "New Key" || oldNames.contains(current),
+               let name = AppField.name(for: newID) {
+                title = name
+            }
+        }
+        save(action: action)
+    }
+
     private func pick(_ new: ActionChoice) {
         choice = new
         // Saved at once when the choice needs nothing more; otherwise when its field is filled.
@@ -125,7 +141,7 @@ struct KeyInspector: View {
     @ViewBuilder private var fields: some View {
         switch choice {
         case .app:
-            AppField(action: control.action, displays: controller.displayChoices) { save(action: $0) }
+            AppField(action: control.action, displays: controller.displayChoices) { pickApp($0) }
         case .shortcut:
             ShortcutRecorder(shortcut: {
                 if case .keyboardShortcut(let s)? = control.action { return s }
@@ -391,8 +407,14 @@ private struct AppField: View {
 
     private var appName: String? {
         guard let id = bundleID else { return nil }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
-        return FileManager.default.displayName(atPath: url.path)
+        return Self.name(for: id) ?? id
+    }
+
+    /// The app's name as Finder shows it, if it is installed.
+    static func name(for bundleID: String) -> String? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
     private var runningApps: [(String, String)] {

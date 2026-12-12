@@ -39,6 +39,8 @@ final class RemoteController: ObservableObject {
     /// The last page shown that is not a menu: drawn under the app and audio menu sheet
     /// (`MenuSheet`, protocol.md 7.5).
     @Published private(set) var backdropPageID: String?
+    /// The last page change went to a later page in the configuration's order (slide direction).
+    @Published private(set) var pageForward = true
     /// Claude Code permission prompts from the Mac (protocol.md 7.7). Memory only: never
     /// written to disk, cache or log, no notification; emptied when the app leaves the
     /// foreground or the connection drops (the Mac shows open ones again on reconnect).
@@ -512,6 +514,11 @@ final class RemoteController: ObservableObject {
             awaitingFirstView = false
             if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
                page.hidden != true {
+                let order = v.layout.pages.map(\.pageID)
+                if let old = backdropPageID, old != page.pageID,
+                   let from = order.firstIndex(of: old), let to = order.firstIndex(of: page.pageID) {
+                    pageForward = to > from
+                }
                 backdropPageID = page.pageID
             }
             view = v
@@ -931,6 +938,18 @@ struct DeckGrid: View {
     @Environment(\.verticalSizeClass) private var heightClass
     /// The session row whose detail sheet is open (protocol.md 7.6 `TileRow.info`).
     @State private var sessionDetail: SessionDetailItem?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Next page: in from the trailing edge, the old one out the leading edge; back the other way.
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let forward = controller.pageForward
+        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading),
+                           removal: .move(edge: forward ? .leading : .trailing))
+    }
+
+    /// The page drawn now; follows the current page with a slide (see `body`).
+    @State private var shownPageID: String?
     /// "Done" was pressed on the menu sheet; cleared when the Mac shows another page.
     @State private var closingMenu = false
     /// "Back" was not answered (no connection, or 2 s passed): the menu is drawn as a grid.
@@ -948,15 +967,34 @@ struct DeckGrid: View {
                 ? controller.backdropPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } }
                 : nil
             let page = backdrop ?? current
-            Group {
-                if DeckStyle.isPhone && heightClass != .compact {
-                    if page.slots(in: .phonePortrait) != nil {
-                        phoneGrid(view, page)
+            // The page on screen follows `page` one update later, inside withAnimation: the old
+            // page first redraws with the new slide direction, then leaves (onChange below).
+            let shown = shownPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } } ?? page
+            ZStack {
+                Group {
+                    if AudioMixerView.isAudioPage(shown) {
+                        // Each app's volume, mute and output together, in every layout (7.5).
+                        audioMixer(view, shown)
+                    } else if DeckStyle.isPhone && heightClass != .compact {
+                        if shown.slots(in: .phonePortrait) != nil {
+                            phoneGrid(view, shown)
+                        } else {
+                            phoneColumn(view, shown)
+                        }
                     } else {
-                        phoneColumn(view, page)
+                        grid(view, shown)
                     }
-                } else {
-                    grid(view, page)
+                }
+                // A new page slides in from the side it lies on, like the Home Screen's pages;
+                // a crossfade with Reduce Motion (HIG: Motion).
+                .id(shown.pageID)
+                .transition(pageTransition)
+            }
+            .clipped()
+            .onChange(of: page.pageID, initial: true) { _, id in
+                guard shownPageID != nil else { return shownPageID = id }
+                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) {
+                    shownPageID = id
                 }
             }
                 .opacity(controller.connected ? 1 : 0.4)
@@ -1082,7 +1120,11 @@ struct DeckGrid: View {
             let cellH = max(1, min(fitH, cellW * 1.6))
             ZStack(alignment: .topLeading) {
                 // A control the reflow could not place (a broken layout) is left out, not overlapped.
-                ForEach(drawn.filter { placement.slot($0) != nil }, id: \.controlID) { control in
+                let dock = variant == .phonePortrait && custom != nil
+                    ? dockRow(page, view, drawn: drawn, placement: placement) : nil
+                let inDock = Set(dock?.ids ?? [])
+                ForEach(drawn.filter { placement.slot($0) != nil && !inDock.contains($0.controlID) },
+                        id: \.controlID) { control in
                     let slot = placement.slot(control) ?? GridSlot(col: 0, row: 0)
                     drawnControl(control, slot, view, page, stackOf)
                         .frame(width: span(slot.colSpan, cellW, spacing),
@@ -1090,16 +1132,63 @@ struct DeckGrid: View {
                         .offset(x: CGFloat(slot.col) * (cellW + spacing),
                                 y: CGFloat(slot.row) * (cellH + spacing))
                 }
+                // The Dock: every key of its row, evenly spaced across the width (see dockRow).
+                if let dock {
+                    let total = span(Int(cols), cellW, spacing)
+                    let n = CGFloat(dock.ids.count)
+                    let keyW = min(cellW, (total - spacing * (n - 1)) / n)
+                    HStack(spacing: 0) {
+                        ForEach(dock.ids, id: \.self) { id in
+                            if let control = page.controls.first(where: { $0.controlID == id }) {
+                                drawnControl(control, GridSlot(col: 0, row: dock.row), view, page, stackOf)
+                                    .frame(width: keyW, height: cellH)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .frame(width: total, height: cellH)
+                    .offset(y: CGFloat(dock.row) * (cellH + spacing))
+                }
             }
             .frame(width: span(Int(cols), cellW, spacing), height: span(Int(rows), cellH, spacing),
                    alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: placement.compact || forced != nil ? .top : .center)
-            // A new page fades in; ids keep keys of different pages apart.
-            .id(page.pageID)
-            .transition(.opacity)
         }
-        .animation(.easeInOut(duration: 0.15), value: page.pageID)
+    }
+
+    /// iPhone portrait, the first page only (Home): its Dock is the Mac grid's bottom row, which
+    /// has 5 columns, and the iPhone's has 4, so the page's layout puts 4 Dock keys in its own
+    /// bottom row and hides the rest. Those keys are drawn together, evenly spaced, like the
+    /// iPhone's Dock (protocol.md 7.1 "Dock row"). Only one-cell plain keys (no tiles, no stack
+    /// members); keys hidden by the page's state are not drawn. Display only (K1).
+    private func dockRow(_ page: PageLayout, _ view: RemoteViewState, drawn: [ControlLayout],
+                         placement: Placement) -> (row: Int, ids: [String])? {
+        guard view.layout.pages.first(where: { $0.hidden != true })?.pageID == page.pageID else { return nil }
+        let stacked = Set(page.controls.filter { $0.stack != nil }.map(\.controlID))
+        func oneKey(_ c: ControlLayout) -> Bool {
+            let s = view.states[c.controlID]
+            return c.kind == .key && c.colSpan == 1 && c.rowSpan == 1 && !stacked.contains(c.controlID)
+                && s?.hidden != true && s?.subtitle == nil && s?.media == nil && s?.clock == nil
+                && s?.calendar == nil && s?.weather == nil && s?.rows == nil && s?.rings == nil
+        }
+        let baseRow = view.layout.grid.rows - 1
+        let phoneRow = LayoutVariant.phonePortrait.grid.rows - 1
+        let hidden = page.controls.filter {
+            $0.row == baseRow && $0.slot(in: .phonePortrait) == .hidden && oneKey($0)
+        }
+        let shown = drawn.filter { $0.row == baseRow && oneKey($0) }
+        guard !hidden.isEmpty, !shown.isEmpty,
+              shown.allSatisfy({ c in
+                  placement.slot(c).map { $0.row == phoneRow && $0.colSpan == 1 } ?? false
+              }),
+              // Nothing else in that row.
+              !drawn.contains(where: { c in
+                  !shown.contains { $0.controlID == c.controlID }
+                      && placement.slot(c).map { $0.row + $0.rowSpan > phoneRow } ?? false
+              }) else { return nil }
+        let all = (shown + hidden).sorted { $0.col < $1.col }
+        return all.count <= 6 ? (phoneRow, all.map(\.controlID)) : nil
     }
 
     /// A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
@@ -1126,6 +1215,23 @@ struct DeckGrid: View {
                            controller: controller, key: key)
         } else {
             controlView(control, slot, view, inColumn: inColumn)
+        }
+    }
+
+    /// The Audio page as a card per app (`AudioMixerView`); on an iPhone in portrait under the
+    /// same large header as the other pages.
+    @ViewBuilder
+    private func audioMixer(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+        if DeckStyle.isPhone && heightClass != .compact {
+            VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
+                if controller.connected {
+                    PhoneHeader(controller: controller, onSettings: onSettings, onOverview: onOverview)
+                }
+                AudioMixerView(controller: controller, view: view, page: page)
+            }
+            .padding(.horizontal, PhoneMetrics.margin)
+        } else {
+            AudioMixerView(controller: controller, view: view, page: page)
         }
     }
 
@@ -1159,7 +1265,8 @@ struct DeckGrid: View {
             return PhoneLayout.Item(controlID: c.controlID, kind: c.kind,
                                     slot: GridSlot(col: c.col, row: c.row, colSpan: c.colSpan, rowSpan: c.rowSpan),
                                     isIcon: stackOf[c.controlID] == nil && !card && s?.subtitle == nil,
-                                    prefersFull: stackOf[c.controlID] != nil || card || s?.rows != nil)
+                                    prefersFull: stackOf[c.controlID] != nil || card || s?.rows != nil
+                                        || s?.rings != nil)
         }, horizontalFaders: true)
         // A page of keys only (Apps, Deck) gets three large icons per row instead of four.
         let iconsOnly = blocks.allSatisfy { if case .icons = $0 { return true } else { return false } }
@@ -1178,10 +1285,8 @@ struct DeckGrid: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        // A new page starts at the top and fades in.
+        // A new page starts at the top (DeckGrid slides it in).
         .id(page.pageID)
-        .transition(.opacity)
-        .animation(.easeInOut(duration: 0.15), value: page.pageID)
     }
 
     @ViewBuilder
@@ -1274,7 +1379,7 @@ struct DeckGrid: View {
                 // A dashboard tile (protocol.md 7.6).
                 TileView(title: state?.title ?? "", subtitle: subtitle, value: state?.value,
                          series: state?.series, mark: state?.mark, note: state?.note, rows: state?.rows,
-                         tint: state?.tint, bars: state?.bars,
+                         tint: state?.tint, bars: state?.bars, rings: state?.rings,
                          icons: state?.bars == nil ? [:] : controller.icons,
                          badge: state?.badge, enabled: enabled,
                          connected: controller.connected, tap: inColumn || control.tap == true,
@@ -1549,4 +1654,31 @@ struct RemoteAddressView: View {
 
 private func span(_ n: Int, _ cell: CGFloat, _ spacing: CGFloat) -> CGFloat {
     cell * CGFloat(n) + spacing * CGFloat(n - 1)
+}
+
+/// The Audio page with no apps: like ContentUnavailableView, centred in the free cells.
+struct AudioEmptyView: View {
+    let mixrOff: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: mixrOff ? "speaker.slash" : "speaker.wave.2")
+                .font(.system(size: 40, weight: .regular))
+                .foregroundStyle(DeckStyle.secondaryText)
+                .accessibilityHidden(true)
+            Text(mixrOff ? "Mixr Is Off" : "No Apps Playing")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(DeckStyle.text)
+            Text(mixrOff ? "Open Mixr on the Mac to set each app's volume and output."
+                         : "Apps that play sound on the Mac appear here.")
+                .font(.subheadline)
+                .foregroundStyle(DeckStyle.secondaryText)
+                .multilineTextAlignment(.center)
+        }
+        .lineLimit(3)
+        .minimumScaleFactor(0.8)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
 }

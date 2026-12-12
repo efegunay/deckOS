@@ -126,6 +126,40 @@ extension PlaybackApp {
     }
 }
 
+// MARK: - Quit guard (security.md 5.6)
+
+/// Music or Spotify that DeckHost was told to quit. No Now Playing script goes to it until it is
+/// gone: an Apple event that reaches an app while it quits relaunches it in the background (the
+/// script's `is running` check passes, the app exits between two events, the next one opens it).
+/// Times are seconds on one monotonic clock.
+public struct PlaybackQuitGuard: Equatable, Sendable {
+    /// Scripts stay off this long after the quit request if the app never ends (it refused).
+    public static let quitTimeout: Double = 10
+    /// And this long after the app ended, while the running-app list may still name it.
+    public static let afterTerminate: Double = 2
+
+    private var blockedUntil: [PlaybackApp: Double] = [:]
+
+    public init() {}
+
+    public mutating func quitRequested(_ app: PlaybackApp, now: Double) {
+        blockedUntil[app] = now + Self.quitTimeout
+    }
+
+    /// The app ended. Only shortens a block that a quit request started.
+    public mutating func terminated(_ app: PlaybackApp, now: Double) {
+        guard let until = blockedUntil[app], until > now else { return }
+        blockedUntil[app] = now + Self.afterTerminate
+    }
+
+    public mutating func allowsScripts(_ app: PlaybackApp, now: Double) -> Bool {
+        guard let until = blockedUntil[app] else { return true }
+        if until > now { return false }
+        blockedUntil[app] = nil
+        return true
+    }
+}
+
 // MARK: - One reading
 
 public enum PlayerStatus: String, Equatable, Sendable {

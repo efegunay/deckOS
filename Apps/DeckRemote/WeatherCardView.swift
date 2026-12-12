@@ -16,19 +16,33 @@ struct WeatherCardView: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 background
+                // The cells allow a size (2 rows: hourly strip, 3: the week); the real height
+                // then decides: the largest that fits, never past the cell (seen on an iPhone,
+                // where a 4 x 3 stack slot was too short for the week).
+                let roomy = colSpan >= 2 && geo.size.width >= 260
                 Group {
-                    if colSpan >= 2 && rowSpan >= 3 {
-                        large
-                    } else if colSpan >= 2 && rowSpan == 2 {
-                        medium
+                    if roomy && rowSpan >= 3 {
+                        ViewThatFits(in: .vertical) {
+                            large
+                            medium
+                            headerOnly
+                            compact
+                        }
+                    } else if roomy && rowSpan == 2 {
+                        ViewThatFits(in: .vertical) {
+                            medium
+                            headerOnly
+                            compact
+                        }
                     } else {
                         compact
                     }
                 }
-                .padding(colSpan >= 2 && rowSpan >= 2 ? 20 : 14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(roomy && rowSpan >= 2 && geo.size.height >= 240 ? 20 : 14)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         }
         .environment(\.colorScheme, .dark)
@@ -96,6 +110,15 @@ struct WeatherCardView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    /// Between medium and one line (an iPhone landscape 2 x 2 stack): city, temperature,
+    /// condition, high and low, without the hourly strip.
+    private var headerOnly: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Spacer(minLength: 0)
         }
     }
 

@@ -16,27 +16,65 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $controller.settingsTab) {
             GeneralSettings(controller: controller)
-                .frame(width: 560).frame(minHeight: 480)
+                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             DevicesSettings(controller: controller)
-                .frame(width: 560).frame(minHeight: 480)
+                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
                 .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
                 .tag(SettingsTab.devices)
             PageEditorView(controller: controller)
-                .frame(minWidth: 1040, minHeight: 640)
+                .frame(minWidth: PageEditorView.minWidth, maxWidth: .infinity,
+                       minHeight: PageEditorView.minHeight, maxHeight: .infinity)
                 .tabItem { Label("Pages", systemImage: "square.grid.2x2") }
                 .tag(SettingsTab.pages)
             ClaudeSettingsTab(controller: controller)
-                .frame(width: 560).frame(minHeight: 480)
+                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
                 .tabItem { Label("Claude", systemImage: "text.bubble") }
                 .tag(SettingsTab.claude)
             IntegrationsSettings(controller: controller)
-                .frame(width: 560).frame(minHeight: 480)
+                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
                 .tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
                 .tag(SettingsTab.integrations)
         }
         .onAppear { controller.refreshForSettings() }
+        .background(ResizableWindow())
+    }
+}
+
+/// Lets the user resize the window it sits in from its edges and corners. SwiftUI's Settings
+/// window is fixed size by default; the scene's `.windowResizability(.contentMinSize)` keeps the
+/// smallest size each tab needs.
+struct ResizableWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            guard let window else { return }
+            Self.allowResize(window)
+            // Switching tabs resizes the window and may reset its style; put it back each time.
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: window, queue: .main) { note in
+                if let window = note.object as? NSWindow { Self.allowResize(window) }
+            }
+        }
+
+        /// Resizable, with no upper limit; the tab's content still sets the smallest size.
+        static func allowResize(_ window: NSWindow) {
+            if !window.styleMask.contains(.resizable) { window.styleMask.insert(.resizable) }
+            let big = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            if window.contentMaxSize != big { window.contentMaxSize = big }
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
     }
 }
 

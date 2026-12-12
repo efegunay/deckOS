@@ -321,6 +321,12 @@ by this document and are not sent.
   "Compact remotes"). A remote ignores layout names it does not know; an older remote ignores the
   field. In major version 1 every value keeps one of the two shapes above, for every layout name,
   so a remote can always decode it.
+- **Dock row** (iPhone portrait, since 2026-12-12), the one exception to "does not draw a hidden
+  control": on the first page (Home), one-cell plain keys of the base grid's bottom row (the Dock)
+  that `phonePortrait` places in its own bottom row are drawn together with the keys of that base row
+  it hides, evenly spaced in base column order (at most 6), like the iPhone's Dock: 5 Dock keys on
+  4 columns. Not for tiles, stack members, keys hidden by their state, or when anything else is in
+  that row. Display only.
 - Only where a control is drawn changes: inputs carry the same `controlID`s, and a hidden control
   is still a control of the page for the host (security.md K1). A change to a layout is a layout
   change (`layoutRevision`).
@@ -437,6 +443,10 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
   remotes do, since 2026-12-11): the same controls as rows, the same `down`/`up`; "Done" and
   dismissing the sheet press the menu's `deckos.appMenu.back` / `deckos.audioMenu.back` key. Display
   only: the host sees the same inputs as from the grid (K1).
+- A remote may draw the Audio page as a card per app slot instead of the grid (the iPhone and iPad
+  remotes do, since 2026-12-12): `deckos.audio.N.volume` with that slot's `.mute` and `.menu` keys
+  in one card, then `deckos.audio.master` and `deckos.audio.more`; hidden slots are left out. A tap
+  on a card's button sends that key's `down` and `up`. Display only, the same inputs as the grid (K1).
 - A fader drag is bound to the app in the slot at the moment of `begin`; if the slot switches to another
   app during the drag, the following `change`/`end` are ignored (6.4).
 
@@ -539,6 +549,12 @@ with `state.patch`.
   characters, `value` 0-1 (the share of the Mac's total processor capacity, all cores = 1; not scaled
   to the largest), `text` (`7.1%`, the same share), `iconHash` the app's icon (7.4 icon flow).
   An old remote draws `subtitle`.
+- New optional field `ControlState.rings` (only `claude.rings`): nested activity rings like the
+  Fitness app's, outermost first, at most 3, each `{label, value, mark?, text, detail?, ahead?}`:
+  `label` at most 16 characters (`5-hour`), `value` 0-1, `mark` the pace notch (as `mark` above),
+  `text` at most 12 (`34%`), `detail` at most 40 (`Resets 13:10`), `ahead: true` when usage is
+  ahead of pace or full (the remote draws `text` red). The remote clamps what it decodes. Display
+  only. An old remote draws `value`/`mark` (the outer ring) and `subtitle`.
 - New optional field `ControlState.active` (bool, Phase C): the thing the key is bound to is currently
   on (the current scene in OBS, recording/streaming in progress; a HomeKit light on; a MIDI/OSC `toggle` key on).
   The remote draws the key highlighted (filled, colored); normal if `false` or absent. The host sends the badge separately
@@ -581,6 +597,7 @@ press), the remote turns when the 15 s are up, if `raise` is still
 |---|---|---|---|
 | `claude.fiveHour` | Claude 5-hour | `42%` / `Resets 21:20` (`Mon 09:00` if more than a day away) | share used; `mark` + `note` below |
 | `claude.sevenDay` | Claude weekly | same format | share used |
+| `claude.rings` | Claude | `5-hour 34% · Weekly 61% · Context 20%`; before the first limits `Waiting for data` | 5-hour share used, its `mark`; `rings`: 5-hour, weekly, the active session's context (`—` / `No active session` without one) |
 | `claude.offMac` | Claude cloud | `~$4.10 · ~1.2M tokens` / `Today 9% · window 3%`; before calibration the second line is `Waiting for calibration`, before the first report `Waiting for data` | none; estimate of non-Mac usage (security.md 5.17) |
 | `codex.fiveHour` | Codex 5-hour | format of `claude.fiveHour`; Codex's short window (shorter than 1 day) | share used; `mark` + `note`, window length as reported by Codex |
 | `codex.sevenDay` | Codex weekly | same format; long window (1 day or longer) | share used; `mark` + `note` |
@@ -936,3 +953,6 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Layout variants (7.1): optional `ControlLayout.variants`, the page's own iPad portrait, iPhone portrait and iPhone landscape layouts. No new messages. |
 | 2026-12-11 | 1 | Apps and Audio pages have no "‹ Back" key (7.5): Apps has 14 app slots, the Audio system output fader spans rows 0 to the second-last row. Menus keep "‹ Back". No new messages or fields; a remote without page dots or swipe (before `page.request`) leaves these pages only with a config page key elsewhere, so update the iPad app. |
 | 2026-12-11 | 1 | Apps and Audio slots compact (7.5): when an app leaves, the later apps move up in order and empty slots stay at the end (before: the slot stayed empty). Host only; no new messages or fields. |
+| 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
+| 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
