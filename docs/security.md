@@ -285,7 +285,7 @@ By action type:
 | OBS (scene, record, stream, virtual camera, input mute) | Only "pressed" | Section 5.12; scene/input name is on the Mac, `127.0.0.1` only |
 | MIDI note/CC, OSC message | Press or a 0...1 number | Section 5.13; the number is converted to 0-127 or to `f`, it does not enter text; the OSC target is a local address only |
 | HomeKit (on/off, brightness, scene) | Press or a 0...1 number | Section 5.14; through DeckHome, except locks/garage/security |
-| Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session, `settings.claudeReplies`, marked device, off over VPN, off on import |
+| Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session, `settings.claudeReplies`, marked device, off over VPN, off on import; the sent text also appears in the chat view of devices that may see it (5.16) |
 
 ### 5.1 Dynamic pages (Phase 6)
 
@@ -1111,8 +1111,9 @@ it as the user's message and may use tools (its own permission rules still ask, 
 - **Answer:** every accepted `claude.compose` gets `claude.composeResult` (sent, or a reason). Success
   still only means "the helper wrote it". The remote keeps one open at a time, never queues or resends
   (K7), and keeps the draft only in memory.
-- **Chips:** they are the controlIDs of fixed reply keys; a chip presses that key, so fixed reply
-  text still stays on the Mac. The channel still has no tools; what Claude says reaches the device
+- **Chips:** they are the controlIDs of fixed reply keys; a chip presses that key, so the device
+  never sends fixed reply text. Once sent, that text appears in the chat view below like any prompt,
+  only for devices that may see the chat. The channel still has no tools; what Claude says reaches the device
   only through the chat view below.
 - **Log:** only "claude.compose sent/failed" and the `controlID`; the text and device name are not
   written to the log. The text is not kept on the Mac after it is written to the helper.
@@ -1139,7 +1140,9 @@ device, so:
   characters and 60 lines. The remote shows it as plain text (no Markdown, links or actions).
 - **Kept:** in memory only, the last 20 entries per Claude Code process, deleted when its helper goes.
   Not written to disk or the log. A device's own message is shown at once with its source (`iPad`,
-  `iPhone`); the hook's prompt for the same text within 10 minutes is not shown twice.
+  `iPhone`); the hook's prompt with exactly the same text (or that text inside the channel's
+  `<channel ...>` wrapper) within 2 minutes is not shown twice. A new session id for the same
+  process (`/clear`, `/resume`) starts an empty chat.
 - **Who sees it:** only connections that may type to Claude (both marks, not over VPN) and declared
   `claudeChat.v1`, and only the current target's chat. When a connection may no longer see it, the
   host sends an empty chat. The remote keeps it in memory only and drops it when the connection goes.
@@ -1148,7 +1151,9 @@ device, so:
 
 **Known limits.** A session not started with the flag is not a candidate. The chat shows only the
 prompt and the last answer of each turn, not tool steps; a turn stopped with Esc has no `Stop` and so
-no answer. If channels leave
+no answer, and "Working..." stays until the next prompt or answer. Any process Claude Code starts
+(a tool, a hook) passes the parent check and could add a fake entry; it is display only and cannot
+send anything. If channels leave
 preview, or if being added to the channel allow list requires plugin packaging, the setup changes.
 
 **Done condition (code PR).** To verify on the Mac: Claude Code starts the stdio MCP server directly

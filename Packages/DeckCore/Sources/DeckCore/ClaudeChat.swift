@@ -19,8 +19,9 @@ public enum ClaudeChat {
     public static let maxScalars = 2000
     /// Line breaks per entry; more are cut.
     public static let maxLines = 60
-    /// A prompt matching text a device sent this recently is that device's message, not a new one.
-    public static let deviceEchoSeconds: Double = 600
+    /// A hook prompt equal to text a device sent this recently (alone or in the channel's
+    /// `<channel …>…</channel>` wrapper) is that device's message, not a new one.
+    public static let deviceEchoSeconds: Double = 120
     /// Parent processes walked from the hook's sender to the Claude Code process.
     public static let maxAncestors = 8
 
@@ -135,11 +136,14 @@ public struct ClaudeChatLog: Equatable, Sendable {
     private struct Chat: Equatable, Sendable {
         var entries: [ClaudeChatEntry] = []
         var running = false
+        /// The Claude Code session id of the last hook event; a new one (`/clear`, `/resume`)
+        /// starts an empty chat.
+        var sessionID: String?
         /// Text a device sent, with the time, until the hook's prompt for it arrives.
         var pendingDevice: [(text: String, time: Double)] = []
 
         static func == (a: Chat, b: Chat) -> Bool {
-            a.entries == b.entries && a.running == b.running
+            a.entries == b.entries && a.running == b.running && a.sessionID == b.sessionID
                 && a.pendingDevice.map(\.text) == b.pendingDevice.map(\.text)
                 && a.pendingDevice.map(\.time) == b.pendingDevice.map(\.time)
         }
@@ -170,12 +174,17 @@ public struct ClaudeChatLog: Equatable, Sendable {
     public mutating func apply(_ event: ClaudeChatHookEvent, claudePID: Int32, now: Double) -> Bool {
         var chat = chats[claudePID] ?? Chat()
         let before = chat
+        if let old = chat.sessionID, old != event.sessionID {
+            chat.entries = []
+            chat.running = false
+        }
+        chat.sessionID = event.sessionID
         switch event.kind {
         case .prompt:
             chat.running = true
             chat.pendingDevice = chat.pendingDevice.filter { now - $0.time < ClaudeChat.deviceEchoSeconds }
-            // A channel message may arrive wrapped (`<channel source="deckos">…</channel>`).
-            if let i = chat.pendingDevice.firstIndex(where: { event.text.contains($0.text) }) {
+            let inner = Self.unwrapChannel(event.text)
+            if let i = chat.pendingDevice.firstIndex(where: { $0.text == event.text || $0.text == inner }) {
                 chat.pendingDevice.remove(at: i)
             } else {
                 chat.append(ClaudeChatEntry(kind: "prompt", text: event.text, source: "Mac"))
@@ -186,6 +195,16 @@ public struct ClaudeChatLog: Equatable, Sendable {
         }
         chats[claudePID] = chat
         return chat != before
+    }
+
+    /// The text inside one `<channel …>…</channel>` wrapper, trimmed; nil if it is not one.
+    static func unwrapChannel(_ text: String) -> String? {
+        guard text.hasPrefix("<channel"), text.hasSuffix("</channel>"),
+              let open = text.firstIndex(of: ">") else { return nil }
+        let start = text.index(after: open)
+        let end = text.index(text.endIndex, offsetBy: -"</channel>".count)
+        guard start <= end else { return nil }
+        return text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public mutating func remove(claudePID: Int32) {

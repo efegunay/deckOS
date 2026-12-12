@@ -74,10 +74,26 @@ final class ClaudeChatTests: XCTestCase {
         XCTAssertTrue(log.body(claudePID: 20, target: "").entries.isEmpty)
         log.remove(claudePID: 10)
         XCTAssertTrue(log.body(claudePID: 10, target: "").entries.isEmpty)
-        // A device echo older than 10 minutes is a new prompt.
+        // A device echo older than 2 minutes is a new prompt.
         log.addDevicePrompt(claudePID: 30, text: "hi", source: "iPhone", now: 0)
         log.apply(ClaudeChatHookEvent(sessionID: "t", kind: .prompt, text: "hi"), claudePID: 30, now: 700)
         XCTAssertEqual(log.body(claudePID: 30, target: "").entries.map(\.source), ["iPhone", "Mac"])
+    }
+
+    func testEchoNeedsExactTextAndNewSessionClears() {
+        var log = ClaudeChatLog()
+        log.addDevicePrompt(claudePID: 40, text: "ok", source: "iPad", now: 0)
+        // A longer prompt that only contains the device text is a new prompt.
+        log.apply(ClaudeChatHookEvent(sessionID: "s", kind: .prompt, text: "ok, and also this"),
+                  claudePID: 40, now: 1)
+        XCTAssertEqual(log.body(claudePID: 40, target: "").entries.map(\.source), ["iPad", "Mac"])
+        XCTAssertNil(ClaudeChatLog.unwrapChannel("x <channel>ok</channel>"))
+        XCTAssertEqual(ClaudeChatLog.unwrapChannel("<channel source=\"deckos\">\nok\n</channel>"), "ok")
+        // A new session id for the same process (/clear) starts an empty chat.
+        log.apply(ClaudeChatHookEvent(sessionID: "s2", kind: .reply, text: "Hi"), claudePID: 40, now: 2)
+        let body = log.body(claudePID: 40, target: "")
+        XCTAssertEqual(body.entries, [ClaudeChatEntry(kind: "reply", text: "Hi")])
+        XCTAssertFalse(body.running)
     }
 
     func testOwnerWalksAncestors() {
