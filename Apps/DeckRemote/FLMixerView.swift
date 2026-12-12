@@ -68,7 +68,8 @@ struct FLMixerView: View {
     private func state(_ slot: DynamicSlot) -> ControlState? { view.states[slot.controlID] }
 
     private var strips: [Int] {
-        let all = !halves ? 0..<slots.perGroup : secondHalf ? 4..<8 : 0..<4
+        // The second half only while there is one (the app may have lost tracks 5-8).
+        let all = !halves ? 0..<slots.perGroup : secondHalf && ranges.contains(where: \.second) ? 4..<8 : 0..<4
         return all.filter { state(slots.volume($0))?.hidden != true }
     }
 
@@ -211,13 +212,19 @@ struct FLMixerView: View {
     }
 
     private var ranges: [Range] {
-        (0..<slots.groups).flatMap { g -> [Range] in
+        let groups = (0..<slots.groups).flatMap { g -> [Range] in
             guard let s = state(slots.group(g)), s.hidden != true else { return [] }
             let first = g * slots.perGroup + 1
             guard halves else { return [Range(group: g, second: false, title: s.title ?? "")] }
             return [Range(group: g, second: false, title: "\(first)-\(first + 3)"),
                     Range(group: g, second: true, title: "\(first + 4)-\(first + 7)")]
         }
+        // One group of five to eight tracks: the host shows no group keys, but an iPhone in portrait still needs
+        // the two halves to reach tracks 5-8.
+        guard groups.isEmpty, halves, (4..<8).contains(where: { state(slots.volume($0))?.hidden != true }) else {
+            return groups
+        }
+        return [Range(group: 0, second: false, title: "1-4"), Range(group: 0, second: true, title: "5-8")]
     }
 
     @ViewBuilder private func header(_ width: CGFloat) -> some View {
