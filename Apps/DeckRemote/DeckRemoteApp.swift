@@ -32,7 +32,18 @@ final class RemoteController: ObservableObject {
     @Published var record: PairingRecord? = RemoteKeychain.loadPairing()
     @Published var status = ""
     @Published var pairingCode: String?
-    @Published var view: RemoteViewState?
+    @Published var view: RemoteViewState? {
+        didSet {
+            // The AI tab opens on the AI page seen last (protocol.md 7.3 "Tabs"); kept on the device.
+            if let id = view?.layout.currentPageID, PageTabs.aiPageIDs.contains(id), id != lastAIPage {
+                lastAIPage = id
+                UserDefaults.standard.set(id, forKey: Self.aiPageKey)
+            }
+        }
+    }
+    /// Claude or Codex: the page of the AI tab seen last on this device.
+    private(set) var lastAIPage = UserDefaults.standard.string(forKey: RemoteController.aiPageKey)
+    private static let aiPageKey = "deckLastAIPage"
     @Published var connected = false
     @Published var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
@@ -298,7 +309,25 @@ final class RemoteController: ObservableObject {
     func requestPage(_ body: PageRequestBody) {
         guard prompts.current == nil else { return }
         lastTouchAt = Self.uptime
+        // A swipe moves by tab (protocol.md 7.3 "Tabs"): when the Claude and Codex pages share the
+        // AI tab, ask for the neighbouring tab's page by ID instead of the host's next/previous.
+        if let direction = body.direction, let layout = view?.layout {
+            let tabs = PageTabs.tabs(for: layout.pages)
+            if !PageTabs.isOnePagePerTab(tabs) {
+                // At the ends, or on a menu page, there is no neighbour: nothing to ask for.
+                if let target = PageTabs.neighbour(of: layout.currentPageID, direction: direction,
+                                                   in: tabs, remembered: lastAIPage) {
+                    connection?.requestPage(PageRequestBody(pageID: target))
+                }
+                return
+            }
+        }
         connection?.requestPage(body)
+    }
+
+    /// A tab or page dot: the tab's page, the AI tab's remembered one (protocol.md 7.3 "Tabs").
+    func requestTab(_ tab: PageTab) {
+        requestPage(PageRequestBody(pageID: PageTabs.page(for: tab, remembered: lastAIPage)))
     }
 
     // MARK: Fader and rotary (protocol.md 6.2, 6.3)
@@ -761,7 +790,7 @@ struct ContentView: View {
                     // iPhone: Home Screen page dots under the deck; the iPad has its tab bar.
                     if DeckStyle.isPhone, let layout = controller.view?.layout {
                         PageDots(layout: layout,
-                                 onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) },
+                                 onSelect: { controller.requestTab($0) },
                                  onOverview: openOverview)
                     }
                 }
@@ -773,8 +802,7 @@ struct ContentView: View {
                 // the swipe above, so scrolling a long tab bar never turns the page.
                 .safeAreaInset(edge: .top, spacing: 12) {
                     if !DeckStyle.isPhone, let layout = controller.view?.layout {
-                        PageTabBar(layout: layout,
-                                   onSelect: { controller.requestPage(PageRequestBody(pageID: $0)) })
+                        PageTabBar(layout: layout, onSelect: { controller.requestTab($0) })
                             .padding(.horizontal, 32)
                     }
                 }
@@ -927,13 +955,21 @@ struct DeckTopBar: View {
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
+        // On the AI tab with both pages the switch stands in for the title (protocol.md 7.3 "Tabs").
+        let aiSwitch = layout.flatMap { l -> AISwitch? in
+            let tabs = PageTabs.tabs(for: l.pages)
+            guard let i = PageTabs.index(of: l.currentPageID, in: tabs), tabs[i].isAIGroup else { return nil }
+            return AISwitch(layout: l) { controller.requestPage(PageRequestBody(pageID: $0)) }
+        }
         let status = StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                                 connected: controller.connected, pinned: controller.pagePinned)
         Group {
             if large {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if !title.isEmpty {
+                        if let aiSwitch {
+                            aiSwitch.frame(width: 300).padding(.bottom, 4)
+                        } else if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))
                                 .fontDesign(design)
@@ -949,7 +985,9 @@ struct DeckTopBar: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    if !title.isEmpty {
+                    if let aiSwitch {
+                        aiSwitch.frame(width: 220)
+                    } else if !title.isEmpty {
                         Text(title)
                             .font(.title3.weight(.bold))
                             .fontDesign(design)
@@ -1013,14 +1051,15 @@ struct DeckMenuButton: View {
 /// for the width scroll sideways.
 struct PageTabBar: View {
     let layout: DeckCore.Layout
-    let onSelect: (String) -> Void
+    let onSelect: (PageTab) -> Void
 
     var body: some View {
-        let visible = layout.pages.filter { $0.hidden != true }
-        if visible.count > 1 {
+        // One tab per page, Claude and Codex together as "AI" (protocol.md 7.3 "Tabs").
+        let tabs = PageTabs.tabs(for: layout.pages)
+        if tabs.count > 1 {
             ViewThatFits(in: .horizontal) {
-                tabs(visible)
-                ScrollView(.horizontal) { tabs(visible) }
+                row(tabs)
+                ScrollView(.horizontal) { row(tabs) }
                     .scrollIndicators(.hidden)
             }
             .frame(maxWidth: .infinity)
@@ -1029,12 +1068,12 @@ struct PageTabBar: View {
         }
     }
 
-    private func tabs(_ pages: [PageLayout]) -> some View {
+    private func row(_ tabs: [PageTab]) -> some View {
         HStack(spacing: 2) {
-            ForEach(pages, id: \.pageID) { p in
-                let selected = p.pageID == layout.currentPageID
-                Button { onSelect(p.pageID) } label: {
-                    Text(p.title.isEmpty ? "Page" : p.title)
+            ForEach(tabs, id: \.id) { tab in
+                let selected = tab.pageIDs.contains(layout.currentPageID)
+                Button { onSelect(tab) } label: {
+                    Text(tab.title.isEmpty ? "Page" : tab.title)
                         .font(.subheadline.weight(selected ? .semibold : .medium))
                         .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
                         .lineLimit(1)
@@ -1051,6 +1090,49 @@ struct PageTabBar: View {
         }
         .padding(.horizontal, 4)
         .background(.regularMaterial, in: Capsule())
+    }
+}
+
+/// The "Claude | Codex" switch at the top of the AI tab when both pages are there (protocol.md 7.3
+/// "Tabs"), like a segmented control (HIG: Segmented controls). Each side in its page's type: serif
+/// for Claude, monospaced for Codex (7.6 "Page themes"). A tap asks the Mac for that page.
+struct AISwitch: View {
+    let layout: DeckCore.Layout
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        let tabs = PageTabs.tabs(for: layout.pages)
+        if let i = PageTabs.index(of: layout.currentPageID, in: tabs), tabs[i].isAIGroup {
+            let pages = tabs[i].pageIDs.compactMap { id in layout.pages.first { $0.pageID == id } }
+            HStack(spacing: 2) {
+                ForEach(pages, id: \.pageID) { page in
+                    let selected = page.pageID == layout.currentPageID
+                    Button { onSelect(page.pageID) } label: {
+                        Text(page.title.isEmpty ? "Page" : page.title)
+                            .font(.subheadline.weight(.semibold))
+                            .fontDesign(PageTheme(pageID: page.pageID)?.fontDesign ?? .default)
+                            .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(selected ? Color(uiColor: .systemGray3) : .clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(uiColor: .tertiarySystemFill)))
+            // HIG: a 44 pt target around the 36 pt control.
+            .frame(minHeight: 44)
+            .frame(maxWidth: 320)
+            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("AI")
+        }
     }
 }
 
@@ -1660,21 +1742,33 @@ struct PhoneHeader: View {
         let layout = controller.view?.layout
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
-        let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
-        HStack(alignment: .top, spacing: 4) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.isEmpty ? " " : title)
-                    .font(.largeTitle.weight(.bold))
-                    .fontDesign(design)
-                    .foregroundStyle(DeckStyle.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
-                           connected: controller.connected, pinned: controller.pagePinned)
+        // The AI tab with both pages: "AI" over the "Claude | Codex" switch (protocol.md 7.3 "Tabs").
+        let group = layout.map { l -> Bool in
+            let tabs = PageTabs.tabs(for: l.pages)
+            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0].isAIGroup } ?? false
+        } ?? false
+        let design: Font.Design = group ? .default
+            : layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group ? "AI" : title.isEmpty ? " " : title)
+                        .font(.largeTitle.weight(.bold))
+                        .fontDesign(design)
+                        .foregroundStyle(DeckStyle.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                    StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
+                               connected: controller.connected, pinned: controller.pagePinned)
+                }
+                Spacer(minLength: 8)
+                DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
             }
-            Spacer(minLength: 8)
-            DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
+            if group, let layout {
+                AISwitch(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(.top, 4)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -1729,23 +1823,24 @@ struct Placement {
 /// page (`page.request`, protocol.md 7.3); the Mac decides and answers with `page.show`.
 struct PageDots: View {
     let layout: DeckCore.Layout
-    let onSelect: (String) -> Void
+    let onSelect: (PageTab) -> Void
     /// Long press: every page at once (`PageOverview`), like the Home Screen's page dots.
     var onOverview: (() -> Void)? = nil
 
     var body: some View {
-        // Menu pages are hidden: no dot (protocol.md 7.5).
-        let visible = layout.pages.filter { $0.hidden != true }
-        let index = visible.firstIndex { $0.pageID == layout.currentPageID }
+        // One dot per tab: menu pages have none (protocol.md 7.5), Claude and Codex share the AI
+        // tab's (7.3 "Tabs").
+        let tabs = PageTabs.tabs(for: layout.pages)
+        let index = PageTabs.index(of: layout.currentPageID, in: tabs)
         HStack(spacing: 0) {
-            ForEach(visible, id: \.pageID) { p in
+            ForEach(Array(tabs.enumerated()), id: \.element.id) { i, tab in
                 Circle()
-                    .fill(p.pageID == layout.currentPageID ? DeckStyle.text : DeckStyle.text.opacity(0.25))
+                    .fill(i == index ? DeckStyle.text : DeckStyle.text.opacity(0.25))
                     .frame(width: 8, height: 8)
                     // A bigger tap target than the dot itself.
                     .frame(width: 18, height: 28)
                     .contentShape(Rectangle())
-                    .onTapGesture { onSelect(p.pageID) }
+                    .onTapGesture { onSelect(tab) }
             }
         }
         .frame(height: 28)
@@ -1753,14 +1848,14 @@ struct PageDots: View {
         .contentShape(Rectangle())
         // Above the dots' own taps, so a held dot opens the overview instead of its page.
         .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
-        .opacity(visible.count > 1 ? 1 : 0)
+        .opacity(tabs.count > 1 ? 1 : 0)
         .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(index.map { "Page \($0 + 1) of \(visible.count)" } ?? "")
+        .accessibilityLabel(index.map { "Page \($0 + 1) of \(tabs.count)" } ?? "")
         .accessibilityAdjustableAction { direction in
             guard let index else { return }
             let next = direction == .increment ? index + 1 : index - 1
-            if visible.indices.contains(next) { onSelect(visible[next].pageID) }
+            if tabs.indices.contains(next) { onSelect(tabs[next]) }
         }
         .accessibilityAction(named: "All Pages") { onOverview?() }
     }
