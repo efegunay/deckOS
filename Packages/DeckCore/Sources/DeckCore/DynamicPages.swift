@@ -14,8 +14,10 @@ public struct DynamicView: Equatable, Sendable {
     public var audioGroup = 0
     public var flStudioGroup = 0
     public var abletonGroup = 0
-    /// The connection shows the FL Studio or Ableton Live Mixer: only then are its levels sent.
+    /// The connection shows the FL Studio Mixer: only then are its levels sent.
     var showsLevels = false
+    /// The same for the Ableton Live Mixer.
+    var showsAbletonLevels = false
 
     public init() {}
 }

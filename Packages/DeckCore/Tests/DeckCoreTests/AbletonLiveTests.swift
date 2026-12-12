@@ -101,6 +101,8 @@ final class AbletonLiveTests: XCTestCase {
         XCTAssertEqual(s("group.2")?.hidden, true)
         XCTAssertNil(s("1.volume")?.levels, "only while the page is shown")
         view.showsLevels = true
+        XCTAssertNil(s("1.volume")?.levels, "not while FL Studio's page is shown")
+        view.showsAbletonLevels = true
         XCTAssertEqual(s("1.volume")?.levels, [1, 1])
         // Once Live has answered, a track that cannot be armed (a group, a return) has no arm key.
         XCTAssertEqual(s("1.arm")?.hidden, true)
@@ -147,7 +149,7 @@ final class AbletonLiveTests: XCTestCase {
     func testTransportState() throws {
         let core = try core()
         var view = DynamicView()
-        view.showsLevels = true
+        view.showsAbletonLevels = true
         // Playing, loop and metronome; 124.5 BPM; track 2 selected; position 25.3.1.
         let tempo = 124_500
         let data: [UInt8] = [3, 0b11001, UInt8(tempo >> 14), UInt8(tempo >> 7 & 0x7F), UInt8(tempo & 0x7F), 2]
@@ -313,7 +315,7 @@ final class AbletonLiveTests: XCTestCase {
         XCTAssertTrue(sent.joined().allSatisfy { $0.first == 0xF0 && $0.last == 0xF7 && $0.dropFirst().dropLast().allSatisfy { $0 < 0x80 } })
         let core = try core()
         var view = DynamicView()
-        view.showsLevels = true
+        view.showsAbletonLevels = true
         XCTAssertTrue(core.receiveAbleton(sent[0].flatMap { FLStudioMixerTests.ump($0) }, now: 100))
         var states = core.controlStates(view: view)
         XCTAssertEqual(states["deckos.ableton.master"]?.title, "Main")

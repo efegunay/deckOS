@@ -829,7 +829,7 @@ public final class HostConnection {
 
     /// Ableton Live's mixer changed, like `flStudioChanged`.
     public func abletonChanged() -> [HostOutput] {
-        guard isAuthenticated, shownView.showsLevels else { return [] }
+        guard isAuthenticated, shownView.showsAbletonLevels else { return [] }
         return patch(core.abletonStates(view: shownView))
     }
 
@@ -851,9 +851,8 @@ public final class HostConnection {
     private var shownView: DynamicView {
         var v = view
         let shown = shownPageID
-        v.showsLevels = core.config.pages.contains {
-            ($0.dynamic == .flStudio || $0.dynamic == .ableton) && $0.pageID == shown
-        }
+        v.showsLevels = core.config.pages.contains { $0.dynamic == .flStudio && $0.pageID == shown }
+        v.showsAbletonLevels = core.config.pages.contains { $0.dynamic == .ableton && $0.pageID == shown }
         return v
     }
 

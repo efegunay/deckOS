@@ -184,8 +184,8 @@ public enum AbletonLive {
                 return
             try:
                 self._receive(midi_bytes[0] & 0x0F, midi_bytes[1], midi_bytes[2])
-            except RuntimeError:
-                pass  # the track went away meanwhile
+            except Exception:
+                pass  # the track went away meanwhile, or Live refused the value
 
         def _receive(self, channel, control, value):
             song = self.song()
@@ -223,7 +223,7 @@ public enum AbletonLive {
             ControlSurface.update_display(self)
             try:
                 self._update()
-            except RuntimeError:
+            except Exception:
                 pass  # a track was removed during the update: the next one sends it right
 
         def _update(self):
@@ -237,14 +237,21 @@ public enum AbletonLive {
             if self._resend == 0:
                 self._sent.pop("transport", None)
                 self._sent.pop("levels", None)
+            levels = [4]
             for i, track in enumerate(tracks):
-                self._send_state(i, track)
-                if i == self._resend or i % TURNS == self._turn:
-                    name = track.name.encode("utf-8")[:NAME_BYTES].hex()
-                    color = "%06x" % (track.color & 0xFFFFFF)
-                    self._send(("name", i), [1, i] + list((color + name).encode("ascii")))
+                # One track Live cannot read (another kind, another version) leaves the others working.
+                try:
+                    self._send_state(i, track)
+                    if i == self._resend or i % TURNS == self._turn:
+                        name = track.name.encode("utf-8")[:NAME_BYTES].hex()
+                        color = "%06x" % (track.color & 0xFFFFFF)
+                        self._send(("name", i), [1, i] + list((color + name).encode("ascii")))
+                    parts = level(track)
+                except Exception:
+                    parts = [0, 0, 0, 0]
+                levels += parts
             self._send("transport", self._transport(song, tracks))
-            self._send("levels", [4] + [part for track in tracks for part in level(track)])
+            self._send("levels", levels)
 
         def _send_state(self, i, track):
             parameter = track.mixer_device.volume
@@ -529,7 +536,7 @@ extension HostCore {
             return DynamicControl(
                 state: ControlState(title: ableton.title(track), value: ableton.volume(track), badge: badge,
                                     enabled: enabled, subtitle: ableton.volumeText[track],
-                                    levels: view.showsLevels ? ableton.level(track) : nil,
+                                    levels: view.showsAbletonLevels ? ableton.level(track) : nil,
                                     color: ableton.colors[track]),
                 behavior: .abletonVolume(track))
         }
@@ -561,14 +568,14 @@ extension HostCore {
             let track = ableton.selected
             return DynamicControl(
                 state: ControlState(title: ableton.title(track), enabled: false,
-                                    levels: view.showsLevels ? ableton.level(track) : nil, color: ableton.colors[track]),
+                                    levels: view.showsAbletonLevels ? ableton.level(track) : nil, color: ableton.colors[track]),
                 behavior: .none)
         case .abletonTransport(let key):
             let now = ableton.transport
             var state = ControlState(title: key.title, enabled: enabled,
                                      active: now?.on.contains(key) == true ? true : nil)
             // Position and tempo travel on the play key, like `levels` only while the page is shown.
-            if key == .play, view.showsLevels, let now {
+            if key == .play, view.showsAbletonLevels, let now {
                 state.subtitle = now.position
                 state.note = now.bpm
             }
@@ -611,6 +618,8 @@ extension HostCore {
 
     /// Selects the track in Live too.
     func selectAbletonTrack(_ track: Int, now: Double) -> [OutputMessage] {
+        // Before Live's first transport report too, so the override below has a track to keep.
+        if ableton.transport == nil { ableton.transport = AbletonTransportState() }
         ableton.transport?.selected = track
         ableton.selectedHere = now
         return [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.selectCC), UInt8(track)])]

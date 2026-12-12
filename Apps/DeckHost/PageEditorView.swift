@@ -16,6 +16,8 @@ struct PageEditorView: View {
     @State private var showRules = false
     @State private var askFLStudio = false
     @State private var askAbleton = false
+    /// The app whose script was just installed: the title of the result.
+    @State private var scriptApp = "FL Studio"
     /// What installing the FL Studio script did, shown once.
     @State private var flStudioResult: String?
     @State private var titleText = ""
@@ -74,7 +76,7 @@ struct PageEditorView: View {
                 + "Ableton Live is in front. The script goes to Live's User Library (Remote Scripts); in Live, "
                 + "choose \u{201C}deckOS\u{201D} as a Control Surface in Settings \u{2192} Link, Tempo & MIDI.")
         }
-        .alert("Mixer Script", isPresented: Binding(get: { flStudioResult != nil },
+        .alert(scriptApp, isPresented: Binding(get: { flStudioResult != nil },
                                                  set: { if !$0 { flStudioResult = nil } })) {
             Button("OK") { flStudioResult = nil }
         } message: {
@@ -193,6 +195,7 @@ struct PageEditorView: View {
         guard controller.pageEditError == nil else { return }
         if let new = config?.pages.first(where: { !before.contains($0.pageID) }) { pageID = new.pageID }
         guard installScript else { return }
+        scriptApp = template == .abletonMixer ? AbletonLive.appName : "FL Studio"
         if template == .abletonMixer {
             controller.installAbletonScript()
             flStudioResult = controller.abletonNote
