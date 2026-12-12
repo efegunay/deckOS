@@ -8,9 +8,11 @@ import Foundation
 // automatic, because the file then carries the new `layoutVersion`. Layouts only change where a
 // control is drawn on the remote (security.md K1). The one exception is a file that is still the
 // sample earlier versions wrote at first launch, untouched: its pages become today's default
-// (version 2), with the same keys and actions placed as pano-layout.py places them. Likewise a
+// (version 2; since version 4 the five-tab default). Likewise a
 // Claude page that is still exactly version 2's default becomes today's, with the New Session key
-// (version 3, security.md 5.18).
+// (version 3, security.md 5.18). A file that is still version 2's or 3's default, untouched,
+// gets today's five-tab default (version 4); any other file keeps its pages, and "Use New Layout…"
+// on the Mac moves it over on request (NewLayout.swift).
 
 extension HostConfig {
     /// The newest layout update this build knows.
@@ -20,7 +22,10 @@ extension HostConfig {
     ///    default pages (`defaultConfig`, DefaultConfig.swift).
     /// 3: a Claude page that is still version 2's default, never edited, gets today's default
     ///    Claude page with the New Session key (`claude.newSession`, security.md 5.18).
-    public static let currentLayoutVersion = 3
+    /// 4: a config.json that is still version 2's or 3's default, never edited, gets today's
+    ///    default (Home with Needs You, no Mac page, no tokens-per-minute tiles; the remote's
+    ///    five tabs, protocol.md 7.3).
+    public static let currentLayoutVersion = 4
 
     /// True when the file predates this build's layout update.
     public var needsLayoutUpdate: Bool { layoutVersion < Self.currentLayoutVersion }
@@ -39,6 +44,10 @@ extension HostConfig {
         var copy = self
         var added: [String] = []
         // Only the pages change: settings and automatic page rules stay.
+        if layoutVersion < 4, isUntouchedLayoutV3 {
+            copy.pages = Self.defaultConfig.pagesWithCodex(pages.contains { $0.pageID == CodexPage.pageID })
+            added.append("default pages (five tabs)")
+        }
         if layoutVersion < 2, isUntouchedLegacySample {
             copy.pages = Self.defaultConfig.pages
             added.append("default pages")
@@ -69,6 +78,33 @@ extension HostConfig {
             return (stamped, [])
         }
         return (copy, added)
+    }
+}
+
+extension HostConfig {
+    /// True when the pages are the default of layout version 3 (or version 2, before the New
+    /// Session key), untouched, with or without the Codex page DeckHost added, and every automatic
+    /// page rule goes to a page today's default also has (update 4).
+    var isUntouchedLayoutV3: Bool {
+        let codex = pages.filter { $0.pageID == CodexPage.pageID }
+        guard codex.isEmpty || codex == [CodexPage.pageV3] else { return false }
+        let rest = pages.filter { $0.pageID != CodexPage.pageID }
+        let v3 = Self.layoutV3Config.pages
+        let v2 = v3.map { $0.pageID == DashboardLayouts.claudePageID ? DashboardLayouts.claudePageV2 : $0 }
+        guard rest == v3 || rest == v2 else { return false }
+        let kept = Set(Self.defaultConfig.pages.map(\.pageID) + codex.map(\.pageID))
+        return autoPages.allSatisfy { kept.contains($0.page) }
+    }
+
+    /// These pages with the Codex page after the Claude page, when `codex` (as
+    /// `addingCodexPage` places it).
+    func pagesWithCodex(_ codex: Bool) -> [PageConfig] {
+        guard codex else { return pages }
+        var copy = pages
+        let index = (copy.firstIndex { $0.pageID == DashboardLayouts.claudePageID && $0.dynamic == nil }
+                     ?? copy.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? copy.count
+        copy.insert(CodexPage.page, at: index)
+        return copy
     }
 }
 
