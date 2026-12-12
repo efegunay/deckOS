@@ -131,6 +131,11 @@ struct KeyInspector: View {
         save(action: action)
     }
 
+    private var currentShortcut: DeckCore.KeyboardShortcut? {
+        if case .keyboardShortcut(let s)? = control.action { return s }
+        return nil
+    }
+
     private func pick(_ new: ActionChoice) {
         choice = new
         // Saved at once when the choice needs nothing more; otherwise when its field is filled.
@@ -143,10 +148,13 @@ struct KeyInspector: View {
         case .app:
             AppField(action: control.action, displays: controller.displayChoices) { pickApp($0) }
         case .shortcut:
-            ShortcutRecorder(shortcut: {
-                if case .keyboardShortcut(let s)? = control.action { return s }
-                return nil
-            }()) { save(action: .keyboardShortcut($0)) }
+            // A new recording keeps the chosen target app.
+            ShortcutRecorder(shortcut: currentShortcut) { recorded in
+                var s = recorded
+                s.bundleID = currentShortcut?.bundleID
+                save(action: .keyboardShortcut(s))
+            }
+            ShortcutTargetField(shortcut: currentShortcut) { save(action: .keyboardShortcut($0)) }
         case .appleShortcut:
             TextField("Shortcut name", text: $shortcutName)
                 .textFieldStyle(.roundedBorder)
@@ -388,7 +396,7 @@ private struct AppField: View {
             HStack {
                 Button("Choose App…") { choose() }
                 Menu("Running") {
-                    ForEach(runningApps, id: \.1) { name, id in
+                    ForEach(Self.runningApps, id: \.1) { name, id in
                         Button(name) { onPick(.openApp(bundleID: id, display: display)) }
                     }
                 }
@@ -417,7 +425,8 @@ private struct AppField: View {
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
-    private var runningApps: [(String, String)] {
+    /// Regular apps that run now, as (shown name, bundle ID), sorted by name.
+    static var runningApps: [(String, String)] {
         var seen = Set<String>()
         return NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
@@ -429,19 +438,68 @@ private struct AppField: View {
     }
 
     private func choose() {
+        guard let id = Self.chooseBundleID() else { return }
+        onPick(.openApp(bundleID: id, display: display))
+    }
+
+    /// Asks for an app in Finder; its bundle ID, or nil if cancelled.
+    static func chooseBundleID() -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url,
-              let id = Bundle(url: url)?.bundleIdentifier else { return }
-        onPick(.openApp(bundleID: id, display: display))
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return Bundle(url: url)?.bundleIdentifier
+    }
+}
+
+/// Keyboard shortcut "Send to": the frontmost app, or an app DeckHost opens or brings to the
+/// front first (config.md "Keyboard shortcut"). Only the bundle ID is saved.
+private struct ShortcutTargetField: View {
+    let shortcut: DeckCore.KeyboardShortcut?
+    let onChange: (DeckCore.KeyboardShortcut) -> Void
+
+    var body: some View {
+        HStack {
+            Text("Send to").foregroundStyle(.secondary)
+            Menu(targetName) {
+                Button("Frontmost App") { set(nil) }
+                Divider()
+                Button("Choose App…") { if let id = AppField.chooseBundleID() { set(id) } }
+                Menu("Running") {
+                    ForEach(AppField.runningApps, id: \.1) { name, id in
+                        Button(name) { set(id) }
+                    }
+                }
+            }
+            .fixedSize()
+        }
+        // A target needs a recorded shortcut first.
+        .disabled(shortcut == nil)
+        if shortcut?.bundleID != nil {
+            note("Opens the app or brings it to the front, then presses the keys.")
+        }
+    }
+
+    private var targetName: String {
+        guard let id = shortcut?.bundleID else { return "Frontmost App" }
+        return AppField.name(for: id) ?? id
+    }
+
+    private func set(_ bundleID: String?) {
+        guard var s = shortcut else { return }
+        s.bundleID = bundleID
+        onChange(s)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
     }
 }
 
 /// Records a keyboard shortcut: click, then press the keys. Escape cancels. Only key codes and
-/// modifiers are saved (config.md "Keyboard shortcut").
+/// modifiers are recorded; the target app is set in "Send to" (config.md "Keyboard shortcut").
 private struct ShortcutRecorder: View {
     let shortcut: DeckCore.KeyboardShortcut?
     let onRecord: (DeckCore.KeyboardShortcut) -> Void
