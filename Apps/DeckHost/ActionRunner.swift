@@ -452,7 +452,7 @@ final class ActionRunner {
     /// "smb://evil", "https://youtube.com", "vscode:": scheme and host, no path or query.
     static func urlSummary(_ text: String) -> String {
         guard let url = URL(string: text), let scheme = url.scheme else { return text }
-        if let host = url.host(percentEncoded: false), !host.isEmpty { return "\(scheme)://\(host)" }
+        if let host = url.host(percentEncoded: true), !host.isEmpty { return "\(scheme)://\(host)" }
         return "\(scheme):"
     }
 

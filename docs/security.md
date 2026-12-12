@@ -1111,8 +1111,10 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
 - Import (`preparedForImport`): a `url.open` key whose scheme is not `http`, `https` or `mailto`
   (for example `smb:`, `vnc:` or an app's own scheme) gets "Confirm on Mac" turned on, so a shared
   file cannot mount a share or call an app handler on a press from the iPad without the Mac asking.
-- Hidden characters are refused too: C1 controls, zero-width and bidirectional marks, line and
-  paragraph separators, byte order mark.
+- Hidden characters are refused too: C1 controls, no-break space, line and paragraph separators,
+  and every Unicode format character (zero-width, bidirectional marks, soft hyphen, byte order mark).
+- The Mac's confirm prompt always shows the key's scheme and host (`smb://host`, percent-encoded as
+  written) next to its title, so a title cannot hide where the key goes.
 
 ## 6. Key and data storage
 
