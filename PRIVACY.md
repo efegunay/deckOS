@@ -26,8 +26,8 @@ this repository.
   that VPN to your Mac; deckOS does not run a relay.
 - **Dashboard tiles.** Tiles such as Mac stats, Calendar, Now Playing, Claude Code and Codex
   usage are read on your Mac and shown only on your paired devices. The default layout includes a
-  calendar tile, so the Mac app asks for read-only Calendar access at first launch; you can say no
-  or remove the tile.
+  calendar tile, so the Mac app asks for Calendar access at first launch (it only reads events);
+  you can say no or remove the tile.
 - **Claude Code and Codex.** deckOS reads files and runs commands of your own Claude Code and
   Codex installs on your Mac, and receives their status on `127.0.0.1` only. deckOS sends none of
   this to the developer or to any other server. Those tools talk to their own services under

@@ -1319,7 +1319,8 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   build can also go to an external group or public link; Apple's Beta App Review checks the first
   build of each version, and the user adds it to the group by hand. It runs only on the Mac, in
   the user's session, with the Xcode account or an App Store Connect API key passed to `xcodebuild`
-  by path; the key is never in the repo, in CI secrets or on the CI runner (the `deckci` user has no signing identity). The build keeps the
+  by path; the key is never in the repo, in CI secrets or on the CI runner (the `deckci` user has
+  no signing identity). The build keeps the
   bundle ID and team, so the iPad's Keychain items (device key, pinned fingerprint, section 6) stay.
   `ITSAppUsesNonExemptEncryption` is false: DeckRemote uses only the system's standard
   cryptography.
