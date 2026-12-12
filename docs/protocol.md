@@ -443,6 +443,10 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
   remotes do, since 2026-12-11): the same controls as rows, the same `down`/`up`; "Done" and
   dismissing the sheet press the menu's `deckos.appMenu.back` / `deckos.audioMenu.back` key. Display
   only: the host sees the same inputs as from the grid (K1).
+- A remote may draw the Audio page as a card per app slot instead of the grid (the iPhone and iPad
+  remotes do, since 2026-12-12): `deckos.audio.N.volume` with that slot's `.mute` and `.menu` keys
+  in one card, then `deckos.audio.master` and `deckos.audio.more`; hidden slots are left out. A tap
+  on a card's button sends that key's `down` and `up`. Display only, the same inputs as the grid (K1).
 - A fader drag is bound to the app in the slot at the moment of `begin`; if the slot switches to another
   app during the drag, the following `change`/`end` are ignored (6.4).
 
@@ -951,3 +955,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | Apps and Audio slots compact (7.5): when an app leaves, the later apps move up in order and empty slots stay at the end (before: the slot stayed empty). Host only; no new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
 | 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
