@@ -364,6 +364,10 @@ extension HostConfig {
                 if action.isDisabledOnImport { copy.pages[p].controls[i].enabled = false }
                 // A file cannot switch off "confirm on Mac" for irreversible actions (K8).
                 if action.confirmsOnMacByDefault { copy.pages[p].controls[i].confirmOnMac = true }
+                // An app link from a file (smb:, vnc:, an app's own scheme) asks first (5.19).
+                if case .openURL(let url) = action, !Action.isWebURL(url) {
+                    copy.pages[p].controls[i].confirmOnMac = true
+                }
             }
         }
         // Global script, VPN and Claude approval switches never come from a file (K4).

@@ -356,11 +356,16 @@ public final class HostCore {
         state.note = "Confirm the channel prompt on the Mac"
     }
 
-    /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
-    /// (`KeySymbols`), if DeckHost has rendered it (protocol.md 7.4).
+    /// An `app.open` key, and a keyboard shortcut sent to a chosen app, show that app's icon;
+    /// other keys show the symbol of their action kind (`KeySymbols`), if DeckHost has rendered
+    /// it (protocol.md 7.4).
     func iconHash(_ control: ControlConfig) -> String? {
         guard let action = control.action else { return nil }
         if case .openApp(let bundleID, _) = action { return icons.iconHash(bundleID: bundleID) }
+        if case .keyboardShortcut(let shortcut) = action, let bundleID = shortcut.bundleID,
+           let hash = icons.iconHash(bundleID: bundleID) {
+            return hash
+        }
         var muted = false
         if case .mixrAppMute(let appID) = action { muted = mixr.app(appID)?.muted == true }
         if case .mixrOutputMute = action { muted = mixr.output?.muted == true }
@@ -370,11 +375,12 @@ public final class HostCore {
     }
 
     /// Apps whose icon a control could show and that DeckHost has not rendered yet: `app.open`
-    /// keys, open apps (apps page), apps on the audio page and `mac.topApps` bars.
+    /// keys, keyboard shortcuts sent to an app, open apps (apps page), apps on the audio page and `mac.topApps` bars.
     public var appsMissingIcons: Set<String> {
         var ids = Set<String>()
         for control in config.pages.flatMap(\.controls) {
             if case .openApp(let bundleID, _)? = control.action { ids.insert(bundleID) }
+            if case .keyboardShortcut(let s)? = control.action, let bundleID = s.bundleID { ids.insert(bundleID) }
             if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
             if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }

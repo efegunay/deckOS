@@ -1153,6 +1153,23 @@ sent, and the file is removed a minute later). Terminal stays the default.
 that is still exactly version 2's default gets it at launch (config.md "Layouts after an update");
 any other Claude page is left as it is, and the key can be added in the page editor.
 
+### 5.19 Open URL keys (`url.open`)
+
+- The address is in the Mac's `config.json`; the iPad only says "pressed" (K1, K3). DeckHost opens
+  it with `NSWorkspace.open`, which hands it to the default browser or the app that owns the scheme.
+- Allowed (`Action.openableURL`, checked by the page editor before it saves and again before every
+  open): at most 2048 bytes, no spaces or control characters, a scheme of letters, digits, `+`, `-`,
+  `.` starting with a letter, something after the colon, and never `file:`. A key never opens a
+  local file or folder. An address that fails the rule does nothing and the key reports a failure.
+- No permission is needed. "Confirm on Mac" (K8) can be turned on per key like other one-shot keys.
+- Import (`preparedForImport`): a `url.open` key whose scheme is not `http`, `https` or `mailto`
+  (for example `smb:`, `vnc:` or an app's own scheme) gets "Confirm on Mac" turned on, so a shared
+  file cannot mount a share or call an app handler on a press from the iPad without the Mac asking.
+- Hidden characters are refused too: C1 controls, no-break space, line and paragraph separators,
+  and every Unicode format character (zero-width, bidirectional marks, soft hyphen, byte order mark).
+- The Mac's confirm prompt always shows the key's scheme and host (`smb://host`, percent-encoded as
+  written) next to its title, so a title cannot hide where the key goes.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

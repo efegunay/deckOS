@@ -375,6 +375,28 @@ final class HostController: ObservableObject {
         commitPages { try $0.applying(edit, grid: HostStore.grid) }
     }
 
+    /// Adds a key on iPad portrait or an iPhone layout as one change (one save, one Undo): the
+    /// layout is first frozen as shown (so no other key moves), then the key goes on
+    /// the iPad layout at `baseSlot`, then to `slot` in `variant`.
+    func addKey(pageID: String, variant: LayoutVariant, at slot: GridSlot, baseSlot: GridSlot) {
+        commitPages { loaded in
+            var config = loaded
+            config = try config.applying(.customize(pageID: pageID, variant: variant), grid: HostStore.grid)
+            // A customized layout can still leave keys without an entry (placed automatically);
+            // freeze every key where it is shown, so the new one moves nobody (Codex #95).
+            if let p = config.pages.firstIndex(where: { $0.pageID == pageID }),
+               let shown = config.pages[p].resolvedLayout(variant) {
+                config.pages[p].layouts[variant] = shown
+            }
+            let before = Set(config.pages.flatMap { $0.controls.map(\.controlID) })
+            let added = try config.applying(.addKey(pageID: pageID, at: baseSlot, title: "New Key", action: nil),
+                                            grid: HostStore.grid)
+            guard let id = added.pages.first(where: { $0.pageID == pageID })?
+                .controls.first(where: { !before.contains($0.controlID) })?.controlID else { return added }
+            return try added.applying(.moveControl(controlID: id, variant: variant, to: slot), grid: HostStore.grid)
+        }
+    }
+
     func undoPageEdit() {
         guard let previous = pageUndo.last?.before else { return }
         guard server?.core.config == pageUndo.last?.after else {

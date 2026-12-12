@@ -20,6 +20,8 @@ struct KeyInspector: View {
     @State private var shortcutName = ""
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
+    @FocusState private var urlFocused: Bool
+    @State private var urlError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -74,6 +76,37 @@ struct KeyInspector: View {
         choice = ActionChoice(control.action)
         if case .openURL(let u)? = control.action { urlText = u } else { urlText = "" }
         if case .appleShortcut(let n)? = control.action { shortcutName = n } else { shortcutName = "" }
+    }
+
+    /// "youtube.com/…" becomes "https://youtube.com/…"; the address must pass the url.open rule
+    /// (security.md 5.19) before it is saved.
+    private func saveURL() {
+        // The field closes when another action is picked; its focus loss must not save over it.
+        guard choice == .url else { return }
+        var text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { urlError = nil; return }
+        // "youtube.com/…", "example.com:8080/x", "localhost:3000": a web address without https://.
+        // A host (a dot, or localhost) with no ":" before the first "/", or with ":port", gets
+        // https://. App links stay: "tel:5551234", "x-apple.systempreferences:com.apple…" (Codex #95).
+        let authority = text.prefix { $0 != "/" }
+        let parts = authority.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        let host = parts.first.map(String.init) ?? ""
+        let hostLike = host.contains(".") || host == "localhost"
+        let port = parts.count > 1 ? parts[1] : ""
+        if !text.contains("://"), hostLike, parts.count == 1 || (!port.isEmpty && port.allSatisfy(\.isNumber)) {
+            text = "https://" + text
+        }
+        guard Action.openableURL(text) != nil else {
+            urlError = "Not an address deckOS can open. Use a web address (https://…) or an app link."
+            return
+        }
+        urlError = nil
+        urlText = text
+        if case .openURL(text)? = control.action { return }
+        if title.isEmpty || title == "New Key", let host = URL(string: text)?.host {
+            title = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        save(action: .openURL(text))
     }
 
     private func saveTitle() {
@@ -163,8 +196,16 @@ struct KeyInspector: View {
         case .url:
             TextField("https://…", text: $urlText)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { if !urlText.isEmpty { save(action: .openURL(urlText)) } }
-            note("A web address or an app link. Press Return to save.")
+                .focused($urlFocused)
+                .onSubmit { saveURL() }
+                // Saved when the field loses focus too, not only on Return.
+                .onChange(of: urlFocused) { _, now in if !now { saveURL() } }
+            if let urlError {
+                Text(urlError).font(.callout).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                note("A web address or an app link. Saved when you press Return or leave the field.")
+            }
         case .media:
             Picker("Key", selection: Binding(
                 get: { if case .mediaKey(let k)? = control.action { return k }; return MediaKey.playPause },

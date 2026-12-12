@@ -406,7 +406,8 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
 - For an unknown hash the host returns `error` (`unknown_icon`). If the connection's icon bytes in the last
   1 minute would exceed 32 MiB, it returns `error` (`rate_limited`, with `re`) for that hash; this also counts as that
   hash's answer. The remote does not re-request on that connection the hashes whose answer was not `icon.data`.
-- Which controls carry icons (Phase 7): `app.open` keys, app keys on the Apps page and the app
+- Which controls carry icons (Phase 7): `app.open` keys, `keyboard.shortcut` keys with a target
+  app (`bundleID`; the command symbol until the icon is rendered), app keys on the Apps page and the app
   menu header, app faders on the Audio page and the audio menu header.
   The icon is the app's icon on the Mac (at most 256×256 PNG); the host does not send the app's path or
   bundle ID for the icon, only its bytes.

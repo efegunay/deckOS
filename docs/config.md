@@ -440,6 +440,16 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
 - Moving a window needs the Accessibility permission; without it the key says "Permission needed".
   Full-screen windows are not moved.
 
+### Open URL
+
+```json
+{ "type": "url.open", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }
+```
+
+- Opens a web address in the default browser, or an app link (`spotify:`, `mailto:`, …) in its app.
+- Not allowed: `file:` addresses, spaces, addresses over 2048 bytes (security.md 5.19). In the page
+  editor, "youtube.com/…" is saved as "https://youtube.com/…".
+
 ### Keyboard shortcut
 
 ```json
@@ -780,4 +790,4 @@ and scene names are written the same as in the Home app.
 
 The configuration model already recognizes the following but the host does not run them yet; the
 control appears disabled:
-`url.open`, `system.volume`, `system.mute`, shell and AppleScript scripts (`script.*`, K4).
+`system.volume`, `system.mute`, shell and AppleScript scripts (`script.*`, K4).
