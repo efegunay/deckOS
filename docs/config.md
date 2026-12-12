@@ -294,6 +294,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `codex.sessionList` | Codex sessions on the Mac like `claude.sessionList` (waiting for approval, running, idle; folder name and duration). Needs the Codex hooks: deckOS Settings → **Integrations** → Codex → Set Up… (security.md 5.15) |
 | `codex.tokenRate` | Tokens of Codex model requests in the last 60 seconds and a graph of the last 10 minutes, like `claude.tokenRate`. Needs the Codex hooks |
 | `codex.today` | Codex tokens (input including cached input, and output, of every model request) and prompts since midnight. Kept in memory: after DeckHost restarts it counts from zero. Needs the Codex hooks |
+| `home.needsYou` | Home's "Needs You" list: Claude Code and Codex sessions that wait for you (a permission prompt or a question), then turns that ended in the last 15 minutes, each with its AI's mark; "Nothing waiting" otherwise. Uses the same hooks as `claude.sessionList` and `codex.sessionList` (folder name and state only) |
 | `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
 | `deckos.connection` | This iPad's connection (local network or VPN) and the number of paired devices |
 | `claude.sessionList` | Claude Code sessions: which one is waiting for you (red), which is running, which is idle; project folder name and duration. If the tile is 2 rows tall (`rowSpan`) or wide, more rows fit |
