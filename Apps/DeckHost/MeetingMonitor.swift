@@ -52,7 +52,9 @@ final class MeetingMonitor {
     }
 
     private func scan() {
-        guard !scanning, AXIsProcessTrusted() else { return }
+        guard !scanning else { return }
+        // Permission revoked: forget the call rather than keep showing a stale one.
+        guard AXIsProcessTrusted() else { return publish(nil) }
         scanning = true
         let candidates = Self.candidates()
         queue.async { [weak self] in
@@ -60,7 +62,8 @@ final class MeetingMonitor {
             let found = self.find(in: candidates)
             DispatchQueue.main.async {
                 self.scanning = false
-                self.publish(found?.call)
+                // A scan that finished after the page was removed publishes nothing.
+                self.publish(self.timer == nil ? nil : found?.call)
             }
         }
     }
@@ -144,7 +147,7 @@ final class MeetingMonitor {
                     AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
                 }
                 let labels = Self.buttonLabels(window, until: deadline)
-                if let state = Meeting.state(app: kind, labels: labels.map(\.text)) {
+                if let state = Meeting.callWindowState(app: kind, labels: labels.map(\.text)) {
                     return Found(call: MeetingCall(bundleID: candidate.bundleID, state: state), labels: labels)
                 }
             }

@@ -166,6 +166,21 @@ public enum Meeting {
 
     private enum Field { case mic, camera, hand, sharing }
 
+    /// The call state of one window, only if it is the call window. Teams shows "Leave" in chat
+    /// and team windows too, so a Teams window counts only with its mic button in the same
+    /// window; otherwise a Leave press could leave a group chat (security.md 5.20).
+    public static func callWindowState(app: MeetingApp, labels: [String]) -> MeetingState? {
+        guard let state = state(app: app, labels: labels) else { return nil }
+        if app == .teams {
+            let hasMic = labels.prefix(maxLabels).contains { label in
+                if case .state(.mic, _)? = classify(label, app: .teams) { return true }
+                return false
+            }
+            guard hasMic else { return nil }
+        }
+        return state
+    }
+
     /// The meaning of one label, from the same fixed tables as `state`.
     public static func classify(_ raw: String, app: MeetingApp) -> MeetingLabel? {
         guard let label = normalized(raw) else { return nil }

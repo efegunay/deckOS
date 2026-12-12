@@ -54,3 +54,13 @@ final class MeetingWebTests: XCTestCase {
         XCTAssertNil(Meeting.pressIndex(.share, app: .zoom, labels: ["Share Screen"]))
     }
 }
+
+/// Teams' chat and team windows also show "Leave"; only the call window counts.
+final class MeetingCallWindowTests: XCTestCase {
+    func testTeamsWindowNeedsItsMicButton() {
+        XCTAssertNil(Meeting.callWindowState(app: .teams, labels: ["Leave", "Raise hand"]))
+        XCTAssertEqual(Meeting.callWindowState(app: .teams, labels: ["Unmute mic", "Leave"])?.mic, false)
+        XCTAssertEqual(Meeting.callWindowState(app: .meet, labels: ["Leave call"])?.app, .meet)
+        XCTAssertNil(Meeting.callWindowState(app: .meet, labels: ["Turn on microphone"]))
+    }
+}

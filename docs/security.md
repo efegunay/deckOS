@@ -1361,8 +1361,10 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
 - **Leave** is a hold key on the remote (0.6 s) so a stray tap does not end a call. Zoom and Meet
   have no direct leave shortcut; the Mac presses the app's own Leave button.
 - **In a call** only while an in-call label is seen (Zoom's audio menu item, Teams "Leave"/"Hang
-  up", Meet "Leave call"); a lobby or a closed meeting shows nothing. The Mac reads only the
-  call window (and Zoom's menu bar), not chat or team windows, where "Leave" also appears.
+  up", Meet "Leave call"); a lobby or a closed meeting shows nothing. The Mac reads the
+  windows one by one and uses only the call window (and Zoom's menu bar): a Teams window counts
+  only when its mic button is in the same window (`Meeting.callWindowState`), because chat and
+  team windows also show "Leave"; labels and presses come from that one window.
 - **Language.** Labels are English only for now; in another UI language the keys still work but
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.

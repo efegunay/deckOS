@@ -36,11 +36,12 @@ extension HostCore {
             states[AppTab.stateID(pageID: page.pageID)] = ControlState(
                 title: kind.appName, iconHash: icons.iconHash(bundleID: bundleID), enabled: false)
         }
-        // The meeting page: the call's app (Meet: a camera symbol, not the browser's icon).
+        // The meeting page: the call's app (a call in a browser: a camera symbol, not the browser's icon).
         for page in config.pages where page.dynamic == .meeting {
             let app = meeting?.state.app
-            let icon = app == .meet || app == nil ? icons.iconHash(symbol: KeySymbols.camera)
-                : icons.iconHash(bundleID: meeting?.bundleID)
+            let inApp = meeting.map { !Meeting.browserBundleIDs.contains($0.bundleID) } ?? false
+            let icon = inApp ? icons.iconHash(bundleID: meeting?.bundleID)
+                : icons.iconHash(symbol: KeySymbols.camera)
             states[AppTab.stateID(pageID: page.pageID)] = ControlState(
                 title: app.map(Meeting.name) ?? MeetingText.page, iconHash: icon, enabled: false)
         }
