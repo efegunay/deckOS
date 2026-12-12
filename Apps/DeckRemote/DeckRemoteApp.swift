@@ -1983,54 +1983,73 @@ struct PhoneTabBar: View, Equatable {
 
     private var row: some View {
         HStack(spacing: 2) {
-            ForEach(tabs, id: \.id) { tab in
-                let selected = tab.pageIDs.contains(currentPageID)
-                let badge = badges[tab.id] ?? 0
-                let app = self.app.flatMap { $0.owns(tab) ? $0 : nil }
-                Group {
-                    if let icon = app?.icon {
-                        Image(uiImage: icon)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
-                    } else {
-                        Image(systemName: app == nil ? PageTabSymbols.symbol(for: tab) : "app.fill")
-                            .font(.system(size: compact ? 15 : 20, weight: .semibold))
-                            .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
-                    }
-                }
-                    // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
-                    .frame(width: compact ? 48 : 56, height: compact ? 36 : 44)
-                    .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
-                    .overlay(alignment: .topTrailing) {
-                        if badge > 0 {
-                            Text("\(badge)")
-                                .font(.caption2.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .frame(minWidth: 18, minHeight: 18)
-                                .background(Capsule().fill(DeckStyle.danger))
-                                .offset(x: compact ? -4 : -6, y: compact ? -2 : 0)
-                        }
-                    }
-                    .contentShape(Capsule())
-                    // A tap gesture, not a Button, like the page dots: the bar's long press above
-                    // then wins cleanly and a held tab does not also open its page.
-                    .onTapGesture { onSelect(tab) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { onSelect(tab) }
-                    .accessibilityAction(named: "All Pages") { onOverview?() }
-                    .accessibilityLabel(app?.name ?? (tab.title.isEmpty ? "Page" : tab.title))
-                    .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+            ForEach(tabs, id: \.id) { tab in tabItem(tab) }
         }
         .padding(compact ? 2 : 4)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    // In small parts: as one expression older compilers give up on it.
+    private func tabItem(_ tab: PageTab) -> some View {
+        let selected: Bool = tab.pageIDs.contains(currentPageID)
+        let badge: Int = badges[tab.id] ?? 0
+        let look: AppTabLook? = app.flatMap { $0.owns(tab) ? $0 : nil }
+        let name: String = look?.name ?? (tab.title.isEmpty ? "Page" : tab.title)
+        let waiting: String = badge > 0 ? "\(badge) waiting" : ""
+        // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
+        let width: CGFloat = compact ? 48 : 56
+        let height: CGFloat = compact ? 36 : 44
+        let fill: Color = selected ? Color(uiColor: .tertiarySystemFill) : .clear
+        return tabIcon(tab, look: look, selected: selected)
+            .frame(width: width, height: height)
+            .background(Capsule().fill(fill))
+            .overlay(alignment: .topTrailing) { badgeLabel(badge) }
+            .contentShape(Capsule())
+            // A tap gesture, not a Button, like the page dots: the bar's long press above
+            // then wins cleanly and a held tab does not also open its page.
+            .onTapGesture { onSelect(tab) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onSelect(tab) }
+            .accessibilityAction(named: "All Pages") { onOverview?() }
+            .accessibilityLabel(name)
+            .accessibilityValue(waiting)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func tabIcon(_ tab: PageTab, look: AppTabLook?, selected: Bool) -> some View {
+        if let icon = look?.icon {
+            let side: CGFloat = compact ? 22 : 28
+            Image(uiImage: icon)
+                .resizable()
+                .scaledToFit()
+                .frame(width: side, height: side)
+        } else {
+            let symbol: String = look == nil ? PageTabSymbols.symbol(for: tab) : "app.fill"
+            let size: CGFloat = compact ? 15 : 20
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
+        }
+    }
+
+    @ViewBuilder
+    private func badgeLabel(_ badge: Int) -> some View {
+        if badge > 0 {
+            let x: CGFloat = compact ? -4 : -6
+            let y: CGFloat = compact ? -2 : 0
+            Text("\(badge)")
+                .font(.caption2.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(Capsule().fill(DeckStyle.danger))
+                .offset(x: x, y: y)
+        }
     }
 }
 
