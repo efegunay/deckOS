@@ -1048,7 +1048,9 @@ chosen on purpose: the flag is not added to every `claude` call.
   kept by Claude Code, not deckOS; deckOS itself does not accumulate presses (K7). The key's `note`
   says this: "If Claude is busy, it reads this when the turn ends".
 - **Rate:** at most one reply per 3 s per session; a press in between is ignored. Holding does not
-  repeat.
+  repeat. With a Mac confirmation (a key's `confirmOnMac` or "Confirm Typed Text on This Mac") the
+  limit is checked when the request arrives and counted again when the text really goes, so
+  several approved confirmations cannot burst; one that would exceed it is dropped, not queued.
 - **Log:** only "claude.reply sent/failed" and the `controlID`; the text and folder name are not
   written to the log (same as 5.5 and section 11).
 

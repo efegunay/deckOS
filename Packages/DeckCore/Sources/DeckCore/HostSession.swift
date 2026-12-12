@@ -1101,8 +1101,12 @@ public final class HostConnection {
             guard target.id == sentReplyTarget else {
                 return [send(.error(ErrorBody(code: .actionFailed)), re: id)] + statesChanged()
             }
-            // One per session per 3 s; a held key does not repeat (pressed until `up`).
-            guard !pressed.contains(controlID), core.claudeChannels.allowSend(to: target, now: now) else {
+            // One per session per 3 s; a held key does not repeat (pressed until `up`). With
+            // "Confirm on Mac" the send is counted at delivery (`allowConfirmedSend`).
+            let confirm = core.config.control(id: controlID)?.confirmOnMac == true
+            guard !pressed.contains(controlID),
+                  confirm ? core.claudeChannels.canSend(to: target, now: now)
+                          : core.claudeChannels.allowSend(to: target, now: now) else {
                 return []
             }
             pressed.insert(controlID)
@@ -1139,11 +1143,13 @@ public final class HostConnection {
         // It goes to the target you see (5.16): a changed target sends nothing and shows the new one.
         guard target.id == sentReplyTarget else { return fail(.targetChanged) + statesChanged() }
         guard ClaudeReplyText.isValid(body.text) else { return fail(.invalidText) }
-        // One message per session per 3 s, shared with fixed replies.
-        guard core.claudeChannels.allowSend(to: target, now: now) else { return fail(.rateLimited) }
-        lastTouch = now
         let confirm = control.confirmOnMac
             || deviceID.flatMap { core.registry.device(id: $0)?.claudeComposeConfirm } == true
+        // One message per session per 3 s, shared with fixed replies. With the Mac's confirmation
+        // the send is counted at delivery (`allowConfirmedSend`), so approvals cannot burst.
+        guard confirm ? core.claudeChannels.canSend(to: target, now: now)
+                      : core.claudeChannels.allowSend(to: target, now: now) else { return fail(.rateLimited) }
+        lastTouch = now
         return [.claudeCompose(channelID: target.id, text: body.text, controlID: control.controlID,
                                messageID: id, confirm: confirm)]
     }
@@ -1156,6 +1162,13 @@ public final class HostConnection {
 
     /// DeckHost, after the Mac's confirmation: the text may still go only if this connection
     /// may still type and `channelID` is still the target (security.md 5.16, K8).
+    /// DeckHost, at delivery after the Mac's confirmation (fixed reply or typed text): `channelID`
+    /// is still the target and the shared 3 s limit allows it now; records the send (5.16).
+    public func allowConfirmedSend(channelID: Int, now: Double) -> Bool {
+        guard let target = core.claudeChannels.target, target.id == channelID else { return false }
+        return core.claudeChannels.allowSend(to: target, now: now)
+    }
+
     public func mayStillSendCompose(controlID: String, channelID: Int) -> Bool {
         guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
               control.action == .claudeCompose, control.enabled else { return false }

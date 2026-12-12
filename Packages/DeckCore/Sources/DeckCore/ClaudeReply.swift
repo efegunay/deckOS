@@ -124,6 +124,13 @@ public struct ClaudeChannelRegistry: Equatable, Sendable {
         return "→ \(name) (\(n + 1))"
     }
 
+    /// Rate limit check without recording; used when a send waits for the Mac's confirmation,
+    /// which records it with `allowSend` at delivery (security.md 5.16).
+    public func canSend(to channel: ClaudeChannel, now: Double) -> Bool {
+        guard let last = lastSent[channel.claudePID] else { return true }
+        return !(now - last < Self.minInterval && now >= last)
+    }
+
     /// Rate limit per Claude Code session; records the send when allowed.
     public mutating func allowSend(to channel: ClaudeChannel, now: Double) -> Bool {
         if let last = lastSent[channel.claudePID], now - last < Self.minInterval, now >= last { return false }

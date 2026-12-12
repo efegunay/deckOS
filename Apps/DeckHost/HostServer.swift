@@ -966,7 +966,8 @@ final class ConnectionDriver {
                 // mark in the meantime sends nothing (protocol.md 6.4, security.md 5.16).
                 ConfirmPrompt.ask(title: control.title ?? "Reply to Claude") { [weak self] ok in
                     guard let self, ok, let session = self.session, session.canReplyToClaude,
-                          self.core.config.control(id: controlID)?.action == control.action else { return }
+                          self.core.config.control(id: controlID)?.action == control.action,
+                          session.allowConfirmedSend(channelID: channelID, now: HostServer.now) else { return }
                     self.sendReply(channelID, text, controlID, inputID)
                 }
             
@@ -990,6 +991,11 @@ final class ConnectionDriver {
                     guard session.mayStillSendCompose(controlID: controlID, channelID: channelID) else {
                         self.perform(session.composeResult(.failed(.targetChanged), re: messageID)
                                      + session.statesChanged())
+                        return
+                    }
+                    // The shared 3 s limit is counted here, when the text really goes (5.16).
+                    guard session.allowConfirmedSend(channelID: channelID, now: HostServer.now) else {
+                        self.perform(session.composeResult(.failed(.rateLimited), re: messageID))
                         return
                     }
                     self.sendCompose(channelID, text, controlID, messageID)

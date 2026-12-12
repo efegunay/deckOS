@@ -309,6 +309,24 @@ final class ClaudeComposeTests: XCTestCase {
         XCTAssertEqual(sent(plain.compose("hi", now: 10)).map(\.confirm), [true])
     }
 
+    func testConfirmedSendsCountTheLimitAtDelivery() {
+        let core = makeCore()
+        _ = core.claudeChannels.add(ClaudeChannel(id: 1, claudePID: 10, cwd: "/u/deckOS"))
+        let a = connect(core, paired(core, confirm: true))
+        let b = connect(core, paired(core, confirm: true))
+        // Two confirmations wait on the Mac; arrival does not use up the 3 s limit.
+        XCTAssertEqual(sent(a.compose("one", now: 1)).map(\.confirm), [true])
+        XCTAssertEqual(sent(b.compose("two", now: 2)).map(\.confirm), [true])
+        // Approving both at once: only the first goes (Codex P1 on PR 97).
+        XCTAssertTrue(a.host.allowConfirmedSend(channelID: 1, now: 6))
+        XCTAssertFalse(b.host.allowConfirmedSend(channelID: 1, now: 6.5))
+        XCTAssertFalse(a.host.allowConfirmedSend(channelID: 2, now: 20))
+        // A delivered send counts for a later typed text without confirmation too.
+        let plain = connect(core, paired(core))
+        XCTAssertTrue(sent(plain.compose("three", now: 7)).isEmpty)
+        XCTAssertEqual(plain.results.last, .failed(.rateLimited))
+    }
+
     func testErrorAnsweringComposeCountsAsNotSent() {
         let core = makeCore()
         let link = connect(core, paired(core))
