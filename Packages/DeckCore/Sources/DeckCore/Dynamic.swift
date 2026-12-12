@@ -200,6 +200,8 @@ public enum DynamicSlot: Hashable, Sendable {
     case meeting(MeetingKey)
     case abletonMaster, abletonMasterSelect, abletonVolume(Int), abletonSwitch(FLStudioSwitch, Int)
     case abletonSelect(Int), abletonSelected, abletonTransport(AbletonTransport), abletonGroup(Int)
+    /// Clips area: strip 0-7 by row 0-4 of the scenes shown, the scene keys, stop keys, scene paging.
+    case abletonClip(Int, Int), abletonScene(Int), abletonStopTrack(Int), abletonStopAll, abletonScenes(up: Bool)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -240,6 +242,11 @@ public enum DynamicSlot: Hashable, Sendable {
         case .abletonSelected: return "\(p)ableton.selected"
         case .abletonTransport(let k): return "\(p)ableton.transport.\(k)"
         case .abletonGroup(let i): return "\(p)ableton.group.\(i)"
+        case .abletonClip(let i, let r): return "\(p)ableton.clip.\(i).\(r)"
+        case .abletonScene(let r): return "\(p)ableton.scene.\(r)"
+        case .abletonStopTrack(let i): return "\(p)ableton.\(i).stop"
+        case .abletonStopAll: return "\(p)ableton.stopAll"
+        case .abletonScenes(let up): return "\(p)ableton.scenes.\(up ? "up" : "down")"
         }
     }
 }
@@ -335,6 +342,13 @@ public enum DynamicLayout {
             }
             for t in AbletonTransport.allCases { slots.append(key(.abletonTransport(t), cell: t.rawValue % cols)) }
             for g in 0..<AbletonLive.groups { slots.append(key(.abletonGroup(g), cell: g % cols)) }
+            for i in 0..<AbletonLive.perGroup {
+                for r in 0..<AbletonClips.perPage { slots.append(key(.abletonClip(i, r), cell: i % cols)) }
+                slots.append(key(.abletonStopTrack(i), cell: i % cols))
+            }
+            for r in 0..<AbletonClips.perPage { slots.append(key(.abletonScene(r), cell: last)) }
+            slots += [key(.abletonStopAll, cell: last), key(.abletonScenes(up: true), cell: last),
+                      key(.abletonScenes(up: false), cell: last)]
             return slots
         case (.flStudio, true), (.meeting, true), (.ableton, true):
             return []

@@ -174,6 +174,8 @@ final class HostServer {
             // Both readers see every message: each takes only its own SysEx header or channels.
             let fl = self.core.receiveFLStudio(words, now: Self.now)
             let live = self.core.receiveAbleton(words, now: Self.now)
+            // Live just started answering: it reports the clips deckOS shows, not its first ones.
+            if self.core.takeAbletonWindowRequest() { _ = self.outputs.send(self.core.abletonWindowMessages()) }
             guard fl || live else { return }
             // One update of the script is several MIDI messages: they become one patch. Any app on this
             // Mac can write here, so the rate is kept here too (protocol.md 7.5: 20 a second).
