@@ -56,6 +56,7 @@ targets:
         NSLocalNetworkUsageDescription: deckOS listens on the local network so your paired iPad can control this Mac, and sends OSC messages to devices you set up.
         NSBonjourServices: [_deckos._tcp]
         NSCalendarsFullAccessUsageDescription: deckOS shows your next events on the iPad's calendar tile. It only reads them.
+        NSDocumentsFolderUsageDescription: deckOS writes its FL Studio mixer script to Documents/Image-Line when you press Install.
         NSAppleEventsUsageDescription: deckOS sends Apple Events only for actions you set up on this Mac, such as log out, restart or shut down, and to show and control what Music or Spotify plays on your Now Playing card.
         # Sparkle updates (security.md 14.2, AppUpdater.swift). The feed is the latest release
         # of this (public) repo; the key is set by the build scripts from the Sparkle

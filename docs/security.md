@@ -821,15 +821,32 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
 
 ### 5.13 MIDI and OSC
 
-Two outputs for driving DAW, lighting and video software. Both only send; deckOS does not listen
-for MIDI or OSC.
+Two outputs for driving DAW, lighting and video software. Both only send, with one exception:
+FL Studio's mixer state ("From FL Studio" below). deckOS does not listen for OSC.
 
 - **MIDI:** DeckHost opens a virtual source named "deckOS" in CoreMIDI (only if the configuration
-  has a `midi.*` action). There is no network (network MIDI sessions are in macOS's Audio MIDI
+  has a `midi.*` action or the FL Studio Mixer page). There is no network (network MIDI sessions are in macOS's Audio MIDI
   Setup; deckOS does not open them). Channel, note and control number are in the configuration on
   the Mac; the only value from the network is the fader/rotary number, clamped to 0...1 and
   converted to a 0-127 integer (K3). If a held note key disconnects or is cancelled, the note is
-  closed (K7, no stuck notes).
+  closed (K7, no stuck notes). The source opens when such a configuration is loaded, with a fixed
+  CoreMIDI ID, so a DAW lists it and remembers it before the first press.
+- **FL Studio script:** only when the user presses "Add Page and Install Script" or "Install
+  Script", DeckHost writes one fixed file (`FLStudioMixer.script`), `device_deckOS.py`, to
+  `~/Documents/Image-Line/FL Studio/Settings/Hardware/deckOS/`. FL Studio runs it in its own
+  Python; it has no text from the network or the configuration, handles only CC 20-52 on channels
+  13 to 16, CC 102-108 and 110 on channel 13 and CC 20, 21, 30-54, 60-84 and 117-119 on channel 12, and can only select a
+  track, set the volume, mute, solo, record arm, pan, stereo width, level of existing sends and the mix and on/off of effects of
+  Master and mixer tracks 1-32, and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
+  recording). It cannot add or remove an effect or a send. A paired iPad can therefore start a recording in FL Studio: it is the user's own key press, and it
+  records only the tracks armed and the input chosen in FL Studio. A different file already
+  there is kept as `device_deckOS.py.bak` (then `.bak2` and so on). macOS asks for Documents access the first time.
+- **From FL Studio:** if the configuration has the FL Studio Mixer page, DeckHost also opens a
+  virtual MIDI destination named "deckOS". It is local to the Mac (no network), but any app on the
+  Mac can write to it, so the data is untrusted: only CC 20-52 on channels 13 to 16 and six SysEx
+  messages with a fixed size limit are read (a track's colour and name and an effect's name, at most 48 bytes, control and format
+  characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position), everything else is dropped. It changes only what that
+  page shows on the iPad; it never runs an action.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
   private IPv4 (`10/8`, `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) and IPv6 ULA

@@ -20,10 +20,68 @@ enum DemoDeck {
         guard var body = try? JSONDecoder().decode(SnapshotBody.self, from: Data(json.utf8)) else {
             return nil
         }
+        addFLMixer(&body)
         if let pageID, body.layout.pages.contains(where: { $0.pageID == pageID }) {
             body.layout.currentPageID = pageID
         }
         return body
+    }
+
+    /// The FL Studio Mixer, shown in the App tab as if FL Studio were in front.
+    private static func addFLMixer(_ body: inout SnapshotBody) {
+        body.layout.pages.append(PageLayout(pageID: "flmixer", title: FLStudioMixer.pageTitle,
+                                            controls: DynamicLayout.controls(.flStudio, grid: body.layout.grid),
+                                            app: true))
+        body.states[AppTab.stateID] = ControlState(title: AppTab.title, subtitle: "flmixer")
+        body.states["\(AppTab.stateID).flmixer"] = ControlState(title: "FL Studio")
+        let strips: [(String, UInt32?, Double, Double)] = [
+            ("Master", nil, 0.8, 0.78), ("Kick Layered 808", 0xC8625A, 0.8, 0.72), ("Snare", 0xC98A4B, 0.75, 0.6),
+            ("Hats", 0xBFAE55, 0.58, 0.43), ("Sub Bass Mono", 0x6F9F6C, 0.8, 0.69), ("Lead Synth Wide", 0x5B9D9C, 0.9, 0.925),
+            ("Pad", 0x5F86BD, 0.68, 0.38), ("Vocal Double", 0x8A74B8, 0.8, 0), ("FX", 0xB0688F, 0.48, 0.25),
+        ]
+        for (i, s) in strips.enumerated() {
+            let volume: DynamicSlot = i == 0 ? .flStudioMaster : .flStudioVolume(i - 1)
+            body.states[volume.controlID] = ControlState(title: s.0, value: s.2, enabled: true,
+                                                         levels: [s.3, max(0, s.3 - 0.03)], color: s.1)
+            for (kind, names) in [(FLStudioSwitch.mute, ["Vocal Double"]), (.solo, ["Sub Bass Mono"]), (.arm, ["Lead Synth Wide", "Vocal Double"])] {
+                let slot: DynamicSlot = i == 0 ? .flStudioMasterSwitch(kind) : .flStudioSwitch(kind, i - 1)
+                body.states[slot.controlID] = ControlState(enabled: true, active: names.contains(s.0) ? true : nil)
+            }
+        }
+        body.states[DynamicSlot.flStudioSelect(4).controlID] = ControlState(enabled: true, active: true)
+        body.states[DynamicSlot.flStudioSelected.controlID] = ControlState(title: "Lead Synth Wide", enabled: false,
+                                                                           levels: [0.925, 0.89], color: 0x5B9D9C)
+        for key in FLStudioTransport.allCases {
+            let on = [.play, .record, .songMode, .metronome].contains(key)
+            body.states[DynamicSlot.flStudioTransport(key).controlID] = ControlState(
+                title: key.title, enabled: true, subtitle: key == .play ? "12:03:00" : key == .record ? "Lead Synth Wide, Vocal Double" : nil,
+                note: key == .play ? "128" : nil, active: on ? true : nil)
+        }
+        for slot in FLStudioDetailSlot.all {
+            body.states[DynamicSlot.flStudioDetail(slot).controlID] = ControlState(enabled: false, hidden: true)
+        }
+        func detail(_ slot: FLStudioDetailSlot, _ state: ControlState) {
+            body.states[DynamicSlot.flStudioDetail(slot).controlID] = state
+        }
+        detail(.volume, ControlState(value: 0.9, enabled: true))
+        detail(.pan, ControlState(value: 0.56, enabled: true))
+        detail(.width, ControlState(value: 0.5, enabled: true))
+        let effects = [("Fruity Parametric EQ 2", 1.0), ("Fruity Limiter", 1), ("Fruity Chorus", 0.35), ("Fruity Reeverb 2", 0.22),
+                       ("Fruity Delay 3", 0.18), ("Soundgoodizer", 0.4), ("Fruity Stereo Shaper", 1), ("Maximus", 0.6)]
+        for (i, e) in effects.enumerated() {
+            detail(.effect(i), ControlState(title: e.0, enabled: true, active: i == 4 ? nil : true))
+            detail(.mix(i), ControlState(title: e.0, value: e.1, enabled: true))
+        }
+        let sends: [(String, Double, UInt32)] = [("Reverb", 0.52, 0x5F86BD), ("Delay", 0.28, 0x8A74B8), ("Drum Bus", 0.8, 0xC98A4B),
+                                                 ("Parallel", 0.4, 0xC8625A), ("Vocal FX", 0.16, 0xB0688F)]
+        for (i, s) in sends.enumerated() {
+            detail(.send(i), ControlState(title: s.0, value: s.1, enabled: true, color: s.2))
+        }
+        for g in 0..<FLStudioMixer.groups {
+            let title = "\(g * 8 + 1)-\(g * 8 + 8)"
+            body.states[DynamicSlot.flStudioGroup(g).controlID] = ControlState(title: title, enabled: true,
+                                                                               active: g == 0 ? true : nil)
+        }
     }
 
     private static let json = #"""

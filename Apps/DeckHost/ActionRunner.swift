@@ -29,6 +29,8 @@ final class ActionRunner {
     var obs: OBSClient?
     /// Called after a Now Playing card button ran, so the card is read again soon (security.md 5.6).
     var onMediaCommand: (() -> Void)?
+    /// Sends messages the FL Studio Mixer page made (security.md 5.13). HostServer sets it.
+    var sendMessages: (([OutputMessage]) -> Bool)?
     /// Runs `quit` when the app may be quit: Music and Spotify wait for Now Playing scripts in
     /// flight, which would relaunch them (security.md 5.6). Nil: quit at once.
     var beforeQuit: ((_ bundleID: String?, _ quit: @escaping () -> Void) -> Void)?
@@ -193,6 +195,8 @@ final class ActionRunner {
     /// network only chose a slot (K1).
     func runDynamic(_ run: DynamicRun, completion: @escaping (Bool) -> Void) {
         switch run {
+        case .output(let messages):
+            completion(sendMessages?(messages) ?? false)
         case .mixr(let action, let event):
             runMixr(action, event: event, completion)
         case .app(.activate(let app)):

@@ -9,6 +9,8 @@ import Foundation
 public enum PageEdit: Equatable, Sendable {
     /// Appends an empty page with a new ID made from the title.
     case addPage(title: String)
+    /// Appends a ready-made page with a new ID.
+    case addTemplate(PageTemplate)
     case removePage(pageID: String)
     case renamePage(pageID: String, title: String)
     /// Moves a page to `index` in the new order (0 = first page).
@@ -56,7 +58,7 @@ extension PageEditError {
         switch self {
         case .unknownPage: return "That page is no longer in config.json."
         case .unknownControl: return "That key is no longer in config.json."
-        case .dynamicPage: return "Apps and Audio pages are made by deckOS and cannot be edited."
+        case .dynamicPage: return "Apps, Audio and FL Mixer pages are made by deckOS and cannot be edited."
         case .lastPage: return "The last page cannot be removed."
         case .emptyTitle: return "Enter a title."
         case .placeTaken: return "That place is taken."
@@ -127,6 +129,10 @@ extension HostConfig {
             guard !title.isEmpty else { throw PageEditError.emptyTitle }
             let id = Self.newID(title, prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: title, controls: []))
+
+        case .addTemplate(.flStudioMixer):
+            let id = Self.newID("fl-mixer", prefix: "page", taken: Set(pages.map(\.pageID)))
+            pages.append(PageConfig(pageID: id, title: FLStudioMixer.pageTitle, controls: [], dynamic: .flStudio))
 
         case .removePage(let id):
             let i = try pageIndex(id)

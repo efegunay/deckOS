@@ -29,7 +29,9 @@ the middle and the selected key on the right.
 
 - **Pages:** **+** adds a page, **−** removes it (refused while a key of another page goes to it; its
   automatic page rules go with it), the arrows change the order, the title field renames it (Return).
-  Apps and Audio pages are made by deckOS and cannot be edited.
+  Apps, Audio and FL Mixer pages are made by deckOS and cannot be edited.
+- **Ready-made pages:** the grid button next to **+** adds the "FL Studio Mixer" page (see "FL Studio
+  Mixer" below).
 - **Layout:** iPad Landscape (the base, `col`/`row`), iPad Portrait, iPhone Portrait, iPhone Landscape
   (`layouts`, see "Layouts" below). Another layout is "Automatic" until you drag a key in it or press
   **Customize**; **Reset to Automatic** removes it.
@@ -800,6 +802,50 @@ Ableton…).
 - A `midi.note` key cannot take `"confirmOnMac": true` (if the key were released while waiting for
   "Run" on the Mac, the note would never turn off); the configuration becomes invalid.
 - If the connection drops, the key is cancelled or the configuration changes, a held note is turned off.
+
+#### FL Studio Mixer
+
+Master and mixer tracks 1-32, eight at a time, as channel strips with FL Studio's own names, colours,
+levels, volumes, mute, solo and record arm, and a transport bar at the bottom. A tap on a
+name selects the track in FL Studio and the other way round; an iPad in landscape shows the selected track's
+large dB meter at the left, elsewhere each strip has its own dB number (the peak of the last 2 seconds).
+
+A tap on the selected track's name, or **Details** under the large meter, opens its volume, pan, stereo width, effects
+(on/off and mix level) and sends. The iPad shows them in a window, the iPhone in a sheet. The mix level is the one of the
+effect slot; the effect's own knobs stay in FL Studio. A double tap on a slider goes back to its default.
+
+In **Edit Pages…**, the grid button → **FL Studio Mixer…** → **Add Page
+and Install Script** adds one page and installs the script `device_deckOS.py` in
+`~/Documents/Image-Line/FL Studio/Settings/Hardware/deckOS/`. Settings → Integrations → **Install
+Script** writes the script again (needed after a deckOS update that changes it).
+
+```json
+{ "pageID": "fl-mixer", "title": "FL Mixer", "dynamic": "flStudio" }
+```
+
+The page has no tab of its own: the iPad shows it in the last tab, with FL Studio's icon, while FL Studio is in front on the
+Mac (protocol.md 7.3). "Stay on This Page" keeps it there; an `app.front` rule with
+`com.image-line.flstudio` opens it by itself.
+
+Then, once, in FL Studio: Options → MIDI Settings (F10):
+
+1. In **Input**, select "deckOS", turn on **Enable** and set **Controller type** to "deckOS".
+2. In **Output**, select "deckOS" and give it the same **Port** number as the input. Without this
+   the faders work, but the page shows "No signal from FL Studio": no names, levels or changes made in FL Studio.
+
+| Control | Message | FL Studio |
+|---|---|---|
+| Fader, track 0 (Master) to 32 | channel 16, CC 20-52 | Volume, 0 to 125%; 100% (0 dB) has a notch, a double tap goes back to it |
+| Mute, track 0 to 32 | channel 15, CC 20-52, 127 / 0 | Mutes / unmutes the track |
+| Solo, track 1 to 32 | channel 14, CC 21-52, 127 / 0 | Solos / unsolos the track |
+| Arm, track 0 to 32 | channel 13, CC 20-52, 127 / 0 | Arms / disarms the track for audio recording |
+| Select | channel 13, CC 110, track 0-32 | Selects the mixer track |
+| Details | channel 12: CC 119 the track, then CC 20 pan, 21 stereo width (64 is the middle), 30-54 effect mix, 60-84 effect on / off (127 / 0); a send: CC 118 its target track, then CC 117 | Pan, stereo width, effects and sends of the track |
+| Transport | channel 13, CC 102-108, 127 | Play/pause, stop, record, pattern/song, metronome, count-in, loop recording |
+
+Arm chooses the tracks whose audio is recorded. Two things can only be set in FL Studio, its scripts have no
+command for them: the audio input (the track's input menu in the mixer) and what the record button records
+(right-click it: audio, notes, automation).
 
 ### OSC
 

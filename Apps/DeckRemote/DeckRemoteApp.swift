@@ -290,8 +290,12 @@ final class RemoteController: ObservableObject {
     /// A finger is on a key or fader, or just turned a rotary or pressed a card button: a drag
     /// that started there is not a page swipe.
     var isTouchingControl: Bool {
-        !heldKeys.isEmpty || !draggedFaders.isEmpty || touchingStack || Self.uptime - lastControlAt < 0.5
+        !heldKeys.isEmpty || !draggedFaders.isEmpty || touchingStack || pageSwipeBlocked
+            || Self.uptime - lastControlAt < 0.5
     }
+
+    /// A window with sliders of its own is open on the page (`FLDetailView`).
+    var pageSwipeBlocked = false
 
     // MARK: Page pin (protocol.md 7.3 "Pinning")
 
@@ -320,8 +324,9 @@ final class RemoteController: ObservableObject {
         lastTouchAt = Self.uptime
         // A swipe moves by tab (protocol.md 7.3 "Tabs"): while pages share a tab, ask for the
         // neighbouring tab's page by ID instead of the host's next/previous.
-        if let direction = body.direction, let layout = view?.layout {
-            let tabs = PageTabs.tabs(for: layout.pages)
+        if let direction = body.direction, let view {
+            let layout = view.layout
+            let tabs = PageTabs.tabs(for: view.tabs)
             if !PageTabs.isOnePagePerTab(tabs) {
                 // At the ends, or on a menu page, there is no neighbour: nothing to ask for.
                 if let target = PageTabs.neighbour(of: layout.currentPageID, direction: direction,
@@ -713,10 +718,12 @@ final class RemoteController: ObservableObject {
             if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
                page.hidden != true {
                 // By the tabs' order, not config.json's: grouped pages (Codex last in the file) slide
-                // the way the tab bar is drawn and the swipe went (protocol.md 7.3 "Tabs").
+                // the way the tab bar is drawn and the swipe went (protocol.md 7.3 "Tabs"). App pages
+                // come last, also one whose tab just went (7.3 "App tab").
+                let pages = v.layout.pages.filter { $0.app != true } + v.layout.pages.filter { $0.app == true }
                 if let old = backdropPageID, old != page.pageID,
                    let forward = PageTabs.isForward(from: old, to: page.pageID,
-                                                    in: PageTabs.tabs(for: v.layout.pages)) {
+                                                    in: PageTabs.tabs(for: pages)) {
                     pageForward = forward
                 }
                 backdropPageID = page.pageID
@@ -809,8 +816,11 @@ struct ContentView: View {
                 // A tab only asks the Mac for the page (page.request, protocol.md 7.3). Outside
                 // the swipe above, so scrolling a long tab bar never turns the page.
                 .safeAreaInset(edge: .top, spacing: 12) {
-                    if !DeckStyle.isPhone, let layout = controller.view?.layout {
-                        PageTabBar(layout: layout, onSelect: { controller.requestTab($0) })
+                    if !DeckStyle.isPhone, let view = controller.view {
+                        PageTabBar(tabs: PageTabs.tabs(for: view.tabs), currentPageID: view.layout.currentPageID,
+                                   app: AppTabLook(view, icons: controller.icons),
+                                   onSelect: { controller.requestTab($0) })
+                            .equatable()
                             .padding(.horizontal, 32)
                     } else if phoneSideways {
                         // iPhone sideways: the tab icons sit in the title bar, not under the deck,
@@ -824,9 +834,10 @@ struct ContentView: View {
                 // a long bar never turns the page.
                 .safeAreaInset(edge: .bottom, spacing: 8) {
                     if phonePortrait, let view = controller.view {
-                        PhoneTabBar(layout: view.layout, states: view.states,
+                        PhoneTabBar(view: view, app: AppTabLook(view, icons: controller.icons),
                                     onSelect: { controller.requestTab($0) },
                                     onOverview: openOverview)
+                            .equatable()
                     }
                 }
                 .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
@@ -1023,8 +1034,9 @@ struct DeckTopBar: View {
                     status
                     Spacer(minLength: 8)
                     if tabs, let view = controller.view {
-                        PhoneTabBar(layout: view.layout, states: view.states, compact: true,
+                        PhoneTabBar(view: view, app: AppTabLook(view, icons: controller.icons), compact: true,
                                     onSelect: { controller.requestTab($0) }, onOverview: onOverview)
+                            .equatable()
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: 360, alignment: .trailing)
                     }
@@ -1076,38 +1088,80 @@ struct DeckMenuButton: View {
     }
 }
 
+/// The last tab while it is an app's (protocol.md 7.3 "App tab"): which page, the app's name and icon.
+struct AppTabLook: Equatable {
+    let pageID: String
+    let name: String
+    let icon: UIImage?
+
+    init?(_ view: RemoteViewState, icons: [String: UIImage]) {
+        guard let page = view.tabs.last, page.app == true else { return nil }
+        let state = view.appTab(page)
+        pageID = page.pageID
+        name = state?.title ?? AppTab.title
+        icon = state?.iconHash.flatMap { icons[$0] }
+    }
+
+    func owns(_ tab: PageTab) -> Bool { tab.pageIDs == [pageID] }
+}
+
 /// iPad: the pages as a floating tab bar at the top centre, like iPadOS 18 (HIG: Tab bars). The
 /// current page is highlighted; a tap asks the Mac for that page (`page.request`, protocol.md
 /// 7.3), which decides and answers with `page.show`. Menu pages have no tab (7.5). Too many tabs
-/// for the width scroll sideways.
-struct PageTabBar: View {
-    let layout: DeckCore.Layout
+/// for the width scroll sideways. One tab per page, Claude and Codex together as "AI", and one for
+/// the page of the Mac app in front (protocol.md 7.3 "Tabs", "App tab").
+/// `Equatable`: a page with live meters updates about 20 times a second, its tabs do not.
+struct PageTabBar: View, Equatable {
+    let tabs: [PageTab]
+    let currentPageID: String
+    let app: AppTabLook?
     let onSelect: (PageTab) -> Void
 
+    static func == (a: Self, b: Self) -> Bool {
+        a.tabs == b.tabs && a.currentPageID == b.currentPageID && a.app == b.app
+    }
+
     var body: some View {
-        // One tab per page, Claude and Codex together as "AI" (protocol.md 7.3 "Tabs").
-        let tabs = PageTabs.tabs(for: layout.pages)
         if tabs.count > 1 {
             ViewThatFits(in: .horizontal) {
-                row(tabs)
-                ScrollView(.horizontal) { row(tabs) }
+                row
+                ScrollView(.horizontal) { row }
                     .scrollIndicators(.hidden)
             }
             .frame(maxWidth: .infinity)
-            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+            .animation(.easeInOut(duration: 0.2), value: currentPageID)
+            .animation(.easeInOut(duration: 0.2), value: tabs.map(\.id))
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
     }
 
-    private func row(_ tabs: [PageTab]) -> some View {
+    /// A long app name is cut, so it never pushes the pages out of the bar.
+    private func title(_ tab: PageTab) -> String {
+        guard let app, app.owns(tab) else { return tab.title.isEmpty ? "Page" : tab.title }
+        let name = app.name
+        return name.count > 14 ? name.prefix(13).trimmingCharacters(in: .whitespaces) + "\u{2026}" : name
+    }
+
+    private var row: some View {
         HStack(spacing: 2) {
             ForEach(tabs, id: \.id) { tab in
-                let selected = tab.pageIDs.contains(layout.currentPageID)
+                let selected = tab.pageIDs.contains(currentPageID)
+                let isApp = app?.owns(tab) == true
                 Button { onSelect(tab) } label: {
-                    Text(tab.title.isEmpty ? "Page" : tab.title)
-                        .font(.subheadline.weight(selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
-                        .lineLimit(1)
+                    Group {
+                        // An app's tab is its icon alone; until that has loaded, its name.
+                        if isApp, let icon = app?.icon {
+                            Image(uiImage: icon)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 26, height: 26)
+                        } else {
+                            Text(title(tab))
+                                .font(.subheadline.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
+                                .lineLimit(1)
+                        }
+                    }
                         .padding(.horizontal, 16)
                         // HIG: at least a 44 pt tall target.
                         .frame(minHeight: 44)
@@ -1116,6 +1170,7 @@ struct PageTabBar: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isApp ? app?.name ?? AppTab.title : title(tab))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
@@ -1277,9 +1332,12 @@ struct DeckGrid: View {
             let shown = shownPageID.flatMap { id in view.layout.pages.first { $0.pageID == id } } ?? page
             ZStack {
                 Group {
-                    if AudioMixerView.isAudioPage(shown) {
+                    if FLMixerView.isMixer(shown) {
+                        // Channel strips instead of the grid (7.5).
+                        withPhoneHeader { FLMixerView(controller: controller, view: view) }
+                    } else if AudioMixerView.isAudioPage(shown) {
                         // Each app's volume, mute and output together, in every layout (7.5).
-                        audioMixer(view, shown)
+                        withPhoneHeader { AudioMixerView(controller: controller, view: view, page: shown) }
                     } else if DeckStyle.isPhone && heightClass != .compact {
                         if shown.slots(in: .phonePortrait) != nil {
                             phoneGrid(view, shown)
@@ -1551,20 +1609,20 @@ struct DeckGrid: View {
         }
     }
 
-    /// The Audio page as a card per app (`AudioMixerView`); on an iPhone in portrait under the
+    /// The Audio page and the FL Studio Mixer draw themselves; on an iPhone in portrait under the
     /// same large header as the other pages.
     @ViewBuilder
-    private func audioMixer(_ view: RemoteViewState, _ page: PageLayout) -> some View {
+    private func withPhoneHeader<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if DeckStyle.isPhone && heightClass != .compact {
             VStack(alignment: .leading, spacing: PhoneMetrics.gap) {
                 if controller.connected {
                     PhoneHeader(controller: controller, onSettings: onSettings, onOverview: onOverview)
                 }
-                AudioMixerView(controller: controller, view: view, page: page)
+                content()
             }
             .padding(.horizontal, PhoneMetrics.margin)
         } else {
-            AudioMixerView(controller: controller, view: view, page: page)
+            content()
         }
     }
 
@@ -1874,20 +1932,43 @@ struct Placement {
 /// whose "Needs You" tile has sessions waiting. A tap asks the Mac for that tab's page
 /// (`page.request`, protocol.md 7.3), which decides and answers with `page.show`; a long press
 /// shows every page (`PageOverview`). Too many tabs for the width scroll sideways.
-struct PhoneTabBar: View {
-    let layout: DeckCore.Layout
-    let states: [String: ControlState]
+/// The page of the Mac app in front is the last tab, with the app's own icon (7.3 "App tab").
+/// `Equatable`, like `PageTabBar`: live meters on the page do not draw it again.
+struct PhoneTabBar: View, Equatable {
+    private let tabs: [PageTab]
+    private let currentPageID: String
+    /// By tab ID.
+    private let badges: [String: Int]
+    private let app: AppTabLook?
     /// iPhone sideways: smaller icons in the top bar instead of a capsule under the deck.
-    var compact = false
-    let onSelect: (PageTab) -> Void
-    var onOverview: (() -> Void)? = nil
+    private let compact: Bool
+    private let onSelect: (PageTab) -> Void
+    private let onOverview: (() -> Void)?
+
+    init(view: RemoteViewState, app: AppTabLook?, compact: Bool = false, onSelect: @escaping (PageTab) -> Void,
+         onOverview: (() -> Void)? = nil) {
+        let tabs = PageTabs.tabs(for: view.tabs)
+        self.tabs = tabs
+        currentPageID = view.layout.currentPageID
+        badges = Dictionary(uniqueKeysWithValues: tabs.map {
+            ($0.id, PageTabSymbols.badge(for: $0, layout: view.layout, states: view.states))
+        })
+        self.app = app
+        self.compact = compact
+        self.onSelect = onSelect
+        self.onOverview = onOverview
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.tabs == b.tabs && a.currentPageID == b.currentPageID && a.badges == b.badges && a.app == b.app
+            && a.compact == b.compact
+    }
 
     var body: some View {
-        let tabs = PageTabs.tabs(for: layout.pages)
         if tabs.count > 1 {
             ViewThatFits(in: .horizontal) {
-                row(tabs)
-                ScrollView(.horizontal) { row(tabs) }
+                row
+                ScrollView(.horizontal) { row }
                     .scrollIndicators(.hidden)
                     .clipShape(Capsule())
             }
@@ -1896,18 +1977,28 @@ struct PhoneTabBar: View {
             .frame(maxWidth: compact ? nil : .infinity)
             // Above the tabs' own taps, so a held tab opens the overview instead of its page.
             .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
-            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
+            .animation(.easeInOut(duration: 0.2), value: currentPageID)
         }
     }
 
-    private func row(_ tabs: [PageTab]) -> some View {
+    private var row: some View {
         HStack(spacing: 2) {
             ForEach(tabs, id: \.id) { tab in
-                let selected = tab.pageIDs.contains(layout.currentPageID)
-                let badge = PageTabSymbols.badge(for: tab, layout: layout, states: states)
-                Image(systemName: PageTabSymbols.symbol(for: tab))
-                    .font(.system(size: compact ? 15 : 20, weight: .semibold))
-                    .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
+                let selected = tab.pageIDs.contains(currentPageID)
+                let badge = badges[tab.id] ?? 0
+                let app = self.app.flatMap { $0.owns(tab) ? $0 : nil }
+                Group {
+                    if let icon = app?.icon {
+                        Image(uiImage: icon)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: compact ? 22 : 28, height: compact ? 22 : 28)
+                    } else {
+                        Image(systemName: app == nil ? PageTabSymbols.symbol(for: tab) : "app.fill")
+                            .font(.system(size: compact ? 15 : 20, weight: .semibold))
+                            .foregroundStyle(selected ? DeckStyle.accent : DeckStyle.text)
+                    }
+                }
                     // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
                     .frame(width: compact ? 48 : 56, height: compact ? 36 : 44)
                     .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear))
@@ -1931,7 +2022,7 @@ struct PhoneTabBar: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { onSelect(tab) }
                     .accessibilityAction(named: "All Pages") { onOverview?() }
-                    .accessibilityLabel(tab.title.isEmpty ? "Page" : tab.title)
+                    .accessibilityLabel(app?.name ?? (tab.title.isEmpty ? "Page" : tab.title))
                     .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }

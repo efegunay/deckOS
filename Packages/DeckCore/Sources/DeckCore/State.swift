@@ -52,12 +52,16 @@ public struct PageLayout: Codable, Equatable, Sendable {
     public var controls: [ControlLayout]
     /// A host menu page (protocol.md 7.5): no dot in the page indicator. Absent = false.
     public var hidden: Bool?
+    /// A page for one Mac app (protocol.md 7.3 "App tab"): no tab of its own. Absent = false.
+    public var app: Bool?
 
-    public init(pageID: String, title: String, controls: [ControlLayout], hidden: Bool? = nil) {
+    public init(pageID: String, title: String, controls: [ControlLayout], hidden: Bool? = nil,
+                app: Bool? = nil) {
         self.pageID = pageID
         self.title = title
         self.controls = controls
         self.hidden = hidden
+        self.app = app
     }
 }
 
@@ -130,6 +134,10 @@ public struct ControlState: Codable, Equatable, Sendable {
     /// the controlIDs of fixed `claude.reply` keys offered as chips, at most
     /// `ClaudeCompose.maxChips` (protocol.md 7.8, security.md 5.16).
     public var compose: [String]?
+    /// Left and right level of a mixer strip, 0...1 (protocol.md 7.5, FL Studio Mixer only).
+    public var levels: [Double]?
+    /// The strip's colour in FL Studio, `0xRRGGBB` (protocol.md 7.5).
+    public var color: UInt32?
 
     public static let maxRows = 6
     public static let maxSeries = 60
@@ -141,7 +149,7 @@ public struct ControlState: Codable, Equatable, Sendable {
                 weather: WeatherCard? = nil, tint: TileTint? = nil,
                 calendar: CalendarCard? = nil, clock: ClockCard? = nil, raise: Bool? = nil,
                 bars: [TileBar]? = nil, active: Bool? = nil, rings: [TileRing]? = nil,
-                compose: [String]? = nil) {
+                compose: [String]? = nil, levels: [Double]? = nil, color: UInt32? = nil) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -163,6 +171,8 @@ public struct ControlState: Codable, Equatable, Sendable {
         self.active = active
         self.rings = rings
         self.compose = compose
+        self.levels = levels
+        self.color = color
     }
 
     /// Field-by-field merge (protocol.md 7.2): absent keeps, `null` deletes, a value sets.
@@ -189,6 +199,8 @@ public struct ControlState: Codable, Equatable, Sendable {
         patch.active.apply(to: &s.active)
         patch.rings.apply(to: &s.rings)
         patch.compose.apply(to: &s.compose)
+        patch.levels.apply(to: &s.levels)
+        patch.color.apply(to: &s.color)
         return s
     }
 }
@@ -309,6 +321,8 @@ public struct ControlStatePatch: Equatable, Sendable {
     public var active: PatchField<Bool>
     public var rings: PatchField<[TileRing]>
     public var compose: PatchField<[String]>
+    public var levels: PatchField<[Double]>
+    public var color: PatchField<UInt32>
 
     public init(title: PatchField<String> = .unchanged, iconHash: PatchField<String> = .unchanged,
                 value: PatchField<Double> = .unchanged, badge: PatchField<String> = .unchanged,
@@ -320,7 +334,8 @@ public struct ControlStatePatch: Equatable, Sendable {
                 calendar: PatchField<CalendarCard> = .unchanged,
                 clock: PatchField<ClockCard> = .unchanged, raise: PatchField<Bool> = .unchanged,
                 bars: PatchField<[TileBar]> = .unchanged, active: PatchField<Bool> = .unchanged,
-                rings: PatchField<[TileRing]> = .unchanged, compose: PatchField<[String]> = .unchanged) {
+                rings: PatchField<[TileRing]> = .unchanged, compose: PatchField<[String]> = .unchanged,
+                levels: PatchField<[Double]> = .unchanged, color: PatchField<UInt32> = .unchanged) {
         self.title = title
         self.iconHash = iconHash
         self.value = value
@@ -342,6 +357,8 @@ public struct ControlStatePatch: Equatable, Sendable {
         self.active = active
         self.rings = rings
         self.compose = compose
+        self.levels = levels
+        self.color = color
     }
 }
 
@@ -362,12 +379,13 @@ extension ControlStatePatch {
                   calendar: field(old.calendar, new.calendar), clock: field(old.clock, new.clock),
                   raise: field(old.raise, new.raise), bars: field(old.bars, new.bars),
                   active: field(old.active, new.active), rings: field(old.rings, new.rings),
-                  compose: field(old.compose, new.compose))
+                  compose: field(old.compose, new.compose), levels: field(old.levels, new.levels),
+                  color: field(old.color, new.color))
     }
 }
 
 extension ControlStatePatch: Codable {
-    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars, active, rings, compose }
+    private enum CodingKeys: String, CodingKey { case title, iconHash, value, badge, enabled, hidden, subtitle, series, mark, note, rows, media, weather, tint, calendar, clock, raise, bars, active, rings, compose, levels, color }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -397,6 +415,8 @@ extension ControlStatePatch: Codable {
         active = try field(.active)
         rings = try field(.rings)
         compose = try field(.compose)
+        levels = try field(.levels)
+        color = try field(.color)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -429,6 +449,8 @@ extension ControlStatePatch: Codable {
         try put(active, .active)
         try put(rings, .rings)
         try put(compose, .compose)
+        try put(levels, .levels)
+        try put(color, .color)
     }
 }
 
