@@ -404,6 +404,8 @@ The `claude.sessionList` tile uses Claude Code's documented hooks. The same setu
 writes the `deckos-claude-hook` script (0700, next to the bridge) and adds the `hooks` block to
 `~/.claude/settings.json` (or copies it to the clipboard).
 
+- Home's `home.needsYou` tile reads the same session state (and Codex's, 5.15): folder name, state, how long,
+  and when a turn last ended (`Stop`, kept in memory with the session). It adds no data and no action.
 - Events: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`,
   `Stop`, `SessionEnd`. Each runs the script as a **command hook** (3 s timeout for the
   synchronous ones).

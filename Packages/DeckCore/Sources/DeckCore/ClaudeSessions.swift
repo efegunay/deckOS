@@ -104,6 +104,9 @@ public struct ClaudeSessionInfo: Equatable, Sendable {
     /// Tokens since DeckHost first saw this session, from OTLP (security.md 5.3); nil until a
     /// token point of this session arrived. Kept on the Mac with the session id.
     public var tokens: ClaudeSessionTokens?
+    /// When a turn of this session last ended (`Stop` after it ran), nil once it runs again: the
+    /// Home "Needs You" tile lists it as finished for a while (protocol.md 7.6 `home.needsYou`).
+    public var finishedAt: Double? = nil
 }
 
 /// Session states from hook events. Sessions with no hook for `staleAfter` are dropped (a
@@ -191,6 +194,9 @@ public struct ClaudeSessionTracker: Equatable, Sendable {
                 }
             }
             if let new, new != s.status, !late {
+                // A turn ended: Stop after the session ran or waited (not a fresh SessionStart).
+                if e.kind == .stop, new == .idle { s.finishedAt = now }
+                if new == .running { s.finishedAt = nil }
                 s.status = new
                 s.since = now
                 if !toolEvent { statusHookTime[e.sessionID] = hookTime }

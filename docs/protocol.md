@@ -543,7 +543,10 @@ with `state.patch`.
   (`Clock` / items instead of `10:11`) as a normal tile.
 - New optional field `ControlState.raise` (bool, only for tiles in a stack, see below):
   the host sets this to `true` in only these fixed cases: while there is a waiting session in `claude.sessionList`
-  or `codex.sessionList`, and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
+  or `codex.sessionList` (`home.needsYou`: in either), and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
+- New optional field `TileRow.tool` (only `home.needsYou`): `claude` or `codex`, the AI the row is about; the remote draws
+  that AI's mark in its theme colour (7.6 "Page themes"). Unknown or absent: the plain status dot. `TileRow.status` `done`
+  (a finished turn) is drawn like `idle` by a remote that does not know it.
 - New optional field `TileRow.info` (only `claude.sessionList` and `codex.sessionList`): when the row is tapped the remote shows this
   information in a sheet on the iPad; nothing goes to the Mac (K1), except "Write to Claude" (7.8). Fields,
   all optional: `started` and `active` (the moment DeckHost received the first and last hook from that session,
@@ -615,6 +618,7 @@ press), the remote turns when the 15 s are up, if `raise` is still
 | `codex.rings` | Codex | `5-hour 22% · Weekly 48%` (`· Context 31%` when Codex gives the context window); without limits the text of `codex.fiveHour` | short window's share used, its `mark`; `rings`: short window, long window (`—` / `Not on this account` if missing), the newest request's context in the last 10 minutes when known |
 | `codex.sessionList` | Codex sessions | format of `claude.sessionList`, from Codex hooks; before the first hook `Waiting for data` / `Set up Codex in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `claude.sessionList` |
 | `codex.tokenRate` | Codex tokens/min | format of `claude.tokenRate`; tokens of Codex model requests (cache = cached input) | none; `series` |
+| `home.needsYou` | Needs You | `2 waiting` / `1 finished`; with nothing `Nothing waiting` and no rows | none; `rows`: Claude and Codex sessions waiting (longest first, `Waiting · 3 min`), then turns ended (`Stop`; Codex also `Interrupt`) in the last 15 min (newest first, status `done`, `Done · 2 min`); each with `tool`; no `info` |
 | `codex.today` | Codex today | `412.0K` / `tokens · 23 prompts` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
 | `claude.sessions` | Claude Code | `2 active · Opus 5.5` / `Context 38% · $3.12` | context fullness |
 | `deckos.connection` | deckOS | `Local network` or `VPN` / `1 paired device` | none |
@@ -1064,3 +1068,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Page themes (7.6): remotes draw the `claude` and `codex` pages in their own colours. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Write from a session (7.8 "From a session"): capability `claudeSession.v1`, new remote → host message `claude.select`, optional `TileRowInfo.channel`, `claude.compose` without `controlID` but with `channelID`. |
 | 2026-12-12 | 1 | Tabs (7.3): the remote shows the `claude` and `codex` pages as one "AI" tab with a switch; swipes move by tab with `page.request { "pageID" }`. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Dashboard: `home.needsYou` tile, optional `TileRow.tool`, row status `done` (7.6). No new messages. |

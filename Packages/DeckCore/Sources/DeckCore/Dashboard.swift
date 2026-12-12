@@ -57,6 +57,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case codexTokenRate = "codex.tokenRate"
     /// Codex tokens and prompts since midnight, from Codex hooks (security.md 5.15).
     case codexToday = "codex.today"
+    /// Home's "Needs You" list: Claude and Codex sessions that wait for you, then turns that
+    /// ended in the last `NeedsYou.finishedWindow` (protocol.md 7.6).
+    case homeNeedsYou = "home.needsYou"
 
     /// Sources fed by Codex hooks (security.md 5.15), not by `codex app-server`.
     public var isCodexHookTile: Bool { [.codexSessionList, .codexTokenRate, .codexToday].contains(self) }
@@ -91,6 +94,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexSessionList: return "Codex sessions"
         case .codexTokenRate: return "Codex tokens/min"
         case .codexToday: return "Codex today"
+        case .homeNeedsYou: return "Needs You"
         }
     }
 }
@@ -403,6 +407,8 @@ public struct DashboardState: Equatable, Sendable {
             return codexRingsState(title: title)
         case .codexSessionList, .codexTokenRate, .codexToday:
             return codexActivityState(for: source, title: title, rowInfo: rowInfo)
+        case .homeNeedsYou:
+            return needsYouState(title: title)
         }
     }
 
@@ -489,6 +495,9 @@ public struct DashboardState: Equatable, Sendable {
         switch source {
         case .claudeSessionList: return sessions?.contains { $0.status == .waiting } ?? false
         case .codexSessionList: return codexActivity?.sessions?.contains { $0.status == .waiting } ?? false
+        case .homeNeedsYou:
+            return (sessions ?? []).contains { $0.status == .waiting }
+                || (codexActivity?.sessions ?? []).contains { $0.status == .waiting }
         case .mediaNowPlaying: return nowPlaying.shown?.playing == true
         default: return false
         }

@@ -63,8 +63,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   editor writes config.json (validate, stale check, backup; no scripts or Claude replies, K2, K4; config.md "Page Editor").
 - `DeckCore/Dynamic.swift`, `DynamicPages.swift`, `Apps/DeckHost/DesktopMonitor.swift`, `WindowMover.swift`:
   dynamic pages, app quit, window moves (security.md 5.1, protocol.md 7.5).
-- `DeckCore/Dashboard.swift`, `Apps/DeckHost/ClaudeUsageMonitor.swift` (untrusted status line files,
-  bridge script; security.md 5.2, protocol.md 7.6); `DeckCore/ClaudeTokens.swift`,
+- `DeckCore/Dashboard.swift`, `NeedsYou.swift`, `Apps/DeckHost/ClaudeUsageMonitor.swift` (untrusted status
+  line files, bridge script; security.md 5.2, protocol.md 7.6); `DeckCore/ClaudeTokens.swift`,
   `Apps/DeckHost/OTLPReceiver.swift` (local OTLP/HTTP listener on 127.0.0.1, security.md 5.3);
   `DeckCore/ClaudeSessions.swift` (Claude Code hook events, untrusted, security.md 5.4);
   `DeckCore/Push.swift` and the push route in `OTLPReceiver.swift` (token, untrusted pushed values,
