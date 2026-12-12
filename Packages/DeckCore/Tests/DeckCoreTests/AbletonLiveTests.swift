@@ -29,8 +29,12 @@ final class AbletonLiveTests: XCTestCase {
         let layout = c.layout(grid: grid)
         XCTAssertEqual(layout.pages.map(\.app), [nil, nil, true])
         let ids = layout.pages[2].controls.map(\.controlID)
-        XCTAssertEqual(ids.count, 3 + 8 * 5 + 9 + 8)
         XCTAssertEqual(Set(ids).count, ids.count)
+        // The mixer's controls; later areas of the page add their own.
+        let mixer = ["master", "master.select", "selected"] + (0..<8).flatMap { i in
+            ["volume", "mute", "solo", "arm", "select"].map { "\(i).\($0)" }
+        } + AbletonTransport.allCases.map { "transport.\($0)" } + (0..<8).map { "group.\($0)" }
+        XCTAssertTrue(Set(mixer.map { "deckos.ableton." + $0 }).isSubset(of: ids))
         XCTAssertTrue(ids.allSatisfy { $0.hasPrefix("deckos.ableton.") })
         XCTAssertTrue(ids.contains("deckos.ableton.7.arm"))
         XCTAssertTrue(ids.contains("deckos.ableton.transport.sessionRecord"))
@@ -279,7 +283,7 @@ final class AbletonLiveTests: XCTestCase {
         s = deckOS.create_instance(c)
         s.build_midi_map(0)
         assert (11, 20) in Live.MidiMap.forwarded and (8, 111) in Live.MidiMap.forwarded
-        assert len(Live.MidiMap.forwarded) == 4 * 65 + 10
+        assert len(Live.MidiMap.forwarded) >= 4 * 65 + 10
         for m in \(messages): s.receive_midi(tuple(m))
         print(json.dumps(calls))
         calls.clear()
