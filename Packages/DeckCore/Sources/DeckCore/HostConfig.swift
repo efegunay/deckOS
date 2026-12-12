@@ -388,7 +388,11 @@ extension HostConfig {
     /// The layout sent to remotes: positions only, no actions (K1, K2). Dynamic pages get their
     /// fixed slots, and their menus come last as hidden pages (protocol.md 7.5): the layout
     /// depends only on the file, so app and audio lists never change `layoutRevision`.
-    public func layout(grid: Grid, currentPageID: String? = nil) -> Layout {
+    /// - Parameter omitting: dynamic pages the host leaves out (the audio page without Mixr,
+    ///   `HostCore.mixrInstalled`), with their menu pages.
+    public func layout(grid: Grid, currentPageID: String? = nil,
+                       omitting: Set<DynamicPageKind> = []) -> Layout {
+        let pages = self.pages.filter { $0.dynamic.map { !omitting.contains($0) } ?? true }
         var pageLayouts = pages.map { page in
             PageLayout(pageID: page.pageID, title: page.title,
                        controls: page.dynamic.map { DynamicLayout.controls($0, grid: grid) }

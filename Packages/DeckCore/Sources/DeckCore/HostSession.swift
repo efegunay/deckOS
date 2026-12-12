@@ -25,6 +25,15 @@ public final class HostCore {
     /// What DeckHost last heard from Mixr (protocol.md 9). Mixr controls follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged` so remotes get a `state.patch`.
     public var mixr = MixrState() { didSet { refreshDynamicLists() } }
+    /// Mixr is on this Mac (DeckHost finds the app or Mixr answers). Without it the audio page and
+    /// every Mixr control are left out: no tab, no key that can never work (protocol.md 7.5, 9.1).
+    /// After a change DeckHost calls `HostConnection.hostChanged`.
+    public var mixrInstalled = true {
+        didSet {
+            guard mixrInstalled != oldValue else { return }
+            layoutRevision += 1
+        }
+    }
     /// What DeckHost last heard from OBS (security.md 5.12); `obs.*` keys follow it.
     public var obs = OBSState()
     /// MIDI CC values, OSC positions and toggles, held notes (security.md 5.13).
@@ -215,8 +224,16 @@ public final class HostCore {
 
     // MARK: Configuration and snapshot (protocol.md 7.1)
 
+    /// Dynamic pages left out of the layout: the audio page while Mixr is not on this Mac.
+    var omittedPages: Set<DynamicPageKind> { mixrInstalled ? [] : [.audio] }
+
+    /// The layout remotes get (protocol.md 7.1): the config's pages less `omittedPages`.
+    public func layout(currentPageID: String? = nil) -> Layout {
+        config.layout(grid: grid, currentPageID: currentPageID, omitting: omittedPages)
+    }
+
     public func replaceConfig(_ config: HostConfig) {
-        if config.layout(grid: grid) != self.config.layout(grid: grid) { layoutRevision += 1 }
+        if config.layout(grid: grid, omitting: omittedPages) != layout() { layoutRevision += 1 }
         self.config = config
         indexDynamicSlots()
     }
@@ -287,6 +304,12 @@ public final class HostCore {
             }
             var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
+            // No Mixr on this Mac: its controls are not drawn (protocol.md 9.1).
+            // Like an empty slot, also `enabled: false` for remotes that ignore `hidden` (7.5).
+            if !mixrInstalled, control.action?.isMixr == true {
+                state.hidden = true
+                state.enabled = false
+            }
             if let action = control.action, action.isClaudeChannel {
                 claudeKeyState(&state, action)
             }
@@ -436,7 +459,7 @@ public final class HostCore {
     public func snapshot(currentPageID: String? = nil, overVPN: Bool = false,
                          view: DynamicView = DynamicView(), promptsShown: Int = 0) -> SnapshotBody {
         SnapshotBody(epoch: epoch, revision: 1, layoutRevision: layoutRevision,
-                     layout: config.layout(grid: grid, currentPageID: currentPageID),
+                     layout: layout(currentPageID: currentPageID),
                      states: controlStates(overVPN: overVPN, view: view, promptsShown: promptsShown))
     }
 }
@@ -694,7 +717,7 @@ public final class HostConnection {
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
         let target = core.autoPageTarget
-        let first = core.config.layout(grid: core.grid).pages.first?.pageID
+        let first = core.layout().pages.first?.pageID
         let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
         if target != autoShown {
             // A start or an end waits until the connection is quiet; nothing is dropped.
@@ -752,7 +775,7 @@ public final class HostConnection {
         let released = pressed.filter { !unchanged($0) }
         pressed = pressed.filter(unchanged)
         // A page that is gone falls back to the first page (protocol.md 7.3).
-        let pageIDs = Set(core.config.layout(grid: core.grid).pages.map(\.pageID))
+        let pageIDs = Set(core.layout().pages.map(\.pageID))
         if let id = currentPageID, !pageIDs.contains(id) { currentPageID = nil }
         pageHistory = pageHistory.filter(pageIDs.contains)
         // A dragged fader whose action changed stops; its later `end` is ignored (6.4). Mixr
@@ -898,7 +921,7 @@ public final class HostConnection {
         }
         do {
             try body.validate(currentLayoutRevision: core.layoutRevision,
-                              controlKinds: core.config.layout(grid: core.grid).controlKinds)
+                              controlKinds: core.layout().controlKinds)
         } catch let error as InputValidationError {
             var out = [send(.error(ErrorBody(code: error.code)), re: id)]
             if error == .staleLayout { out.append(sendSnapshot()) }
@@ -1004,7 +1027,7 @@ public final class HostConnection {
 
     /// The page this connection shows now.
     public var shownPageID: String {
-        let pages = core.config.layout(grid: core.grid).pages
+        let pages = core.layout().pages
         if let id = currentPageID, pages.contains(where: { $0.pageID == id }) { return id }
         return pages.first?.pageID ?? ""
     }
@@ -1026,7 +1049,7 @@ public final class HostConnection {
             return []
         }
         guard pressed.isEmpty, dragging.isEmpty else { return [] }
-        let visible = core.config.layout(grid: core.grid).pages.filter { $0.hidden != true }.map(\.pageID)
+        let visible = core.layout().pages.filter { $0.hidden != true }.map(\.pageID)
         // On a menu page neither a swipe nor a dot leaves it; the menu has "‹ Back" (7.5).
         guard let i = visible.firstIndex(of: shownPageID) else { return [] }
         let destination: String?
@@ -1046,8 +1069,9 @@ public final class HostConnection {
     private func showPage(_ target: PageTarget) -> [HostOutput] {
         // `next`/`previous` walk the configured pages; `go` and `back` may also reach a hidden
         // menu page (protocol.md 7.5).
-        let pages = core.config.pages.map(\.pageID)
-        let reachable = core.config.layout(grid: core.grid).pages.map(\.pageID)
+        let reachable = core.layout().pages.map(\.pageID)
+        // A page left out of the layout (the audio page without Mixr) is skipped.
+        let pages = core.config.pages.map(\.pageID).filter(reachable.contains)
         let current = shownPageID
         var destination: String?
         switch target {

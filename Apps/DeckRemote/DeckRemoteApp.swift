@@ -34,16 +34,25 @@ final class RemoteController: ObservableObject {
     @Published var pairingCode: String?
     @Published var view: RemoteViewState? {
         didSet {
-            // The AI tab opens on the AI page seen last (protocol.md 7.3 "Tabs"); kept on the device.
-            if let id = view?.layout.currentPageID, PageTabs.aiPageIDs.contains(id), id != lastAIPage {
-                lastAIPage = id
-                UserDefaults.standard.set(id, forKey: Self.aiPageKey)
+            // A group tab opens on its page seen last (protocol.md 7.3 "Tabs"); kept on the device.
+            if let id = view?.layout.currentPageID, let group = PageTabs.group(of: id),
+               tabPages[group.id] != id {
+                tabPages[group.id] = id
+                UserDefaults.standard.set(tabPages, forKey: Self.tabPagesKey)
             }
         }
     }
-    /// Claude or Codex: the page of the AI tab seen last on this device.
-    private(set) var lastAIPage = UserDefaults.standard.string(forKey: RemoteController.aiPageKey)
-    private static let aiPageKey = "deckLastAIPage"
+    /// For each group tab (AI, Audio, Deck), the page of it seen last on this device.
+    private(set) var tabPages: [String: String] = {
+        let stored = UserDefaults.standard.dictionary(forKey: RemoteController.tabPagesKey)
+        var pages = stored as? [String: String] ?? [:]
+        // The AI page kept before the Audio and Deck groups.
+        if pages[PageTabs.aiTabID] == nil, let ai = UserDefaults.standard.string(forKey: "deckLastAIPage") {
+            pages[PageTabs.aiTabID] = ai
+        }
+        return pages
+    }()
+    private static let tabPagesKey = "deckTabPages"
     @Published var connected = false
     @Published var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
@@ -309,14 +318,14 @@ final class RemoteController: ObservableObject {
     func requestPage(_ body: PageRequestBody) {
         guard prompts.current == nil else { return }
         lastTouchAt = Self.uptime
-        // A swipe moves by tab (protocol.md 7.3 "Tabs"): when the Claude and Codex pages share the
-        // AI tab, ask for the neighbouring tab's page by ID instead of the host's next/previous.
+        // A swipe moves by tab (protocol.md 7.3 "Tabs"): while pages share a tab, ask for the
+        // neighbouring tab's page by ID instead of the host's next/previous.
         if let direction = body.direction, let layout = view?.layout {
             let tabs = PageTabs.tabs(for: layout.pages)
             if !PageTabs.isOnePagePerTab(tabs) {
                 // At the ends, or on a menu page, there is no neighbour: nothing to ask for.
                 if let target = PageTabs.neighbour(of: layout.currentPageID, direction: direction,
-                                                   in: tabs, remembered: lastAIPage) {
+                                                   in: tabs, remembered: { self.tabPages[$0] }) {
                     connection?.requestPage(PageRequestBody(pageID: target))
                 }
                 return
@@ -325,9 +334,9 @@ final class RemoteController: ObservableObject {
         connection?.requestPage(body)
     }
 
-    /// A tab or page dot: the tab's page, the AI tab's remembered one (protocol.md 7.3 "Tabs").
+    /// A tab or page dot: the tab's page, a group tab's remembered one (protocol.md 7.3 "Tabs").
     func requestTab(_ tab: PageTab) {
-        requestPage(PageRequestBody(pageID: PageTabs.page(for: tab, remembered: lastAIPage)))
+        requestPage(PageRequestBody(pageID: PageTabs.page(for: tab, remembered: tabPages[tab.id])))
     }
 
     // MARK: Fader and rotary (protocol.md 6.2, 6.3)
@@ -955,11 +964,11 @@ struct DeckTopBar: View {
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
-        // On the AI tab with both pages the switch stands in for the title (protocol.md 7.3 "Tabs").
-        let aiSwitch = layout.flatMap { l -> AISwitch? in
+        // On a group tab the switch stands in for the title (protocol.md 7.3 "Tabs").
+        let groupSwitch = layout.flatMap { l -> GroupSwitch? in
             let tabs = PageTabs.tabs(for: l.pages)
-            guard let i = PageTabs.index(of: l.currentPageID, in: tabs), tabs[i].isAIGroup else { return nil }
-            return AISwitch(layout: l) { controller.requestPage(PageRequestBody(pageID: $0)) }
+            guard let i = PageTabs.index(of: l.currentPageID, in: tabs), tabs[i].isGroup else { return nil }
+            return GroupSwitch(layout: l) { controller.requestPage(PageRequestBody(pageID: $0)) }
         }
         let status = StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                                 connected: controller.connected, pinned: controller.pagePinned)
@@ -967,8 +976,8 @@ struct DeckTopBar: View {
             if large {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let aiSwitch {
-                            aiSwitch.frame(width: 300).padding(.bottom, 4)
+                        if let groupSwitch {
+                            groupSwitch.frame(width: 300).padding(.bottom, 4)
                         } else if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))
@@ -985,8 +994,8 @@ struct DeckTopBar: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    if let aiSwitch {
-                        aiSwitch.frame(width: 220)
+                    if let groupSwitch {
+                        groupSwitch.frame(width: 220)
                     } else if !title.isEmpty {
                         Text(title)
                             .font(.title3.weight(.bold))
@@ -1093,16 +1102,16 @@ struct PageTabBar: View {
     }
 }
 
-/// The "Claude | Codex" switch at the top of the AI tab when both pages are there (protocol.md 7.3
-/// "Tabs"), like a segmented control (HIG: Segmented controls). Each side in its page's type: serif
-/// for Claude, monospaced for Codex (7.6 "Page themes"). A tap asks the Mac for that page.
-struct AISwitch: View {
+/// The switch at the top of a group tab ("Claude | Codex", "Audio | Music", "Deck | Apps") when two
+/// or more of its pages are there (protocol.md 7.3 "Tabs"), like a segmented control (HIG: Segmented
+/// controls). Claude in serif, Codex monospaced (7.6 "Page themes"). A tap asks the Mac for that page.
+struct GroupSwitch: View {
     let layout: DeckCore.Layout
     let onSelect: (String) -> Void
 
     var body: some View {
         let tabs = PageTabs.tabs(for: layout.pages)
-        if let i = PageTabs.index(of: layout.currentPageID, in: tabs), tabs[i].isAIGroup {
+        if let i = PageTabs.index(of: layout.currentPageID, in: tabs), tabs[i].isGroup {
             let pages = tabs[i].pageIDs.compactMap { id in layout.pages.first { $0.pageID == id } }
             HStack(spacing: 2) {
                 ForEach(pages, id: \.pageID) { page in
@@ -1131,7 +1140,7 @@ struct AISwitch: View {
             .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("AI")
+            .accessibilityLabel(tabs[i].title)
         }
     }
 }
@@ -1200,9 +1209,23 @@ struct DeckGrid: View {
     @State private var sessionWrite: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The last page change was inside one tab (Claude | Codex, Mixer | Music, Deck | Apps).
+    @State private var lastChangeInTab = false
+
+    /// True when `a` and `b` are pages of the same tab group (PageTabs.groups): the switch under
+    /// the title moves between them, so only the cards change.
+    private static func inOneTab(_ a: String, _ b: String?) -> Bool {
+        guard let b, a != b, let group = PageTabs.group(of: a) else { return false }
+        return group.pageIDs.contains(b)
+    }
+
     /// Next page: in from the trailing edge, the old one out the leading edge; back the other way.
-    private var pageTransition: AnyTransition {
-        if reduceMotion { return .opacity }
+    /// Inside one tab a crossfade, like a segmented control's content (HIG: Segmented controls).
+    /// `page` is the page wanted, `shown` the one on screen: while they differ the old page gets
+    /// the transition it leaves with; once they match, the new page keeps the same kind.
+    private func pageTransition(page: String, shown: String) -> AnyTransition {
+        let inTab = page != shown ? Self.inOneTab(page, shown) : lastChangeInTab
+        if reduceMotion || inTab { return .opacity }
         let forward = controller.pageForward
         return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading),
                            removal: .move(edge: forward ? .leading : .trailing))
@@ -1250,12 +1273,14 @@ struct DeckGrid: View {
                 .id(shown.pageID)
                 // Claude and Codex pages in their own colours (protocol.md 7.6 "Page themes").
                 .environment(\.pageTheme, PageTheme(pageID: shown.pageID))
-                .transition(pageTransition)
+                .transition(pageTransition(page: page.pageID, shown: shown.pageID))
             }
             .clipped()
             .onChange(of: page.pageID, initial: true) { _, id in
                 guard shownPageID != nil else { return shownPageID = id }
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) {
+                lastChangeInTab = Self.inOneTab(id, shownPageID)
+                withAnimation(reduceMotion || lastChangeInTab ? .easeInOut(duration: 0.2)
+                              : .smooth(duration: 0.35)) {
                     shownPageID = id
                 }
             }
@@ -1742,17 +1767,19 @@ struct PhoneHeader: View {
         let layout = controller.view?.layout
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
-        // The AI tab with both pages: "AI" over the "Claude | Codex" switch (protocol.md 7.3 "Tabs").
-        let group = layout.map { l -> Bool in
+        // A group tab: its title ("AI", "Audio", "Deck") over the switch (protocol.md 7.3 "Tabs").
+        let groupTab = layout.flatMap { l -> PageTab? in
             let tabs = PageTabs.tabs(for: l.pages)
-            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0].isAIGroup } ?? false
-        } ?? false
+            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0] }
+                .flatMap { $0.isGroup ? $0 : nil }
+        }
+        let group = groupTab != nil
         let design: Font.Design = group ? .default
             : layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(group ? "AI" : title.isEmpty ? " " : title)
+                    Text(groupTab?.title ?? (title.isEmpty ? " " : title))
                         .font(.largeTitle.weight(.bold))
                         .fontDesign(design)
                         .foregroundStyle(DeckStyle.text)
@@ -1766,7 +1793,7 @@ struct PhoneHeader: View {
                 DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
             }
             if group, let layout {
-                AISwitch(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
+                GroupSwitch(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
                     .frame(maxWidth: .infinity)
             }
         }

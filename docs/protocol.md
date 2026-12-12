@@ -386,12 +386,14 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   `pageRequest.v1` may announce `pagePin.v1`; `pin` is not sent to an old host that does not announce it
   (its body would be `bad_message` to it).
 - **Tabs** (remote only): the iPad tab bar and the iPhone page dots show one tab per page that is not
-  hidden, except the Claude page (`claude`) and the Codex page (`codex`): when both are in the layout they
-  share one "AI" tab at the place of the first of them, with a "Claude | Codex" switch at the top of the
-  page; with only one of them it is a normal tab under its own title (DeckCore `PageTabs`). Tapping the AI
-  tab asks for the AI page this device showed last. While the two share a tab, a swipe moves by tab: the
-  remote sends `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and
-  nothing at the ends. Nothing on the wire changes and the host still decides (K1).
+  hidden, except pages of a group, which share one tab when two or more of them are in the layout: "AI"
+  (the Claude page `claude`, the Codex page `codex`), "Audio" (the Mixr page `audio`, the Music page
+  `muzik`) and "Deck" (`main`, the Apps page `apps`), in that switch order. The tab sits at the place of the
+  first of its pages and has a switch at the top of the page ("Claude | Codex"); a group page alone is a
+  normal tab under its own title (DeckCore `PageTabs`). Tapping a group tab asks for the page of it this
+  device showed last. While pages share a tab, a swipe moves by tab: the remote sends
+  `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and nothing at the
+  ends. Nothing on the wire changes and the host still decides (K1).
 - **Automatic page** (config.md `autoPages`, `settings.idleHomeMinutes`): the host may also
   move a connection itself; the message is the same `page.show`. When a rule becomes active the host takes the connection
   to the rule's page; when the rule ends, if the connection is still on that page, it returns to its previous page.
@@ -459,12 +461,17 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
   on a card's button sends that key's `down` and `up`. Display only, the same inputs as the grid (K1).
 - A fader drag is bound to the app in the slot at the moment of `begin`; if the slot switches to another
   app during the drag, the following `change`/`end` are ignored (6.4).
+- Without Mixr on the Mac (DeckHost finds no Mixr app and Mixr does not answer), the host leaves the
+  audio page and its menu out of the layout, and sends every `mixr.*` control as `hidden: true`. The
+  page stays in `config.json`; it returns (a new `layoutRevision`) once Mixr is installed or opened, or
+  on Reload. A remote on the audio page falls back to the first page (7.3); page keys and rules to it
+  do nothing meanwhile. No new fields (since 2026-12-12).
 
 New optional fields (an old remote ignores them, the major version does not change):
 
 | Field | Meaning |
 |---|---|
-| `ControlState.hidden` | `true`: the slot is empty; the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
+| `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
 Slots in a 5 × 3 grid:
@@ -1069,3 +1076,5 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Write from a session (7.8 "From a session"): capability `claudeSession.v1`, new remote → host message `claude.select`, optional `TileRowInfo.channel`, `claude.compose` without `controlID` but with `channelID`. |
 | 2026-12-12 | 1 | Tabs (7.3): the remote shows the `claude` and `codex` pages as one "AI" tab with a switch; swipes move by tab with `page.request { "pageID" }`. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: `home.needsYou` tile, optional `TileRow.tool`, row status `done` (7.6). No new messages. |
+| 2026-12-12 | 1 | Tabs (7.3): Audio (`audio`, `muzik`) and Deck (`main`, `apps`) tabs with a switch, like AI. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Dynamic pages (7.5): without Mixr the audio page is left out of the layout and `mixr.*` controls are sent `hidden`. No new messages or fields. |
