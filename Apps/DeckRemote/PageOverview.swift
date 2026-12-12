@@ -107,6 +107,9 @@ struct PageOverview: View {
                     .foregroundStyle(DeckStyle.text)
                     .lineLimit(1)
             }
+            // The thumbnail takes no touches (`allowsHitTesting(false)`), so without this only
+            // the title under it was tappable: the whole tile is the button.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(page.title.isEmpty ? "Page" : page.title)
