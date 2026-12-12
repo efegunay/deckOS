@@ -305,7 +305,11 @@ public final class HostCore {
             var state = ControlState(title: control.title, iconHash: iconHash(control), value: value,
                                      badge: badge, enabled: isRunnable(control, overVPN: overVPN))
             // No Mixr on this Mac: its controls are not drawn (protocol.md 9.1).
-            if !mixrInstalled, control.action?.isMixr == true { state.hidden = true }
+            // Like an empty slot, also `enabled: false` for remotes that ignore `hidden` (7.5).
+            if !mixrInstalled, control.action?.isMixr == true {
+                state.hidden = true
+                state.enabled = false
+            }
             if let action = control.action, action.isClaudeChannel {
                 claudeKeyState(&state, action)
             }
@@ -1065,8 +1069,9 @@ public final class HostConnection {
     private func showPage(_ target: PageTarget) -> [HostOutput] {
         // `next`/`previous` walk the configured pages; `go` and `back` may also reach a hidden
         // menu page (protocol.md 7.5).
-        let pages = core.config.pages.map(\.pageID)
         let reachable = core.layout().pages.map(\.pageID)
+        // A page left out of the layout (the audio page without Mixr) is skipped.
+        let pages = core.config.pages.map(\.pageID).filter(reachable.contains)
         let current = shownPageID
         var destination: String?
         switch target {

@@ -60,6 +60,7 @@ extension DynamicPagesTests {
         XCTAssertNotEqual(core.controlStates()["vol"]?.hidden, true)
         core.mixrInstalled = false
         XCTAssertEqual(core.controlStates()["vol"]?.hidden, true)
+        XCTAssertEqual(core.controlStates()["vol"]?.enabled, false, "old remotes grey it out")
         XCTAssertNotEqual(core.controlStates()["toApps"]?.hidden, true, "other keys stay")
     }
 
@@ -72,5 +73,39 @@ extension DynamicPagesTests {
         XCTAssertEqual(core.autoPageTarget, "audio")
         core.mixrInstalled = false
         XCTAssertNil(core.autoPageTarget)
+    }
+
+    func testNextKeySkipsTheLeftOutAudioPage() {
+        let pages = [
+            PageConfig(pageID: "main", title: "Home", controls: [
+                ControlConfig(controlID: "next", kind: .key, col: 0, row: 0, action: .page(.next)),
+                ControlConfig(controlID: "prev", kind: .key, col: 1, row: 0, action: .page(.previous)),
+            ]),
+            PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
+            PageConfig(pageID: "last", title: "Last", controls: [
+                ControlConfig(controlID: "back", kind: .key, col: 0, row: 0, action: .page(.previous)),
+            ]),
+        ]
+        let core = makeCore()
+        core.replaceConfig(HostConfig(pages: pages))
+        core.mixrInstalled = false
+        let (host, remote) = connected(core)
+        tap("next", host, remote)
+        XCTAssertEqual(remote.view?.layout.currentPageID, "last")
+        tap("back", host, remote)
+        XCTAssertEqual(remote.view?.layout.currentPageID, "main")
+        // With Mixr the walk includes it again.
+        core.mixrInstalled = true
+        hostChanged(core, host, remote)
+        tap("next", host, remote)
+        XCTAssertEqual(remote.view?.layout.currentPageID, "audio")
+    }
+
+    func testReloadWithoutMixrKeepsTheRevisionWhenNothingChanged() {
+        let core = makeCore()
+        core.mixrInstalled = false
+        let revision = core.layoutRevision
+        core.replaceConfig(core.config)
+        XCTAssertEqual(core.layoutRevision, revision)
     }
 }
