@@ -72,8 +72,9 @@ is often the ’ character).
 `scripts/testflight.sh` archives DeckRemote, signs it with the team's Apple Distribution
 certificate (Xcode makes it the first time) and uploads it to App Store Connect. The iPad installs
 and updates deckOS from the TestFlight app: no cable, no Developer Mode, no profile that ends
-after a year. Builds are marked for internal testing only, so they go only to members of the team
-in App Store Connect and need no beta review (security.md 14).
+after a year. Builds are marked for internal testing only by default, so they go only to members
+of the team in App Store Connect and need no beta review (security.md 14). `--external` lifts that
+mark for outside testers (section 5.1).
 
 One-time setup (Apple account, on the web):
 
@@ -113,6 +114,55 @@ Pairing: the TestFlight build has the same bundle ID and team as the cable insta
 same Keychain items and the pairing stays when it replaces the cable install. Going back from
 TestFlight to `install-remote.sh` works the same way. TestFlight builds expire after 90 days; a
 new upload before then (any `--update`) resets that.
+
+### 5.1 External testers (Public Beta)
+
+By default a build is internal only and cannot be added to an external group. For outside testers
+(the `Public Beta` group or its public link), upload with `--external`:
+
+```sh
+cd ~/deckOS && ./scripts/testflight.sh --update --external
+```
+
+(A clone from before 2026-12-12 does not know `--external` yet: `git pull --ff-only` once first.)
+
+The build still goes to the internal group as before. Once per app, in App Store Connect > deckOS >
+TestFlight > **Test Information** (left column), fill in:
+
+| Field | Value |
+| --- | --- |
+| Beta App Description | deckOS turns an iPad or iPhone into a Stream Deck-like controller for your Mac: app launchers, media and volume keys, shortcuts, a live dashboard (Mac stats, weather, calendar, Now Playing, Claude Code usage) and Claude Code permission prompts. The free deckOS Mac app (github.com/efegunay/deckOS/releases) must run on a Mac on the same network. |
+| Feedback Email | the address that should get tester feedback |
+| Marketing URL | `https://github.com/efegunay/deckOS` |
+| Privacy Policy URL | `https://github.com/efegunay/deckOS/blob/main/PRIVACY.md` |
+| Beta App Review: sign-in required | off (deckOS has no accounts) |
+| Beta App Review: contact | your name, phone and email |
+| Beta App Review: notes | see below |
+
+Review notes (paste as is):
+
+> deckOS is a remote control for a Mac and has no account or server. To use it, install the free
+> Mac app from https://github.com/efegunay/deckOS/releases/latest on a Mac on the same Wi-Fi,
+> open it, choose Pair Device in its menu bar menu, and scan the QR code with the iPad camera,
+> then confirm the code. Without a Mac the app shows the pairing screen; that is expected. The
+> camera is used only for the pairing QR code; local network access is used only to find and
+> connect to the paired Mac.
+
+What to Test (per build, optional): a line about what changed, for example "New page swipe on the
+iPhone; please try pairing and the Music page."
+
+Then for each build:
+
+1. After processing, TestFlight > the `Public Beta` group > **Builds** > **+** > pick the build.
+   (Or turn on automatic distribution in the group to add each new external build by itself.)
+2. The first build of each version goes to **Beta App Review** (usually under a day). Later builds
+   of the same version usually skip it. Status shows in the group's Builds list.
+3. After approval, testers you invited by email get it. For anyone else: the group > **Public
+   Link** > Enable, optionally with a tester limit; share that link.
+
+Builds uploaded without `--external` stay internal only and cannot be added to the group later;
+upload again with `--external`. Export Compliance is answered in the app itself
+(`ITSAppUsesNonExemptEncryption` is false), so no build waits on that question.
 
 ## Notes
 

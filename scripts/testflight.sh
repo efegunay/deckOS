@@ -7,6 +7,8 @@
 #   ./scripts/testflight.sh               upload this clone as it is (clean tree only)
 #   ./scripts/testflight.sh --update      first switch to main and pull, then upload
 #   ./scripts/testflight.sh --no-upload   archive and export the .ipa only (checks signing)
+#   ./scripts/testflight.sh --external    also allow external testers (a group or the public
+#                                         link, after Beta App Review); default: internal only
 #
 # Needs a Mac with Xcode 16+ and XcodeGen (brew install xcodegen), and the app record
 # com.efegunay.deckos.remote in App Store Connect (docs/release.md 5, once). Signing and upload
@@ -23,12 +25,13 @@ say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-update=0; upload=1
+update=0; upload=1; external=0
 for arg in "$@"; do
     case "$arg" in
         --update) update=1 ;;
         --no-upload) upload=0 ;;
-        -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --external) external=1 ;;
+        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $arg (see --help)" ;;
     esac
 done
@@ -63,6 +66,7 @@ if [ "$update" -eq 1 ]; then
     # bash keeps reading the old copy of this file: run the pulled one instead.
     args=()
     [ "$upload" -eq 1 ] || args+=(--no-upload)
+    [ "$external" -eq 0 ] || args+=(--external)
     exec "$root/scripts/testflight.sh" ${args[@]+"${args[@]}"}
 fi
 branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || echo '?')"
@@ -148,9 +152,11 @@ archived_build="$(app_prop CFBundleVersion)"
 [ "$archived_build" = "$build" ] || die "The archive's build number is '$archived_build', not $build."
 
 # app-store-connect: Apple Distribution signing, made by Xcode for the team when needed.
-# testFlightInternalTestingOnly: the build goes only to the team's own testers, so there is no
-# beta review and it cannot reach outside testers (security.md 14).
+# testFlightInternalTestingOnly (default): the build goes only to the team's own testers, so there
+# is no beta review and it cannot reach outside testers. --external sets it to false: the build
+# can then also be added to an external group, which Apple reviews first (security.md 14).
 destination="upload"; [ "$upload" -eq 1 ] || destination="export"
+internal_only="<true/>"; [ "$external" -eq 0 ] || internal_only="<false/>"
 cat > "$work/ExportOptions.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -161,14 +167,16 @@ cat > "$work/ExportOptions.plist" << PLIST
     <key>teamID</key><string>$team</string>
     <key>signingStyle</key><string>automatic</string>
     <key>manageAppVersionAndBuildNumber</key><false/>
-    <key>testFlightInternalTestingOnly</key><true/>
+    <key>testFlightInternalTestingOnly</key>$internal_only
     <key>uploadSymbols</key><true/>
 </dict>
 </plist>
 PLIST
 
-if [ "$upload" -eq 1 ]; then
-    say "Signing and uploading to App Store Connect"
+if [ "$upload" -eq 1 ] && [ "$external" -eq 1 ]; then
+    say "Signing and uploading to App Store Connect (internal and external testing)"
+elif [ "$upload" -eq 1 ]; then
+    say "Signing and uploading to App Store Connect (internal testing only)"
 else
     say "Signing and exporting the .ipa (no upload)"
 fi
@@ -205,3 +213,11 @@ deckOS $version ($build) from $branch @ $commit is uploaded.
 - Archive (for crash logs in Xcode > Organizer): $archive
 - Next time: $root/scripts/testflight.sh --update
 MSG
+if [ "$external" -eq 1 ]; then
+    cat << MSG
+- External testers: once it is processed, App Store Connect > deckOS > TestFlight > the external
+  group (e.g. Public Beta) > Builds > + > $version ($build). The first build of a version goes to
+  Beta App Review (about a day); later builds of the same version usually do not
+  (docs/release.md 5.1).
+MSG
+fi
