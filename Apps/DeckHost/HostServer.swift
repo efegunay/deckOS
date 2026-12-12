@@ -140,11 +140,13 @@ final class HostServer {
         mixr.onChange = { [weak self] in
             guard let self else { return }
             self.core.mixr = self.mixr.state
+            self.updateMixrInstalled()
             self.loadIcons()
             for driver in Array(self.connections.values) {
                 driver.perform(driver.session?.statesChanged() ?? [])
             }
         }
+        updateMixrInstalled()
         mixr.start()
         // OBS state drives `obs.*` keys: `active`, badge (security.md 5.12).
         obs.onChange = { [weak self] in
@@ -462,6 +464,8 @@ final class HostServer {
     func replaceConfig(_ config: HostConfig) {
         let previous = core.config
         core.replaceConfig(config)
+        // Reload looks again: Mixr may have been installed or removed since.
+        core.mixrInstalled = Self.mixrIsInstalled(connected: mixr.state.connected)
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
         configureWeather(config)
         configurePush(config)
@@ -487,6 +491,24 @@ final class HostServer {
             }
         }
         syncClaudePrompts()
+    }
+
+    /// Mixr's bundle ID (the mixr repo's Xcode project).
+    static let mixrBundleID = "dev.efegunay.Mixr"
+
+    /// Mixr is on this Mac: it answers, or Launch Services knows the app.
+    static func mixrIsInstalled(connected: Bool) -> Bool {
+        connected || NSWorkspace.shared.urlForApplication(withBundleIdentifier: mixrBundleID) != nil
+    }
+
+    /// Without Mixr the audio page and Mixr controls are left out of the layout (HostCore
+    /// `mixrInstalled`). Checked at start, on Reload and whenever Mixr's state changes, so a
+    /// Mixr opened for the first time brings the page back.
+    private func updateMixrInstalled() {
+        let installed = Self.mixrIsInstalled(connected: mixr.state.connected)
+        guard installed != core.mixrInstalled else { return }
+        core.mixrInstalled = installed
+        broadcastChange(previous: core.config)
     }
 
     /// `host|port` of every `osc.send` key in the config.

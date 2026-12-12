@@ -461,12 +461,17 @@ The host generates the controls of a page that has `"dynamic": "apps"` or `"dyna
   on a card's button sends that key's `down` and `up`. Display only, the same inputs as the grid (K1).
 - A fader drag is bound to the app in the slot at the moment of `begin`; if the slot switches to another
   app during the drag, the following `change`/`end` are ignored (6.4).
+- Without Mixr on the Mac (DeckHost finds no Mixr app and Mixr does not answer), the host leaves the
+  audio page and its menu out of the layout, and sends every `mixr.*` control as `hidden: true`. The
+  page stays in `config.json`; it returns (a new `layoutRevision`) once Mixr is installed or opened, or
+  on Reload. A remote on the audio page falls back to the first page (7.3); page keys and rules to it
+  do nothing meanwhile. No new fields (since 2026-12-12).
 
 New optional fields (an old remote ignores them, the major version does not change):
 
 | Field | Meaning |
 |---|---|
-| `ControlState.hidden` | `true`: the slot is empty; the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
+| `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
 Slots in a 5 × 3 grid:
@@ -1072,3 +1077,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Tabs (7.3): the remote shows the `claude` and `codex` pages as one "AI" tab with a switch; swipes move by tab with `page.request { "pageID" }`. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: `home.needsYou` tile, optional `TileRow.tool`, row status `done` (7.6). No new messages. |
 | 2026-12-12 | 1 | Tabs (7.3): Audio (`audio`, `muzik`) and Deck (`main`, `apps`) tabs with a switch, like AI. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Dynamic pages (7.5): without Mixr the audio page is left out of the layout and `mixr.*` controls are sent `hidden`. No new messages or fields. |

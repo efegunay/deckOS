@@ -83,7 +83,7 @@ public enum AutoPages {
 extension HostCore {
     /// The page the first matching rule wants, if that page exists (config order wins).
     public var autoPageTarget: String? {
-        let pages = Set(config.layout(grid: grid).pages.map(\.pageID))
+        let pages = Set(layout().pages.map(\.pageID))
         for rule in config.autoPages where pages.contains(rule.page) {
             let holds: Bool
             switch rule.when {

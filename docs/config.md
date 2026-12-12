@@ -260,6 +260,8 @@ for the rest). A column has a fader (app volume), a mute key and an output key. 
 opens a menu: "System Output" or one of the connected audio devices is chosen (the selected one
 carries a "Selected" badge). For Music and Spotify the menu also has "Play/Pause" (macOS asks for
 Automation permission on first use). The column on the right is the system output volume (two cells tall) and "More ›".
+Without Mixr on the Mac the remotes do not show this page or any Mixr key (no Audio tab or Mixer
+switch); it comes back once Mixr is installed or opened. The page stays in the file.
 
 - An app that stops playing stays in place as "Not playing" as long as it remains open on the Mac.
   Music and Spotify are shown while open even if they are not playing (for the play key).

@@ -83,6 +83,9 @@ public enum Action: Equatable, Sendable {
         case oscSend = "osc.send"
     }
 
+    /// A Mixr action (protocol.md 9): it needs the Mixr app.
+    public var isMixr: Bool { kind.rawValue.hasPrefix("mixr.") }
+
     public var kind: Kind {
         switch self {
         case .openApp: return .openApp
