@@ -28,6 +28,40 @@ enum DeckStyle {
     static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
 }
 
+/// The Claude or Codex theme of the page being drawn (protocol.md 7.6 "Page themes"), nil on
+/// every other page. Set by `DeckGrid` from the shown page's ID; only colours and fonts change.
+private struct PageThemeKey: EnvironmentKey {
+    static let defaultValue: PageTheme? = nil
+}
+
+extension EnvironmentValues {
+    var pageTheme: PageTheme? {
+        get { self[PageThemeKey.self] }
+        set { self[PageThemeKey.self] = newValue }
+    }
+}
+
+extension Color {
+    /// A 0xRRGGBB colour from a `ThemePalette`.
+    init(rgb: UInt32) {
+        self.init(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+                  blue: Double(rgb & 0xFF) / 255)
+    }
+}
+
+extension PageTheme {
+    func palette(_ scheme: ColorScheme) -> ThemePalette { palette(dark: scheme == .dark) }
+
+    /// Serif on the Claude page, monospaced on the Codex page: the page title and a tile's
+    /// large value only.
+    var fontDesign: Font.Design {
+        switch palette(dark: false).titleDesign {
+        case .serif: return .serif
+        case .monospaced: return .monospaced
+        }
+    }
+}
+
 /// The deck's background: the system grouped background, black in dark mode and light grey in
 /// light mode, so widgets (#1C1C1E / white) stand off it like on the Home Screen (HIG: Dark Mode,
 /// Materials). No glows: an app page, not a wallpaper.
@@ -130,9 +164,13 @@ struct KeyView: View {
     /// Largest icon side in compact size (bigger when the iPhone page has only a few keys).
     var maxIcon: CGFloat = 64
     @State private var isDown = false
+    @Environment(\.pageTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let t = KeyTitle(title)
+        // On a themed page the round button is filled with the theme's key colour (7.6 "Page themes").
+        let palette = theme?.palette(scheme)
         GeometryReader { geo in
             // Room for the title (up to two lines, one on the iPhone) and the badge under the icon.
             let side = compact
@@ -149,7 +187,7 @@ struct KeyView: View {
                     } else {
                         // No icon from the host: a round button with the page arrow or an initial.
                         Circle()
-                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .fill(palette.map { Color(rgb: $0.keyFill) } ?? Color(uiColor: .tertiarySystemFill))
                             .overlay {
                                 if let arrow = t.arrow {
                                     Image(systemName: arrow == .back ? "chevron.backward" : "chevron.forward")
@@ -159,7 +197,7 @@ struct KeyView: View {
                                         .font(.system(size: side * 0.4, weight: .semibold, design: .rounded))
                                 }
                             }
-                            .foregroundStyle(DeckStyle.text)
+                            .foregroundStyle(palette.map { Color(rgb: $0.keyText) } ?? DeckStyle.text)
                     }
                 }
                 .frame(width: side, height: side)

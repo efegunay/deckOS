@@ -42,13 +42,22 @@ struct TileView: View {
     /// A tap on a row with `info` (protocol.md 7.6). Rows without `info` are not tappable.
     var onRowInfo: ((TileRow) -> Void)? = nil
     @State private var isDown = false
+    /// The Claude or Codex page theme (protocol.md 7.6 "Page themes").
+    @Environment(\.pageTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
 
     /// Some row can be tapped for its session detail.
     private var hasInfoRows: Bool {
         onRowInfo != nil && (rows?.contains { $0.info != nil } ?? false)
     }
 
+    /// The chart's colour: the page theme's on the Claude and Codex pages (7.6 "Page themes").
     private var chartColor: Color {
+        theme.map { Color(rgb: $0.palette(scheme).chart) } ?? tintColor
+    }
+
+    /// The host's `tint`, for a meter without a chart (a pushed value keeps its own colour).
+    private var tintColor: Color {
         switch tint {
         case .green: return .green
         case .blue: return .blue
@@ -178,7 +187,7 @@ struct TileView: View {
             // A number reads large; on the iPhone a status sentence ("Waiting for data") stays a heading.
             Text(lines.main)
                 .font(!DeckStyle.isPhone || lines.main.rangeOfCharacter(from: .decimalDigits) != nil
-                      ? .system(.largeTitle, design: .default).weight(.semibold)
+                      ? .system(.largeTitle, design: valueDesign).weight(.semibold)
                       : .title3.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(DeckStyle.text)
@@ -198,6 +207,17 @@ struct TileView: View {
     private static let activityColors: [Color] = [Color(uiColor: .systemPink), Color(uiColor: .systemGreen),
                                                   Color(uiColor: .systemCyan)]
 
+    /// Ring `i` and its legend label: the page theme's colours on the Claude and Codex pages
+    /// (7.6 "Page themes"), otherwise the Fitness colours for both.
+    private func activityColor(_ i: Int, text: Bool = false) -> Color {
+        guard let p = theme?.palette(scheme) else { return Self.activityColors[i % Self.activityColors.count] }
+        let list = text ? p.ringText : p.rings
+        return Color(rgb: list[i % list.count])
+    }
+
+    /// A tile's large value: serif or monospaced on a themed page.
+    private var valueDesign: Font.Design { theme?.fontDesign ?? .default }
+
     /// Like the Fitness app's Activity rings: the rings nested on one side, a legend with each
     /// ring's value and detail beside them (or under them on a tall, narrow card).
     private func activityRings(_ rings: [TileRing], size: CGSize) -> some View {
@@ -211,7 +231,7 @@ struct TileView: View {
             ForEach(Array(rings.enumerated()), id: \.offset) { i, ring in
                 let d = diameter - CGFloat(i) * 2 * (line + 2)
                 UsageRing(value: ring.value, mark: ring.mark,
-                          color: Self.activityColors[i % Self.activityColors.count], lineWidth: line)
+                          color: activityColor(i), lineWidth: line)
                     .frame(width: max(d, line * 2), height: max(d, line * 2))
             }
         }
@@ -222,9 +242,10 @@ struct TileView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(ring.label)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Self.activityColors[i % Self.activityColors.count])
+                            .foregroundStyle(activityColor(i, text: true))
                         Text(ring.text)
                             .font(.subheadline.weight(.bold))
+                            .fontDesign(valueDesign)
                             .monospacedDigit()
                             .foregroundStyle(ring.ahead == true ? DeckStyle.danger : DeckStyle.text)
                     }
@@ -260,7 +281,7 @@ struct TileView: View {
     /// A tint without a chart colours the meter (protocol.md 7.6 `push`).
     private func ringColor(_ value: Double) -> Color {
         ahead ? DeckStyle.danger
-            : tint != nil && mark == nil ? chartColor
+            : tint != nil && mark == nil ? tintColor
             : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
     }
 
@@ -384,6 +405,7 @@ struct TileView: View {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(lines.main)
                         .font(.title2.weight(.semibold))
+                        .fontDesign(valueDesign)
                         .monospacedDigit()
                         .foregroundStyle(DeckStyle.text)
                         .lineLimit(1)
@@ -461,11 +483,14 @@ private struct TileRowView: View {
     let row: TileRow
     /// Drawn with a chevron, like a navigation row: it opens the session detail.
     var tappable = false
+    @Environment(\.pageTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let color: Color = switch row.status {
         case "waiting": DeckStyle.danger
-        case "running": DeckStyle.warn
+        // The theme's colour on the Claude and Codex pages (7.6 "Page themes").
+        case "running": theme.map { Color(rgb: $0.palette(scheme).running) } ?? DeckStyle.warn
         default: Color(uiColor: .systemGray)
         }
         HStack(spacing: 12) {

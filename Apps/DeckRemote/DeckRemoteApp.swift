@@ -753,6 +753,8 @@ struct DeckTopBar: View {
     var body: some View {
         let layout = controller.view?.layout
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
+        let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
         let status = StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                                 connected: controller.connected, pinned: controller.pagePinned)
         Group {
@@ -762,6 +764,7 @@ struct DeckTopBar: View {
                         if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))
+                                .fontDesign(design)
                                 .foregroundStyle(DeckStyle.text)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
@@ -777,6 +780,7 @@ struct DeckTopBar: View {
                     if !title.isEmpty {
                         Text(title)
                             .font(.title3.weight(.bold))
+                            .fontDesign(design)
                             .foregroundStyle(DeckStyle.text)
                             .lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
@@ -988,6 +992,8 @@ struct DeckGrid: View {
                 // A new page slides in from the side it lies on, like the Home Screen's pages;
                 // a crossfade with Reduce Motion (HIG: Motion).
                 .id(shown.pageID)
+                // Claude and Codex pages in their own colours (protocol.md 7.6 "Page themes").
+                .environment(\.pageTheme, PageTheme(pageID: shown.pageID))
                 .transition(pageTransition)
             }
             .clipped()
@@ -1447,10 +1453,13 @@ struct PhoneHeader: View {
     var body: some View {
         let layout = controller.view?.layout
         let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
+        let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
         HStack(alignment: .top, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.isEmpty ? " " : title)
                     .font(.largeTitle.weight(.bold))
+                    .fontDesign(design)
                     .foregroundStyle(DeckStyle.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

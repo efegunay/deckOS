@@ -637,6 +637,14 @@ the session tile says "No active sessions", the session list says "Waiting for d
 if there are no sessions, and the token tile says "Waiting for data" until the first data.
 The source of Claude Code data is in security.md 5.2 and 5.3.
 
+Page themes (remote only): a remote draws the page whose `pageID` is `claude` or `codex` in that AI's
+own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`): the rings and their labels, the
+`series` chart, the dot of a `running` row and the round button of a key without an icon; the page title
+and a tile's large value are serif on the Claude page and monospaced on the Codex page. The page
+background and cards stay the system ones, light and dark mode both; text keeps 4.5:1 and graphics
+3:1 against the card (WCAG AA). Other pages, including Claude tiles on other pages, are unchanged.
+Nothing on the wire changes.
+
 ### 7.7 Claude Code permission prompts
 
 When Claude Code asks for permission for a tool on the Mac, the host may show the prompt on the iPad; the iPad only returns
@@ -963,3 +971,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | `claude.newSession` action (security.md 5.18): a normal `input` opens a new Claude Code session on the Mac; the key's `subtitle` is "in <folder>", `note` the confirmation hint; state is the same for all connections. No new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |
+| 2026-12-12 | 1 | Page themes (7.6): remotes draw the `claude` and `codex` pages in their own colours. Remote only; no new messages or fields. |
