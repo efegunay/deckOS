@@ -724,14 +724,15 @@ final class HostServer {
         let now = Self.now
         var left: [(ancestors: [Int32], event: ClaudeChatHookEvent, time: Double)] = []
         var changed = false
-        for start in earlyStarts where now - start.time < Self.earlyStartSeconds {
+        // Newest first: a later start of the same process (`/clear`) wins.
+        for start in earlyStarts.reversed() where now - start.time < Self.earlyStartSeconds {
             if let owner = ClaudeChatLog.owner(ancestors: start.ancestors, channels: core.claudeChannels.candidates) {
                 // Only if nothing newer arrived for that process.
                 if core.claudeChat.sessionID(claudePID: owner) == nil {
                     changed = core.claudeChat.apply(start.event, claudePID: owner, now: now) || changed
                 }
             } else {
-                left.append(start)
+                left.insert(start, at: 0)
             }
         }
         earlyStarts = left

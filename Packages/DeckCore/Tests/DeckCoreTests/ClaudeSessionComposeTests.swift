@@ -138,6 +138,21 @@ final class ClaudeSessionComposeTests: XCTestCase {
 
     // MARK: Session rows
 
+    /// A same-id `SessionStart` (`compact`) can come mid-turn and keeps "running"; a new id clears it.
+    func testSessionStartKeepsRunningForTheSameSession() throws {
+        var log = ClaudeChatLog()
+        let prompt = try XCTUnwrap(event(#"{"session_id":"s-1","hook_event_name":"UserPromptSubmit","prompt":"go"}"#))
+        log.apply(prompt, claudePID: 10, now: 1)
+        XCTAssertTrue(log.body(claudePID: 10, target: "t").running)
+        let compact = try XCTUnwrap(event(#"{"session_id":"s-1","hook_event_name":"SessionStart","source":"compact"}"#))
+        log.apply(compact, claudePID: 10, now: 2)
+        XCTAssertTrue(log.body(claudePID: 10, target: "t").running)
+        let clear = try XCTUnwrap(event(#"{"session_id":"s-2","hook_event_name":"SessionStart","source":"clear"}"#))
+        log.apply(clear, claudePID: 10, now: 3)
+        XCTAssertFalse(log.body(claudePID: 10, target: "t").running)
+        XCTAssertEqual(log.sessionID(claudePID: 10), "s-2")
+    }
+
     func testSessionStartTiesTheRowToItsHelper() throws {
         XCTAssertEqual(event(#"{"session_id":"s-1","hook_event_name":"SessionStart","source":"startup"}"#),
                        ClaudeChatHookEvent(sessionID: "s-1", kind: .start, text: ""))
