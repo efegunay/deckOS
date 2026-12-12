@@ -244,6 +244,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 |---|---|
 | `claude.fiveHour` | What percentage of the Claude 5-hour usage limit has been used, when it resets; when it will fill at this pace (pace notch, protocol.md 7.6) |
 | `claude.sevenDay` | The weekly limit, in the same format. While these two tiles (or `claude.offMac`) are present, DeckHost runs `claude -p /usage` every 10 minutes, so it stays current even when there is no session on the Mac (security.md 5.17) |
+| `claude.rings` | The 5-hour limit, the weekly limit and the active session's context as three nested rings, like the Fitness app's Activity rings; best at 2 × 2 or larger. Runs `claude -p /usage` like the two limit tiles |
 | `claude.offMac` | Estimate of Claude usage off the Mac (cloud sessions, claude.ai): how many dollars and tokens today, what percentage of the 5-hour limit. It is calibrated by the spend per percent of the sessions on the Mac; until the first Mac session it shows only the percentage |
 | `codex.fiveHour`, `codex.sevenDay` | Codex's 5-hour and weekly usage limits, in the same format as Claude's (including pace). Codex CLI must be installed on the Mac and signed in with ChatGPT; DeckHost runs `codex app-server` only while this tile exists (security.md 5.15) |
 | `claude.sessions` | The number of Claude Code sessions that ran on the Mac in the last 10 minutes, model, context fullness, estimated cost (at list price, not the real bill) |
@@ -333,7 +334,7 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 | Page | Contents |
 |---|---|
 | Home | Lock screen clock (3 × 2) with its summary line, the Smart Stack on the right (Now Playing, Claude sessions, weather, calendar), and at the bottom the Dock: up to 5 of your keys |
-| Claude | 5-hour, weekly, session/context rings; tokens/min; session list; off-Mac usage (`claude.offMac`) |
+| Claude | Activity rings (`claude.rings`: 5-hour, weekly, context, 2 × 2), the session list, tokens/min, off-Mac usage (`claude.offMac`) |
 | Mac | CPU and memory (2 × 2), GPU and network graphs; Top CPU |
 | Music | Now Playing (4 × 3) and a system volume fader (`mixr.output.volume`, needs Mixr) |
 | Deck | Your key page (`main`, or the first non-dynamic page if there is none) |
@@ -351,6 +352,9 @@ Stack (which raises them when music plays or a session waits) and on their own p
   bottom row, in the same columns. Later runs keep the Dock as it is, even when empty, so you can
   change its keys by hand on the Home page (row 2, one-cell keys that are not page keys; anything
   else there is dropped and listed in the output).
+- If Deck's top row is then empty (its app keys went to the Dock), Deck's keys move up and left in
+  reading order, like Home Screen icons, so no holes are left. Only a Deck of one-cell keys
+  without its own `layouts`; a Deck with a key in row 0 is left as it is.
 - Page keys on Deck (`"type": "page"`) are removed: page dots, swipe and the page overview (long
   press on the dots) reach every page.
 - The sample `media` page is removed when it holds only media keys and back keys: the Now Playing

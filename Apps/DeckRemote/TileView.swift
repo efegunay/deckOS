@@ -24,6 +24,8 @@ struct TileView: View {
     var tint: TileTint? = nil
     /// Apps by CPU share (protocol.md 7.6 `bars`, `mac.topApps`).
     var bars: [TileBar]? = nil
+    /// Nested activity rings, outermost first (protocol.md 7.6 `rings`, `claude.rings`).
+    var rings: [TileRing]? = nil
     /// Icons by hash, for `bars` (protocol.md 7.4).
     var icons: [String: UIImage] = [:]
     let badge: String?
@@ -72,7 +74,9 @@ struct TileView: View {
             ZStack(alignment: .topLeading) {
                 KeySlab(pressed: isDown, enabled: connected)
                 Group {
-                    if let bars {
+                    if let rings, !rings.isEmpty {
+                        activityRings(Array(rings.prefix(TileRing.maxRings)), size: geo.size)
+                    } else if let bars {
                         TopAppsList(title: title, subtitle: subtitle, bars: bars, icons: icons, badge: badge,
                                     height: geo.size.height)
                     } else if let rows, !rows.isEmpty, geo.size.height >= 132 {
@@ -82,14 +86,16 @@ struct TileView: View {
                     } else if let value {
                         ring(value, size: geo.size)
                     } else {
-                        plain
+                        plain(height: geo.size.height)
                     }
                 }
                 .padding(Self.padding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .opacity(connected ? 1 : 0.5)
             }
-            // Content never spills over the next card, whatever the cell's size.
+            // Content never spills over the next card, whatever the cell's size: the card is the
+            // cell, even when its content asks for more (seen on the iPhone in landscape).
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
         }
         // Tappable rows stay separate accessibility elements.
@@ -129,17 +135,17 @@ struct TileView: View {
         value == nil && Self.stateTexts.contains(lines.main)
     }
 
-    /// Title, then the state text centred and grey with a symbol.
-    private var unavailable: some View {
-        VStack(spacing: 6) {
+    /// Title, then the state text centred and grey with a symbol (smaller on a short card).
+    private func unavailable(short: Bool) -> some View {
+        VStack(spacing: short ? 3 : 6) {
             header
             Spacer(minLength: 0)
             Image(systemName: "circle.dashed")
-                .font(.title2)
+                .font(short ? .body : .title2)
                 .foregroundStyle(DeckStyle.secondaryText)
                 .accessibilityHidden(true)
             Text(lines.main)
-                .font(.headline)
+                .font(short ? .subheadline.weight(.semibold) : .headline)
                 .foregroundStyle(DeckStyle.secondaryText)
             if let detail = lines.detail {
                 Text(detail)
@@ -149,16 +155,16 @@ struct TileView: View {
             Spacer(minLength: 0)
         }
         .lineLimit(2)
-        .minimumScaleFactor(0.8)
+        .minimumScaleFactor(0.7)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
     }
 
     /// Title, the first line large, the second small.
     @ViewBuilder
-    private var plain: some View {
+    private func plain(height: CGFloat) -> some View {
         if isStateText {
-            unavailable
+            unavailable(short: height < 150)
         } else {
             plainValue
         }
@@ -187,12 +193,127 @@ struct TileView: View {
         }
     }
 
-    /// Like the Batteries widget: a ring with the value in it, the note under it.
-    private func ring(_ value: Double, size: CGSize) -> some View {
-        // A tint without a chart colours the meter (protocol.md 7.6 `push`).
-        let color: Color = ahead ? DeckStyle.danger
+    /// Ring colours, outermost first: like the Fitness app's three rings, in system colours.
+    private static let activityColors: [Color] = [Color(uiColor: .systemPink), Color(uiColor: .systemGreen),
+                                                  Color(uiColor: .systemCyan)]
+
+    /// Like the Fitness app's Activity rings: the rings nested on one side, a legend with each
+    /// ring's value and detail beside them (or under them on a tall, narrow card).
+    private func activityRings(_ rings: [TileRing], size: CGSize) -> some View {
+        let inner = CGSize(width: size.width - 2 * Self.padding, height: size.height - 2 * Self.padding)
+        let side = inner.width >= inner.height * 1.3
+        let diameter = side
+            ? max(40, min(inner.height - 28, inner.width * 0.45))
+            : max(40, min(inner.width, inner.height - 28 - 22 * CGFloat(rings.count)))
+        let line = max(6, diameter / CGFloat(2 * rings.count + 2) * 0.9)
+        let nested = ZStack {
+            ForEach(Array(rings.enumerated()), id: \.offset) { i, ring in
+                let d = diameter - CGFloat(i) * 2 * (line + 2)
+                UsageRing(value: ring.value, mark: ring.mark,
+                          color: Self.activityColors[i % Self.activityColors.count], lineWidth: line)
+                    .frame(width: max(d, line * 2), height: max(d, line * 2))
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        let legend = VStack(alignment: .leading, spacing: side ? 4 : 2) {
+            ForEach(Array(rings.enumerated()), id: \.offset) { i, ring in
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(ring.label)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Self.activityColors[i % Self.activityColors.count])
+                        Text(ring.text)
+                            .font(.subheadline.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(ring.ahead == true ? DeckStyle.danger : DeckStyle.text)
+                    }
+                    if side, let detail = ring.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(DeckStyle.secondaryText)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        return VStack(alignment: .leading, spacing: 6) {
+            header
+            Spacer(minLength: 0)
+            if side {
+                HStack(spacing: 14) {
+                    nested
+                    legend
+                    Spacer(minLength: 0)
+                }
+            } else {
+                nested.frame(maxWidth: .infinity)
+                Spacer(minLength: 4)
+                legend
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A tint without a chart colours the meter (protocol.md 7.6 `push`).
+    private func ringColor(_ value: Double) -> Color {
+        ahead ? DeckStyle.danger
             : tint != nil && mark == nil ? chartColor
             : (mark == nil && value >= 0.8 ? DeckStyle.warn : DeckStyle.ok)
+    }
+
+    /// Like the Batteries widget: a ring with the value in it, the note under it. A short card
+    /// (one row on the iPhone in landscape) puts the text beside the ring instead.
+    @ViewBuilder
+    private func ring(_ value: Double, size: CGSize) -> some View {
+        if size.height < 150 && size.width >= size.height {
+            sideRing(value, size: size)
+        } else {
+            tallRing(value, size: size)
+        }
+    }
+
+    /// Title on top; under it the ring on the left, the value, note and detail on the right.
+    private func sideRing(_ value: Double, size: CGSize) -> some View {
+        let inner = size.width - 2 * Self.padding
+        let diameter = max(24, min(size.height - 2 * Self.padding - 28, inner * 0.42))
+        return VStack(alignment: .leading, spacing: 6) {
+            header
+            Spacer(minLength: 0)
+            HStack(spacing: 10) {
+                UsageRing(value: value, mark: mark, color: ringColor(value),
+                          lineWidth: max(5, diameter * 0.14))
+                    .frame(width: diameter, height: diameter)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(lines.main)
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DeckStyle.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let note {
+                        Text(note)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(ahead ? DeckStyle.danger : DeckStyle.secondaryText)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                    }
+                    if let detail = lines.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(DeckStyle.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func tallRing(_ value: Double, size: CGSize) -> some View {
+        let color = ringColor(value)
         // A short first line ("%34") goes in the ring; a longer one goes under it, and the ring
         // shows the value as a percentage.
         let inside = lines.main.count <= 6

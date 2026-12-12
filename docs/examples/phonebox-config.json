@@ -200,43 +200,30 @@
       "title": "Claude",
       "controls": [
         {
-          "controlID": "claude5Saat",
+          "controlID": "claudeHalkalar",
           "kind": "key",
           "col": 0,
           "row": 0,
-          "show": "claude.fiveHour"
-        },
-        {
-          "controlID": "claudeHafta",
-          "kind": "key",
-          "col": 1,
-          "row": 0,
-          "show": "claude.sevenDay"
-        },
-        {
-          "controlID": "claudeBaglam",
-          "kind": "key",
-          "col": 2,
-          "row": 0,
-          "show": "claude.sessions"
-        },
-        {
-          "controlID": "claudeToken",
-          "kind": "key",
-          "col": 3,
-          "row": 0,
-          "show": "claude.tokenRate",
+          "show": "claude.rings",
           "colSpan": 2,
           "rowSpan": 2
         },
         {
           "controlID": "claudeOturumlar",
           "kind": "key",
-          "col": 0,
-          "row": 1,
+          "col": 2,
+          "row": 0,
           "show": "claude.sessionList",
           "colSpan": 3,
           "rowSpan": 2
+        },
+        {
+          "controlID": "claudeToken",
+          "kind": "key",
+          "col": 0,
+          "row": 2,
+          "show": "claude.tokenRate",
+          "colSpan": 3
         },
         {
           "controlID": "claudeMacDisi",
@@ -249,28 +236,21 @@
       ],
       "layouts": {
         "padPortrait": {
-          "claude5Saat": {
+          "claudeHalkalar": {
             "col": 0,
-            "row": 0
-          },
-          "claudeHafta": {
-            "col": 1,
-            "row": 0
-          },
-          "claudeBaglam": {
-            "col": 2,
-            "row": 0
-          },
-          "claudeToken": {
-            "col": 0,
-            "row": 1,
-            "colSpan": 3
+            "row": 0,
+            "colSpan": 3,
+            "rowSpan": 2
           },
           "claudeOturumlar": {
             "col": 0,
             "row": 2,
-            "colSpan": 3,
-            "rowSpan": 2
+            "colSpan": 3
+          },
+          "claudeToken": {
+            "col": 0,
+            "row": 3,
+            "colSpan": 3
           },
           "claudeMacDisi": {
             "col": 0,
@@ -279,16 +259,10 @@
           }
         },
         "phonePortrait": {
-          "claude5Saat": {
+          "claudeHalkalar": {
             "col": 0,
             "row": 0,
-            "colSpan": 2,
-            "rowSpan": 2
-          },
-          "claudeHafta": {
-            "col": 2,
-            "row": 0,
-            "colSpan": 2,
+            "colSpan": 4,
             "rowSpan": 2
           },
           "claudeToken": {
@@ -297,15 +271,11 @@
             "colSpan": 2,
             "rowSpan": 2
           },
-          "claudeBaglam": {
-            "col": 2,
-            "row": 2,
-            "colSpan": 2
-          },
           "claudeMacDisi": {
             "col": 2,
-            "row": 3,
-            "colSpan": 2
+            "row": 2,
+            "colSpan": 2,
+            "rowSpan": 2
           },
           "claudeOturumlar": {
             "col": 0,
@@ -488,7 +458,7 @@
           "controlID": "spotlight",
           "kind": "key",
           "col": 0,
-          "row": 1,
+          "row": 0,
           "title": "Spotlight",
           "action": {
             "type": "keyboard.shortcut",
@@ -504,7 +474,7 @@
           "controlID": "screenshot",
           "kind": "key",
           "col": 1,
-          "row": 1,
+          "row": 0,
           "title": "Screenshot",
           "action": {
             "type": "keyboard.shortcut",
@@ -520,8 +490,8 @@
         {
           "controlID": "lock",
           "kind": "key",
-          "col": 3,
-          "row": 2,
+          "col": 2,
+          "row": 0,
           "title": "Lock Screen",
           "action": {
             "type": "system",
@@ -531,8 +501,8 @@
         {
           "controlID": "sleep",
           "kind": "key",
-          "col": 4,
-          "row": 2,
+          "col": 3,
+          "row": 0,
           "title": "Sleep",
           "action": {
             "type": "system",

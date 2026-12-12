@@ -287,6 +287,7 @@ public final class HostCore {
                 state.calendar = tile.calendar
                 state.clock = tile.clock
                 state.bars = tile.bars
+                state.rings = tile.rings
                 if source == .push {
                     // Pushed values by name; `"vpn": "hide"` sends only the title over VPN (5.11).
                     let push = PushValue.state(control.push.flatMap(dashboard.pushed.value),
