@@ -88,7 +88,7 @@ final class MeetingMonitor {
             let shortcut = pressed ? nil : Meeting.shortcut(key, app: app, bundleID: found.call.bundleID,
                                                             sharing: found.call.state.sharing)
             DispatchQueue.main.async {
-                self.publish(found.call)
+                if self.timer != nil { self.publish(found.call) }
                 if pressed { return completion(true) }
                 guard let shortcut else { return completion(false) }
                 fallback(shortcut)
