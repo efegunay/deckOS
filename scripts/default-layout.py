@@ -71,7 +71,7 @@ home = {
     "layouts": {
         "padPortrait": {"anaIhtiyac": slot(0, 0, 3, 2), "anaHalkalar": slot(0, 2, 3),
                         **members(STACK, slot(0, 3, 3)), **members(MAC, slot(0, 4, 3))},
-        "phonePortrait": {"anaIhtiyac": slot(0, 0, 4, 3), "anaHalkalar": slot(0, 3, 4),
+        "phonePortrait": {"anaIhtiyac": slot(0, 0, 4, 2), "anaHalkalar": slot(0, 2, 4, 2),
                           **members(STACK, slot(0, 4, 2, 2)), **members(MAC, slot(2, 4, 2, 2))},
     },
 }
