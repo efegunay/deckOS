@@ -11,15 +11,28 @@ public enum CodexPage {
         .at(GridSlot(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan))
     }
 
-    /// Rings 2x2, sessions 3x2, tokens per minute 3x1 and today 2x1 on the 5x3 base grid (iPad and
-    /// iPhone landscape), with the Claude page's iPad portrait (3x5) and iPhone portrait (4x6)
-    /// layouts.
+    /// Rings 2x2, sessions 3x2 and today 5x1 on the 5x3 base grid (iPad and iPhone landscape),
+    /// with the Claude page's iPad portrait (3x5) and iPhone portrait (4x6) layouts. Since layout
+    /// version 4 without the tokens-per-minute tile (`pageV3`).
     public static var page: PageConfig {
-        func tile(_ id: String, _ col: Int, _ row: Int, _ show: DashboardSource, _ cs: Int = 1, _ rs: Int = 1)
-            -> ControlConfig {
-            ControlConfig(controlID: id, kind: .key, col: col, row: row, colSpan: cs, rowSpan: rs, show: show)
-        }
-        return PageConfig(pageID: pageID, title: "Codex", controls: [
+        PageConfig(pageID: pageID, title: "Codex", controls: [
+            tile("codexHalkalar", 0, 0, .codexRings, 2, 2),
+            tile("codexOturumlar", 2, 0, .codexSessionList, 3, 2),
+            tile("codexBugun", 0, 2, .codexToday, 5),
+        ], layouts: [
+            .padPortrait: [
+                "codexHalkalar": at(0, 0, 3, 2), "codexOturumlar": at(0, 2, 3, 2), "codexBugun": at(0, 4, 3, 1),
+            ],
+            .phonePortrait: [
+                "codexHalkalar": at(0, 0, 4, 2), "codexOturumlar": at(0, 2, 4, 3), "codexBugun": at(0, 5, 4, 1),
+            ],
+        ])
+    }
+
+    /// The page DeckHost added before layout version 4, with tokens per minute. One still exactly
+    /// like this is replaced by `page` with the rest of an untouched default (LayoutMigration.swift).
+    static var pageV3: PageConfig {
+        PageConfig(pageID: pageID, title: "Codex", controls: [
             tile("codexHalkalar", 0, 0, .codexRings, 2, 2),
             tile("codexOturumlar", 2, 0, .codexSessionList, 3, 2),
             tile("codexToken", 0, 2, .codexTokenRate, 3),
@@ -34,6 +47,11 @@ public enum CodexPage {
                 "codexBugun": at(2, 2, 2, 2), "codexOturumlar": at(0, 4, 4, 2),
             ],
         ])
+    }
+
+    private static func tile(_ id: String, _ col: Int, _ row: Int, _ show: DashboardSource, _ cs: Int = 1,
+                             _ rs: Int = 1) -> ControlConfig {
+        ControlConfig(controlID: id, kind: .key, col: col, row: row, colSpan: cs, rowSpan: rs, show: show)
     }
 }
 

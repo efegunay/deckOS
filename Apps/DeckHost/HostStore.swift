@@ -95,6 +95,24 @@ enum HostStore {
         return (next, added)
     }
 
+    /// "Use New Layout…" (config.md "Use New Layout", NewLayout.swift): the file as it is on disk,
+    /// read and validated with no fallback, moved to today's default pages. Backed up first; a
+    /// file that does not load, a result that would not validate, or a failed backup or save
+    /// throws and leaves the file as it was.
+    static func useNewLayout() throws -> NewLayoutResult {
+        let config = try readConfigFile()
+        guard let result = config.usingNewLayout(grid: grid) else { throw NewLayoutFailed() }
+        try backUpConfig()
+        try saveConfig(result.config)
+        return result
+    }
+
+    struct NewLayoutFailed: LocalizedError {
+        var errorDescription: String? {
+            "the new layout does not fit this file (a page or key ID is taken); nothing was changed"
+        }
+    }
+
     /// Set once DeckHost offered the Codex page (added it, or found a Codex tile already), so a
     /// page the user deletes is not added again (CodexPage.swift, config.md "Codex page").
     static let codexPageOfferedKey = "codexPageOffered"

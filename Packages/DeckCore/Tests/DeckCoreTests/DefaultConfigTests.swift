@@ -20,20 +20,20 @@ final class DefaultConfigTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("docs/examples/phonebox-config.json")
+            .appendingPathComponent("docs/examples/default-config.json")
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw XCTSkip("\(url.path) not found: run from a full repo checkout (CI does)")
         }
         let file = try String(contentsOf: url, encoding: .utf8)
         // A multi-line literal leaves out the file's last newline.
         XCTAssertEqual(defaultConfigJSON + "\n", file,
-                       "regenerate the example with pano-layout.py and paste it into DefaultConfig.swift")
+                       "regenerate the example with default-layout.py and paste it into DefaultConfig.swift")
     }
 
     func testDefaultLoadsAtTheCurrentVersion() throws {
         let config = HostConfig.defaultConfig
         XCTAssertNoThrow(try config.validate(grid: grid))
-        XCTAssertEqual(config.pages.map(\.title), ["Home", "Claude", "Mac", "Music", "Deck", "Apps", "Audio"])
+        XCTAssertEqual(config.pages.map(\.title), ["Home", "Claude", "Mixer", "Music", "Deck", "Apps"])
         XCTAssertEqual(config.layoutVersion, HostConfig.currentLayoutVersion)
         XCTAssertFalse(config.needsLayoutUpdate)
         XCTAssertEqual(config.addingMissingLayouts(grid: grid).added, [])

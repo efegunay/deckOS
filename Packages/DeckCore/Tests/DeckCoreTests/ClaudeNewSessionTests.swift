@@ -251,9 +251,9 @@ final class ClaudeNewSessionTests: XCTestCase {
         let key = try XCTUnwrap(page.controls.first { $0.controlID == "claudeYeni" })
         XCTAssertEqual(key.action, .claudeNewSession(folder: nil, terminal: .terminal))
         XCTAssertEqual(key.title, "New Session")
-        XCTAssertEqual(page.layouts[.padPortrait]?["claudeYeni"], .at(GridSlot(col: 2, row: 3)))
-        XCTAssertEqual(page.layouts[.phonePortrait]?["claudeYeni"], .at(GridSlot(col: 2, row: 3, colSpan: 2)))
-        XCTAssertEqual(HostConfig.currentLayoutVersion, 3)
+        XCTAssertEqual(page.layouts[.padPortrait]?["claudeYeni"], .at(GridSlot(col: 2, row: 4)))
+        XCTAssertEqual(page.layouts[.phonePortrait]?["claudeYeni"], .at(GridSlot(col: 2, row: 5, colSpan: 2)))
+        XCTAssertEqual(HostConfig.currentLayoutVersion, 4)
     }
 
     func testUntouchedVersion2ClaudePageGetsTheKey() throws {
@@ -264,7 +264,7 @@ final class ClaudeNewSessionTests: XCTestCase {
         let (updated, added) = old.addingMissingLayouts(grid: grid)
         XCTAssertEqual(added, ["claude: New Session key"])
         XCTAssertEqual(updated.pages, HostConfig.defaultConfig.pages)
-        XCTAssertEqual(updated.layoutVersion, 3)
+        XCTAssertEqual(updated.layoutVersion, HostConfig.currentLayoutVersion)
         XCTAssertNoThrow(try updated.validate(grid: grid))
         // Runs once.
         XCTAssertEqual(updated.addingMissingLayouts(grid: grid).config, updated)
@@ -304,7 +304,7 @@ final class ClaudeNewSessionTests: XCTestCase {
             let (updated, added) = old.addingMissingLayouts(grid: grid)
             XCTAssertEqual(updated.pages, old.pages)
             XCTAssertEqual(added, [])
-            XCTAssertEqual(updated.layoutVersion, 3)
+            XCTAssertEqual(updated.layoutVersion, HostConfig.currentLayoutVersion)
         }
     }
 

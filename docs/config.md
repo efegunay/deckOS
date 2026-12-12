@@ -5,9 +5,13 @@ file; the host sends it only the layout and the key states (protocol.md 7.1, sec
 
 - Location: `~/Library/Application Support/deckOS/config.json` (file `0600`, folder `0700`,
   security.md 6).
-- On first launch the default layout is written: the Home, Claude, Mac, Music, Deck, Apps and Audio
-  pages with their own layouts, the same file `scripts/pano-layout.py` makes
-  (`docs/examples/phonebox-config.json`); no script is needed. If the file is missing it is written
+- On first launch the default layout is written: the Home, Claude, Mixer, Music, Deck and Apps
+  pages with their own layouts (`docs/examples/default-config.json`, written by
+  `scripts/default-layout.py`); the remote shows them as the Home, AI, Audio and Deck tabs
+  (protocol.md 7.3). Home has the Needs You tile, the Claude rings, a stack with Now Playing,
+  weather and the calendar, and a stack with the Mac's CPU, memory, GPU, network and top apps;
+  your app keys and shortcuts are on Deck. When DeckHost finds Codex it adds the Codex page next to
+  Claude ("Codex page"). No script is needed. If the file is missing it is written
   again; deleting it brings the default back.
 - Editing: in the menu bar, deckOS → **Settings…** (⌘,) → **General** → config.json → **Open…** (opens
   the file in the default JSON editor, or shows it in Finder if there is none; if you use TextEdit, turn off smart quotes,
@@ -156,7 +160,7 @@ landscape: the base grid as it is).
 
 New layouts for the Dashboard pages come with the app; you do not run a script after an update.
 When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
-version this build ships (now `3`), DeckHost:
+version this build ships (now `4`), DeckHost:
 
 1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
 2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
@@ -175,6 +179,11 @@ changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboa
 that is still exactly version 2's default (same tiles, places, layouts and title): the page becomes
 today's default, where the token and off-Mac tiles are narrower to make room. A Claude page you
 changed keeps its tiles; add the key in the page editor (+, then **New Claude Session**).
+`4` is for a file that is still version 2's or 3's default (`docs/examples/phonebox-config.json`,
+with or without the Codex page DeckHost added) with not one page, key or title changed, and no
+automatic page rule to the Mac page: its pages become today's default above (Needs You on Home, the
+Mac page's tiles in a Home stack, no tokens-per-minute tiles, app keys on Deck). Any other file
+keeps its pages; **Use New Layout…** below moves it on request.
 With the Dashboard tiles the host starts what they read (security.md 5): macOS asks for Calendar
 access, the weather tile asks Open-Meteo for the city in Settings (Istanbul until you set one), and
 Now Playing reads Music/Spotify (macOS may ask for Automation). The Music page's volume fader
@@ -371,11 +380,32 @@ bridge, and the terminal display stays the same, e.g.
   cloud), but it is refreshed only when a Claude Code session on the Mac makes a request.
 - The status line is a feature of Claude Code's terminal (CLI).
 
+#### Use New Layout
+
+Settings → **General** → Layout → **Use New Layout…** moves an edited file to today's default
+pages (DeckCore `NewLayout.swift`). After you confirm, DeckHost reads `config.json` as it is on
+disk, copies it to `backups/` and then:
+
+- replaces the pages `ana` (Home), `claude`, `codex`, `audio`, `muzik`, `main` (Deck) and `apps`
+  with today's defaults and removes the old Mac page (`durum`); the Codex page is kept (as today's)
+  when the file had one or a `codex.*` tile,
+- moves the keys you added to those pages (a key with an action that is not a page key and not
+  already on a default page) to free cells on Deck, in page order; keys that do not fit, faders and
+  page keys are not moved and are listed in Settings,
+- keeps every other page as it is (after the default pages), the settings, and the automatic page
+  rules whose page still exists,
+- saves the file with the current `layoutVersion` and reloads.
+
+If the file does not load, the result would not validate (for example one of your pages uses a
+default control ID), or the backup or save fails, nothing changes and Settings says why. To undo,
+copy the backup back as `config.json` and choose **Reload**.
+
 ### Codex page
 
 When DeckHost starts and finds the Codex CLI (or the Codex app) at one of its known paths
 (security.md 5.15), it adds a **Codex** page once, right after the Claude page: `codex.rings`
-(2 × 2), `codex.sessionList` (3 × 2), `codex.tokenRate` (3 × 1) and `codex.today` (2 × 1), with
+(2 × 2), `codex.sessionList` (3 × 2) and `codex.today` (5 × 1; before layout version 4 also
+`codex.tokenRate`), with
 the Claude page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs
 up `config.json` first (`backups/`, like a layout update) and changes nothing else. It is offered
 only once: if you delete the page, it is not added again; if any page already has a `codex.*` tile,
@@ -438,7 +468,8 @@ Stack (which raises them when music plays or a session waits) and on their own p
   Settings and other fields are kept.
 - Running it again gives the same result (the `ana`, `claude`, `durum`, `muzik` pages are
   rewritten, except the Dock; other manual changes you made on these pages are lost).
-- A full file generated from the sample layout: `docs/examples/phonebox-config.json`.
+- A full file generated from the sample layout: `docs/examples/phonebox-config.json` (the default
+  before layout version 4; today's default is `docs/examples/default-config.json`).
 
 ## Actions (Stage 3)
 

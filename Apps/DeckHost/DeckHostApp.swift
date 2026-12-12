@@ -48,6 +48,8 @@ final class HostController: ObservableObject {
     /// The new page layouts could not be saved (config.md "Layouts after an update"); the file
     /// loaded and runs as it is.
     @Published var layoutUpdateError: String?
+    /// What "Use New Layout…" did last, or why it failed (config.md "Use New Layout").
+    @Published var newLayoutNote: String?
     /// Permissions the configured actions need and the host does not have (security.md 10).
     @Published var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
@@ -251,6 +253,40 @@ final class HostController: ObservableObject {
         updateClaudeApprovals()
         updateWeather()
         updateAutoPages()
+    }
+
+    /// "Use New Layout…" (config.md "Use New Layout", NewLayout.swift): asks first, then backs up
+    /// config.json, saves the new default pages with the user's own keys moved to Deck, and
+    /// reloads. A file that does not load, or a failed backup or save, changes nothing.
+    func useNewLayout() {
+        let alert = NSAlert()
+        alert.messageText = "Use the New Layout?"
+        alert.informativeText = "Home, Claude, Codex, Mixer, Music, Deck and Apps get the new default pages: "
+            + "Needs You and the Mac tiles on Home, no Mac page, no tokens-per-minute tiles. Keys you added "
+            + "to those pages move to the Deck page. Your other pages and settings stay. A backup of "
+            + "config.json is saved first."
+        alert.addButton(withTitle: "Use New Layout")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            let result = try HostStore.useNewLayout()
+            var parts = ["New layout in use. A backup is in the backups folder."]
+            if !result.movedKeys.isEmpty {
+                parts.append("Moved to Deck: \(result.movedKeys.joined(separator: ", ")).")
+            }
+            if !result.droppedControls.isEmpty {
+                parts.append("Not moved (no room, or not a key): \(result.droppedControls.joined(separator: ", ")).")
+            }
+            if result.removedRules > 0 {
+                parts.append("Removed \(result.removedRules) automatic page rule(s) to removed pages.")
+            }
+            newLayoutNote = parts.joined(separator: " ")
+        } catch {
+            newLayoutNote = "Could not use the new layout: \(HostStore.describe(error))"
+            return
+        }
+        reloadConfig()
     }
 
     /// The menu's line when the new layouts could not be saved; the file runs as it is and the

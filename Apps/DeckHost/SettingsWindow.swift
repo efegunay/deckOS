@@ -134,6 +134,13 @@ private struct GeneralSettings: View {
                     }
                 }
                 LabeledContent {
+                    Button("Use New Layout…") { controller.useNewLayout() }
+                } label: {
+                    Text("Layout")
+                    Text(controller.newLayoutNote
+                         ?? "Home with Needs You, AI, Audio and Deck tabs. Keeps your own pages; backs up first.")
+                }
+                LabeledContent {
                     Button("Open…") { controller.openSetupAssistant() }
                 } label: {
                     Text("Setup Assistant")
