@@ -52,6 +52,24 @@ final class LayoutMigrationTests: XCTestCase {
         XCTAssertNoThrow(try migrated.validate(grid: grid))
     }
 
+    // A Claude page from before the rings tile gets the layouts the script wrote for it then.
+    func testOlderClaudePageGetsItsOwnLayouts() throws {
+        let claude = PageConfig(pageID: "claude", title: "Claude", controls: [
+            key("claude5Saat", 0, 0, show: .claudeFiveHour), key("claudeHafta", 1, 0, show: .claudeSevenDay),
+            key("claudeBaglam", 2, 0, show: .claudeSessions),
+            key("claudeToken", 3, 0, cs: 2, rs: 2, show: .claudeTokenRate),
+            key("claudeOturumlar", 0, 1, cs: 3, rs: 2, show: .claudeSessionList),
+            key("claudeMacDisi", 3, 2, cs: 2, show: .claudeOffMac),
+        ])
+        let (migrated, added) = HostConfig(pages: [claude]).addingMissingLayouts(grid: grid)
+        XCTAssertEqual(added, ["claude: padPortrait", "claude: phonePortrait"])
+        let pad = try XCTUnwrap(migrated.pages[0].layouts[.padPortrait])
+        XCTAssertEqual(pad["claudeHafta"], .at(GridSlot(col: 1, row: 0)))
+        XCTAssertEqual(pad["claudeOturumlar"], .at(GridSlot(col: 0, row: 2, colSpan: 3, rowSpan: 2)))
+        XCTAssertEqual(migrated.pages[0].layouts[.phonePortrait]?["claudeBaglam"],
+                       .at(GridSlot(col: 2, row: 2, colSpan: 2)))
+    }
+
     func testKeepsALayoutTheUserMade() throws {
         var page = home()
         let own: [String: VariantSlot] = ["anaSaat": .hidden]

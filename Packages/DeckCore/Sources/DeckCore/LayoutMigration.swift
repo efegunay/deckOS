@@ -31,7 +31,7 @@ extension HostConfig {
         var added: [String] = []
         for i in copy.pages.indices where copy.pages[i].dynamic == nil {
             let page = copy.pages[i]
-            guard let defaults = DashboardLayouts.v1[page.pageID] else { continue }
+            guard let defaults = DashboardLayouts.layouts(for: page) else { continue }
             for variant in LayoutVariant.allCases {
                 guard let slots = defaults[variant], page.layouts[variant] == nil else { continue }
                 guard let layout = DashboardLayouts.fitted(slots, variant: variant, to: page) else { continue }
@@ -81,14 +81,12 @@ enum DashboardLayouts {
         ],
         "claude": [
             .padPortrait: [
-                "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
-                "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
-                "claudeMacDisi": at(0, 4, 3, 1),
+                "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
+                "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
             ],
             .phonePortrait: [
-                "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
-                "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
-                "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+                "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+                "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
             ],
         ],
         "durum": [
@@ -106,6 +104,36 @@ enum DashboardLayouts {
             .phonePortrait: ["muzikKart": at(0, 0, 4, 5), "muzikSes": at(0, 5, 4, 1)],
         ],
     ]
+
+    /// The Claude page before the rings tile (`claude5Saat`, `claudeHafta`, `claudeBaglam`): a
+    /// file not laid out again since then gets the layouts the script wrote for that page
+    /// (pano-layout.py `PREVIOUS_LAYOUTS`), not the new ones cut to its three shared tiles.
+    static let olderPages: [String: [LayoutVariant: [String: VariantSlot]]] = [
+        "claude": [
+            .padPortrait: [
+                "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
+                "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
+                "claudeMacDisi": at(0, 4, 3, 1),
+            ],
+            .phonePortrait: [
+                "claude5Saat": at(0, 0, 2, 2), "claudeHafta": at(2, 0, 2, 2),
+                "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
+                "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
+            ],
+        ],
+    ]
+
+    /// The layouts for `page`: of this build's and the older page's, the one that names more of
+    /// the page's controls (this build's on a tie).
+    static func layouts(for page: PageConfig) -> [LayoutVariant: [String: VariantSlot]]? {
+        guard let current = v1[page.pageID] else { return nil }
+        guard let older = olderPages[page.pageID] else { return current }
+        let ids = Set(page.controls.map(\.controlID))
+        func named(_ l: [LayoutVariant: [String: VariantSlot]]) -> Int {
+            Set(l.values.flatMap(\.keys)).intersection(ids).count
+        }
+        return named(older) > named(current) ? older : current
+    }
 
     /// `slots` cut to the controls on `page`, or nil when none of them is there (the page has the
     /// Dashboard's ID but not its tiles). Other members of a placed smart stack share its place;
