@@ -77,6 +77,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),
   `Apps/DeckHost/ClaudeUsageMonitor.swift` (installs the hook script), `Apps/DeckRemote/PromptCard.swift`:
   answering Claude Code permission prompts from the iPad (security.md 5.5, K1 exception, protocol.md 7.7).
+- `DeckCore/ClaudeNewSession.swift` (folder rule, fixed script), `Apps/DeckHost/ClaudeLauncher.swift` (writes
+  the `.command` file, opens Terminal/iTerm): new Claude Code session from the iPad (security.md 5.18).
 - `DeckCore/ClaudeReply.swift` (reply text rule, helper registry and target, MCP lines),
   `claude.*` handling in `HostSession.swift`, `Apps/DeckHost/ClaudeChannelServer.swift`
   (`run/channel.sock`, peer uid/pid/executable checks), `ClaudeChannelHelper.swift` (DeckHost

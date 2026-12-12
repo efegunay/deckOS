@@ -8,7 +8,9 @@ import Foundation
 // automatic, because the file then carries the new `layoutVersion`. Layouts only change where a
 // control is drawn on the remote (security.md K1). The one exception is a file that is still the
 // sample earlier versions wrote at first launch, untouched: its pages become today's default
-// (version 2), with the same keys and actions placed as pano-layout.py places them.
+// (version 2), with the same keys and actions placed as pano-layout.py places them. Likewise a
+// Claude page that is still exactly version 2's default becomes today's, with the New Session key
+// (version 3, security.md 5.18).
 
 extension HostConfig {
     /// The newest layout update this build knows.
@@ -16,7 +18,9 @@ extension HostConfig {
     ///    (scripts/pano-layout.py `PANO_LAYOUTS`).
     /// 2: a config.json that is still the sample of earlier versions, never edited, gets the
     ///    default pages (`defaultConfig`, DefaultConfig.swift).
-    public static let currentLayoutVersion = 2
+    /// 3: a Claude page that is still version 2's default, never edited, gets today's default
+    ///    Claude page with the New Session key (`claude.newSession`, security.md 5.18).
+    public static let currentLayoutVersion = 3
 
     /// True when the file predates this build's layout update.
     public var needsLayoutUpdate: Bool { layoutVersion < Self.currentLayoutVersion }
@@ -38,6 +42,11 @@ extension HostConfig {
         if layoutVersion < 2, isUntouchedLegacySample {
             copy.pages = Self.defaultConfig.pages
             added.append("default pages")
+        }
+        if layoutVersion < 3, let i = copy.pages.firstIndex(where: { $0 == DashboardLayouts.claudePageV2 }),
+           let page = Self.defaultConfig.pages.first(where: { $0.pageID == DashboardLayouts.claudePageID }) {
+            copy.pages[i] = page
+            added.append("claude: New Session key")
         }
         for i in copy.pages.indices where copy.pages[i].dynamic == nil {
             let page = copy.pages[i]
@@ -92,11 +101,12 @@ enum DashboardLayouts {
         "claude": [
             .padPortrait: [
                 "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
-                "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
+                "claudeToken": at(0, 3, 2, 1), "claudeYeni": at(2, 3), "claudeMacDisi": at(0, 4, 3, 1),
             ],
             .phonePortrait: [
                 "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
-                "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
+                "claudeMacDisi": at(2, 2, 2, 1), "claudeYeni": at(2, 3, 2, 1),
+                "claudeOturumlar": at(0, 4, 4, 2),
             ],
         ],
         "durum": [
@@ -115,11 +125,41 @@ enum DashboardLayouts {
         ],
     ]
 
-    /// The Claude page before the rings tile (`claude5Saat`, `claudeHafta`, `claudeBaglam`): a
-    /// file not laid out again since then gets the layouts the script wrote for that page
-    /// (pano-layout.py `PREVIOUS_LAYOUTS`), not the new ones cut to its three shared tiles.
-    static let olderPages: [String: [LayoutVariant: [String: VariantSlot]]] = [
-        "claude": [
+    static let claudePageID = "claude"
+
+    /// The Claude page of layout version 2, before the New Session key (pano-layout.py
+    /// `PREVIOUS_LAYOUTS`, first entry).
+    static let claudeV2: [LayoutVariant: [String: VariantSlot]] = [
+        .padPortrait: [
+            "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
+            "claudeToken": at(0, 3, 3, 1), "claudeMacDisi": at(0, 4, 3, 1),
+        ],
+        .phonePortrait: [
+            "claudeHalkalar": at(0, 0, 4, 2), "claudeToken": at(0, 2, 2, 2),
+            "claudeMacDisi": at(2, 2, 2, 2), "claudeOturumlar": at(0, 4, 4, 2),
+        ],
+    ]
+
+    /// Version 2's default Claude page exactly as it was written (controls, layouts, title). Only
+    /// a page equal to this is replaced by update 3; any edit keeps the user's page.
+    static var claudePageV2: PageConfig {
+        func tile(_ id: String, _ col: Int, _ row: Int, _ cs: Int, _ rs: Int, _ show: DashboardSource) -> ControlConfig {
+            ControlConfig(controlID: id, kind: .key, col: col, row: row, colSpan: cs, rowSpan: rs, show: show)
+        }
+        return PageConfig(pageID: claudePageID, title: "Claude", controls: [
+            tile("claudeHalkalar", 0, 0, 2, 2, .claudeRings),
+            tile("claudeOturumlar", 2, 0, 3, 2, .claudeSessionList),
+            tile("claudeToken", 0, 2, 3, 1, .claudeTokenRate),
+            tile("claudeMacDisi", 3, 2, 2, 1, .claudeOffMac),
+        ], layouts: claudeV2)
+    }
+
+    /// Earlier Claude pages whose layouts a file may still need: version 2's (before the New
+    /// Session key) and the one before the rings tile (`claude5Saat`, `claudeHafta`,
+    /// `claudeBaglam`). A file not laid out again since then gets the layouts the script wrote for
+    /// that page (pano-layout.py `PREVIOUS_LAYOUTS`), not the new ones cut to its shared tiles.
+    static let olderPages: [String: [[LayoutVariant: [String: VariantSlot]]]] = [
+        "claude": [claudeV2, [
             .padPortrait: [
                 "claude5Saat": at(0, 0), "claudeHafta": at(1, 0), "claudeBaglam": at(2, 0),
                 "claudeToken": at(0, 1, 3, 1), "claudeOturumlar": at(0, 2, 3, 2),
@@ -130,19 +170,22 @@ enum DashboardLayouts {
                 "claudeToken": at(0, 2, 2, 2), "claudeBaglam": at(2, 2, 2, 1),
                 "claudeMacDisi": at(2, 3, 2, 1), "claudeOturumlar": at(0, 4, 4, 2),
             ],
-        ],
+        ]],
     ]
 
-    /// The layouts for `page`: of this build's and the older page's, the one that names more of
-    /// the page's controls (this build's on a tie).
+    /// The layouts for `page`: of this build's and the older pages', the one that fits the page
+    /// best: controls it names that the page has, less controls it names that the page lacks
+    /// (which would leave a gap). This build's on a tie.
     static func layouts(for page: PageConfig) -> [LayoutVariant: [String: VariantSlot]]? {
         guard let current = v1[page.pageID] else { return nil }
-        guard let older = olderPages[page.pageID] else { return current }
         let ids = Set(page.controls.map(\.controlID))
-        func named(_ l: [LayoutVariant: [String: VariantSlot]]) -> Int {
-            Set(l.values.flatMap(\.keys)).intersection(ids).count
+        func score(_ l: [LayoutVariant: [String: VariantSlot]]) -> Int {
+            let named = Set(l.values.flatMap(\.keys))
+            return named.intersection(ids).count - named.subtracting(ids).count
         }
-        return named(older) > named(current) ? older : current
+        var best = current
+        for older in olderPages[page.pageID] ?? [] where score(older) > score(best) { best = older }
+        return best
     }
 
     /// `slots` cut to the controls on `page`, or nil when none of them is there (the page has the

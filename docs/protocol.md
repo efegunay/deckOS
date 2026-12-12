@@ -957,3 +957,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
 | 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | `claude.newSession` action (security.md 5.18): a normal `input` opens a new Claude Code session on the Mac; the key's `subtitle` is "in <folder>", `note` the confirmation hint; state is the same for all connections. No new messages or fields. |

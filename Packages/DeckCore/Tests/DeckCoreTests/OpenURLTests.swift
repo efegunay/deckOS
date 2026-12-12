@@ -1,7 +1,7 @@
 import XCTest
 @testable import DeckCore
 
-/// `url.open` address rule (security.md 5.18).
+/// `url.open` address rule (security.md 5.19).
 final class OpenURLTests: XCTestCase {
     func testWebAndAppLinksAreAllowed() {
         for text in ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "http://example.com",
