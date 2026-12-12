@@ -12,9 +12,10 @@ Settings and unknown fields are kept. A backup is written next to the file first
 
 Usage: python3 scripts/pano-layout.py [--dry-run] [path/to/config.json]
 Then: deckOS menu -> Reload (⌘R). Running it again gives the same result.
-Run it for the first setup (setup.sh does) or to restore this order. After an app update you do
-not need it: DeckHost adds the layouts below itself, once per `layoutVersion` (DeckCore
-LayoutMigration.swift, docs/config.md "Layouts after an update"). Keep PANO_LAYOUTS and
+A new install already starts with this layout (DeckCore DefaultConfig.swift is
+docs/examples/phonebox-config.json); run it for a config edited before the Dashboard pages, or to
+restore this order. After an app update you do not need it: DeckHost adds the layouts below
+itself, once per `layoutVersion` (DeckCore LayoutMigration.swift, docs/config.md "Layouts after an update"). Keep PANO_LAYOUTS and
 LayoutMigration.swift in step; LayoutMigrationTests compares them through
 docs/examples/phonebox-config.json.
 Only the layout file is touched; the iPad never sees it (security.md K2).
@@ -105,9 +106,10 @@ def stack_at(slot):
     return {cid: dict(slot) for cid in STACK_IDS}
 
 
-# The layout update these layouts are (HostConfig.currentLayoutVersion in DeckCore). Written to
-# the file, so DeckHost does not add them a second time at its next launch.
-LAYOUT_VERSION = 1
+# The layout update this output is (HostConfig.currentLayoutVersion in DeckCore; 2 = the default
+# pages, which are this script's output for the old sample). Written to the file, so DeckHost does
+# not apply an update to it a second time at its next launch.
+LAYOUT_VERSION = 2
 
 
 # Own layouts for iPad portrait (3 x 5) and iPhone portrait (4 x 6), drawn after the approved

@@ -154,13 +154,13 @@ The steps it runs can also be run one by one:
    writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
    `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
-6. **Dashboard pages:** `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]` writes the
-   Home, Claude, Mac, Music and Deck pages into `config.json` (backup first), then **Reload**
-   (⌘R) in the panel. Your own keys on the Deck page are kept, except that its top-row app keys
-   move to the Home Dock on the first run and page keys go. The Home, Claude, Mac and Music pages
-   are rewritten on every run (the Dock is kept), so edit them after the last run. Run it once:
-   new page layouts that come with an update are added by DeckHost at launch, without touching
-   layouts you made (docs/config.md "Layouts after an update").
+6. **Dashboard pages:** a new install starts with the Home, Claude, Mac, Music and Deck pages and
+   their iPad/iPhone layouts; updates add new layouts by themselves, and a sample config from an
+   earlier version that you never edited is replaced by them (backup first; docs/config.md "Layouts
+   after an update"). Only a config you edited before the Dashboard pages existed needs
+   `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]`, then **Reload** (⌘R). Its top-row
+   app keys move to the Home Dock on the first run and page keys go; the Home, Claude, Mac and Music
+   pages are rewritten on every run (the Dock is kept), so edit them after the last run.
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
    **Remote Access**.

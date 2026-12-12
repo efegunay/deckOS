@@ -5,15 +5,17 @@ file; the host sends it only the layout and the key states (protocol.md 7.1, sec
 
 - Location: `~/Library/Application Support/deckOS/config.json` (file `0600`, folder `0700`,
   security.md 6).
-- On first launch a sample layout is written. If the file is missing it is written again; deleting
-  it brings the sample back.
+- On first launch the default layout is written: the Home, Claude, Mac, Music, Deck, Apps and Audio
+  pages with their own layouts, the same file `scripts/pano-layout.py` makes
+  (`docs/examples/phonebox-config.json`); no script is needed. If the file is missing it is written
+  again; deleting it brings the default back.
 - Editing: in the menu bar, deckOS → **Settings…** (⌘,) → **General** → config.json → **Open…** (opens
   the file in the default JSON editor, or shows it in Finder if there is none; if you use TextEdit, turn off smart quotes,
   otherwise the JSON breaks). After saving,
   choose **Reload** (⌘R, in the panel or in Settings → General). A connected iPad receives the new layout immediately.
 - If the file cannot be read (no permission, a folder instead of a file) or is invalid, the file is
-  left untouched and the running configuration is kept (at launch the sample layout is used in memory
-  only). The panel warns, and Settings → General shows the reason ("Not loaded: …"). The sample is written only when the file does not exist at all.
+  left untouched and the running configuration is kept (at launch the default layout is used in memory
+  only). The panel warns, and Settings → General shows the reason ("Not loaded: …"). The default is written only when the file does not exist at all.
 - Most of the file can be changed without editing it: see "Page Editor" below.
 
 ## Page Editor
@@ -154,8 +156,7 @@ landscape: the base grid as it is).
 
 New layouts for the Dashboard pages come with the app; you do not run a script after an update.
 When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
-version this build ships (now `1`: iPad portrait and iPhone portrait layouts of Home, Claude, Mac
-and Music, the same as `scripts/pano-layout.py` writes), DeckHost:
+version this build ships (now `2`), DeckHost:
 
 1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
 2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
@@ -163,12 +164,24 @@ and Music, the same as `scripts/pano-layout.py` writes), DeckHost:
 3. writes the file with the new `layoutVersion` (in the tidy format, as the Settings switches do)
    and sends it to connected devices.
 
+The versions: `1` adds the iPad portrait and iPhone portrait layouts of Home, Claude, Mac and Music
+(as `scripts/pano-layout.py` writes them). `2` is for a file that is still the sample earlier
+versions wrote at first launch (Home with apps, shortcuts and page keys, Media, Apps, Audio), with
+not one page, key or title changed: its pages become the default above (the apps move to the Home
+Dock, the shortcuts and system keys to Deck, Media and the page keys go, as the script does).
+Settings and automatic page rules stay; a rule to the old Media page counts as an edit. A file you
+changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboard pages then.
+With the Dashboard tiles the host starts what they read (security.md 5): macOS asks for Calendar
+access, the weather tile asks Open-Meteo for the city in Settings (Istanbul until you set one), and
+Now Playing reads Music/Spotify (macOS may ask for Automation). The Music page's volume fader
+needs Mixr.
+
 It runs once per version: a layout you reset to automatic afterwards stays automatic. A page is
 skipped when it has the Dashboard's `pageID` but none of its tiles, or when the layout would not be
 valid on it (for example a stack you changed). On Home in iPhone portrait the Dock keys go to the
 bottom row, as with the script. If the backup or save fails, the menu shows "New Page Layouts Not
 Saved" and the file runs as it is; the next start or Reload tries again. A file with none of these
-pages is not touched. The rewrite drops unknown fields and invalid automatic page rules, as any
+pages (and not the untouched sample) is not touched. The rewrite drops unknown fields and invalid automatic page rules, as any
 save from Settings does (the backup keeps them). The Claude page's layouts and Home's iPhone
 portrait layout fill their grid, so a key you added to those pages is hidden there until you
 place it in the page editor. Remove `layoutVersion` from the file to run it again.
@@ -368,8 +381,9 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 
 The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
 widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
-for one of these pages in the Mac page editor is kept on later runs. The command is for the first
-setup (`setup.sh` runs it) or to put the pages back in this order; after an app update DeckHost adds
+for one of these pages in the Mac page editor is kept on later runs. A new install already starts
+with this layout, and an untouched sample from earlier versions gets it on update; the command is
+for a config you edited before the Dashboard pages existed, or to put the pages back in this order; after an app update DeckHost adds
 new layouts itself ("Layouts after an update" above), so you do not need to run it again. On
 iPhone portrait the Dock is the bottom row. The layout names its first 4 keys and hides a 5th, and
 the iPhone draws all 5 evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").

@@ -32,8 +32,9 @@ checks first, so a second run only updates what changed (and lays out the pages 
 4. Mixr: downloads and runs Mixr's `install.sh` (installs or updates).
 5. `--restore-config FILE` puts your own `config.json` backup back (the current file is kept as
    `config.json.backup-<time>`). Otherwise `scripts/pano-layout.py` lays out the Dashboard pages
-   (not with `--update` or `--restore-config`, unless `--layout`; after an update DeckHost adds new
-   page layouts itself, docs/config.md "Layouts after an update"). DeckHost is then restarted to
+   (not with `--update` or `--restore-config`, unless `--layout`; a new install already
+   has them and an update adds new layouts itself, docs/config.md "Layouts after an update"; the
+   run then leaves the pages as they are, after writing its backup). DeckHost is then restarted to
    load the file (as **Reload**).
 6. Claude Code: `DeckHost --install-claude-bridge` writes the three bridge scripts (as **Set Up…**
    does), then `scripts/claude-settings.py` shows the change to `~/.claude/settings.json` as a diff
@@ -167,7 +168,7 @@ Test: section 2.16.
 
 ### 1.8 Test pages
 
-The sample configuration has no Dashboard. For the tests, open `config.json` with Settings → **General** → config.json → **Open…**
+These test pages are not in the default configuration. For the tests, open `config.json` with Settings → **General** → config.json → **Open…**
 (back it up: `cp config.json config.backup.json`; turn off smart quotes in TextEdit),
 add these five pages at the end of the `"pages"` list (a comma after the previous one's `}`), save, then **Reload**
 (⌘R) in the panel. Expected: no error in the panel or in Settings; five more page dots appear on the iPad.

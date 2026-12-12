@@ -88,8 +88,8 @@ enum HostStore {
     static func addMissingLayouts(to config: HostConfig) throws -> (config: HostConfig, added: [String]) {
         guard config.needsLayoutUpdate else { return (config, []) }
         let (next, added) = config.addingMissingLayouts(grid: grid)
-        // No Dashboard page: nothing to add or to protect, so the file is not rewritten.
-        guard config.hasDashboardPages else { return (config, []) }
+        // Nothing added and no Dashboard page to protect: the file is not rewritten.
+        guard config.hasDashboardPages || !added.isEmpty else { return (config, []) }
         try backUpConfig()
         try saveConfig(next)
         return (next, added)
@@ -128,45 +128,12 @@ enum HostStore {
         for name in old { try? fm.removeItem(at: backupsFolder.appendingPathComponent(name)) }
     }
 
-    /// The first-launch layout: a few apps, two shortcuts and two system actions. Apple
-    /// Shortcuts are left out because their names are the user's own (see docs/config.md).
+    /// The first-launch layout: the Dashboard pages (a few apps in the Home Dock), the Deck page
+    /// with two shortcuts and two system actions, and the dynamic Apps and Audio pages
+    /// (DeckCore DefaultConfig.swift, docs/examples/phonebox-config.json). Apple Shortcuts are
+    /// left out because their names are the user's own (see docs/config.md).
     static func exampleConfig() -> HostConfig {
-        func key(_ id: String, _ col: Int, _ row: Int, _ title: String, _ action: Action) -> ControlConfig {
-            ControlConfig(controlID: id, kind: .key, col: col, row: row, title: title, action: action)
-        }
-        return HostConfig(pages: [
-            PageConfig(pageID: "main", title: "Home", controls: [
-            key("safari", 0, 0, "Safari", .openApp(bundleID: "com.apple.Safari")),
-            key("finder", 1, 0, "Finder", .openApp(bundleID: "com.apple.finder")),
-            key("notes", 2, 0, "Notes", .openApp(bundleID: "com.apple.Notes")),
-            key("music", 3, 0, "Music", .openApp(bundleID: "com.apple.Music")),
-            key("calculator", 4, 0, "Calculator", .openApp(bundleID: "com.apple.calculator")),
-            // kVK_Space = 49, kVK_ANSI_4 = 21.
-            key("spotlight", 0, 1, "Spotlight",
-                .keyboardShortcut(KeyboardShortcut(keyCode: 49, modifiers: [.command]))),
-            key("screenshot", 1, 1, "Screenshot",
-                .keyboardShortcut(KeyboardShortcut(keyCode: 21, modifiers: [.command, .shift]))),
-            key("media", 0, 2, "Media ›", .page(.go(pageID: "media"))),
-            key("apps", 1, 2, "Apps ›", .page(.go(pageID: "apps"))),
-            key("audio", 2, 2, "Audio ›", .page(.go(pageID: "audio"))),
-            key("lock", 3, 2, "Lock Screen", .system(.lockScreen)),
-            key("sleep", 4, 2, "Sleep", .system(.sleep)),
-            ]),
-            // Page keys switch only the iPad's view (protocol.md 7.3); media keys need
-            // Accessibility (security.md 10).
-            PageConfig(pageID: "media", title: "Media", controls: [
-                key("media-back", 0, 0, "‹ Back", .page(.back)),
-                key("media-prev", 1, 1, "Previous", .mediaKey(.previous)),
-                key("media-play", 2, 1, "Play/Pause", .mediaKey(.playPause)),
-                key("media-next", 3, 1, "Next", .mediaKey(.next)),
-                key("media-down", 1, 2, "Volume −", .mediaKey(.volumeDown)),
-                key("media-mute", 2, 2, "Mute", .mediaKey(.mute)),
-                key("media-up", 3, 2, "Volume +", .mediaKey(.volumeUp)),
-            ]),
-            // Generated from open apps and Mixr's audio list (protocol.md 7.5).
-            PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps),
-            PageConfig(pageID: "audio", title: "Audio", controls: [], dynamic: .audio),
-        ], layoutVersion: HostConfig.currentLayoutVersion)  // nothing to add on the next launch
+        HostConfig.defaultConfig
     }
 
     /// A short, user-facing reason for a bad `config.json`.

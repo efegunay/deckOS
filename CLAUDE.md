@@ -57,7 +57,7 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `Apps/DeckHost/OutputSender.swift` (CoreMIDI source, OSC UDP only to local addresses, held notes, security.md 5.13); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - `DeckCore/LayoutVariants.swift` (per-screen page layouts sent to remotes; display only, protocol.md 7.1, K1);
-  `DeckCore/LayoutMigration.swift`, `HostStore.addMissingLayouts` (writes config.json at launch/Reload: backup, add only;
+  `DeckCore/LayoutMigration.swift`, `DefaultConfig.swift`, `HostStore.addMissingLayouts` (writes config.json at launch/Reload: backup, add only;
   config.md "Layouts after an update").
 - `DeckCore/PageEditing.swift`, `Apps/DeckHost/PageEditorView.swift`, `PageEditorInspector.swift`: the Mac page
   editor writes config.json (validate, stale check, backup; no scripts or Claude replies, K2, K4; config.md "Page Editor").
