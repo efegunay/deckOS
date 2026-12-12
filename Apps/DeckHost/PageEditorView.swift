@@ -15,6 +15,8 @@ struct PageEditorView: View {
     @State private var selected: String?
     @State private var showRules = false
     @State private var titleText = ""
+    /// A key being moved or resized with the mouse, and how far.
+    @State private var gesture: TileGesture?
 
     private var config: HostConfig? { controller.editorConfig }
     private var page: PageConfig? {
@@ -47,6 +49,7 @@ struct PageEditorView: View {
             // The page or key may be gone (Reload, Undo).
             if page?.pageID != pageID { pageID = page?.pageID }
             if let id = selected, control(id) == nil { selected = nil }
+            gesture = nil  // a drag cut short by a reload leaves nothing behind
             titleText = page?.title ?? ""
         }
         .sheet(isPresented: $showRules) {
@@ -267,18 +270,17 @@ struct PageEditorView: View {
                         return true
                     }
                 }
+                if let g = gesture, let s = slots[g.id] {
+                    // Where the key lands when the mouse is let go.
+                    let t = target(g, from: s, cell: cell, gap: gap)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: span(t.colSpan, cell, gap), height: span(t.rowSpan, cell, gap))
+                        .offset(x: CGFloat(t.col) * (cell + gap), y: CGFloat(t.row) * (cell + gap))
+                        .allowsHitTesting(false)
+                }
                 ForEach(drawn, id: \.controlID) { c in
-                    let s = slots[c.controlID]!
-                    KeyTile(control: c, selected: selected == c.controlID, compactTitle: layout.isPhone)
-                        .frame(width: span(s.colSpan, cell, gap), height: span(s.rowSpan, cell, gap))
-                        .offset(x: CGFloat(s.col) * (cell + gap), y: CGFloat(s.row) * (cell + gap))
-                        .onTapGesture { selected = c.controlID }
-                        .draggable(c.controlID)
-                        .dropDestination(for: String.self) { ids, _ in
-                            guard let id = ids.first, id != c.controlID else { return false }
-                            move(id, to: s.col, s.row, page: page, slots: slots)
-                            return true
-                        }
+                    tile(c, at: slots[c.controlID]!, cell: cell, gap: gap, page: page, slots: slots)
                 }
             }
             .frame(width: w, height: h, alignment: .topLeading)
@@ -289,6 +291,82 @@ struct PageEditorView: View {
         }
         .frame(minHeight: 260)
         .opacity(layout.variant != nil && page.layouts[layout.variant!] == nil ? 0.75 : 1)
+    }
+
+    /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
+    /// Mouse gestures, not drag and drop: with a tap gesture on the same view, `.draggable` did not
+    /// start on macOS. Global coordinates, because the resize handle moves with the mouse.
+    private func tile(_ c: ControlConfig, at s: GridSlot, cell: CGFloat, gap: CGFloat,
+                      page: PageConfig, slots: [String: GridSlot]) -> some View {
+        let id = c.controlID
+        let g = gesture?.id == id ? gesture : nil
+        let moving = g.map { $0.kind == .move ? $0.translation : .zero } ?? .zero
+        var width = span(s.colSpan, cell, gap), height = span(s.rowSpan, cell, gap)
+        if let g, g.kind == .resize {
+            // Follows the mouse, kept inside the grid.
+            let grid = layout.grid
+            width = min(max(cell, width + g.translation.width), span(grid.columns - s.col, cell, gap))
+            height = min(max(cell, height + g.translation.height), span(grid.rows - s.row, cell, gap))
+        }
+        return KeyTile(control: c, selected: selected == id, compactTitle: layout.isPhone)
+            .frame(width: width, height: height)
+            .overlay(alignment: .bottomTrailing) {
+                if selected == id {
+                    ResizeHandle()
+                        .highPriorityGesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { gesture = TileGesture(id: id, kind: .resize, translation: $0.translation) }
+                            .onEnded { v in
+                                finish(TileGesture(id: id, kind: .resize, translation: v.translation),
+                                       from: s, cell: cell, gap: gap)
+                            })
+                }
+            }
+            .offset(x: CGFloat(s.col) * (cell + gap) + moving.width,
+                    y: CGFloat(s.row) * (cell + gap) + moving.height)
+            .zIndex(g == nil ? 0 : 1)
+            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
+            .onTapGesture { selected = id }
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                .onChanged {
+                    selected = id
+                    gesture = TileGesture(id: id, kind: .move, translation: $0.translation)
+                }
+                .onEnded { v in
+                    finish(TileGesture(id: id, kind: .move, translation: v.translation),
+                           from: s, cell: cell, gap: gap)
+                })
+            .dropDestination(for: String.self) { ids, _ in
+                guard let dropped = ids.first, dropped != id else { return false }
+                move(dropped, to: s.col, s.row, page: page, slots: slots)
+                return true
+            }
+    }
+
+    /// The cells a move or resize ends on, snapped to the grid and kept inside it.
+    private func target(_ g: TileGesture, from s: GridSlot, cell: CGFloat, gap: CGFloat) -> GridSlot {
+        let grid = layout.grid
+        let step = cell + gap
+        switch g.kind {
+        case .move:
+            let w = min(s.colSpan, grid.columns), h = min(s.rowSpan, grid.rows)
+            let col = Int((CGFloat(s.col) + g.translation.width / step).rounded())
+            let row = Int((CGFloat(s.row) + g.translation.height / step).rounded())
+            return GridSlot(col: min(max(col, 0), grid.columns - w), row: min(max(row, 0), grid.rows - h),
+                            colSpan: w, rowSpan: h)
+        case .resize:
+            let w = Int((CGFloat(s.colSpan) + g.translation.width / step).rounded())
+            let h = Int((CGFloat(s.rowSpan) + g.translation.height / step).rounded())
+            return GridSlot(col: s.col, row: s.row, colSpan: min(max(w, 1), grid.columns - s.col),
+                            rowSpan: min(max(h, 1), grid.rows - s.row))
+        }
+    }
+
+    private func finish(_ g: TileGesture, from s: GridSlot, cell: CGFloat, gap: CGFloat) {
+        gesture = nil
+        let t = target(g, from: s, cell: cell, gap: gap)
+        guard t != s else { return }
+        controller.editPages(.moveControl(controlID: g.id, variant: layout.variant, to: t))
+        selected = g.id
     }
 
     private func span(_ n: Int, _ cell: CGFloat, _ gap: CGFloat) -> CGFloat {
@@ -319,7 +397,8 @@ struct PageEditorView: View {
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(.quaternary))
                             .draggable(c.controlID)
-                            .onTapGesture { selected = c.controlID }
+                            // Simultaneous, so the tap does not keep the drag from starting.
+                            .simultaneousGesture(TapGesture().onEnded { selected = c.controlID })
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
                 } }
@@ -404,6 +483,27 @@ enum EditorLayout: Hashable, CaseIterable {
         default:
             return "Automatic: follows the iPad layout. Drag a key to make your own."
         }
+    }
+}
+
+struct TileGesture {
+    enum Kind { case move, resize }
+    let id: String
+    let kind: Kind
+    let translation: CGSize
+}
+
+/// The corner handle that resizes the selected key.
+private struct ResizeHandle: View {
+    var body: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(Color.accentColor))
+            .padding(4)
+            .contentShape(Rectangle())
+            .help("Drag to resize")
     }
 }
 
