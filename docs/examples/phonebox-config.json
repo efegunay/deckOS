@@ -555,5 +555,6 @@
   "settings": {
     "allowScripts": false,
     "allowVPN": false
-  }
+  },
+  "layoutVersion": 1
 }
