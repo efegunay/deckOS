@@ -532,9 +532,9 @@ with `state.patch`.
   If there is no data the item is not sent; `summary: []` is only the time and date. An old remote draws `subtitle`
   (`Clock` / items instead of `10:11`) as a normal tile.
 - New optional field `ControlState.raise` (bool, only for tiles in a stack, see below):
-  the host sets this to `true` in only two fixed cases: while there is a waiting session in `claude.sessionList`
-  and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
-- New optional field `TileRow.info` (only `claude.sessionList`): when the row is tapped the remote shows this
+  the host sets this to `true` in only these fixed cases: while there is a waiting session in `claude.sessionList`
+  or `codex.sessionList`, and while `media.nowPlaying` is playing; when the condition ends it deletes it with `null`.
+- New optional field `TileRow.info` (only `claude.sessionList` and `codex.sessionList`): when the row is tapped the remote shows this
   information in a sheet on the iPad; nothing goes to the Mac (K1). Fields,
   all optional: `started` and `active` (the moment DeckHost received the first and last hook from that session,
   Unix seconds by the Mac clock; if DeckHost restarts, `started` is that moment; the remote writes it like "3h ago"),
@@ -549,7 +549,7 @@ with `state.patch`.
   characters, `value` 0-1 (the share of the Mac's total processor capacity, all cores = 1; not scaled
   to the largest), `text` (`7.1%`, the same share), `iconHash` the app's icon (7.4 icon flow).
   An old remote draws `subtitle`.
-- New optional field `ControlState.rings` (only `claude.rings`): nested activity rings like the
+- New optional field `ControlState.rings` (only `claude.rings` and `codex.rings`): nested activity rings like the
   Fitness app's, outermost first, at most 3, each `{label, value, mark?, text, detail?, ahead?}`:
   `label` at most 16 characters (`5-hour`), `value` 0-1, `mark` the pace notch (as `mark` above),
   `text` at most 12 (`34%`), `detail` at most 40 (`Resets 13:10`), `ahead: true` when usage is
@@ -601,6 +601,10 @@ press), the remote turns when the 15 s are up, if `raise` is still
 | `claude.offMac` | Claude cloud | `~$4.10 · ~1.2M tokens` / `Today 9% · window 3%`; before calibration the second line is `Waiting for calibration`, before the first report `Waiting for data` | none; estimate of non-Mac usage (security.md 5.17) |
 | `codex.fiveHour` | Codex 5-hour | format of `claude.fiveHour`; Codex's short window (shorter than 1 day) | share used; `mark` + `note`, window length as reported by Codex |
 | `codex.sevenDay` | Codex weekly | same format; long window (1 day or longer) | share used; `mark` + `note` |
+| `codex.rings` | Codex | `5-hour 22% · Weekly 48%` (`· Context 31%` when Codex gives the context window); without limits the text of `codex.fiveHour` | short window's share used, its `mark`; `rings`: short window, long window (`—` / `Not on this account` if missing), the newest request's context in the last 10 minutes when known |
+| `codex.sessionList` | Codex sessions | format of `claude.sessionList`, from Codex hooks; before the first hook `Waiting for data` / `Set up Codex in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `claude.sessionList` |
+| `codex.tokenRate` | Codex tokens/min | format of `claude.tokenRate`; tokens of Codex model requests (cache = cached input) | none; `series` |
+| `codex.today` | Codex today | `412.0K` / `tokens · 23 prompts` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
 | `claude.sessions` | Claude Code | `2 active · Opus 5.5` / `Context 38% · $3.12` | context fullness |
 | `deckos.connection` | deckOS | `Local network` or `VPN` / `1 paired device` | none |
 | `claude.sessionList` | Claude sessions | `1 waiting` / `2 running · 1 idle` (the first line is the first non-empty state) | none; `rows`: waiting, running, idle in that order, `deckOS · waiting · 3 min` |
@@ -956,3 +960,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Dashboard: `claude.rings` tile and optional `ControlState.rings` (7.6). Remotes may draw the app and audio menus as a sheet (7.5). No new messages. |
 | 2026-12-12 | 1 | iPhone portrait Dock row (7.1 "Layout variants"): on the first page, the Dock keys a layout hides are drawn in its bottom row with the others. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | Remotes may draw the Audio page as a card per app (7.5): volume, mute and output of one app together. Remote only; no new messages or fields. |
+| 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |

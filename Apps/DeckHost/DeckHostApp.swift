@@ -124,6 +124,8 @@ final class HostController: ObservableObject {
             if configError == nil {
                 do {
                     config = try HostStore.addMissingLayouts(to: config).config
+                    // The Codex page, once, when Codex is on this Mac (security.md 5.15).
+                    config = try HostStore.addCodexPageIfFound(to: config)
                 } catch {
                     layoutUpdateError = Self.layoutUpdateFailure(error)
                 }

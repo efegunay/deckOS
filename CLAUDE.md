@@ -91,6 +91,9 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   over VPN (security.md 5.9).
 - `DeckCore/Codex.swift`, `Apps/DeckHost/CodexUsageMonitor.swift`: runs the user's `codex app-server`,
   fixed paths and lines, untrusted JSON-RPC output (security.md 5.15).
+  `DeckCore/CodexHooks.swift`, `CodexActivity.swift`, `CodexPage.swift`, `Apps/DeckHost/CodexSetup.swift`,
+  the `/v1/codex/hooks` route in `OTLPReceiver.swift`: Codex hook script, writes `~/.codex/hooks.json`,
+  adds the Codex page to config.json (security.md 5.15).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions

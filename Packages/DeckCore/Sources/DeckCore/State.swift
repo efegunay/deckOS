@@ -209,7 +209,7 @@ public struct TileRow: Codable, Equatable, Sendable {
     /// Short text on the right, e.g. how long it has been in this status.
     public var detail: String?
     /// Session detail the remote shows in a sheet when the row is tapped; nothing goes to the
-    /// Mac (protocol.md 7.6 `TileRow.info`, K1). Only on a `claude.sessionList` tile without an
+    /// Mac (protocol.md 7.6 `TileRow.info`, K1). Only on a session list tile (Claude, Codex) without an
     /// action; a row without it is not tappable.
     public var info: TileRowInfo?
 
