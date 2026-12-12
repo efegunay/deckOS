@@ -92,7 +92,8 @@ final class MeetingMonitor {
                fallback: @escaping (KeyboardShortcut, @escaping () -> Void) -> Void,
                completion: @escaping (Bool) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard waitingPresses.count < Self.maxWaiting else { return completion(false) }
+        // A talk hold's mute is never refused: it only reads, and can only close the mic.
+        guard onlyIfOpen || waitingPresses.count < Self.maxWaiting else { return completion(false) }
         waitingPresses.append { [weak self] in
             var finished = false
             let finish: (Bool) -> Void = { ok in
@@ -119,6 +120,8 @@ final class MeetingMonitor {
         guard AXIsProcessTrusted() else { return completion(false) }
         let candidates = Self.candidates()
         queue.async { [weak self] in
+            // A new mic press forgets the last one's read before anything can fail below.
+            if key == .mic && !onlyIfOpen { self?.lastMicPressFoundOpen = false }
             guard let self, let found = self.find(in: candidates) else {
                 // No call any more: a talk hold's mute has nothing left to close.
                 return DispatchQueue.main.async { completion(onlyIfOpen) }
