@@ -78,6 +78,14 @@ struct PageEditorView: View {
 
     // MARK: Pages
 
+    /// A borderless button is only as tall as its symbol: "minus" was 4 pt high, so clicks missed
+    /// it. A fixed frame with a full hit shape makes every sidebar button easy to press.
+    private static func toolbarIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .frame(width: 24, height: 22)
+            .contentShape(Rectangle())
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Pages").font(.headline).padding(.horizontal, 10).padding(.top, 10)
@@ -94,17 +102,17 @@ struct PageEditorView: View {
             }
             .listStyle(.sidebar)
             HStack(spacing: 4) {
-                Button { addPage() } label: { Image(systemName: "plus") }
+                Button { addPage() } label: { Self.toolbarIcon("plus") }
                     .help("Add a page")
                 Button { if let id = page?.pageID { controller.editPages(.removePage(pageID: id)) } } label: {
-                    Image(systemName: "minus")
+                    Self.toolbarIcon("minus")
                 }
                 .help("Remove this page")
                 .disabled((config?.pages.count ?? 0) < 2)
                 Spacer()
-                Button { movePage(by: -1) } label: { Image(systemName: "chevron.up") }
+                Button { movePage(by: -1) } label: { Self.toolbarIcon("chevron.up") }
                     .help("Move up").disabled(pageIndex == 0)
-                Button { movePage(by: 1) } label: { Image(systemName: "chevron.down") }
+                Button { movePage(by: 1) } label: { Self.toolbarIcon("chevron.down") }
                     .help("Move down").disabled(pageIndex == (config?.pages.count ?? 1) - 1)
             }
             .buttonStyle(.borderless)
