@@ -1099,6 +1099,59 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
   integers.
 - Only percentages, reset time, pace and estimate numbers go to the iPad; also over VPN.
 
+### 5.18 New Claude Code session from the iPad
+
+A key on the iPad or iPhone opens a new Terminal (or iTerm) window on the Mac, in a folder set on
+the Mac, running Claude Code with the deckOS channel (`claude --dangerously-load-development-channels
+server:deckos`, what `claude-deck` runs, 5.16), so the reply keys can reach it. Efe's request of
+2026-12-12: it comes by default for those who set up replies. It starts a process on the Mac, so it
+is a risky change; a Codex review is asked for before merge.
+
+**Action: `claude.newSession`.** `{ "type": "claude.newSession", "folder": "~/Developer/deckOS",
+"terminal": "iterm" }`; both fields are optional (no `folder`: the home folder; `terminal`:
+`terminal`, the default, or `iterm`). Everything is in the configuration on the Mac (K2); the
+iPad only reports the press with a normal `input` (K1 does not change, there is no new message) and
+sends no folder, command or app (K3). The Mac page editor sets the folder with a folder chooser on
+the Mac.
+
+- **Folder rule** (when loading the configuration): an absolute path, `~` or `~/...`; 1-1024
+  bytes; no control characters, so no line break can end the quoted text. At the press DeckHost
+  expands `~` and checks that the folder exists and is a folder; otherwise `action_failed`.
+- **Fixed command, no shell from the network.** DeckHost writes a new file
+  `~/Library/Application Support/deckOS/run/new-session-<random>.command` (folder 0700 of this
+  user, not a link; file created with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0700) with fixed lines: delete
+  itself, `cd -- '<folder>' || exit 1`, the fixed `claude` command, then `exec "$SHELL" -l` so a shell
+  stays in the folder. The folder is the only value and is one single-quoted word (`'` written as
+  `'\''`): nothing in it is expanded or run. Then Launch Services opens the file with the terminal
+  app chosen by bundle ID (`com.apple.Terminal`, `com.googlecode.iterm2`); DeckHost runs no shell
+  and sends no Apple Event, so no Automation permission is needed. A script the terminal never ran
+  is removed after a minute. `claude` is found on the user's own `PATH` in the new window, as when
+  they type `claude-deck`.
+- **Gates, the same as `claude.reply` (5.16):** `settings.claudeReplies` on (otherwise the key shows
+  "Off on the Mac" and is disabled), the device marked "Can Reply to Claude", and not over VPN; else
+  `action_failed`. No open session is needed.
+- **Rate (K8):** at most one new session per 5 s from all devices together; a press in between is
+  ignored. With "Confirm on Mac" the window opens only after "Run".
+- **Imported** configurations: the key comes disabled like a reply (K4) and is turned on on the Mac;
+  changing its folder or terminal in the page editor also turns it on, because the user then set it
+  on the Mac.
+- **Key state:** `subtitle` "in <folder name>" (last component of the configured folder, at most 32
+  characters, "Home" for the home folder; from the file, no disk access), `note` "Confirm the channel
+  prompt on the Mac". The same for all connections (protocol.md 8). No tile (`show`) on the key.
+- **Log:** "claude.newSession opened/failed" and the terminal app; not the folder (section 11).
+
+**Known limits.** Claude Code shows the "Development channels" confirmation (and folder trust for a
+new folder) at startup; only the local terminal can answer them, and deckOS does not type into the
+terminal (5.16), so someone at the Mac confirms once per session. Project settings and hooks in the
+chosen folder run as they would if the user started `claude` there; that is why the folder is set
+only on the Mac. Whether iTerm runs a `.command` file opened this way is to be verified on the Mac;
+success means only that the app accepted the file (an iTerm that does not run it still counts as
+sent, and the file is removed a minute later). Terminal stays the default.
+
+**Layout update 3.** The default Claude page has the key (`claudeYeni`, "New Session"). A Claude page
+that is still exactly version 2's default gets it at launch (config.md "Layouts after an update");
+any other Claude page is left as it is, and the key can be added in the page editor.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

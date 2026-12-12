@@ -80,7 +80,7 @@ page keys (below). Every page uses the same 5 × 3 grid.
 | `allowScripts` | `false` | Allow shell and AppleScript actions (K4). Scripts do not run yet. |
 | `allowVPN` | `false` | Allow access over VPN (security.md 9). The switch in Settings → Devices writes this field. |
 | `allowScriptsOverVPN` | `false` | Run scripts on remote (VPN) connections (security.md 9). Can only be turned on in the file. |
-| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16). The switch in Settings → Claude writes this field. |
+| `claudeReplies` | `false` | Fixed reply from the iPad to Claude (`claude.reply`, security.md 5.16) and new sessions (`claude.newSession`, 5.18). The switch in Settings → Claude writes this field. |
 | `claudeApprovals` | `false` | Send Claude Code permission prompts to the iPad (security.md 5.5). The switch in Settings → Claude writes this field. Which iPad may answer is chosen per device, under **Can Reply to Claude** in Settings → Claude. |
 | `obsPort` | `4455` | OBS WebSocket port, 1024-65535 (`127.0.0.1` only, security.md 5.12). Kept on import. |
 | `idleHomeMinutes` | `5` | An iPad left untouched for this many minutes returns to the first page. `0` turns it off, at most 240. It does not return while an automatic page rule is in effect. |
@@ -156,7 +156,7 @@ landscape: the base grid as it is).
 
 New layouts for the Dashboard pages come with the app; you do not run a script after an update.
 When DeckHost starts, or on **Reload**, and `config.json` has a `layoutVersion` lower than the
-version this build ships (now `2`), DeckHost:
+version this build ships (now `3`), DeckHost:
 
 1. copies the file to `backups/config-<date>-<time>.json` (as the page editor does),
 2. adds only the layouts these pages do not have yet: a layout you made (page editor or by hand) is
@@ -171,6 +171,10 @@ not one page, key or title changed: its pages become the default above (the apps
 Dock, the shortcuts and system keys to Deck, Media and the page keys go, as the script does).
 Settings and automatic page rules stay; a rule to the old Media page counts as an edit. A file you
 changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboard pages then.
+`3` adds the **New Session** key (`claude.newSession`, "New Claude session" below) to a Claude page
+that is still exactly version 2's default (same tiles, places, layouts and title): the page becomes
+today's default, where the token and off-Mac tiles are narrower to make room. A Claude page you
+changed keeps its tiles; add the key in the page editor (+, then **New Claude Session**).
 With the Dashboard tiles the host starts what they read (security.md 5): macOS asks for Calendar
 access, the weather tile asks Open-Meteo for the city in Settings (Istanbul until you set one), and
 Now Playing reads Music/Spotify (macOS may ask for Automation). The Music page's volume fader
@@ -532,6 +536,28 @@ recently opened session.
 - It comes in turned off in an imported configuration.
 - `show` cannot be used on these two keys (the configuration is not loaded): the key shows the target
   session. With `"confirmOnMac": true` the reply is sent when you choose "Run" on the Mac (K8).
+
+### New Claude session
+
+```json
+{ "type": "claude.newSession" }
+{ "type": "claude.newSession", "folder": "~/Developer/deckOS", "terminal": "iterm" }
+```
+
+Opens a new Terminal window on the Mac in `folder` and starts `claude-deck` there (`claude
+--dangerously-load-development-channels server:deckos`), so reply keys reach the new session
+(security.md 5.18). The default Claude page has this key ("New Session").
+
+- `folder`: optional; an absolute path, `~` or `~/...`. Without it, the home folder. In the page editor
+  choose **New Claude Session** and **Choose…** to pick it. The key shows the folder name (`in deckOS`).
+- `terminal`: optional; `terminal` (default) or `iterm`.
+- It needs what replies need: **Allow Replies to Claude** on, the device under **Can Reply to Claude**,
+  and the local network (not over VPN). Without the switch the key says "Off on the Mac".
+- Claude Code asks you to confirm the development channel (and to trust a new folder) in the new
+  window; answer it on the Mac. deckOS does not type into the terminal.
+- `claude` must be on your `PATH` in a new Terminal window (it is after a normal install).
+- One new session per 5 s at most. It comes in turned off in an imported configuration; `show` cannot
+  be used on it.
 
 ## Mixr actions (Stage 4)
 
