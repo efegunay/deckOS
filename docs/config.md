@@ -484,10 +484,11 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
   M 46, Return 36, Tab 48, Space 49, Delete 51, Escape 53, F1 122, F2 120, F3 99, F4 118,
   F5 96, F6 97, ← 123, → 124, ↓ 125, ↑ 126.
 - `modifiers`: `command`, `option`, `control`, `shift`, `function`.
-- `bundleID` (optional): the app to send the keys to, e.g. `com.googlecode.iterm2`. DeckHost opens
-  the app (or brings it to the front if it already runs), waits until it is the frontmost app (at
-  most 3 s), then presses the keys. If the app does not come to the front in time, or is not
-  installed, the keys are not sent and the key reports a failure. Without `bundleID` the keys go
+- `bundleID` (optional): the app to send the keys to, e.g. `com.googlecode.iterm2`. If the app is
+  not running, DeckHost only opens it and sends no keys (a just-opened app shows its own window).
+  If it runs, DeckHost brings it to the front, waits until it is the frontmost app (at most 3 s),
+  then presses the keys. If the app does not come to the front in time, or is not installed, the
+  keys are not sent and the key reports a failure. Without `bundleID` the keys go
   to whatever app is in front. In the page editor: "Send to" → "Frontmost App" or "Choose App…".
 
   ```json
@@ -495,8 +496,8 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
     "shortcut": { "keyCode": 45, "modifiers": ["command"], "bundleID": "com.googlecode.iterm2" } }
   ```
 
-  This opens a new iTerm2 window (⌘N). If iTerm2 was not running, opening it may already show
-  a window, so the first press can leave two.
+  This opens a new iTerm2 window (⌘N). If iTerm2 was not running, the press only opens iTerm2,
+  which shows its own first window, so there is one window, not two.
 - Needs the Accessibility permission (security.md 10). Without it the key says "Permission needed"
   on the iPad and cannot be pressed; "Allow…" on the "Accessibility Permission Needed" row of the panel opens the
   setting. Once permission is granted the key becomes active by itself.
