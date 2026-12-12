@@ -97,6 +97,8 @@ iPadOS 17+). Design: `docs/protocol.md`, `docs/security.md`; config format `docs
   `DeckCore/CodexHooks.swift`, `CodexActivity.swift`, `CodexPage.swift`, `Apps/DeckHost/CodexSetup.swift`,
   the `/v1/codex/hooks` route in `OTLPReceiver.swift`: Codex hook script, writes `~/.codex/hooks.json`,
   adds the Codex page to config.json (security.md 5.15).
+- `DeckCore/Meeting.swift`: Zoom/Teams/Meet meeting keys, untrusted Accessibility labels and window
+  titles, only booleans leave the Mac, never a start-share key (security.md 5.20).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions
