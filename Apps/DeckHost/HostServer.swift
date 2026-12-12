@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import DeckCore
 import Foundation
 import Network
@@ -222,6 +223,8 @@ final class HostServer {
         permissions.onRequest = { [weak self] client, request in self?.claudeRequest(client, request) }
         permissions.onClosed = { [weak self] client in self?.claudeClientClosed(client) }
         permissions.onFailureChange = { [weak self] in self?.onEvent(.claudePermissionsChanged) }
+        // The chat view: prompts and end-of-turn answers (security.md 5.16 "Chat view").
+        permissions.onChat = { [weak self] pid, body in self?.claudeChatEvent(pid, body) }
         permissions.start()
         // Fixed replies into Claude Code sessions (security.md 5.16): the target is chosen here,
         // only among helpers DeckHost verified; every key shows it.
@@ -234,7 +237,12 @@ final class HostServer {
         }
         channels.onDisconnect = { [weak self] id in
             guard let self else { return }
+            let pid = self.core.claudeChannels.channels.first { $0.id == id }?.claudePID
             self.core.claudeChannels.remove(id: id)
+            // The chat lives as long as a helper of that Claude Code process (memory only).
+            if let pid, !self.core.claudeChannels.channels.contains(where: { $0.claudePID == pid }) {
+                self.core.claudeChat.remove(claudePID: pid)
+            }
             self.broadcastStates()
             self.onEvent(.claudePermissionsChanged)
         }
@@ -662,6 +670,39 @@ final class HostServer {
         }
     }
 
+    /// Every connection that may see the chat gets the target's new chat (protocol.md 7.9).
+    private func broadcastChat() {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.chatChanged() ?? [])
+        }
+    }
+
+    /// A chat hook event from `run/claude.sock` (security.md 5.16 "Chat view"). It counts only
+    /// for a Claude Code process that has a verified channel helper, found by walking the
+    /// sender's parent processes; the text is never logged.
+    private func claudeChatEvent(_ peerPID: pid_t, _ body: Data) {
+        guard let event = ClaudeChatHookEvent.parse(body) else { return }
+        var ancestors: [Int32] = []
+        var pid = peerPID
+        while pid > 1, ancestors.count < ClaudeChat.maxAncestors {
+            ancestors.append(pid)
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { break }
+            pid = pid_t(info.pbi_ppid)
+        }
+        guard let owner = ClaudeChatLog.owner(ancestors: ancestors, channels: core.claudeChannels.candidates),
+              core.claudeChat.apply(event, claudePID: owner, now: Self.now) else { return }
+        broadcastChat()
+    }
+
+    /// A device sent text to a helper's session: shown in the chat with its source.
+    private func deviceSentToClaude(channelID: Int, text: String, source: String) {
+        guard let pid = core.claudeChannels.channels.first(where: { $0.id == channelID })?.claudePID else { return }
+        core.claudeChat.addDevicePrompt(claudePID: pid, text: text, source: source, now: Self.now)
+        broadcastChat()
+    }
+
     // MARK: Listener
 
     /// Listens only while a device is paired or pairing is open (security.md 7).
@@ -760,6 +801,9 @@ final class HostServer {
         let key = ObjectIdentifier(driver)
         driver.sendClaudeReply = { [weak self] channelID, text in
             self?.channels.send(text, to: channelID) ?? false
+        }
+        driver.onSentToClaude = { [weak self] channelID, text, source in
+            self?.deviceSentToClaude(channelID: channelID, text: text, source: source)
         }
         driver.onEvent = { [weak self] output in self?.handle(output) }
         driver.onInput = { [weak self] in self?.updateTalk() }
@@ -878,6 +922,8 @@ final class ConnectionDriver {
     var onEvent: (HostOutput) -> Void = { _ in }
     /// Writes a fixed reply to a channel helper (`ClaudeChannelServer.send`); false = failed.
     var sendClaudeReply: (_ channelID: Int, _ text: String) -> Bool = { _, _ in false }
+    /// After a reply or typed text was written to a helper: add it to the chat (5.16 "Chat view").
+    var onSentToClaude: (_ channelID: Int, _ text: String, _ source: String) -> Void = { _, _, _ in }
     /// After each received frame was handled (push-to-talk follows the pressed keys).
     var onInput: () -> Void = {}
     var onClose: () -> Void = {}
@@ -1023,6 +1069,7 @@ final class ConnectionDriver {
     private func sendReply(_ channelID: Int, _ text: String, _ controlID: String, _ inputID: Int?) {
         if sendClaudeReply(channelID, text) {
             log.notice("claude.reply sent: \(controlID, privacy: .public)")
+            onSentToClaude(channelID, text, session?.chatSource ?? "iPad")
         } else {
             log.error("claude.reply failed: \(controlID, privacy: .public)")
             perform(session?.actionFailed(inputID: inputID) ?? [])
@@ -1035,6 +1082,7 @@ final class ConnectionDriver {
         let ok = sendClaudeReply(channelID, text)
         if ok {
             log.notice("claude.compose sent: \(controlID, privacy: .public)")
+            onSentToClaude(channelID, text, session?.chatSource ?? "iPad")
         } else {
             log.error("claude.compose failed: \(controlID, privacy: .public)")
         }

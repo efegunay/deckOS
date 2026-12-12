@@ -754,6 +754,30 @@ comes after the Mac's answer (at most 30 s). The remote keeps one `claude.compos
 gives up after 45 s, and treats an `error` with the same `re` or a closed connection as not sent;
 it never resends by itself (K7).
 
+### 7.9 Chat view (`claude.chat`)
+
+The "Write…" sheet shows the target session's prompts and Claude's end-of-turn answers. Rules (source,
+cleaning, who may see it) are in security.md 5.16 "Chat view".
+
+**Capability.** Both sides announce `claudeChat.v1`; the host sends `claude.chat` only to a remote that
+announced it. A remote never sends it (`bad_message`).
+
+**`claude.chat`** (host → remote): the whole chat of the current target, sent when it changes, when
+the target changes and after `auth.ok`; an empty body when the device may not (or no longer) see it.
+
+```json
+{ "type": "claude.chat", "body": { "target": "→ deckOS", "running": false, "entries": [
+  { "kind": "prompt", "text": "README'yi guncelle", "source": "Mac" },
+  { "kind": "reply", "text": "Guncelledim ve PR #95'i actim." }
+] } }
+```
+
+| Field | Meaning |
+|---|---|
+| `target` | The target's label, as on the key's `subtitle`; empty with no target or no permission. The sheet shows entries only when it equals the label it shows. |
+| `running` | A prompt was seen and no answer since. |
+| `entries` | Oldest first, at most 20 (a remote drops the rest). `kind`: `prompt` or `reply` (unknown: shown as a reply). `text`: at most 2000 characters, 60 lines, plain text. `source` (prompts only): `Mac`, `iPad` or `iPhone`. |
+
 ## 8. Multiple devices and connection loss
 
 - v1 is for a single iPad, but the host broadcasts the same layout and the same state to every authenticated
@@ -1000,3 +1024,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Typed text to Claude (7.8, security.md 5.16 "Typed text"): capability `claudeCompose.v1`, new messages `claude.compose` (remote → host) and `claude.composeResult`, optional `ControlState.compose`, action `claude.compose`. |
 | 2026-12-12 | 1 | `claude.newSession` action (security.md 5.18): a normal `input` opens a new Claude Code session on the Mac; the key's `subtitle` is "in <folder>", `note` the confirmation hint; state is the same for all connections. No new messages or fields. |
 | 2026-12-12 | 1 | Dashboard: Codex page tiles `codex.rings`, `codex.sessionList`, `codex.tokenRate`, `codex.today` (7.6, security.md 5.15). No new messages or fields. |
+| 2026-12-12 | 1 | Chat view (7.9, security.md 5.16 "Chat view"): capability `claudeChat.v1`, new host → remote message `claude.chat`. |

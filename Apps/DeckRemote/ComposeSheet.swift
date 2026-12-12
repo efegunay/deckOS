@@ -29,15 +29,22 @@ struct ComposeSheet: View {
         VStack(spacing: 0) {
             header
             Divider().overlay(Color(white: 0.16))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    statusLine
-                    // Chips press the fixed reply keys; their text stays on the Mac.
-                    if let chips = state?.compose, !chips.isEmpty { chipRow(chips) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        chatLog
+                        statusLine.id("bottom")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                .defaultScrollAnchor(.bottom)
+                .onChange(of: controller.chat) { _, _ in
+                    withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
+                }
             }
+            // Chips press the fixed reply keys; their text stays on the Mac.
+            if let chips = state?.compose, !chips.isEmpty { chipRow(chips).padding(.horizontal, 16) }
             input
         }
         .background(Color(white: 0.05).ignoresSafeArea())
@@ -68,6 +75,50 @@ struct ComposeSheet: View {
     /// The key's subtitle: `→ deckOS`, or why nothing can go (`No open session`).
     private var target: String {
         (state?.subtitle ?? "").components(separatedBy: "\n").first ?? ""
+    }
+
+    /// Like Claude Code in the terminal: prompts as `> ` in a grey band (with where they came
+    /// from), answers after `⏺`. Plain text; nothing in it is a link or runs (5.16 "Chat view").
+    @ViewBuilder private var chatLog: some View {
+        let chat = controller.chat
+        if chat.target.isEmpty || chat.target != target {
+            if controller.connected, state?.enabled == true {
+                Text("Claude's answers show here when this device may type to Claude.")
+                    .font(.footnote).foregroundStyle(Self.dim)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(chat.entries.enumerated()), id: \.offset) { _, entry in
+                    if entry.kind == "prompt" {
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(">").foregroundStyle(Self.dim)
+                            Text(entry.text).foregroundStyle(Color(white: 0.7))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if let source = entry.source {
+                                Text(source).font(.caption2).foregroundStyle(Color(white: 0.4))
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Color(white: 0.11))
+                        .overlay(alignment: .leading) { Rectangle().fill(Color(white: 0.33)).frame(width: 2) }
+                    } else {
+                        HStack(alignment: .top, spacing: 8) {
+                            Text("⏺").foregroundStyle(.white)
+                            Text(entry.text).foregroundStyle(Color(white: 0.9))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                if chat.running {
+                    HStack(spacing: 8) {
+                        Text("✻").foregroundStyle(Self.accent)
+                        Text("Working… the answer shows here when the turn ends").foregroundStyle(Self.accent)
+                    }
+                }
+            }
+            .font(.system(.callout, design: .monospaced))
+            .textSelection(.enabled)
+        }
     }
 
     @ViewBuilder private var statusLine: some View {

@@ -15,6 +15,10 @@ final class ClaudePermissionServer {
     /// The hook closed the socket before it got an answer (answered in the terminal, turn
     /// interrupted, timeout).
     var onClosed: (_ client: Int) -> Void = { _ in }
+    /// A `POST /v1/chat` from the session hook script (security.md 5.16 "Chat view"): the
+    /// sender's process id as the kernel reports it (`LOCAL_PEERPID`) and the raw hook input.
+    /// Answered at once; nothing goes back to Claude Code.
+    var onChat: (_ peerPID: pid_t, _ body: Data) -> Void = { _, _ in }
     /// Why the socket is not open, for the menu.
     private(set) var failure: String?
     var onFailureChange: () -> Void = {}
@@ -34,6 +38,8 @@ final class ClaudePermissionServer {
     private final class Client {
         let fd: Int32
         let source: DispatchSourceRead
+        /// From the kernel at accept; 0 if it could not be read.
+        var peerPID: pid_t = 0
         var buffer = Data()
         /// The request was handed to `onRequest`; only `reply` or a close ends it now.
         var waiting = false
@@ -171,7 +177,11 @@ final class ClaudePermissionServer {
             let source = DispatchSource.makeReadSource(fileDescriptor: c, queue: .main)
             source.setEventHandler { [weak self] in self?.readAvailable(id) }
             source.setCancelHandler { Darwin.close(c) }
-            clients[id] = Client(fd: c, source: source)
+            let client = Client(fd: c, source: source)
+            var pid: pid_t = 0
+            var length = socklen_t(MemoryLayout<pid_t>.size)
+            if getsockopt(c, SOL_LOCAL, LOCAL_PEERPID, &pid, &length) == 0 { client.peerPID = pid }
+            clients[id] = client
             source.resume()
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.readTimeout) { [weak self] in
                 guard let self, let client = self.clients[id], !client.waiting else { return }
@@ -210,6 +220,11 @@ final class ClaudePermissionServer {
             return
         case .reject:
             return reply(id, .noDecision)
+        case .request(let r) where r.path == ClaudeChat.requestPath:
+            // The chat route: one answer, then the hook input goes to the chat (5.16).
+            let pid = c.peerPID
+            reply(id, .noDecision)
+            if ClaudeChat.checkRequest(r) == nil, pid > 0 { onChat(pid, r.body) }
         case .request(let r):
             c.buffer = Data()
             guard ClaudePermission.checkRequest(r) == nil,

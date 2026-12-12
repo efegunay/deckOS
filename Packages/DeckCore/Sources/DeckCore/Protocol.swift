@@ -84,6 +84,8 @@ public enum MessageType: Hashable, Sendable {
     /// Typed text to Claude (security.md 5.16 "Typed text"), only with `claudeCompose.v1`.
     case claudeCompose
     case claudeComposeResult
+    /// The target session's chat (host → remote, protocol.md 7.9), only with `claudeChat.v1`.
+    case claudeChat
     case ping
     case pong
     case error
@@ -110,6 +112,7 @@ public enum MessageType: Hashable, Sendable {
         case "page.request": self = .pageRequest
         case "claude.compose": self = .claudeCompose
         case "claude.composeResult": self = .claudeComposeResult
+        case "claude.chat": self = .claudeChat
         case "ping": self = .ping
         case "pong": self = .pong
         case "error": self = .error
@@ -138,6 +141,7 @@ public enum MessageType: Hashable, Sendable {
         case .pageRequest: return "page.request"
         case .claudeCompose: return "claude.compose"
         case .claudeComposeResult: return "claude.composeResult"
+        case .claudeChat: return "claude.chat"
         case .ping: return "ping"
         case .pong: return "pong"
         case .error: return "error"
