@@ -13,8 +13,11 @@ public struct NewLayoutResult: Equatable, Sendable {
     public var config: HostConfig
     /// Titles (or IDs) of keys moved to the Deck page.
     public var movedKeys: [String]
-    /// Titles (or IDs) of the user's controls that did not fit or are not keys (faders, page keys).
+    /// Titles (or IDs) of the user's controls that were not moved: keys that did not fit, faders,
+    /// tiles and page keys on replaced pages, and page keys on kept pages to removed pages.
     public var droppedControls: [String]
+    /// Titles of the user's pages removed: a second Apps or Audio page (only one of each may exist).
+    public var removedPages: [String]
     /// Automatic page rules removed because their page is gone.
     public var removedRules: Int
 }
@@ -25,18 +28,20 @@ extension HostConfig {
                                                        "audio", CodexPage.pageID]
     static let deckPageID = "main"
 
-    /// This config moved to today's default pages, or nil when the result would not validate.
-    public func usingNewLayout(grid: Grid) -> NewLayoutResult? {
+    /// This config moved to today's default pages. Throws the validation error when the result
+    /// would not be valid (for example one of the user's pages uses a default control ID).
+    public func usingNewLayout(grid: Grid) throws -> NewLayoutResult {
         let hasCodex = pages.contains { $0.pageID == CodexPage.pageID } || hasCodexTile
         var result = Self.defaultConfig.pagesWithCodex(hasCodex)
         let defaultKinds = Set(result.compactMap(\.dynamic))
-        let kept = pages.filter {
-            !Self.newLayoutReplacedPageIDs.contains($0.pageID) && $0.dynamic.map { !defaultKinds.contains($0) } ?? true
-        }
+        let others = pages.filter { !Self.newLayoutReplacedPageIDs.contains($0.pageID) }
+        var kept = others.filter { $0.dynamic.map { !defaultKinds.contains($0) } ?? true }
+        let removedPages = others.filter { $0.dynamic.map(defaultKinds.contains) ?? false }.map(\.title)
         let defaultControls = result.flatMap(\.controls)
         let defaultActions = defaultControls.compactMap(\.action)
-        // Controls of earlier defaults the new one leaves out on purpose (Music's volume fader).
-        let oldDefaults = Self.layoutV3Config.pages.flatMap(\.controls)
+        // Controls of today's or earlier defaults (tiles, Music's old volume fader): not the user's.
+        let oldDefaults = Self.layoutV3Config.pages.flatMap(\.controls) + defaultControls
+            + CodexPage.pageV3.controls + CodexPage.page.controls
         var usedIDs = Set(defaultControls.map(\.controlID) + kept.flatMap(\.controls).map(\.controlID))
 
         // The user's own keys on replaced pages, in page order: a key with an action that is not a
@@ -44,10 +49,15 @@ extension HostConfig {
         var moving: [ControlConfig] = []
         var dropped: [String] = []
         for page in pages where Self.newLayoutReplacedPageIDs.contains(page.pageID) && page.dynamic == nil {
-            for control in page.controls where control.show == nil {
-                guard let action = control.action, !defaultActions.contains(action),
-                      !oldDefaults.contains(where: { $0.controlID == control.controlID && $0.action == action })
-                else { continue }
+            for control in page.controls {
+                // A control of a default goes without a note.
+                let oldDefault = oldDefaults.contains {
+                    $0.controlID == control.controlID && $0.action == control.action && $0.show == control.show
+                }
+                if oldDefault { continue }
+                if control.show != nil { dropped.append(Self.name(control)); continue }
+                guard let action = control.action else { dropped.append(Self.name(control)); continue }
+                if defaultActions.contains(action) { continue }
                 if case .page = action { dropped.append(Self.name(control)); continue }
                 guard control.kind == .key else { dropped.append(Self.name(control)); continue }
                 moving.append(control)
@@ -80,14 +90,27 @@ extension HostConfig {
             dropped += moving.map(Self.name)
         }
 
+        // Page keys on kept pages to a page that is gone are removed (with their layout slots).
+        let ids = Set((result + kept).map(\.pageID))
+        for i in kept.indices {
+            let gone = kept[i].controls.filter {
+                if case .page(.go(let target))? = $0.action { return !ids.contains(target) }
+                return false
+            }
+            guard !gone.isEmpty else { continue }
+            dropped += gone.map(Self.name)
+            let goneIDs = Set(gone.map(\.controlID))
+            kept[i].controls.removeAll { goneIDs.contains($0.controlID) }
+            for v in kept[i].layouts.keys { kept[i].layouts[v] = kept[i].layouts[v]?.filter { !goneIDs.contains($0.key) } }
+        }
+
         var copy = self
         copy.pages = result + kept
-        let ids = Set(copy.pages.map(\.pageID))
         copy.autoPages = autoPages.filter { ids.contains($0.page) }
         copy.layoutVersion = Self.currentLayoutVersion
-        guard (try? copy.validate(grid: grid)) != nil else { return nil }
+        try copy.validate(grid: grid)
         return NewLayoutResult(config: copy, movedKeys: moved, droppedControls: dropped,
-                               removedRules: autoPages.count - copy.autoPages.count)
+                               removedPages: removedPages, removedRules: autoPages.count - copy.autoPages.count)
     }
 
     private static func name(_ control: ControlConfig) -> String {

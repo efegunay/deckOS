@@ -98,19 +98,13 @@ enum HostStore {
     /// "Use New Layout…" (config.md "Use New Layout", NewLayout.swift): the file as it is on disk,
     /// read and validated with no fallback, moved to today's default pages. Backed up first; a
     /// file that does not load, a result that would not validate, or a failed backup or save
-    /// throws and leaves the file as it was.
+    /// throws and leaves the file as it was (`describe` names the validation error).
     static func useNewLayout() throws -> NewLayoutResult {
         let config = try readConfigFile()
-        guard let result = config.usingNewLayout(grid: grid) else { throw NewLayoutFailed() }
+        let result = try config.usingNewLayout(grid: grid)
         try backUpConfig()
         try saveConfig(result.config)
         return result
-    }
-
-    struct NewLayoutFailed: LocalizedError {
-        var errorDescription: String? {
-            "the new layout does not fit this file (a page or key ID is taken); nothing was changed"
-        }
     }
 
     /// Set once DeckHost offered the Codex page (added it, or found a Codex tile already), so a
@@ -175,9 +169,9 @@ enum HostStore {
         for name in old { try? fm.removeItem(at: backupsFolder.appendingPathComponent(name)) }
     }
 
-    /// The first-launch layout: the Dashboard pages (a few apps in the Home Dock), the Deck page
-    /// with two shortcuts and two system actions, and the dynamic Apps and Audio pages
-    /// (DeckCore DefaultConfig.swift, docs/examples/phonebox-config.json). Apple Shortcuts are
+    /// The first-launch layout: Home (Needs You and the Dashboard stacks), Claude, the dynamic
+    /// Mixer page, Music, Deck with the app keys and shortcuts, and the dynamic Apps page
+    /// (DeckCore DefaultConfig.swift, docs/examples/default-config.json). Apple Shortcuts are
     /// left out because their names are the user's own (see docs/config.md).
     static func exampleConfig() -> HostConfig {
         HostConfig.defaultConfig

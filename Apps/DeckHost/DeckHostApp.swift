@@ -276,14 +276,19 @@ final class HostController: ObservableObject {
                 parts.append("Moved to Deck: \(result.movedKeys.joined(separator: ", ")).")
             }
             if !result.droppedControls.isEmpty {
-                parts.append("Not moved (no room, or not a key): \(result.droppedControls.joined(separator: ", ")).")
+                parts.append("Removed: \(result.droppedControls.joined(separator: ", ")) (no room on Deck, "
+                             + "a tile, a fader or a page key).")
+            }
+            if !result.removedPages.isEmpty {
+                parts.append("Removed pages: \(result.removedPages.joined(separator: ", ")) (the new Apps "
+                             + "and Mixer pages replace them).")
             }
             if result.removedRules > 0 {
                 parts.append("Removed \(result.removedRules) automatic page rule(s) to removed pages.")
             }
             newLayoutNote = parts.joined(separator: " ")
         } catch {
-            newLayoutNote = "Could not use the new layout: \(HostStore.describe(error))"
+            newLayoutNote = "Could not use the new layout, nothing changed: \(HostStore.describe(error))"
             return
         }
         reloadConfig()

@@ -390,14 +390,15 @@ disk, copies it to `backups/` and then:
   with today's defaults and removes the old Mac page (`durum`); the Codex page is kept (as today's)
   when the file had one or a `codex.*` tile,
 - moves the keys you added to those pages (a key with an action that is not a page key and not
-  already on a default page) to free cells on Deck, in page order; keys that do not fit, faders and
-  page keys are not moved and are listed in Settings,
-- keeps every other page as it is (after the default pages), the settings, and the automatic page
-  rules whose page still exists,
+  already on a default page) to free cells on Deck, in page order; keys that do not fit, and the
+  faders, tiles and page keys you added there, are removed and listed in Settings,
+- keeps every other page (after the default pages), the settings, and the automatic page rules
+  whose page still exists; on those pages, page keys to a page that is gone are removed and listed,
+  and a second Apps or Audio page of yours is removed (only one of each may exist),
 - saves the file with the current `layoutVersion` and reloads.
 
 If the file does not load, the result would not validate (for example one of your pages uses a
-default control ID), or the backup or save fails, nothing changes and Settings says why. To undo,
+default control ID; Settings names it), or the backup or save fails, nothing changes. To undo,
 copy the backup back as `config.json` and choose **Reload**.
 
 ### Codex page
@@ -439,9 +440,11 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 
 The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
 widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
-for one of these pages in the Mac page editor is kept on later runs. A new install already starts
-with this layout, and an untouched sample from earlier versions gets it on update; the command is
-for a config you edited before the Dashboard pages existed, or to put the pages back in this order; after an app update DeckHost adds
+for one of these pages in the Mac page editor is kept on later runs. This was the default
+before layout version 4; new installs now start with the five-tab default ("Format"), and the
+script writes `layoutVersion` 3, so a file it leaves exactly as the old default moves to the new
+default at the next launch or Reload. The command is for a config you edited before the Dashboard
+pages existed, or to put the pages back in this order; after an app update DeckHost adds
 new layouts itself ("Layouts after an update" above), so you do not need to run it again. On
 iPhone portrait the Dock is the bottom row. The layout names its first 4 keys and hides a 5th, and
 the iPhone draws all 5 evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").

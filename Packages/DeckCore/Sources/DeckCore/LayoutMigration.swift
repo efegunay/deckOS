@@ -8,7 +8,7 @@ import Foundation
 // automatic, because the file then carries the new `layoutVersion`. Layouts only change where a
 // control is drawn on the remote (security.md K1). The one exception is a file that is still the
 // sample earlier versions wrote at first launch, untouched: its pages become today's default
-// (version 2), with the same keys and actions placed as pano-layout.py places them. Likewise a
+// (version 2; since version 4 the five-tab default). Likewise a
 // Claude page that is still exactly version 2's default becomes today's, with the New Session key
 // (version 3, security.md 5.18). A file that is still version 2's or 3's default, untouched,
 // gets today's five-tab default (version 4); any other file keeps its pages, and "Use New Layout…"

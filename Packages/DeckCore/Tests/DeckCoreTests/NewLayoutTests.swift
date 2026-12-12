@@ -164,7 +164,7 @@ final class NewLayoutTests: XCTestCase {
         old.pages.append(mine)
         XCTAssertNoThrow(try old.validate(grid: grid))
 
-        let result = try XCTUnwrap(old.usingNewLayout(grid: grid))
+        let result = try old.usingNewLayout(grid: grid)
         let config = result.config
         XCTAssertNoThrow(try config.validate(grid: grid))
         XCTAssertEqual(config.pages.map(\.pageID), ["ana", "claude", "codex", "audio", "muzik", "main", "apps", "mine"])
@@ -196,11 +196,11 @@ final class NewLayoutTests: XCTestCase {
                                                           action: .openApp(bundleID: "a.k\(col)2")))
         }
         XCTAssertNoThrow(try old.validate(grid: grid))
-        let result = try XCTUnwrap(old.usingNewLayout(grid: grid))
+        let result = try old.usingNewLayout(grid: grid)
         XCTAssertEqual(result.movedKeys.count, 6)
         XCTAssertEqual(result.droppedControls, [])
         // Running it on today's default changes nothing.
-        let again = try XCTUnwrap(HostConfig.defaultConfig.usingNewLayout(grid: grid))
+        let again = try HostConfig.defaultConfig.usingNewLayout(grid: grid)
         XCTAssertEqual(again.config.pages, HostConfig.defaultConfig.pages)
         XCTAssertEqual(again.movedKeys, [])
     }
@@ -223,9 +223,48 @@ final class NewLayoutTests: XCTestCase {
                                                           title: "M\(i)", action: .openApp(bundleID: "m.\(i)")))
         }
         XCTAssertNoThrow(try old.validate(grid: grid))
-        let result = try XCTUnwrap(old.usingNewLayout(grid: grid))
+        let result = try old.usingNewLayout(grid: grid)
         XCTAssertEqual(result.movedKeys, ["H0", "H1", "H2", "H3", "H4", "M0"])
         XCTAssertEqual(result.droppedControls, (1 ..< 9).map { "M\($0)" })
         XCTAssertNoThrow(try result.config.validate(grid: grid))
+    }
+
+    // Tiles the user added to a replaced page, a page key to the old Mac page on a kept page, and
+    // a second Apps page are removed and listed; running it again changes nothing more.
+    func testTilesPageKeysAndDynamicPagesAreListed() throws {
+        var old = HostConfig.layoutV3Config
+        let mac = old.pages.firstIndex { $0.pageID == "durum" }!
+        old.pages[mac].controls.removeAll { $0.controlID == "durumEnCokCPU" }
+        pruneLayouts(&old.pages[mac])
+        old.pages[mac].controls.append(ControlConfig(controlID: "p", kind: .key, col: 4, row: 0, title: "Build",
+                                                     show: .push, push: "build"))
+        old.pages.append(PageConfig(pageID: "mine", title: "Mine", controls: [
+            ControlConfig(controlID: "toMac", kind: .key, col: 0, row: 0, title: "Mac ›",
+                          action: .page(.go(pageID: "durum"))),
+            ControlConfig(controlID: "fig", kind: .key, col: 1, row: 0, action: .openApp(bundleID: "com.figma.Desktop")),
+        ]))
+        old.pages.removeAll { $0.pageID == "apps" }
+        old.pages.append(PageConfig(pageID: "windows", title: "Windows", controls: [], dynamic: .apps))
+        XCTAssertNoThrow(try old.validate(grid: grid))
+        let result = try old.usingNewLayout(grid: grid)
+        XCTAssertEqual(result.droppedControls, ["Build", "Mac ›"])
+        XCTAssertEqual(result.removedPages, ["Windows"])
+        let mine = try XCTUnwrap(result.config.pages.first { $0.pageID == "mine" })
+        XCTAssertEqual(mine.controls.map(\.controlID), ["fig"])
+        XCTAssertNoThrow(try result.config.validate(grid: grid))
+        let again = try result.config.usingNewLayout(grid: grid)
+        XCTAssertEqual(again.config, result.config)
+        XCTAssertEqual(again.movedKeys + again.droppedControls + again.removedPages, [])
+    }
+
+    func testInvalidResultThrowsTheReason() {
+        var old = HostConfig.layoutV3Config
+        // The user's own page uses a control ID of the new Home.
+        old.pages.append(PageConfig(pageID: "mine", title: "Mine", controls: [
+            ControlConfig(controlID: "anaIhtiyac", kind: .key, col: 0, row: 0, action: .system(.lockScreen)),
+        ]))
+        XCTAssertThrowsError(try old.usingNewLayout(grid: grid)) { error in
+            XCTAssertEqual(error as? ConfigError, .duplicateControlID("anaIhtiyac"))
+        }
     }
 }
