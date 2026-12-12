@@ -7,10 +7,13 @@ import Foundation
 /// Ready-made pages the Mac page editor adds in one step.
 public enum PageTemplate: String, CaseIterable, Sendable {
     case flStudioMixer
+    /// Meeting keys for Zoom, Teams and Meet (security.md 5.20).
+    case meeting
 
     public var title: String {
         switch self {
         case .flStudioMixer: return "FL Studio Mixer"
+        case .meeting: return "Meeting Keys"
         }
     }
 }

@@ -1335,6 +1335,9 @@ struct DeckGrid: View {
                     if FLMixerView.isMixer(shown) {
                         // Channel strips instead of the grid (7.5).
                         withPhoneHeader { FLMixerView(controller: controller, view: view) }
+                    } else if MeetingView.isMeeting(shown) {
+                        // Five large meeting keys (security.md 5.20).
+                        withPhoneHeader { MeetingView(controller: controller, view: view, page: shown) }
                     } else if AudioMixerView.isAudioPage(shown) {
                         // Each app's volume, mute and output together, in every layout (7.5).
                         withPhoneHeader { AudioMixerView(controller: controller, view: view, page: shown) }

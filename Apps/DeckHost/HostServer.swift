@@ -84,6 +84,8 @@ final class HostServer {
     private let codex = CodexUsageMonitor()
     /// Claude Code channel helpers for fixed replies from the iPad (security.md 5.16).
     private let channels = ClaudeChannelServer()
+    /// Zoom, Teams and Meet calls for the meeting page (security.md 5.20).
+    private let meetings = MeetingMonitor()
     /// Key symbols this macOS could not draw; not tried again.
     private var symbolFailures: Set<KeySymbol> = []
 
@@ -111,6 +113,12 @@ final class HostServer {
             let ok = self.outputs.send(messages)
             self.broadcastFLStudio()
             return ok
+        }
+        runner.meeting = { [weak self] key, completion in
+            guard let self else { return completion(false) }
+            self.meetings.press(key, fallback: { [weak self] shortcut in
+                self?.runner.sendMeetingShortcut(shortcut)
+            }, completion: completion)
         }
         runner.releaseOutput = { [weak self] controlID in
             guard let self else { return }
@@ -174,6 +182,14 @@ final class HostServer {
             }
         }
         openMIDI(core.config)
+        // A call in Zoom, Teams or Meet drives the meeting page and the App tab (security.md 5.20).
+        meetings.onChange = { [weak self] call in
+            guard let self else { return }
+            self.core.meeting = call
+            self.loadIcons()
+            self.broadcastStates()
+        }
+        meetings.setEnabled(core.config.hasMeetingPage)
         // OBS state drives `obs.*` keys: `active`, badge (security.md 5.12).
         obs.onChange = { [weak self] in
             guard let self else { return }
@@ -500,6 +516,7 @@ final class HostServer {
         _ = outputs.send(core.pruneOutputs())
         outputs.keepOSC(targets: Self.oscTargets(config))
         openMIDI(config)
+        meetings.setEnabled(config.hasMeetingPage)
         let systemTile = Self.hasSystemTile(config)
         if system.enabled != systemTile { system.enabled = systemTile }
         topApps.enabled = Self.hasTopAppsTile(config)

@@ -16,10 +16,15 @@ public enum AppTab {
 }
 
 extension HostCore {
-    /// The page of the app in front on the Mac.
+    /// The page of the app in front on the Mac; else, during a call, the meeting page, whichever app is
+    /// in front (security.md 5.20): the call goes on while the user presents or takes notes.
     public var appTabPageID: String? {
-        guard let front = frontmostBundleID else { return nil }
-        return config.pages.first { $0.dynamic?.appBundleID == front }?.pageID
+        if let front = frontmostBundleID,
+           let page = config.pages.first(where: { $0.dynamic?.appBundleID == front }) {
+            return page.pageID
+        }
+        guard meeting != nil else { return nil }
+        return config.pages.first { $0.dynamic == .meeting }?.pageID
     }
 
     /// Which page the tab opens, and the name and icon of every app page (a pinned page keeps its own
@@ -30,6 +35,14 @@ extension HostCore {
             guard let kind = page.dynamic, let bundleID = kind.appBundleID else { continue }
             states[AppTab.stateID(pageID: page.pageID)] = ControlState(
                 title: kind.appName, iconHash: icons.iconHash(bundleID: bundleID), enabled: false)
+        }
+        // The meeting page: the call's app (Meet: a camera symbol, not the browser's icon).
+        for page in config.pages where page.dynamic == .meeting {
+            let app = meeting?.state.app
+            let icon = app == .meet || app == nil ? icons.iconHash(symbol: KeySymbols.camera)
+                : icons.iconHash(bundleID: meeting?.bundleID)
+            states[AppTab.stateID(pageID: page.pageID)] = ControlState(
+                title: app.map(Meeting.name) ?? MeetingText.page, iconHash: icon, enabled: false)
         }
         guard !states.isEmpty else { return [:] }
         states[AppTab.stateID] = ControlState(title: AppTab.title, enabled: false,

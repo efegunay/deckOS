@@ -10,9 +10,14 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     case audio
     /// FL Studio's mixer (FLStudioMixer.swift): Master and eight tracks at a time.
     case flStudio
+    /// Meeting keys for a call in Zoom, Teams or Meet (Meeting.swift, security.md 5.20).
+    case meeting
 
     /// Pressing a slot opens a menu page.
-    public var hasMenu: Bool { self != .flStudio }
+    public var hasMenu: Bool { self == .apps || self == .audio }
+
+    /// A page shown in the "App" tab (protocol.md 7.3), not as its own.
+    public var isAppPage: Bool { self == .flStudio || self == .meeting }
 
     /// The Mac app the page is for: shown in the "App" tab (protocol.md 7.3), not as its own.
     public var appBundleID: String? { self == .flStudio ? FLStudioMixer.bundleID : nil }
@@ -120,6 +125,8 @@ public enum DynamicRun: Equatable, Sendable {
     case mixr(Action, InputEvent)
     /// MIDI for FL Studio's script (security.md 5.13); may be empty when the value did not change.
     case output([OutputMessage])
+    /// A meeting key for the call DeckHost found (security.md 5.20).
+    case meeting(MeetingKey)
 }
 
 // MARK: - Slots
@@ -175,6 +182,7 @@ public enum DynamicSlot: Hashable, Sendable {
     case flStudioMaster, flStudioMasterSwitch(FLStudioSwitch), flStudioVolume(Int)
     case flStudioSwitch(FLStudioSwitch, Int), flStudioGroup(Int), flStudioTransport(FLStudioTransport)
     case flStudioMasterSelect, flStudioSelect(Int), flStudioSelected, flStudioDetail(FLStudioDetailSlot)
+    case meeting(MeetingKey)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -206,6 +214,7 @@ public enum DynamicSlot: Hashable, Sendable {
         case .flStudioSwitch(let f, let i): return "\(p)flStudio.\(i).\(f)"
         case .flStudioTransport(let k): return "\(p)flStudio.transport.\(k)"
         case .flStudioGroup(let i): return "\(p)flStudio.group.\(i)"
+        case .meeting(let k): return "\(p)meeting.\(k.rawValue)"
         }
     }
 }
@@ -286,8 +295,11 @@ public enum DynamicLayout {
                     : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
             }
             return slots
-        case (.flStudio, true):
+        case (.flStudio, true), (.meeting, true):
             return []
+        case (.meeting, false):
+            // Remotes draw this page as five large keys (direction B); the cells are a plain fallback.
+            return MeetingKey.allCases.enumerated().map { i, k in key(.meeting(k), cell: i) }
         }
     }
 

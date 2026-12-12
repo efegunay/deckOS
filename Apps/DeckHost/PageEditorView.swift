@@ -125,6 +125,9 @@ struct PageEditorView: View {
                 Menu {
                     Button("FL Studio Mixer…") { askFLStudio = true }
                         .disabled(config?.hasFLStudioPage == true)
+                    // Zoom, Teams and Meet: shown in the App tab during a call (security.md 5.20).
+                    Button("Meeting Keys") { addTemplate(.meeting, installScript: false) }
+                        .disabled(config?.hasMeetingPage == true)
                 } label: { Self.toolbarIcon("square.grid.2x2") }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)

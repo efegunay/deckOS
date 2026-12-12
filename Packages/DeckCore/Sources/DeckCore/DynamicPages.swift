@@ -46,6 +46,8 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// A value of the detail window, and its track.
     case flStudioParameter(FLStudioParameter, Int)
     case flStudioGroup(Int)
+    /// A meeting key (security.md 5.20).
+    case meeting(MeetingKey)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -256,6 +258,8 @@ extension HostCore {
         case .flStudioMaster, .flStudioMasterSwitch, .flStudioVolume, .flStudioSwitch, .flStudioGroup,
              .flStudioTransport, .flStudioMasterSelect, .flStudioSelect, .flStudioSelected, .flStudioDetail:
             return flStudioControl(slot, view: view)
+        case .meeting(let k):
+            return meetingControl(k)
         }
     }
 
