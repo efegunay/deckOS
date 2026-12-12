@@ -1,18 +1,19 @@
 # deckOS
 
-A Stream Deck-like controller built from an iPad and a Mac. **DeckHost** runs in the Mac menu bar
-and does the work; **DeckRemote** turns the iPad into a grid of keys, faders and live tiles that
-control the Mac over your local network (or over a VPN when you are away).
+A Stream Deck-like controller built from an iPad or iPhone and a Mac. **DeckHost** runs in the Mac
+menu bar and does the work; **DeckRemote** turns the iPad or iPhone into a grid of keys, faders and
+live tiles that control the Mac over your local network (or over a VPN when you are away). Every
+page has its own layout for iPad and iPhone, portrait and landscape.
 
-![Home page on the iPad: clock, now playing, weather and Mac stats](docs/images/home.webp)
+![Home page on iPhone and iPad, portrait and landscape](docs/images/home.webp)
 
-> Screenshots in this README are design previews of the iPad layout, not captures of the app. Text
-> in them may still be Turkish and some details differ (for example, the app shows no CPU
-> temperature). Labels in this README use the English UI names.
+> Screenshots in this README are design previews of the interface, not captures of the app, so
+> some details differ. Labels in this README use the English UI names.
 
 ## Contents
 
 - [Features](#features)
+- [Mac app: Settings and page editor](#mac-app-settings-and-page-editor)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Usage](#usage)
@@ -26,22 +27,25 @@ control the Mac over your local network (or over a VPN when you are away).
 
 ![Deck page: app keys, media keys and system keys](docs/images/deck.webp)
 
-A 5 × 3 grid of keys, faders and rotaries per page, defined in `config.json`
-([docs/config.md](docs/config.md)):
+A grid of keys, faders and rotaries per page, in four layouts: iPad landscape (5 × 3), iPad portrait
+(3 × 5), iPhone portrait (4 × 6) and iPhone landscape (5 × 3). Pages are edited in the Mac's visual
+page editor or in `config.json` ([docs/config.md](docs/config.md)):
 
 - **Apps:** open or switch to an app (real app icons), optionally on a chosen display.
-- **Keyboard shortcuts** and **Apple Shortcuts** (including home automation through Shortcuts).
+- **Keyboard shortcuts**, sent to the app in front or to an app you choose, and **Apple Shortcuts** (including home automation through Shortcuts).
 - **System actions:** lock screen, sleep, quit all apps, log out, restart, shut down. The
   irreversible ones ask for confirmation on the Mac first.
 - **Media keys:** previous, play/pause, next.
-- **Pages:** go to a page, back, next, previous; swipe between pages; long-press the page dots for
-  an overview of all pages.
+- **Pages:** go to a page, back, next, previous; swipe between pages (on the iPad a tab bar at the
+  top also switches pages); the **…** menu stays on this page, shows all pages or opens settings.
 - **Dynamic pages:** host-generated **Apps** (open apps, quit, move windows between displays) and
   **Audio** (per-app volume, mute and output device through Mixr) pages.
 - **Auto pages:** switch page automatically when Claude Code is waiting for you, when an app comes
   to the front or when music starts; return to the home page after idle time.
 
-![Page overview: long-press the page dots](docs/images/overview.webp)
+![Apps page: open apps, quit and move windows](docs/images/apps.webp)
+
+![Audio page: per-app volume through Mixr](docs/images/audio.webp)
 
 ### Dashboard tiles
 
@@ -64,21 +68,37 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 
 ### Claude Code and Codex
 
-![Claude page: usage limits, token rate and sessions](docs/images/claude.webp)
+![Claude page: usage rings and sessions](docs/images/claude.webp)
 
-- **Usage limits:** Claude's 5-hour and weekly limits as rings with a pace notch (when you will run
-  out at this rate), plus an estimate of usage outside this Mac.
+- **Activity rings:** the 5-hour limit, the weekly limit and the active session's context as three
+  nested rings, like the Fitness app.
+- **Usage limits:** Claude's 5-hour and weekly limits as single rings with a pace notch (when you
+  will run out at this rate), plus an estimate of usage outside this Mac.
 - **Codex limits:** the same rings for Codex (needs the Codex CLI signed in with ChatGPT).
 - **Sessions:** running Claude Code sessions with model, context fill and estimated cost; a list
   that marks which session is waiting for you, with a detail sheet per session.
 - **Token rate:** tokens per minute across the Mac's sessions.
-- **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad.
+- **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad or iPhone.
 - **Fixed replies:** send a fixed reply into a Claude Code session over channels.
+
+![Permission prompt on the iPad and iPhone](docs/images/approve.webp)
 
 Limits, tokens, sessions and the permission card are connected with one **Set Up…** step in
 Settings → **Claude** (see [Install](#install)); permission prompts also need a switch and a per-iPad switch in Settings → **Claude**.
 Fixed replies have their own setup on the **Allow Replies to Claude** row in Settings → **Claude**
 ([docs/setup-and-testing.md](docs/setup-and-testing.md), 2.17). Codex needs no setup in deckOS.
+
+### Mac app: Settings and page editor
+
+![Page editor in DeckHost Settings](docs/images/page-editor.webp)
+
+DeckHost has a Settings window (menu bar → **Settings…**) with **General**, **Devices**, **Pages**,
+**Claude** and **Integrations**. **Pages** is a visual page editor: add, reorder and rename pages,
+drag keys on a preview of the iPad or iPhone, record keyboard shortcuts, pick apps and set
+per-layout positions. Changes are saved to `config.json` at once (with a backup) and every
+connected device updates immediately. Details: [docs/config.md](docs/config.md), "Page Editor".
+
+![Settings: General](docs/images/settings.webp)
 
 ### Mixr, studio and home tools
 
@@ -106,8 +126,8 @@ Fixed replies have their own setup on the **Allow Replies to Claude** row in Set
 
 | | |
 |---|---|
-| Mac | macOS 14.2 or later, Xcode 16+ signed in to a paid Apple Developer team, XcodeGen (`brew install xcodegen`), a Developer ID Application certificate and a `notarytool` profile |
-| iPad | iPadOS 17 or later; for a cable install Developer Mode on, or the TestFlight app instead |
+| Mac | macOS 14.2 or later. To build from source: Xcode 16+ signed in to a paid Apple Developer team, XcodeGen (`brew install xcodegen`), a Developer ID Application certificate and a `notarytool` profile |
+| iPad / iPhone | iPadOS or iOS 17 or later; for a cable install Developer Mode on, or the TestFlight app instead |
 | Network | Mac and iPad on the same local network; Tailscale on both for remote access |
 | Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, OBS Studio |
 
@@ -115,7 +135,13 @@ One-time signing setup: [docs/release.md](docs/release.md).
 
 ## Install
 
-One command sets up everything on the Mac: it pulls the latest main, builds, signs, notarizes and
+**Easiest (Mac):** download the latest `deckOS-<version>.dmg` from the
+[Releases](https://github.com/efegunay/deckOS/releases) page, drag DeckHost to Applications and open
+it. It updates itself through Sparkle (Settings → **General** → **Check for Updates…**; pairings and permissions
+are kept). The iPad or iPhone app comes from TestFlight or the cable install below
+([docs/release.md](docs/release.md)).
+
+**From source:** one command sets up everything on the Mac: it pulls the latest main, builds, signs, notarizes and
 installs DeckHost, installs or updates Mixr, lays out the Dashboard pages, connects Claude Code
 (after showing the change to `~/.claude/settings.json` and asking) and installs DeckRemote on the
 iPad on the cable.
@@ -140,7 +166,7 @@ The steps it runs can also be run one by one:
    notarizes, installs `/Applications/DeckHost.app` and opens it in the menu bar. Turn on
    **Open at Login** in Settings → **General** to start DeckHost with the Mac. Updates keep the pairing and
    the macOS permissions.
-2. **iPad:** connect and unlock the iPad, then `~/deckOS/scripts/install-remote.sh [--update]`.
+2. **iPad or iPhone:** connect and unlock the device, then `~/deckOS/scripts/install-remote.sh [--update] [--iphone]`.
    It signs with the paid team (the app runs for a year), installs and opens DeckRemote. Allow
    **Local Network** (and **Camera** for pairing) when asked. Without a cable:
    `~/deckOS/scripts/testflight.sh --update` uploads a build to TestFlight and the iPad installs
@@ -155,7 +181,7 @@ The steps it runs can also be run one by one:
    `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
 6. **Dashboard pages:** a new install starts with the Home, Claude, Mac, Music and Deck pages and
-   their iPad/iPhone layouts; updates add new layouts by themselves, and a sample config from an
+   their iPad/iPhone layouts; updates add new layouts by themselves (no script needed), and a sample config from an
    earlier version that you never edited is replaced by them (backup first; docs/config.md "Layouts
    after an update"). Only a config you edited before the Dashboard pages existed needs
    `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]`, then **Reload** (⌘R). Its top-row
@@ -167,12 +193,13 @@ The steps it runs can also be run one by one:
 
 ## Usage
 
-- **Edit pages:** Settings → **General** → config.json → **Open…** opens
+- **Edit pages:** menu bar → **Edit Pages…** opens the visual page editor (Settings → **Pages**).
+  For anything it does not write, Settings → **General** → config.json → **Open…** opens
   `~/Library/Application Support/deckOS/config.json`. Save, then **Reload** (⌘R). If the file is
   invalid, the panel and Settings say why and the last good configuration keeps running. Format and every
   action type: [docs/config.md](docs/config.md); a full example:
   [docs/examples/phonebox-config.json](docs/examples/phonebox-config.json).
-- **Pages:** swipe left and right, or long-press the page dots for the overview.
+- **Pages:** swipe left and right; on the iPad use the tab bar at the top, on the iPhone the page dots.
 - **Smart stacks:** swipe up or down on a stacked tile.
 - **Push values to a tile** from a script on the Mac:
 
@@ -194,7 +221,7 @@ The steps it runs can also be run one by one:
 The full list is in [docs/setup-and-testing.md](docs/setup-and-testing.md), section 3. The most
 common cases:
 
-- **iPad stays on "Looking for Mac…":** same Wi-Fi (guest networks isolate devices)? Local Network
+- **iPad or iPhone stays on "Looking for Mac…":** same Wi-Fi (guest networks isolate devices)? Local Network
   permission on for deckOS in iPad Settings? Does the Mac panel say it is listening?
 - **"The Mac's identity does not match":** the Mac's key changed (new signing identity or deleted
   key). Pair again: on the iPad **Forget This Mac**, then **Pair Device…** on the Mac.
@@ -223,7 +250,7 @@ common cases:
 |---|---|
 | `Packages/DeckCore/` | Swift package: protocol messages, input validation, config and action models (builds and tests on Linux) |
 | `Apps/DeckHost/` | Mac menu bar app |
-| `Apps/DeckRemote/` | iPad app |
+| `Apps/DeckRemote/` | iPad and iPhone app |
 | `scripts/` | Install and release scripts, `pano-layout.py` |
 | `project.yml` | XcodeGen spec (the `.xcodeproj` is generated) |
 
@@ -235,5 +262,3 @@ Build and test DeckCore: `swift test --package-path Packages/DeckCore`. Build th
 
 [MIT](LICENSE). Security issues: please report them privately (GitHub → Security → Report a
 vulnerability) rather than in a public issue.
-
-**Coming later:** an iPhone version and a visual page editor.
