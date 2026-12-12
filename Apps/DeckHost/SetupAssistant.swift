@@ -603,7 +603,7 @@ struct SetupView: View {
             }
             SetupRow(symbol: "ipad", tint: .blue, title: "Paired devices",
                      detail: controller.devices.isEmpty ? "None yet. Use Pair Device… in the menu at any time."
-                         : controller.devices.map(\.name).joined(separator: ", "),
+                         : controller.devices.map { $0.label(among: controller.devices) }.joined(separator: ", "),
                      status: controller.devices.isEmpty ? .todo : .done) { EmptyView() }
         }
         .onAppear {
