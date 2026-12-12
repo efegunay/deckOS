@@ -41,6 +41,9 @@ public final class HostCore {
     /// FL Studio's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var flStudio = FLStudioState()
     var flStudioFeedback = FLStudioFeedback()
+    /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
+    /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
+    public var meeting: MeetingCall?
     /// The Mac's open apps and displays (security.md 5.1). Dynamic pages follow it; after a
     /// change DeckHost calls `HostConnection.statesChanged`.
     public var desktop = DesktopState() { didSet { refreshDynamicLists() } }
@@ -455,6 +458,7 @@ public final class HostCore {
             if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }
         ids.formUnion(config.pages.compactMap { $0.dynamic?.appBundleID })
+        if config.hasMeetingPage, let call = meeting { ids.insert(call.bundleID) }
         ids.formUnion(desktop.apps.compactMap(\.bundleID))
         ids.formUnion(audioKnown.values.compactMap(\.bundleID))
         return ids.filter { !icons.hasAppIcon($0) }
@@ -748,7 +752,7 @@ public final class HostConnection {
         if target == nil, quiet, let app = core.appTabPageID {
             let shown = shownPageID
             if shown == app { return [] }
-            if core.config.pages.contains(where: { $0.pageID == shown && $0.dynamic?.appBundleID != nil }) {
+            if core.config.pages.contains(where: { $0.pageID == shown && $0.dynamic?.isAppPage == true }) {
                 return showPage(.go(pageID: app))
             }
         }
@@ -1174,6 +1178,8 @@ public final class HostConnection {
             return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
         case .flStudioVolume:
             return []
+        case .meeting(let key):
+            return [.runDynamic(.meeting(key), inputID: id)]
         case .back:
             return showPage(.back)
         case .app(let action, let thenBack):

@@ -35,7 +35,33 @@ public struct MeetingState: Codable, Equatable, Sendable {
     }
 }
 
+/// A call DeckHost found: the app's own process (Zoom, Teams, or the browser with Meet) and its state.
+public struct MeetingCall: Equatable, Sendable {
+    public var bundleID: String
+    public var state: MeetingState
+
+    public init(bundleID: String, state: MeetingState) {
+        self.bundleID = bundleID
+        self.state = state
+    }
+}
+
+/// What one Accessibility label means: a key's current state, or the button that leaves the call.
+public enum MeetingLabel: Equatable, Sendable {
+    case state(MeetingKey, Bool)
+    case leave
+}
+
 public enum Meeting {
+    /// Names on the App tab (protocol.md 7.3); VoiceOver reads them.
+    public static func name(_ app: MeetingApp) -> String {
+        switch app {
+        case .zoom: return "Zoom"
+        case .teams: return "Teams"
+        case .meet: return "Meet"
+        }
+    }
+
     public static let zoomBundleID = "us.zoom.xos"
     /// New Teams first, then classic Teams.
     public static let teamsBundleIDs: [String] = ["com.microsoft.teams2", "com.microsoft.teams"]
@@ -52,24 +78,39 @@ public enum Meeting {
 
     // MARK: Detection
 
-    /// The meeting app a frontmost (or remembered) app is, if any. Zoom and Teams by bundle ID;
-    /// Meet only for a known browser whose window title is a Meet call title. Whether a call is
-    /// running is decided later from the labels (`state`).
+    /// The meeting app a frontmost (or remembered) app is, if any. Zoom and Teams apps by bundle ID;
+    /// in a known browser, Meet, the Zoom web client and Teams on the web by the window title (the
+    /// shown tab's title). Whether a call is running is decided later from the labels (`state`).
     public static func app(bundleID: String, windowTitle: String?) -> MeetingApp? {
         if bundleID == zoomBundleID { return .zoom }
         if teamsBundleIDs.contains(bundleID) { return .teams }
-        if browserBundleIDs.contains(bundleID), let windowTitle, isMeetTitle(windowTitle) { return .meet }
+        guard browserBundleIDs.contains(bundleID), let windowTitle, isPlainTitle(windowTitle) else { return nil }
+        if isMeetTitle(windowTitle) { return .meet }
+        if matches(windowTitle, #"\A(.+['’]s )?Zoom Meeting( [-–—] .*)?\z"#) { return .zoom }
+        if matches(windowTitle, #"\A.*\| Microsoft Teams( \(free\))?( [-–—] .*)?\z"#) { return .teams }
         return nil
+    }
+
+    /// A Zoom or Teams call in a browser tab rather than in the app: no app shortcuts are sent there
+    /// (the browser would get them, e.g. Safari's ⌘⇧H opens the home page), only AX presses.
+    public static func isWeb(_ app: MeetingApp, bundleID: String) -> Bool {
+        app != .meet && browserBundleIDs.contains(bundleID)
     }
 
     /// "Meet - abc-defg-hij", optionally followed by the browser's own suffix
     /// (" - Google Chrome"). The meeting code is three lowercase letter groups (3-4-3).
     public static func isMeetTitle(_ title: String) -> Bool {
-        guard title.utf8.count <= maxTitleBytes,
-              !title.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
-        else { return false }
-        return title.range(of: #"\AMeet [-–] [a-z]{3}-[a-z]{4}-[a-z]{3}( [-–—] .*)?\z"#,
-                           options: .regularExpression) != nil
+        isPlainTitle(title) && matches(title, #"\AMeet [-–] [a-z]{3}-[a-z]{4}-[a-z]{3}( [-–—] .*)?\z"#)
+    }
+
+    /// Bounded and without control characters (security.md 5.20: titles are untrusted).
+    private static func isPlainTitle(_ title: String) -> Bool {
+        title.utf8.count <= maxTitleBytes
+            && !title.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+    }
+
+    private static func matches(_ title: String, _ pattern: String) -> Bool {
+        title.range(of: pattern, options: .regularExpression) != nil
     }
 
     // MARK: Keys
@@ -82,6 +123,7 @@ public enum Meeting {
     public static func shortcut(_ key: MeetingKey, app: MeetingApp, bundleID: String,
                                 sharing: Bool?) -> KeyboardShortcut? {
         if key == .share && sharing != true { return nil }
+        if isWeb(app, bundleID: bundleID) { return nil }
         guard let (code, mods) = keys[app]?[key] else { return nil }
         return KeyboardShortcut(keyCode: code, modifiers: mods, bundleID: bundleID)
     }
@@ -124,6 +166,49 @@ public enum Meeting {
 
     private enum Field { case mic, camera, hand, sharing }
 
+    /// The call state of one window, only if it is the call window. Teams shows "Leave" in chat
+    /// and team windows too, so a Teams window counts only with its mic button in the same
+    /// window; otherwise a Leave press could leave a group chat (security.md 5.20).
+    public static func callWindowState(app: MeetingApp, labels: [String]) -> MeetingState? {
+        guard let state = state(app: app, labels: labels) else { return nil }
+        if app == .teams {
+            let hasMic = labels.prefix(maxLabels).contains { label in
+                if case .state(.mic, _)? = classify(label, app: .teams) { return true }
+                return false
+            }
+            guard hasMic else { return nil }
+        }
+        return state
+    }
+
+    /// The meaning of one label, from the same fixed tables as `state`.
+    public static func classify(_ raw: String, app: MeetingApp) -> MeetingLabel? {
+        guard let label = normalized(raw) else { return nil }
+        if leaveLabels[app]?.contains(label) == true { return .leave }
+        guard let (field, value) = labelTable[app]?[label] else { return nil }
+        switch field {
+        case .mic: return .state(.mic, value)
+        case .camera: return .state(.camera, value)
+        case .hand: return .state(.hand, value)
+        case .sharing: return .state(.share, value)
+        }
+    }
+
+    /// Which of `labels` (as read, in order) DeckHost presses for `key`: the app's own menu item or
+    /// button, so nothing comes to the front. Share presses only a "stop" label, never a start one
+    /// (security.md 5.20). Nil: no such label; DeckHost falls back to `shortcut`, or does nothing.
+    public static func pressIndex(_ key: MeetingKey, app: MeetingApp, labels: [String]) -> Int? {
+        for (i, raw) in labels.prefix(maxLabels).enumerated() {
+            switch (key, classify(raw, app: app)) {
+            case (.leave, .leave?): return i
+            case (.share, .state(.share, true)?): return i
+            case (.mic, .state(.mic, _)?), (.camera, .state(.camera, _)?), (.hand, .state(.hand, _)?): return i
+            default: continue
+            }
+        }
+        return nil
+    }
+
     /// Lowercased, trimmed, without a trailing shortcut hint such as " (⌘ + d)". Nil when too long.
     static func normalized(_ raw: String) -> String? {
         guard raw.utf8.count <= maxLabelBytes else { return nil }
@@ -140,6 +225,10 @@ public enum Meeting {
             "stop video": (.camera, true), "start video": (.camera, false),
             "lower hand": (.hand, true), "raise hand": (.hand, false),
             "stop share": (.sharing, true), "start share": (.sharing, false),
+            // Zoom web client (aria labels; not yet checked on a device, unknown labels stay nil).
+            "mute my microphone": (.mic, true), "unmute my microphone": (.mic, false),
+            "stop my video": (.camera, true), "start my video": (.camera, false),
+            "stop sharing": (.sharing, true),
         ],
         .teams: [
             "mute mic": (.mic, true), "unmute mic": (.mic, false),
@@ -156,10 +245,67 @@ public enum Meeting {
         ],
     ]
 
-    /// A label that only exists during a call. Zoom's "Meeting" menu has the audio item only in a call.
-    private static let inCallMarkers: [MeetingApp: Set<String>] = [
-        .zoom: ["mute audio", "unmute audio"],
+    /// The button or menu item that leaves the call.
+    private static let leaveLabels: [MeetingApp: Set<String>] = [
+        .zoom: ["leave meeting", "leave"],
         .teams: ["leave", "hang up"],
         .meet: ["leave call"],
     ]
+
+    /// A label that only exists during a call. Zoom's "Meeting" menu has the audio item only in a call.
+    private static let inCallMarkers: [MeetingApp: Set<String>] = [
+        .zoom: ["mute audio", "unmute audio", "mute my microphone", "unmute my microphone"],
+        .teams: ["leave", "hang up"],
+        .meet: ["leave call"],
+    ]
+}
+
+// MARK: - Meeting page (protocol.md 7.5, security.md 5.20)
+
+/// Text on the meeting keys.
+public enum MeetingText {
+    /// The page's title, and the App tab's name before a call.
+    public static let page = "Meeting"
+    public static let mic = "Mic"
+    public static let camera = "Camera"
+    public static let hand = "Raise Hand"
+    public static let share = "Stop Sharing"
+    public static let leave = "Leave"
+    public static let unknown = "Unknown"
+    public static let noCall = "No call"
+}
+
+extension HostConfig {
+    public var hasMeetingPage: Bool { pages.contains { $0.dynamic == .meeting } }
+}
+
+extension HostCore {
+    /// One meeting key: `active` is the app's state (mic open, camera on, hand up, sharing), nil
+    /// when unknown; the badge says "Unknown" then. Share is enabled only while a share runs.
+    func meetingControl(_ key: MeetingKey) -> DynamicControl {
+        let titles: [MeetingKey: String] = [.mic: MeetingText.mic, .camera: MeetingText.camera,
+                                            .hand: MeetingText.hand, .share: MeetingText.share,
+                                            .leave: MeetingText.leave]
+        let title = titles[key]
+        guard let call = meeting else {
+            return DynamicControl(state: ControlState(title: title, badge: MeetingText.noCall, enabled: false),
+                                  behavior: .none)
+        }
+        guard grantedPermissions.contains(.accessibility) else {
+            return DynamicControl(state: ControlState(title: title, badge: Self.permissionBadge, enabled: false),
+                                  behavior: .none)
+        }
+        let on: Bool?
+        switch key {
+        case .mic: on = call.state.mic
+        case .camera: on = call.state.camera
+        case .hand: on = call.state.hand
+        case .share: on = call.state.sharing
+        case .leave: on = nil
+        }
+        let enabled = key != .share || on == true
+        let badge = key != .leave && on == nil ? MeetingText.unknown : nil
+        return DynamicControl(state: ControlState(title: title, badge: badge, enabled: enabled, active: on),
+                              behavior: .meeting(key))
+    }
 }

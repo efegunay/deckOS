@@ -31,6 +31,8 @@ final class ActionRunner {
     var onMediaCommand: (() -> Void)?
     /// Sends messages the FL Studio Mixer page made (security.md 5.13). HostServer sets it.
     var sendMessages: (([OutputMessage]) -> Bool)?
+    /// Presses a meeting key in the call's app (`MeetingMonitor`, security.md 5.20).
+    var meeting: ((MeetingKey, @escaping (Bool) -> Void) -> Void)?
     /// Runs `quit` when the app may be quit: Music and Spotify wait for Now Playing scripts in
     /// flight, which would relaunch them (security.md 5.6). Nil: quit at once.
     var beforeQuit: ((_ bundleID: String?, _ quit: @escaping () -> Void) -> Void)?
@@ -197,6 +199,9 @@ final class ActionRunner {
         switch run {
         case .output(let messages):
             completion(sendMessages?(messages) ?? false)
+        case .meeting(let key):
+            guard let meeting else { return completion(false) }
+            meeting(key, completion)
         case .mixr(let action, let event):
             runMixr(action, event: event, completion)
         case .app(.activate(let app)):
@@ -286,6 +291,13 @@ final class ActionRunner {
                 self.postWhenFrontmost(shortcut, pid: app.processIdentifier, deadline: deadline, finish)
             }
         }
+    }
+
+    /// A meeting key without a button to press: DeckCore's fixed shortcut, sent to the call's app
+    /// (or its browser) once it is in front (security.md 5.20).
+    func sendMeetingShortcut(_ shortcut: KeyboardShortcut, done: @escaping () -> Void) {
+        guard let bundleID = shortcut.bundleID else { return done() }
+        sendShortcut(shortcut, to: bundleID, controlID: "meeting.\(shortcut.keyCode)") { _ in done() }
     }
 
     /// Checks every 50 ms; once the app is frontmost, waits 100 ms more so a just-opened app has

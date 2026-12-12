@@ -397,7 +397,7 @@ extension HostConfig {
             PageLayout(pageID: page.pageID, title: page.title,
                        controls: page.dynamic.map { DynamicLayout.controls($0, grid: grid) }
                            ?? page.controlLayouts,
-                       app: page.dynamic?.appBundleID == nil ? nil : true)
+                       app: page.dynamic?.isAppPage == true ? true : nil)
         }
         for kind in DynamicPageKind.allCases where kind.hasMenu && pages.contains(where: { $0.dynamic == kind }) {
             pageLayouts.append(DynamicLayout.menuPage(kind, grid: grid))
@@ -414,6 +414,8 @@ extension HostConfig {
         Set(pages.flatMap(\.controls).filter(\.enabled).compactMap(\.action)
             .flatMap(\.requiredPermissions))
             .union(pages.contains { $0.dynamic == .apps } ? [.accessibility] : [])
+            // Meeting keys read and press the meeting app's buttons (security.md 5.20).
+            .union(pages.contains { $0.dynamic == .meeting } ? [.accessibility] : [])
     }
 
     /// Names that `push` tiles show; pushes to any other name get 404 (security.md 5.11).

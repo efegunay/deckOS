@@ -134,6 +134,10 @@ extension HostConfig {
             let id = Self.newID("fl-mixer", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: FLStudioMixer.pageTitle, controls: [], dynamic: .flStudio))
 
+        case .addTemplate(.meeting):
+            let id = Self.newID("meeting", prefix: "page", taken: Set(pages.map(\.pageID)))
+            pages.append(PageConfig(pageID: id, title: MeetingText.page, controls: [], dynamic: .meeting))
+
         case .removePage(let id):
             let i = try pageIndex(id)
             guard pages.count > 1 else { throw PageEditError.lastPage }

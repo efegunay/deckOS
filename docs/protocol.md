@@ -408,7 +408,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   Ping/pong do not count as input; it is also not moved while a key is pressed or a fader is held. If the idle time has
   already elapsed when a rule ends, it goes directly to the first page. Automatic transitions are also added to
   the page history (`back` undoes them too).
-- **App tab:** a page made for one Mac app (`PageLayout.app: true`; today the FL Studio Mixer) has no
+- **App tab:** a page made for one Mac app (`PageLayout.app: true`; the FL Studio Mixer and the meeting page) has no
   tab or page dot of its own. All of them share one last tab, with that app's icon, so more integrations never make
   the tab bar longer. It opens the page of the app in front on the Mac; the host sends that page's ID as
   the `subtitle` of the state `deckos.appTab` (no control has this ID; `hidden: true` when the app in
@@ -417,7 +417,10 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   when another app comes to the front. `next`/`previous` and swipes walk the tabs in this order; a
   `page.request` with `pageID` may name any app page ("All Pages" lists them). When a quiet, unpinned
   connection shows an app's page and another app with a page comes to the front, the host moves it there;
-  it does not return to the first page after `idleHomeMinutes` while the page's app is in front. The "first page" a
+  it does not return to the first page after `idleHomeMinutes` while the page's app is in front.
+  The meeting page (7.5) belongs to the call, not to one app: the tab opens it while a call runs in Zoom, Teams or
+  Meet, whichever app is in front, unless the app in front has a page of its own. Its name is the call's app
+  ("Zoom", "Teams", "Meet"; "Meeting" with no call), its icon the app's own (a call in a browser: a camera symbol). The "first page" a
   connection starts on and returns to is the first that is not an app's. The host never opens the
   tab by itself otherwise; an `app.front` rule does that.
 
@@ -449,7 +452,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
 
 ### 7.5 Dynamic pages (Phase 6)
 
-The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"` or `"flStudio"` in the configuration
+The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"`, `"flStudio"` or `"meeting"` in the configuration
 (config.md). The list is always on the Mac; the remote still sends only `input` (K1).
 
 - The layout is fixed: each dynamic page carries fixed "slots" in the grid (see the table below for 5 × 3). When
@@ -503,6 +506,12 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
   track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
   cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
+- **Meeting** (`meeting`, security.md 5.20): five keys `deckos.meeting.mic`, `.camera`, `.hand`, `.share`, `.leave`.
+  `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's
+  label could not be read. Every key is disabled with the badge "No call" while there is none; `share` is enabled only
+  while a share runs (it only stops one). A `down` presses the key once (the mic is a plain toggle; no
+  hold-to-talk yet, security.md 5.20). Leave is sent only after a 0.6 s hold on the remote.
+  In a browser, Meet and the Zoom and Teams web apps get the camera symbol as the App tab icon. No menu page. A remote draws the page as five large keys (direction B), not as a grid.
 
 New optional fields (an old remote ignores them, the major version does not change):
 

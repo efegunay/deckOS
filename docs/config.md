@@ -905,11 +905,12 @@ and scene names are written the same as in the Home app.
 
 ### Meetings (Zoom, Teams, Meet)
 
-Coming next: the tables are in DeckCore; the Mac side and the remote page are not in this
-version yet. Not in `config.json`: the meeting keys are built in. When a call runs in Zoom
-(`us.zoom.xos`), Microsoft Teams (`com.microsoft.teams2`, classic `com.microsoft.teams`) or Google
-Meet in Chrome, Safari, Edge, Brave, Arc or Firefox, the App tab shows five equal keys: Mic (tap;
-hold to talk), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
+Page editor → ready-made pages → "Meeting Keys" adds the page (`"dynamic": "meeting"`, one at most). It has
+no tab of its own: while a call runs, the App tab shows it, even when another app is in front. When a call runs in Zoom
+(`us.zoom.xos`), Microsoft Teams (`com.microsoft.teams2`, classic `com.microsoft.teams`), or in
+Chrome, Safari, Edge, Brave, Arc or Firefox for Google Meet, the Zoom web client ("… Zoom Meeting"
+tab) or Teams on the web ("… | Microsoft Teams" tab, shown tab only), the App tab shows five equal keys: Mic (tap
+toggles), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
 and Leave (hold). Each key shows the app's live state, or grey when it cannot be read.
 
 | Key | Zoom | Teams | Meet |
@@ -917,10 +918,14 @@ and Leave (hold). Each key shows the app's live state, or grey when it cannot be
 | Mic | ⌘⇧A | ⌘⇧M | ⌘D |
 | Camera | ⌘⇧V | ⌘⇧O | ⌘E |
 | Raise Hand | ⌥Y | ⌘⇧K | ⌃⌘H |
-| Stop Sharing | ⌘⇧S (only while sharing) | app's button | app's button |
+| Stop Sharing | app's Stop Share item | app's button | app's button |
 | Leave | app's button | ⌘⇧H | app's button |
 
-Needs the Accessibility permission (security.md 5.20). State is read from English labels only.
+DeckHost presses the app's own button (or Zoom's menu item) through Accessibility, so the meeting app
+does not come to the front; only when it finds none does it send the shortcut above, bringing the app
+(or its browser) to the front first. Zoom and Teams in a browser get no shortcuts, only button
+presses. Needs the Accessibility permission (security.md 5.20). State is read
+from English labels only; with the app in another language the keys work but show "Unknown".
 
 ## Not Working at This Stage
 
