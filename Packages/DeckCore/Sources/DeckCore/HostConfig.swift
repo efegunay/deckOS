@@ -390,7 +390,8 @@ extension HostConfig {
     /// depends only on the file, so app and audio lists never change `layoutRevision`.
     /// - Parameter omitting: dynamic pages the host leaves out (the audio page without Mixr,
     ///   `HostCore.mixrInstalled`), with their menu pages.
-    public func layout(grid: Grid, currentPageID: String? = nil, omitting: Set<DynamicPageKind> = []) -> Layout {
+    public func layout(grid: Grid, currentPageID: String? = nil,
+                       omitting: Set<DynamicPageKind> = []) -> Layout {
         let pages = self.pages.filter { $0.dynamic.map { !omitting.contains($0) } ?? true }
         var pageLayouts = pages.map { page in
             PageLayout(pageID: page.pageID, title: page.title,

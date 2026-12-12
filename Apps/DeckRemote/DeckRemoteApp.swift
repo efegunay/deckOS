@@ -44,7 +44,8 @@ final class RemoteController: ObservableObject {
     }
     /// For each group tab (AI, Audio, Deck), the page of it seen last on this device.
     private(set) var tabPages: [String: String] = {
-        var pages = UserDefaults.standard.dictionary(forKey: RemoteController.tabPagesKey) as? [String: String] ?? [:]
+        let stored = UserDefaults.standard.dictionary(forKey: RemoteController.tabPagesKey)
+        var pages = stored as? [String: String] ?? [:]
         // The AI page kept before the Audio and Deck groups.
         if pages[PageTabs.aiTabID] == nil, let ai = UserDefaults.standard.string(forKey: "deckLastAIPage") {
             pages[PageTabs.aiTabID] = ai
@@ -1753,7 +1754,8 @@ struct PhoneHeader: View {
         // A group tab: its title ("AI", "Audio", "Deck") over the switch (protocol.md 7.3 "Tabs").
         let groupTab = layout.flatMap { l -> PageTab? in
             let tabs = PageTabs.tabs(for: l.pages)
-            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0] }.flatMap { $0.isGroup ? $0 : nil }
+            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0] }
+                .flatMap { $0.isGroup ? $0 : nil }
         }
         let group = groupTab != nil
         let design: Font.Design = group ? .default
