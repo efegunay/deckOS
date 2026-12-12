@@ -246,6 +246,10 @@ public struct TileRowInfo: Codable, Equatable, Sendable {
     public var tokensIn: Double?
     public var tokensCached: Double?
     public var tokensOut: Double?
+    /// The host's id of this session's channel helper when it can be the reply target: the
+    /// remote may offer "Write" and send it in `claude.select` (protocol.md 7.8). The host checks
+    /// it again; it names no process or folder.
+    public var channel: Int?
 
     public static let maxModelLength = 32
     public static let maxCost = 1_000_000.0
@@ -255,7 +259,7 @@ public struct TileRowInfo: Codable, Equatable, Sendable {
     /// `maxModelLength` (protocol.md 7.6 limits).
     public init(started: Double? = nil, active: Double? = nil, model: String? = nil,
                 context: Double? = nil, cost: Double? = nil, tokensIn: Double? = nil,
-                tokensCached: Double? = nil, tokensOut: Double? = nil) {
+                tokensCached: Double? = nil, tokensOut: Double? = nil, channel: Int? = nil) {
         func clamp(_ v: Double?, _ hi: Double) -> Double? {
             guard let v, v.isFinite else { return nil }
             return min(max(v, 0), hi)
@@ -268,12 +272,13 @@ public struct TileRowInfo: Codable, Equatable, Sendable {
         self.tokensIn = clamp(tokensIn, Self.maxTokens)
         self.tokensCached = clamp(tokensCached, Self.maxTokens)
         self.tokensOut = clamp(tokensOut, Self.maxTokens)
+        self.channel = channel.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// The same value with the limits applied again, for data read off the wire.
     public var checked: TileRowInfo {
         TileRowInfo(started: started, active: active, model: model, context: context, cost: cost,
-                    tokensIn: tokensIn, tokensCached: tokensCached, tokensOut: tokensOut)
+                    tokensIn: tokensIn, tokensCached: tokensCached, tokensOut: tokensOut, channel: channel)
     }
 }
 

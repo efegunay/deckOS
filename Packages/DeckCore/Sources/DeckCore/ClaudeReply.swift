@@ -116,6 +116,15 @@ public struct ClaudeChannelRegistry: Equatable, Sendable {
         return true
     }
 
+    /// `claude.select`: `id` becomes the target if it is a candidate. False (nothing changes)
+    /// for any other id.
+    @discardableResult
+    public mutating func select(id: Int) -> Bool {
+        guard candidates.contains(where: { $0.id == id }) else { return false }
+        chosenID = id
+        return true
+    }
+
     /// `→ deckOS`, or `→ deckOS (2)` for the second candidate with the same folder name.
     public func label(_ channel: ClaudeChannel) -> String {
         let name = channel.folder ?? "Untitled session"

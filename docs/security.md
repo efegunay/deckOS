@@ -61,7 +61,9 @@ The complete list of messages allowed in the remote → host direction:
 - Before authentication: `hello`, `pair.request`, `auth.response`, `ping`, `pong`.
 - After authentication: `input` (`controlID`, input type, numeric value), `icon.request`
   (icon hashes), `resync` (last revision), `prompt.answer` (`promptID`, boolean), `claude.compose`
-  (`controlID`, text; only with `claudeCompose.v1`, section 5.16 "Typed text"), `page.request`
+  (`controlID` or none, text; only with `claudeCompose.v1`, section 5.16 "Typed text"),
+  `claude.select` (a host-given channel id; only with `claudeSession.v1`, 5.16 "From a session"),
+  `page.request`
   (`next`/`previous`, a non-hidden `pageID` given by the host, or a `pin` boolean to pin the page),
   `ping`, `pong`.
 
@@ -1120,13 +1122,31 @@ it as the user's message and may use tools (its own permission rules still ask, 
 - The helper's fixed `instructions` say a message is either a reply defined on the Mac or text typed on
   the paired device.
 
+**From a session (`claude.select`, protocol.md 7.8; Efe's decision 2026-12-12).** "Write to Claude"
+in a Claude session's detail (the session list tile) opens the same sheet for that session, with no
+`claude.compose` key. This is the one place a device names a target, so:
+
+- **Only a host-given id:** a session row carries `TileRowInfo.channel`, the host's id of the
+  session's channel helper, and only while that helper can be a target. DeckHost ties a session id
+  to a helper only through the chat socket below (`SessionStart`, a prompt or an answer from a
+  process under that helper's Claude Code); hook data on 4318 is still never used to choose.
+- **`claude.select`:** the host makes that helper the target only if it is still a candidate and the
+  connection may type from a session (both device marks, `settings.claudeReplies`, not over VPN,
+  `claudeSession.v1`); anything else gets `action_failed` and changes nothing. Like the
+  `claude.target` key, the target is the same for every device, and every key and chat follows it.
+- **`claude.compose` without `controlID`:** the same checks as typed text from a key, the key check
+  replaced by `claudeSession.v1`; Face ID, the device's "Confirm Typed Text on This Mac", "It goes
+  to the target you see", the text rule and the 3 s rate are unchanged. The log names "session
+  detail" instead of a key.
+
 **Chat view (`claude.chat`, protocol.md 7.9; Efe's decision 2026-12-12).** The "Write…" sheet shows
 the target session like Claude Code in a terminal: prompts (typed in the terminal or sent from a
 device) and Claude's end-of-turn answers. This sends Claude's words and the user's prompts to the
 device, so:
 
-- **Source:** the session hook script (5.4) passes the input of `UserPromptSubmit` (`prompt`) and
-  `Stop` (`last_assistant_message`) to `run/claude.sock`, the user-only Unix socket of 5.5 (folder
+- **Source:** the session hook script (5.4) passes the input of `UserPromptSubmit` (`prompt`),
+  `Stop` (`last_assistant_message`) and `SessionStart` (only its session id is read) to
+  `run/claude.sock`, the user-only Unix socket of 5.5 (folder
   0700, socket 0600, peer uid checked, the script checks folder and socket owner first), never to
   127.0.0.1:4318, which another user could hold while DeckHost is closed. The script prints nothing.
   Tool calls, tool output and the transcript are not read.

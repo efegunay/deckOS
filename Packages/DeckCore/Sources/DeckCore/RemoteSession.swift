@@ -37,6 +37,8 @@ public enum RemoteOutput: Equatable, Sendable {
     /// The answer to the open `claude.compose` (protocol.md 7.8). An `error` answering it, or
     /// the connection closing, counts as not sent.
     case composeResult(ClaudeComposeResultBody)
+    /// The host refused the open `claude.select` (protocol.md 7.8 "From a session").
+    case selectFailed
     /// The target session's chat to show in the "Write…" sheet (protocol.md 7.9); at most
     /// `ClaudeChat.maxEntries` entries.
     case chat(ClaudeChatBody)
@@ -82,8 +84,12 @@ public final class RemoteSession {
     public private(set) var hostSupportsCompose = false
     /// The host declared `claudeChat.v1` (protocol.md 7.9).
     public private(set) var hostSupportsChat = false
+    /// The host declared `claudeSession.v1`: "Write" in a session's detail (protocol.md 7.8).
+    public private(set) var hostSupportsSessionCompose = false
     /// The id of the `claude.compose` waiting for its result; one at a time.
     public private(set) var pendingCompose: Int?
+    /// The id of the last `claude.select`; an error answering it is `selectFailed`.
+    private var pendingSelect: Int?
 
     public init(mode: Mode, signer: DeviceSigner, channelBinding: Data, app: AppInfo,
                 device: DeviceInfo, now: Double) {
@@ -111,7 +117,7 @@ public final class RemoteSession {
         helloID = id
         let body = HelloBody(protocol: DeckProtocol.supported, app: app, role: .remote, device: device,
                              capabilities: ["icons.v1", ClaudePermission.capability, ClaudeCompose.capability,
-                                           ClaudeChat.capability])
+                                           ClaudeCompose.sessionCapability, ClaudeChat.capability])
         return [send(.hello(body), id: id)]
     }
 
@@ -168,12 +174,23 @@ public final class RemoteSession {
     /// Send typed text from the "Write…" sheet (protocol.md 7.8). Only while connected, to a host
     /// that declared `claudeCompose.v1`, with text that passes the reply rule, and one at a time.
     /// Never queued for a later connection (K7). Empty when nothing was sent.
-    public func compose(controlID: String, text: String) -> [RemoteOutput] {
+    /// `controlID` nil: typed from a session's detail, only to a host with `claudeSession.v1`.
+    public func compose(controlID: String?, text: String) -> [RemoteOutput] {
         guard isAuthenticated, !isClosed, hostSupportsCompose, pendingCompose == nil,
+              controlID != nil || hostSupportsSessionCompose,
               ClaudeReplyText.isValid(text) else { return [] }
         let id = takeID()
         pendingCompose = id
         return [send(.claudeCompose(ClaudeComposeBody(controlID: controlID, text: text)), id: id)]
+    }
+
+    /// "Write" in a session's detail: make that session (`TileRowInfo.channel`) the reply target
+    /// (protocol.md 7.8 "From a session"). Only to a host with `claudeSession.v1`; never queued.
+    public func select(channelID: Int) -> [RemoteOutput] {
+        guard isAuthenticated, !isClosed, hostSupportsSessionCompose, channelID > 0 else { return [] }
+        let id = takeID()
+        pendingSelect = id
+        return [send(.claudeSelect(ClaudeSelectBody(channelID: channelID)), id: id)]
     }
 
     /// The sheet stopped waiting (no answer in time): a late result is ignored.
@@ -286,6 +303,10 @@ public final class RemoteSession {
                 pendingCompose = nil
                 return [.composeResult(.failed(.notSent))]
             }
+            if isAuthenticated, let pending = pendingSelect, envelope.re == pending {
+                pendingSelect = nil
+                return [.selectFailed]
+            }
             return hostError(body)
         default:
             // Remote-to-host types and unknown types are ignored.
@@ -309,6 +330,8 @@ public final class RemoteSession {
         hostSupportsPagePin = hostSupportsPageRequest && body.capabilities.contains(PageRequest.pinCapability)
         hostSupportsCompose = body.capabilities.contains(ClaudeCompose.capability)
         hostSupportsChat = body.capabilities.contains(ClaudeChat.capability)
+        hostSupportsSessionCompose = hostSupportsCompose
+            && body.capabilities.contains(ClaudeCompose.sessionCapability)
         return []
     }
 

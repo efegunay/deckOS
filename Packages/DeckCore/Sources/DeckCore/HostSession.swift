@@ -362,6 +362,20 @@ public final class HostCore {
         }
     }
 
+    /// Ties each session id to the channel helper of its Claude Code process, for the session
+    /// rows' "Write" (protocol.md 7.8). Only helpers that can be a target count. DeckHost calls it
+    /// after a chat hook event and when a helper connects or goes; true when the map changed.
+    @discardableResult
+    public func refreshSessionChannels() -> Bool {
+        var map: [String: Int] = [:]
+        for channel in claudeChannels.candidates {
+            if let sid = claudeChat.sessionID(claudePID: channel.claudePID) { map[sid] = channel.id }
+        }
+        guard map != dashboard.sessionChannels else { return false }
+        dashboard.sessionChannels = map
+        return true
+    }
+
     /// Fixed reply keys offered as chips in the "Write…" sheet: enabled `claude.reply` keys in
     /// page order. A chip presses that key (`input`), so its text never goes to the remote.
     var composeChips: [String] {
@@ -459,7 +473,7 @@ public enum HostOutput: Equatable, Sendable {
     /// Send this typed text to the channel helper `channelID` (security.md 5.16 "Typed text"),
     /// after "Send" on the Mac when `confirm` is set. Answer with `HostConnection.composeResult`
     /// (`re` = `messageID`) in every case; never log the text.
-    case claudeCompose(channelID: Int, text: String, controlID: String, messageID: Int?, confirm: Bool)
+    case claudeCompose(channelID: Int, text: String, controlID: String?, messageID: Int?, confirm: Bool)
     /// `claude.target` moved the target: send `statesChanged` to every connection.
     case claudeTargetChanged
 }
@@ -530,6 +544,7 @@ public final class HostConnection {
     private var pageRequests: [Double] = []
     /// Arrival times of `claude.compose`, for the 1/s limit (protocol.md 2, 7.8).
     private var composeArrivals: [Double] = []
+    private var selectArrivals: [Double] = []
     /// `DeviceInfo.kind` from `hello` (`ipad`, `iphone`), only to label this device's prompts.
     private var deviceKind: String?
     /// The last `claude.chat` sent; nil before the first (protocol.md 7.9).
@@ -597,6 +612,17 @@ public final class HostConnection {
             guard composeArrivals.count < ClaudeCompose.perSecond else { return [] }
             composeArrivals.append(now)
         }
+        if header.messageType == .claudeSelect {
+            // Without `claudeSession.v1` the type does not exist on this connection (7.8).
+            guard remoteCapabilities.contains(ClaudeCompose.sessionCapability) else {
+                return [send(.error(ErrorBody(code: .unknownType)), re: header.id)]
+            }
+            // Same frame limits as `claude.compose`, counted on their own.
+            guard frame.count <= ClaudeCompose.maxBytes else { return [] }
+            selectArrivals = selectArrivals.filter { now - $0 < 1 }
+            guard selectArrivals.count < ClaudeCompose.perSecond else { return [] }
+            selectArrivals.append(now)
+        }
         if header.messageType == .pageRequest {
             // 4 KiB and 10/s per connection; extra ones are dropped (protocol.md 2, 7.3).
             guard frame.count <= PageRequest.maxBytes else { return [] }
@@ -619,6 +645,7 @@ public final class HostConnection {
         case .promptAnswer(let body): return promptAnswer(body, now: now)
         case .pageRequest(let body): return pageRequest(body, id: envelope.id, now: now)
         case .claudeCompose(let body): return claudeCompose(body, id: envelope.id, now: now)
+        case .claudeSelect(let body): return claudeSelect(body, id: envelope.id)
         default: return close()     // unreachable: filtered by hostHandlingFromRemote
         }
     }
@@ -806,6 +833,7 @@ public final class HostConnection {
         let reply = HelloBody(selected: selected, hostID: core.hostID, app: core.app, role: .host,
                               capabilities: ["icons.v1", ClaudePermission.capability, PageRequest.capability,
                                              PageRequest.pinCapability, ClaudeCompose.capability,
+                                             ClaudeCompose.sessionCapability,
                                              ClaudeChat.capability])
         return [send(.hello(reply), re: id), challenge()]
     }
@@ -1184,25 +1212,48 @@ public final class HostConnection {
     /// Refusals answer `claude.composeResult` with a reason; the text is never logged or kept.
     private func claudeCompose(_ body: ClaudeComposeBody, id: Int?, now: Double) -> [HostOutput] {
         func fail(_ reason: ClaudeComposeFailure) -> [HostOutput] { composeResult(.failed(reason), re: id) }
-        guard let control = core.config.control(id: body.controlID), control.kind == .key,
-              control.action == .claudeCompose, control.enabled, canTypeToClaude else {
-            return fail(.notAllowed)
+        // From a key: that key must be an enabled `claude.compose` key that may run here. From a
+        // session's detail (no key): `claudeSession.v1` and the same device and Mac switches.
+        var control: ControlConfig?
+        if let controlID = body.controlID {
+            guard let c = core.config.control(id: controlID), c.kind == .key, c.action == .claudeCompose,
+                  c.enabled, canTypeToClaude else { return fail(.notAllowed) }
+            control = c
+        } else {
+            guard canTypeFromSession else { return fail(.notAllowed) }
         }
-        guard let target = core.claudeChannels.target, core.isRunnable(control, overVPN: overVPN) else {
+        guard let target = core.claudeChannels.target,
+              control.map({ core.isRunnable($0, overVPN: overVPN) }) ?? true else {
             return fail(.noSession)
         }
         // It goes to the target you see (5.16): a changed target sends nothing and shows the new one.
         guard target.id == sentReplyTarget else { return fail(.targetChanged) + statesChanged() }
         guard ClaudeReplyText.isValid(body.text) else { return fail(.invalidText) }
-        let confirm = control.confirmOnMac
+        let confirm = control?.confirmOnMac == true
             || deviceID.flatMap { core.registry.device(id: $0)?.claudeComposeConfirm } == true
         // One message per session per 3 s, shared with fixed replies. With the Mac's confirmation
         // the send is counted at delivery (`allowConfirmedSend`), so approvals cannot burst.
         guard confirm ? core.claudeChannels.canSend(to: target, now: now)
                       : core.claudeChannels.allowSend(to: target, now: now) else { return fail(.rateLimited) }
         lastTouch = now
-        return [.claudeCompose(channelID: target.id, text: body.text, controlID: control.controlID,
+        return [.claudeCompose(channelID: target.id, text: body.text, controlID: control?.controlID,
                                messageID: id, confirm: confirm)]
+    }
+
+    /// This connection may type from a session's detail: it may type to Claude and declared
+    /// `claudeSession.v1` (protocol.md 7.8 "From a session"). No key is needed.
+    public var canTypeFromSession: Bool {
+        canTypeToClaude && remoteCapabilities.contains(ClaudeCompose.sessionCapability)
+    }
+
+    /// `claude.select`: the session of a detail becomes the reply target for every device, as a
+    /// `claude.target` key does. Only a connected helper that can be a target (5.16); anything
+    /// else answers `action_failed` and changes nothing.
+    private func claudeSelect(_ body: ClaudeSelectBody, id: Int?) -> [HostOutput] {
+        guard canTypeFromSession, core.claudeChannels.select(id: body.channelID) else {
+            return [send(.error(ErrorBody(code: .actionFailed)), re: id)]
+        }
+        return [.claudeTargetChanged]
     }
 
     /// How this device's prompts are labelled in the chat (protocol.md 7.9).
@@ -1242,9 +1293,13 @@ public final class HostConnection {
         return core.claudeChannels.allowSend(to: target, now: now)
     }
 
-    public func mayStillSendCompose(controlID: String, channelID: Int) -> Bool {
-        guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
-              control.action == .claudeCompose, control.enabled else { return false }
+    public func mayStillSendCompose(controlID: String?, channelID: Int) -> Bool {
+        if let controlID {
+            guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
+                  control.action == .claudeCompose, control.enabled else { return false }
+        } else {
+            guard canTypeFromSession else { return false }
+        }
         return core.claudeChannels.target?.id == channelID
     }
 

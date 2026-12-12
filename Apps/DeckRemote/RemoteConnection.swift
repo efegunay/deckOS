@@ -23,6 +23,8 @@ final class RemoteConnection {
         case composeResult(ClaudeComposeResultBody)
         /// The target session's chat (protocol.md 7.9).
         case chat(ClaudeChatBody)
+        /// The Mac refused "Write" for a session (protocol.md 7.8 "From a session").
+        case selectFailed
         case disconnected
         /// Stop retrying; the user must act (re-pair, update an app).
         case failed(String)
@@ -144,7 +146,17 @@ final class RemoteConnection {
 
     /// Typed text from the "Write…" sheet. False if nothing went out (not connected, another
     /// one still waits, or the text breaks the rule); never queued (K7).
-    func compose(controlID: String, text: String) -> Bool {
+    /// The Mac takes "Write" from a session's detail (`claudeSession.v1`, protocol.md 7.8).
+    var supportsSessionCompose: Bool { session?.hostSupportsSessionCompose ?? false }
+
+    /// "Write" in a session's detail: that session becomes the target. Never queued (K7).
+    func selectSession(channelID: Int) -> Bool {
+        let out = session?.select(channelID: channelID) ?? []
+        perform(out)
+        return !out.isEmpty
+    }
+
+    func compose(controlID: String?, text: String) -> Bool {
         let out = session?.compose(controlID: controlID, text: text) ?? []
         perform(out)
         return !out.isEmpty
@@ -325,6 +337,8 @@ final class RemoteConnection {
                 onEvent(.composeResult(body))
             case .chat(let body):
                 onEvent(.chat(body))
+            case .selectFailed:
+                onEvent(.selectFailed)
             case .hostError(let e):
                 if e.code == .actionFailed { onEvent(.status(Self.actionFailedStatus)) }
             case .close(let reason):

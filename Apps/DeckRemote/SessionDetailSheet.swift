@@ -38,10 +38,15 @@ struct SessionDetailItem: Identifiable {
 }
 
 /// Detail of one Claude Code session, opened by a tap on its row on a `claude.sessionList` tile
-/// (protocol.md 7.6 `TileRow.info`). Only shows what the row carries; nothing goes to the Mac
-/// (K1). Times come from the Mac's clock and read relative to the iPad's ("3h ago").
+/// (protocol.md 7.6 `TileRow.info`). Only shows what the row carries. Times come from the Mac's
+/// clock and read relative to the iPad's ("3h ago"). "Write to Claude" appears when the Mac
+/// named the session's channel (`info.channel`): it opens the "Write…" sheet for this session
+/// (protocol.md 7.8 "From a session"); the Mac checks the session again.
 struct SessionDetailSheet: View {
     let item: SessionDetailItem
+    /// Shown only when the Mac takes "Write" from a session.
+    var canWrite = false
+    var onWrite: (Int) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
 
     private var info: TileRowInfo { item.info }
@@ -51,6 +56,17 @@ struct SessionDetailSheet: View {
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let now = context.date.timeIntervalSince1970
                 List {
+                    if canWrite, let channel = info.channel {
+                        Section {
+                            Button {
+                                onWrite(channel)
+                            } label: {
+                                Label("Write to Claude", systemImage: "text.cursor")
+                            }
+                        } footer: {
+                            Text("Type or dictate a message to this session. It goes after Face ID.")
+                        }
+                    }
                     Section {
                         LabeledContent("Status") {
                             HStack(spacing: 6) {

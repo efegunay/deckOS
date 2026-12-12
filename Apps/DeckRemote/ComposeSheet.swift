@@ -1,9 +1,10 @@
 import DeckCore
 import SwiftUI
 
-/// The "Write…" sheet of a `claude.compose` key (protocol.md 7.8, security.md 5.16 "Typed
-/// text"), styled like Claude Code in a terminal: black, monospaced, a framed "> " input. The
-/// target is the one the key shows; the text goes only after Face ID or the passcode.
+/// The "Write…" sheet of a `claude.compose` key or of "Write to Claude" in a session's detail
+/// (protocol.md 7.8, security.md 5.16 "Typed text"), styled like Claude Code in a terminal:
+/// black, monospaced, a framed "> " input. The target is the one the key shows, or the session
+/// the Mac made the target; the text goes only after Face ID or the passcode.
 struct ComposeSheet: View {
     @ObservedObject var controller: RemoteController
     @FocusState private var focused: Bool
@@ -21,7 +22,8 @@ struct ComposeSheet: View {
     }
 
     private var canSend: Bool {
-        controller.connected && !controller.composeStatus.busy && state?.enabled == true
+        controller.connected && !controller.composeStatus.busy
+            && (controller.composeFromSession || state?.enabled == true)
             && ClaudeReplyText.isValid(controller.composeDraft)
     }
 
@@ -72,9 +74,11 @@ struct ComposeSheet: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
-    /// The key's subtitle: `→ deckOS`, or why nothing can go (`No open session`).
+    /// The key's subtitle: `→ deckOS`, or why nothing can go (`No open session`). From a
+    /// session: the target the Mac's chat names.
     private var target: String {
-        (state?.subtitle ?? "").components(separatedBy: "\n").first ?? ""
+        if controller.composeFromSession { return controller.chat.target }
+        return (state?.subtitle ?? "").components(separatedBy: "\n").first ?? ""
     }
 
     /// Like Claude Code in the terminal: prompts as `> ` in a grey band (with where they came
@@ -82,7 +86,7 @@ struct ComposeSheet: View {
     @ViewBuilder private var chatLog: some View {
         let chat = controller.chat
         if chat.target.isEmpty || chat.target != target {
-            if controller.connected, state?.enabled == true {
+            if controller.connected, controller.composeFromSession || state?.enabled == true {
                 Text("Claude's answers show here when this device may type to Claude.")
                     .font(.footnote).foregroundStyle(Self.dim)
             }

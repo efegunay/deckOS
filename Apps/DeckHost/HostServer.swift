@@ -231,6 +231,8 @@ final class HostServer {
         channels.onConnect = { [weak self] id, pid, cwd in
             guard let self,
                   self.core.claudeChannels.add(ClaudeChannel(id: id, claudePID: pid, cwd: cwd)) else { return false }
+            // Session rows offer "Write" only for helpers that can be a target (protocol.md 7.8).
+            self.core.refreshSessionChannels()
             self.broadcastStates()
             self.onEvent(.claudePermissionsChanged)
             return true
@@ -243,6 +245,7 @@ final class HostServer {
             if let pid, !self.core.claudeChannels.channels.contains(where: { $0.claudePID == pid }) {
                 self.core.claudeChat.remove(claudePID: pid)
             }
+            self.core.refreshSessionChannels()
             self.broadcastStates()
             self.onEvent(.claudePermissionsChanged)
         }
@@ -694,9 +697,12 @@ final class HostServer {
             guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { break }
             pid = pid_t(info.pbi_ppid)
         }
-        guard let owner = ClaudeChatLog.owner(ancestors: ancestors, channels: core.claudeChannels.candidates),
-              core.claudeChat.apply(event, claudePID: owner, now: Self.now) else { return }
-        broadcastChat()
+        guard let owner = ClaudeChatLog.owner(ancestors: ancestors, channels: core.claudeChannels.candidates)
+        else { return }
+        let changed = core.claudeChat.apply(event, claudePID: owner, now: Self.now)
+        // A new session id ties its row to this helper ("Write" in the detail, protocol.md 7.8).
+        if core.refreshSessionChannels() { broadcastStates() }
+        if changed { broadcastChat() }
     }
 
     /// A device sent text to a helper's session: shown in the chat with its source.
@@ -1081,13 +1087,15 @@ final class ConnectionDriver {
 
     /// Typed text: like `sendReply`, only "sent"/"failed" and the controlID are logged, never the
     /// text (security.md 5.16 "Typed text", section 11). The remote always gets a result.
-    private func sendCompose(_ channelID: Int, _ text: String, _ controlID: String, _ messageID: Int?) {
+    private func sendCompose(_ channelID: Int, _ text: String, _ controlID: String?, _ messageID: Int?) {
         let ok = sendClaudeReply(channelID, text)
+        // Typed from a session's detail: no key to name.
+        let from = controlID ?? "session detail"
         if ok {
-            log.notice("claude.compose sent: \(controlID, privacy: .public)")
+            log.notice("claude.compose sent: \(from, privacy: .public)")
             onSentToClaude(channelID, text, session?.chatSource ?? "iPad")
         } else {
-            log.error("claude.compose failed: \(controlID, privacy: .public)")
+            log.error("claude.compose failed: \(from, privacy: .public)")
         }
         perform(session?.composeResult(ok ? .sent : .failed(.notSent), re: messageID) ?? [])
     }

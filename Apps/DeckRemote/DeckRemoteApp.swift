@@ -491,6 +491,11 @@ final class RemoteController: ObservableObject {
 
     /// The `claude.compose` key whose sheet is open.
     @Published private(set) var composeControlID: String?
+    /// The sheet was opened by "Write" in a session's detail (no key; protocol.md 7.8).
+    @Published private(set) var composeFromSession = false
+    var composeOpen: Bool { composeControlID != nil || composeFromSession }
+    /// The Mac takes "Write" from a session's detail (protocol.md 7.8).
+    var supportsSessionCompose: Bool { connected && connection?.supportsSessionCompose == true }
     @Published private(set) var composeStatus = ComposeStatus.editing
     /// Kept while a permission card covers the sheet or the sheet is closed by mistake.
     @Published var composeDraft = ""
@@ -506,7 +511,27 @@ final class RemoteController: ObservableObject {
         lastTouchAt = Self.uptime
         DeckSounds.click()
         if composeControlID != controlID, !composeStatus.busy { composeStatus = .editing }
+        composeFromSession = false
         composeControlID = controlID
+    }
+
+    /// "Write" in a Claude session's detail: asks the Mac to make that session the target (it
+    /// checks the helper), then opens the sheet; the chat and the label follow the Mac's answer.
+    func openSessionCompose(channelID: Int) {
+        guard prompts.current == nil, !composeStatus.busy else { return }
+        lastTouchAt = Self.uptime
+        DeckSounds.click()
+        composeControlID = nil
+        composeFromSession = true
+        guard connected, connection?.supportsSessionCompose == true else {
+            composeStatus = .failed(connected ? "Update deckOS on the Mac to type to Claude."
+                                    : "Not connected to the Mac.")
+            return
+        }
+        composeStatus = .editing
+        if connection?.selectSession(channelID: channelID) != true {
+            composeStatus = .failed("Could not choose this session. Try again.")
+        }
     }
 
     /// The text changed after a result: back to editing (never while a send is in flight).
@@ -517,6 +542,7 @@ final class RemoteController: ObservableObject {
 
     func closeCompose() {
         composeControlID = nil
+        composeFromSession = false
         if composeStatus.busy {
             connection?.abandonCompose()
             composeTimer?.invalidate()
@@ -529,7 +555,8 @@ final class RemoteController: ObservableObject {
     /// passcode on the device nothing is sent.
     func sendCompose() {
         let text = composeDraft
-        guard let controlID = composeControlID, !composeStatus.busy else { return }
+        guard composeOpen, !composeStatus.busy else { return }
+        let controlID = composeControlID
         guard ClaudeReplyText.isValid(text) else {
             composeStatus = .failed("This text cannot be sent: emoji, tabs or invisible characters, "
                                     + "more than 500 characters or 6 lines.")
@@ -550,8 +577,8 @@ final class RemoteController: ObservableObject {
         }
     }
 
-    private func authenticated(_ ok: Bool, _ error: Error?, controlID: String, text: String) {
-        guard composeStatus == .checking, composeControlID == controlID else { return }
+    private func authenticated(_ ok: Bool, _ error: Error?, controlID: String?, text: String) {
+        guard composeStatus == .checking, composeOpen, composeControlID == controlID else { return }
         guard ok else {
             let noPasscode = (error as? LAError)?.code == .passcodeNotSet
             composeStatus = noPasscode ? .failed("Set a passcode on this device to type to Claude.") : .editing
@@ -575,7 +602,7 @@ final class RemoteController: ObservableObject {
         guard composeStatus == .sending else { return }
         composeTimer?.invalidate()
         if result.ok {
-            let target = composeControlID.flatMap { view?.states[$0]?.subtitle } ?? ""
+            let target = composeControlID.flatMap { view?.states[$0]?.subtitle } ?? chat.target
             composeStatus = .sent(target.isEmpty ? "Sent" : "Sent \(target)")
             composeDraft = ""
             DeckSounds.click()
@@ -671,6 +698,10 @@ final class RemoteController: ObservableObject {
             composeAnswered(body)
         case .chat(let body):
             chat = body
+        case .selectFailed:
+            if composeFromSession, !composeStatus.busy {
+                composeStatus = .failed(Self.describe(.notAllowed))
+            }
         case .disconnected:
             connected = false
             status = "Can't connect to Mac"
@@ -1179,11 +1210,20 @@ struct DeckGrid: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .sheet(item: $sessionDetail) { SessionDetailSheet(item: $0) }
+                .sheet(item: $sessionDetail) { item in
+                    SessionDetailSheet(item: item,
+                                       canWrite: controller.supportsSessionCompose) { channel in
+                        // The detail goes first; the "Write…" sheet opens once it has.
+                        sessionDetail = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            controller.openSessionCompose(channelID: channel)
+                        }
+                    }
+                }
                 .overlay {
                     // The "Write…" sheet (protocol.md 7.8); a permission card goes over it.
                     Color.clear.allowsHitTesting(false).sheet(isPresented: Binding(
-                        get: { controller.composeControlID != nil && controller.prompts.current == nil },
+                        get: { controller.composeOpen && controller.prompts.current == nil },
                         // Hidden for a permission card is not "closed": the sheet comes back after it.
                         set: { shown in if !shown, controller.prompts.current == nil { controller.closeCompose() } })) {
                         ComposeSheet(controller: controller)

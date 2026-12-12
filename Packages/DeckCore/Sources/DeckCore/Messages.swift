@@ -37,6 +37,7 @@ public enum Message: Equatable, Sendable {
     case pageRequest(PageRequestBody)
     case claudeCompose(ClaudeComposeBody)
     case claudeComposeResult(ClaudeComposeResultBody)
+    case claudeSelect(ClaudeSelectBody)
     case claudeChat(ClaudeChatBody)
     case ping
     case pong
@@ -64,6 +65,7 @@ public enum Message: Equatable, Sendable {
         case .pageRequest: return .pageRequest
         case .claudeCompose: return .claudeCompose
         case .claudeComposeResult: return .claudeComposeResult
+        case .claudeSelect: return .claudeSelect
         case .claudeChat: return .claudeChat
         case .ping: return .ping
         case .pong: return .pong
@@ -107,6 +109,7 @@ extension Envelope: Codable {
         case .pageRequest: message = .pageRequest(try body(PageRequestBody.self))
         case .claudeCompose: message = .claudeCompose(try body(ClaudeComposeBody.self))
         case .claudeComposeResult: message = .claudeComposeResult(try body(ClaudeComposeResultBody.self))
+        case .claudeSelect: message = .claudeSelect(try body(ClaudeSelectBody.self))
         case .claudeChat: message = .claudeChat(try body(ClaudeChatBody.self))
         case .ping: _ = try body(EmptyBody.self); message = .ping
         case .pong: _ = try body(EmptyBody.self); message = .pong
@@ -139,6 +142,7 @@ extension Envelope: Codable {
         case .pageRequest(let b): try c.encode(b, forKey: .body)
         case .claudeCompose(let b): try c.encode(b, forKey: .body)
         case .claudeComposeResult(let b): try c.encode(b, forKey: .body)
+        case .claudeSelect(let b): try c.encode(b, forKey: .body)
         case .claudeChat(let b): try c.encode(b, forKey: .body)
         case .error(let b): try c.encode(b, forKey: .body)
         case .authOK, .ping, .pong, .unknown: try c.encode(EmptyBody(), forKey: .body)
