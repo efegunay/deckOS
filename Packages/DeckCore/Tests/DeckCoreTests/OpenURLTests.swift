@@ -18,5 +18,21 @@ final class OpenURLTests: XCTestCase {
             XCTAssertNil(Action.openableURL(text), text)
         }
         XCTAssertNil(Action.openableURL("https://a.com/" + String(repeating: "a", count: 2048)))
+        for text in ["https://a.com/\u{202E}gpj.exe", "https://a.com/\u{85}", "https://\u{200B}a.com",
+                     "https://a.com/\u{A0}", "https://a.com/\u{FEFF}"] {
+            XCTAssertNil(Action.openableURL(text), text.debugDescription)
+        }
+    }
+
+    func testImportAsksBeforeAppLinksOnly() {
+        func control(_ id: String, _ url: String) -> ControlConfig {
+            ControlConfig(controlID: id, kind: .key, col: 0, row: 0, action: .openURL(url))
+        }
+        let config = HostConfig(pages: [PageConfig(pageID: "p", title: "Home", controls: [
+            control("web", "https://example.com"), control("mail", "mailto:a@b.c"),
+            control("smb", "smb://host/share"), control("app", "vscode://x")])])
+        let imported = config.preparedForImport().pages[0].controls
+        XCTAssertEqual(imported.map(\.confirmOnMac), [false, false, true, true])
+        XCTAssertTrue(imported.allSatisfy(\.enabled))
     }
 }

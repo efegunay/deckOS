@@ -1108,6 +1108,11 @@ session is open on the Mac; the `claude.offMac` tile shows an estimate of usage 
   `.` starting with a letter, something after the colon, and never `file:`. A key never opens a
   local file or folder. An address that fails the rule does nothing and the key reports a failure.
 - No permission is needed. "Confirm on Mac" (K8) can be turned on per key like other one-shot keys.
+- Import (`preparedForImport`): a `url.open` key whose scheme is not `http`, `https` or `mailto`
+  (for example `smb:`, `vnc:` or an app's own scheme) gets "Confirm on Mac" turned on, so a shared
+  file cannot mount a share or call an app handler on a press from the iPad without the Mac asking.
+- Hidden characters are refused too: C1 controls, zero-width and bidirectional marks, line and
+  paragraph separators, byte order mark.
 
 ## 6. Key and data storage
 

@@ -448,6 +448,7 @@ final class ActionRunner {
         case .system(.sleep): return "Sleep"
         case .system(.lockScreen): return "Lock Screen"
         case .openApp(let id, _): return id
+        case .openURL(let url): return URL(string: url)?.host ?? url
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
         default: return action.kind.rawValue

@@ -81,9 +81,17 @@ struct KeyInspector: View {
     /// "youtube.com/…" becomes "https://youtube.com/…"; the address must pass the url.open rule
     /// (security.md 5.18) before it is saved.
     private func saveURL() {
+        // The field closes when another action is picked; its focus loss must not save over it.
+        guard choice == .url else { return }
         var text = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { urlError = nil; return }
-        if !text.contains(":"), text.contains(".") { text = "https://" + text }
+        // "youtube.com/…", "example.com:8080/x", "localhost:3000": a web address without https://.
+        let beforeColon = text.split(separator: ":", maxSplits: 1).first.map(String.init) ?? text
+        let afterColon = text.dropFirst(beforeColon.count + 1)
+        if !text.contains("://"), beforeColon.contains(".") || beforeColon == "localhost"
+            || afterColon.first?.isNumber == true {
+            text = "https://" + text
+        }
         guard Action.openableURL(text) != nil else {
             urlError = "Not an address deckOS can open. Use a web address (https://…) or an app link."
             return

@@ -152,7 +152,7 @@ public enum Action: Equatable, Sendable {
     /// not `file:` (a key never opens a local file or folder). nil when it is not allowed.
     public static func openableURL(_ text: String) -> URL? {
         guard !text.isEmpty, text.utf8.count <= 2048,
-              !text.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7F }),
+              !text.unicodeScalars.contains(where: isHidden),
               let colon = text.firstIndex(of: ":") else { return nil }
         let scheme = text[..<colon].lowercased()
         guard let first = scheme.unicodeScalars.first, ("a"..."z").contains(first),
@@ -161,6 +161,24 @@ public enum Action: Equatable, Sendable {
               scheme != "file", text.count > scheme.count + 1,
               let url = URL(string: text), url.scheme?.lowercased() == scheme else { return nil }
         return url
+    }
+
+    /// Spaces, control characters (C0, DEL, C1) and invisible format characters: zero-width,
+    /// line/paragraph separators, bidirectional marks and isolates.
+    private static func isHidden(_ s: Unicode.Scalar) -> Bool {
+        switch s.value {
+        case 0 ... 0x20, 0x7F ... 0xA0, 0x200B ... 0x200F, 0x2028 ... 0x202E, 0x2066 ... 0x2069, 0xFEFF:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// `http:`, `https:` or `mailto:`: the addresses an imported file may open without asking
+    /// (security.md 5.18).
+    public static func isWebURL(_ text: String) -> Bool {
+        guard let scheme = openableURL(text)?.scheme?.lowercased() else { return false }
+        return ["http", "https", "mailto"].contains(scheme)
     }
 
     /// Control kinds this action can be bound to.
