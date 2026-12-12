@@ -375,6 +375,19 @@ final class HostController: ObservableObject {
         commitPages { try $0.applying(edit, grid: HostStore.grid) }
     }
 
+    /// Adds a key on iPad portrait or an iPhone layout as one change (one save, one Undo): first
+    /// on the iPad layout at `baseSlot`, then to `slot` in `variant`.
+    func addKey(pageID: String, variant: LayoutVariant, at slot: GridSlot, baseSlot: GridSlot) {
+        commitPages { config in
+            let before = Set(config.pages.flatMap { $0.controls.map(\.controlID) })
+            let added = try config.applying(.addKey(pageID: pageID, at: baseSlot, title: "New Key", action: nil),
+                                            grid: HostStore.grid)
+            guard let id = added.pages.first(where: { $0.pageID == pageID })?
+                .controls.first(where: { !before.contains($0.controlID) })?.controlID else { return added }
+            return try added.applying(.moveControl(controlID: id, variant: variant, to: slot), grid: HostStore.grid)
+        }
+    }
+
     func undoPageEdit() {
         guard let previous = pageUndo.last?.before else { return }
         guard server?.core.config == pageUndo.last?.after else {

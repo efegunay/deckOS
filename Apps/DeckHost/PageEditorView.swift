@@ -204,7 +204,7 @@ struct PageEditorView: View {
                     Button("Customize") { controller.editPages(.customize(pageID: page.pageID, variant: variant)) }
                         .controlSize(.small)
                 } else {
-                    Text("Customized for \(layout.title). Keys you add on the iPad layout go to the first free place.")
+                    Text("Customized for \(layout.title). New keys also take the first free place on the iPad.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Reset to Automatic") {
@@ -248,7 +248,8 @@ struct PageEditorView: View {
         return GeometryReader { geo in
             let gap: CGFloat = 8
             let frameInset: CGFloat = layout.isPhone ? 18 : 16
-            let availW = geo.size.width - frameInset * 2, availH = geo.size.height - frameInset * 2
+            let screen = layout.screenSize(in: geo.size)
+            let availW = screen.width - frameInset * 2, availH = screen.height - frameInset * 2
             let cell = max(20, min((availW - gap * CGFloat(grid.columns - 1)) / CGFloat(grid.columns),
                                    (availH - gap * CGFloat(grid.rows - 1)) / CGFloat(grid.rows)))
             let w = cell * CGFloat(grid.columns) + gap * CGFloat(grid.columns - 1)
@@ -256,11 +257,8 @@ struct PageEditorView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(0 ..< grid.rows * grid.columns, id: \.self) { i in
                     let c = i % grid.columns, r = i / grid.columns
-                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r)) && layout.variant == nil) {
-                        let before = Set(page.controls.map(\.controlID))
-                        controller.editPages(.addKey(pageID: page.pageID, at: GridSlot(col: c, row: r),
-                                                     title: "New Key", action: nil))
-                        selected = self.page?.controls.first { !before.contains($0.controlID) }?.controlID
+                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r))) {
+                        addKey(at: GridSlot(col: c, row: r), page: page)
                     }
                     .frame(width: cell, height: cell)
                     .offset(x: CGFloat(c) * (cell + gap), y: CGFloat(r) * (cell + gap))
@@ -284,6 +282,7 @@ struct PageEditorView: View {
                 }
             }
             .frame(width: w, height: h, alignment: .topLeading)
+            .frame(width: max(availW, w), height: max(availH, h))
             .padding(frameInset)
             .background(RoundedRectangle(cornerRadius: layout.isPhone ? 34 : 22, style: .continuous)
                 .fill(Color.black.opacity(0.85)))
@@ -291,6 +290,27 @@ struct PageEditorView: View {
         }
         .frame(minHeight: 260)
         .opacity(layout.variant != nil && page.layouts[layout.variant!] == nil ? 0.75 : 1)
+    }
+
+    /// Adds a key at `slot` of the shown layout. On iPad portrait or an iPhone layout the key
+    /// also needs a place on the iPad layout, the base every key has (config.md "Layouts"): it
+    /// takes the first free one there.
+    private func addKey(at slot: GridSlot, page: PageConfig) {
+        let before = Set(page.controls.map(\.controlID))
+        if let variant = layout.variant {
+            let base = HostStore.grid
+            let used = Set(page.controls.flatMap(\.slot.cellKeys))
+            let cells = (0 ..< base.rows).flatMap { r in (0 ..< base.columns).map { GridSlot(col: $0, row: r) } }
+            let free = cells.first { !used.contains(GridCellKey(col: $0.col, row: $0.row)) }
+            guard let free else {
+                controller.pageEditError = "The iPad layout is full. Free a place there to add a key."
+                return
+            }
+            controller.addKey(pageID: page.pageID, variant: variant, at: slot, baseSlot: free)
+        } else {
+            controller.editPages(.addKey(pageID: page.pageID, at: slot, title: "New Key", action: nil))
+        }
+        selected = self.page?.controls.first { !before.contains($0.controlID) }?.controlID
     }
 
     /// A key on the canvas. Drag it to move it; drag the handle at its corner to resize it.
@@ -464,6 +484,29 @@ enum EditorLayout: Hashable, CaseIterable {
     }
 
     var grid: DeckCore.Grid { variant?.grid ?? HostStore.grid }
+
+    /// The device's screen, width over height (11-inch iPad, 6.1-inch iPhone, in points).
+    var aspect: CGFloat {
+        switch self {
+        case .padLandscape: return 1194 / 834
+        case .padPortrait: return 834 / 1194
+        case .phonePortrait: return 393 / 852
+        case .phoneLandscape: return 852 / 393
+        }
+    }
+
+    /// The screen drawn in `space`: the iPad landscape fills it, the other layouts keep their
+    /// device's shape, and an iPhone is drawn smaller than an iPad.
+    func screenSize(in space: CGSize) -> CGSize {
+        let padLong = min(space.width, space.height * EditorLayout.padLandscape.aspect)
+        let long = padLong * (isPhone ? 0.8 : 1)
+        var size = aspect >= 1 ? CGSize(width: long, height: long / aspect)
+            : CGSize(width: long * aspect, height: long)
+        let fit = min(1, space.width / size.width, space.height / size.height)
+        size.width *= fit
+        size.height *= fit
+        return size
+    }
     var isPhone: Bool { self == .phonePortrait || self == .phoneLandscape }
     var isPortrait: Bool { self == .padPortrait || self == .phonePortrait }
 
