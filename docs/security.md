@@ -266,7 +266,7 @@ By action type:
 | Action | What is used from the network | Extra rule |
 |---|---|---|
 | Open app, open URL | Only "pressed" | The target is in the configuration on the Mac |
-| Shortcut key | Only "pressed" | Needs Accessibility permission |
+| Shortcut key | Only "pressed" | Needs Accessibility permission; an optional target app (bundle ID from the configuration on the Mac) is opened or brought to the front first, and the keys are sent only once it is frontmost (at most 3 s, otherwise not sent) |
 | Apple Shortcuts | Only "pressed" | `/usr/bin/shortcuts run <name>`, the name is on the Mac; through argv, no shell |
 | Media keys, system volume | Press or a 0...1 number | Value is clamped; sending a media key event needs Accessibility permission |
 | Mixr (app volume, mute, output) | Press or a 0...1 number | Section 8; the value is clamped in Mixr too |

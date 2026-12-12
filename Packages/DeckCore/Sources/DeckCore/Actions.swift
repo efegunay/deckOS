@@ -179,8 +179,7 @@ public enum Action: Equatable, Sendable {
         case .openApp(let bundleID, let display):
             // Reverse-DNS characters only (CFBundleIdentifier). The display is only compared
             // with display names on the Mac (`DisplayMatch`), never passed to a command.
-            return (1...255).contains(bundleID.utf8.count)
-                && bundleID.unicodeScalars.allSatisfy { Self.bundleIDCharacters.contains($0) }
+            return Self.isBundleID(bundleID)
                 && (display.map { (1...64).contains($0.utf8.count)
                     && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } } ?? true)
         case .appleShortcut(let name):
@@ -189,8 +188,9 @@ public enum Action: Equatable, Sendable {
             return (1...255).contains(name.utf8.count) && !name.hasPrefix("-")
                 && !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
         case .keyboardShortcut(let s):
-            // macOS virtual key codes (kVK_*) are 0...127.
-            return (0...127).contains(s.keyCode)
+            // macOS virtual key codes (kVK_*) are 0...127. The target app, if any, is a
+            // bundle ID like `app.open`'s.
+            return (0...127).contains(s.keyCode) && (s.bundleID.map(Self.isBundleID) ?? true)
         case .mixrAppVolume(let appID, let step):
             return Self.isMixrID(appID) && Self.isValidStep(step)
         case .mixrAppMute(let appID):
@@ -227,6 +227,12 @@ public enum Action: Equatable, Sendable {
         return step.isFinite && step != 0 && abs(step) <= 1
     }
 
+    /// A CFBundleIdentifier: reverse-DNS characters only, 1...255 bytes.
+    private static func isBundleID(_ id: String) -> Bool {
+        (1...255).contains(id.utf8.count)
+            && id.unicodeScalars.allSatisfy { bundleIDCharacters.contains($0) }
+    }
+
     private static let bundleIDCharacters = CharacterSet(
         charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
 }
@@ -243,22 +249,28 @@ public struct KeyboardShortcut: Codable, Equatable, Sendable {
     /// macOS virtual key code (kVK_*).
     public var keyCode: Int
     public var modifiers: Set<Modifier>
+    /// Optional target app (bundle ID, config.md "Keyboard shortcut"): DeckHost opens or
+    /// activates it and sends the keys only once it is frontmost; nil sends them to the
+    /// frontmost app. From the Mac's config only, never from the network (K2, K3).
+    public var bundleID: String?
 
     public enum Modifier: String, Codable, Sendable, CaseIterable {
         case command, option, control, shift, function
     }
 
-    public init(keyCode: Int, modifiers: Set<Modifier> = []) {
+    public init(keyCode: Int, modifiers: Set<Modifier> = [], bundleID: String? = nil) {
         self.keyCode = keyCode
         self.modifiers = modifiers
+        self.bundleID = bundleID
     }
 
-    private enum CodingKeys: String, CodingKey { case keyCode, modifiers }
+    private enum CodingKeys: String, CodingKey { case keyCode, modifiers, bundleID }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         keyCode = try c.decode(Int.self, forKey: .keyCode)
         modifiers = Set(try c.decodeIfPresent([Modifier].self, forKey: .modifiers) ?? [])
+        bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -266,6 +278,8 @@ public struct KeyboardShortcut: Codable, Equatable, Sendable {
         try c.encode(keyCode, forKey: .keyCode)
         // Sorted so the config file is stable across saves.
         try c.encode(modifiers.sorted { $0.rawValue < $1.rawValue }, forKey: .modifiers)
+        // Left out when nil, so files without a target app stay as they were.
+        try c.encodeIfPresent(bundleID, forKey: .bundleID)
     }
 }
 

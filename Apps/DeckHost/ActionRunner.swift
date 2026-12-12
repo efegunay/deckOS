@@ -63,7 +63,11 @@ final class ActionRunner {
         case .openApp(let bundleID, let display):
             openApp(bundleID, display: display, completion)
         case .keyboardShortcut(let shortcut):
-            completion(Self.post(shortcut))
+            if let bundleID = shortcut.bundleID {
+                sendShortcut(shortcut, to: bundleID, controlID: controlID, completion)
+            } else {
+                completion(Self.post(shortcut))
+            }
         case .mediaKey(let key):
             completion(Self.post(key))
         case .appleShortcut(let name):
@@ -228,6 +232,65 @@ final class ActionRunner {
     }
 
     // MARK: Keyboard (Accessibility, security.md 10)
+
+    /// Longest wait for the target app to come to the front (config.md "Keyboard shortcut").
+    private static let shortcutAppTimeout: TimeInterval = 3
+
+    /// A shortcut with a target app: opens or activates the app (from the Mac's config, K2),
+    /// waits until it is frontmost, then posts the keys. If it is not frontmost in time the
+    /// keys are not sent, so they never reach another app (security.md 5). One at a time per
+    /// control (K8).
+    private func sendShortcut(_ shortcut: KeyboardShortcut, to bundleID: String, controlID: String,
+                              _ completion: @escaping (Bool) -> Void) {
+        // Without Accessibility the keys cannot be posted; do not open the app for nothing.
+        guard AXIsProcessTrusted() else { return completion(false) }
+        if let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == bundleID {
+            return completion(Self.post(shortcut))
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return completion(false)
+        }
+        guard running.begin(controlID) else { return }
+        let finish: (Bool) -> Void = { [weak self] ok in
+            self?.running.end(controlID)
+            completion(ok)
+        }
+        // Counted from the press, launch included (config.md: at most 3 s).
+        let deadline = Date().addingTimeInterval(Self.shortcutAppTimeout)
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { app, error in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let app, error == nil else { return finish(false) }
+                _ = app.unhide()
+                self.postWhenFrontmost(shortcut, pid: app.processIdentifier, deadline: deadline, finish)
+            }
+        }
+    }
+
+    /// Checks every 50 ms; once the app is frontmost, waits 100 ms more so a just-opened app has
+    /// its key window, checks again and posts.
+    private func postWhenFrontmost(_ shortcut: KeyboardShortcut, pid: pid_t, deadline: Date,
+                                   _ completion: @escaping (Bool) -> Void) {
+        let isFront = { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
+        guard isFront() else {
+            guard Date() < deadline else {
+                log.notice("shortcut target app not frontmost in time; keys not sent")
+                return completion(false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return completion(false) }
+                self.postWhenFrontmost(shortcut, pid: pid, deadline: deadline, completion)
+            }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard isFront() else {
+                return completion(false)
+            }
+            completion(Self.post(shortcut))
+        }
+    }
 
     /// Posts key down and key up with the modifiers. Needs the Accessibility permission.
     static func post(_ shortcut: KeyboardShortcut) -> Bool {
