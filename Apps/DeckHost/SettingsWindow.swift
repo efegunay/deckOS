@@ -201,7 +201,7 @@ private struct DevicesSettings: View {
                         Button("Remove…") { confirmRemove = device }
                     } label: {
                         Label {
-                            Text(device.name)
+                            Text(device.label(among: controller.devices))
                             Text(connected ? "Connected" : device.lastSeenText)
                         } icon: {
                             Image(systemName: "ipad.and.iphone")
@@ -309,7 +309,8 @@ private struct ClaudeSettingsTab: View {
                 // security.md 5.16: fixed texts from config.json, marked devices only, never over VPN.
                 LabeledContent {
                     HStack {
-                        Button("Set Up…") { controller.copyClaudeChannelSetup() }
+                        Button("Copy Commands") { controller.copyClaudeChannelSetup() }
+                            .help("Copies the two Terminal lines that let Claude Code take replies from a device")
                         Toggle("Allow Replies to Claude", isOn: Binding(
                             get: { controller.claudeReplies }, set: { controller.setClaudeReplies($0) }))
                             .labelsHidden()
@@ -329,7 +330,7 @@ private struct ClaudeSettingsTab: View {
                     Text("No paired devices").foregroundStyle(.secondary)
                 }
                 ForEach(controller.devices, id: \.deviceID) { device in
-                    Toggle(device.name, isOn: Binding(
+                    Toggle(device.label(among: controller.devices), isOn: Binding(
                         get: { device.claudeApprovals }, set: { controller.setClaudeApprovals(device, $0) }))
                 }
             } header: {
@@ -416,5 +417,14 @@ private struct IntegrationsSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+extension PairedDevice {
+    /// The device's name, with when it was paired when another device has the same name: iOS gives
+    /// apps only "iPhone" or "iPad" as the name, so three phones all read "iPhone".
+    func label(among devices: [PairedDevice]) -> String {
+        guard devices.contains(where: { $0.deviceID != deviceID && $0.name == name }) else { return name }
+        return "\(name), paired \(pairedAt.formatted(date: .abbreviated, time: .shortened))"
     }
 }
