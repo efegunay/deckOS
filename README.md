@@ -45,8 +45,6 @@ page editor or in `config.json` ([docs/config.md](docs/config.md)):
 
 ![Apps page: open apps, quit and move windows](docs/images/apps.webp)
 
-![Audio page: per-app volume through Mixr](docs/images/audio.webp)
-
 ### Dashboard tiles
 
 A key with a `show` field becomes a live tile that shows data from the Mac. Tiles can span several
@@ -101,6 +99,8 @@ connected device updates immediately. Details: [docs/config.md](docs/config.md),
 ![Settings: General](docs/images/settings.webp)
 
 ### Mixr, studio and home tools
+
+![Audio page: per-app volume through Mixr](docs/images/audio.webp)
 
 - **Mixr:** per-app volume and mute, and output volume, through the separate
   [Mixr](https://github.com/efegunay/mixr) app, which owns all audio on the Mac.
