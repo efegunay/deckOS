@@ -141,16 +141,21 @@ public struct ClaudeChatLog: Equatable, Sendable {
         var sessionID: String?
         /// Text a device sent, with the time, until the hook's prompt for it arrives.
         var pendingDevice: [(text: String, time: Double)] = []
+        /// Device entries added since the last hook event; they belong to the next session.
+        var deviceSinceHook: [ClaudeChatEntry] = []
 
         static func == (a: Chat, b: Chat) -> Bool {
             a.entries == b.entries && a.running == b.running && a.sessionID == b.sessionID
                 && a.pendingDevice.map(\.text) == b.pendingDevice.map(\.text)
                 && a.pendingDevice.map(\.time) == b.pendingDevice.map(\.time)
+                && a.deviceSinceHook == b.deviceSinceHook
         }
 
         mutating func append(_ entry: ClaudeChatEntry) {
             entries.append(entry)
-            if entries.count > ClaudeChat.maxEntries { entries.removeFirst(entries.count - ClaudeChat.maxEntries) }
+            if entries.count > ClaudeChat.maxEntries {
+                entries.removeFirst(entries.count - ClaudeChat.maxEntries)
+            }
         }
     }
 
@@ -165,7 +170,9 @@ public struct ClaudeChatLog: Equatable, Sendable {
         var chat = chats[claudePID] ?? Chat()
         chat.pendingDevice = chat.pendingDevice.filter { now - $0.time < ClaudeChat.deviceEchoSeconds }
         chat.pendingDevice.append((clean, now))
-        chat.append(ClaudeChatEntry(kind: "prompt", text: clean, source: source))
+        let entry = ClaudeChatEntry(kind: "prompt", text: clean, source: source)
+        chat.append(entry)
+        chat.deviceSinceHook = Array((chat.deviceSinceHook + [entry]).suffix(ClaudeChat.maxEntries))
         chats[claudePID] = chat
     }
 
@@ -175,10 +182,12 @@ public struct ClaudeChatLog: Equatable, Sendable {
         var chat = chats[claudePID] ?? Chat()
         let before = chat
         if let old = chat.sessionID, old != event.sessionID {
-            chat.entries = []
+            // A device message sent since the last hook event belongs to the new session.
+            chat.entries = Array(chat.deviceSinceHook.suffix(ClaudeChat.maxEntries))
             chat.running = false
         }
         chat.sessionID = event.sessionID
+        chat.deviceSinceHook = []
         switch event.kind {
         case .prompt:
             chat.running = true

@@ -94,6 +94,11 @@ final class ClaudeChatTests: XCTestCase {
         let body = log.body(claudePID: 40, target: "")
         XCTAssertEqual(body.entries, [ClaudeChatEntry(kind: "reply", text: "Hi")])
         XCTAssertFalse(body.running)
+        // The first device message after /clear stays.
+        log.addDevicePrompt(claudePID: 40, text: "hi", source: "iPhone", now: 3)
+        log.apply(ClaudeChatHookEvent(sessionID: "s3", kind: .prompt, text: "hi"), claudePID: 40, now: 4)
+        XCTAssertEqual(log.body(claudePID: 40, target: "").entries,
+                       [ClaudeChatEntry(kind: "prompt", text: "hi", source: "iPhone")])
     }
 
     func testOwnerWalksAncestors() {
