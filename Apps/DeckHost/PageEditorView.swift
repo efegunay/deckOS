@@ -782,13 +782,12 @@ extension DashboardSource {
     }
 }
 
-/// The app's own icon for Open App, a symbol for the rest.
+/// The app's own icon for Open App and for a shortcut sent to an app, a symbol for the rest.
 struct ActionIcon: View {
     let control: ControlConfig
 
     var body: some View {
-        if case .openApp(let id, _)? = control.action,
-           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+        if let id = appID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high)
         } else {
             Image(systemName: symbol)
@@ -796,6 +795,15 @@ struct ActionIcon: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint))
+        }
+    }
+
+    /// Open App, or a keyboard shortcut sent to a chosen app: that app's icon, as on the device.
+    private var appID: String? {
+        switch control.action {
+        case .openApp(let id, _)?: return id
+        case .keyboardShortcut(let s)?: return s.bundleID
+        default: return nil
         }
     }
 
