@@ -877,8 +877,15 @@ signal from Ableton Live".
 | Arm, track 1 to 64 | channel 5, CC 21-84, 127 / 0 | Arms / disarms the track |
 | Select | channel 5, CC 111, track 0-64 | Selects the track |
 | Transport | channel 5, CC 102-110, 127 | Play/stop, stop, arrangement record, session record, loop, metronome, tap tempo, tempo -1, tempo +1 |
+| Clip | channel 5, CC 112 the track (1-64), then CC 113 the scene (0-63) | Launches the clip; an empty slot stops the track, or records when it is armed |
+| Scene | channel 5, CC 114, scene 0-63 | Launches the scene |
+| Stop | channel 5, CC 115 the track (1-64); CC 116 all | Stops the track's clips; all clips |
+| Window | channel 5, CC 117 the group (0-7), CC 118 the first scene | Which eight tracks by five scenes Live reports |
 
-Return tracks, clips and devices are not on the page yet.
+On the remote, **Clips** next to the track ranges shows Live's session view: the eight tracks by five scenes, a scene
+column with arrows for other scenes, and a row of stop keys.
+
+Return tracks and devices are not on the page yet.
 
 ### OSC
 

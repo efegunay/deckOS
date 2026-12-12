@@ -515,6 +515,13 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   (arrangement), `sessionRecord`, `loop`, `metronome`, `tapTempo`, `tempoDown`, `tempoUp`); `play` starts or stops,
   `tempoDown`/`tempoUp` round to the next whole BPM. `transport.play` carries the position (bars.beats.sixteenths) in
   `subtitle` and the tempo in `note`. No detail window yet. Updates come about ten times a second.
+  The page also has Live's session view, five scenes at a time: `clip.N.R` (strip N, row R 0-4; `title` and `color` the
+  clip's, `active` while it plays or records, `subtitle` `queued` / `recording`; an empty slot has no `title` and
+  `subtitle` `armed` when the track is armed), `scene.R` (`title` Live's name or the scene number, `subtitle` `queued`),
+  `N.stop`, `stopAll`, and `scenes.up` / `scenes.down` (both `title` the scenes shown, such as `6-10`; `enabled` when
+  there are more). A press launches the clip or scene, stops the track or all clips, or shows other scenes. Live
+  reports one window of eight tracks by five scenes: the last remote to choose a group or scenes sets it. A remote shows
+  the clips or the strips (a Mixer | Clips switch of its own).
 - **Meeting** (`meeting`, security.md 5.20): five keys `deckos.meeting.mic`, `.camera`, `.hand`, `.share`, `.leave`.
   `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's
   label could not be read. Every key is disabled with the badge "No call" while there is none; `share` is enabled only
@@ -528,7 +535,7 @@ New optional fields (an old remote ignores them, the major version does not chan
 |---|---|
 | `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
 | `ControlState.levels` | Left and right level, 0...1 (FL Studio and Ableton Live Mixer volumes only). |
-| `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio and Ableton Live Mixer volumes only). |
+| `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio and Ableton Live Mixer volumes, Ableton clips and scenes). |
 | `ControlState.theme` | `"claude"` or `"codex"`: draw the tile in that AI's colours on any page (7.6 "Page themes"; `claude.rings`, `codex.rings`). |
 | `PageLayout.app` | `true`: a page for one Mac app, shown in the App tab (7.3). |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
@@ -1144,3 +1151,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | FL Studio Mixer page (7.5) and App tab (7.3): optional `ControlState.levels`, `ControlState.color` and `PageLayout.app`, state `deckos.appTab`. No new messages. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-12 | 1 | Page themes (7.6): optional `ControlState.theme` ("claude", "codex") on `claude.rings` and `codex.rings`, so Home's rings use the AI's colours. Older remotes ignore it. |
 | 2026-12-12 | 1 | Ableton Live Mixer page (7.5): dynamic kind `ableton`, controls `deckos.ableton.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
+| 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
