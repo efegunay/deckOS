@@ -3,7 +3,8 @@
 A Stream Deck-like controller built from an iPad or iPhone and a Mac. **DeckHost** runs in the Mac
 menu bar and does the work; **DeckRemote** turns the iPad or iPhone into a grid of keys, faders and
 live tiles that control the Mac over your local network (or over a VPN when you are away). Every
-page has its own layout for iPad and iPhone, portrait and landscape.
+page has its own layout for iPad and iPhone, portrait and landscape, and the pages sit in five tabs:
+**Home**, **AI**, **App**, **Audio** and **Deck**.
 
 ![Home page on iPhone and iPad, portrait and landscape](docs/images/home.webp)
 
@@ -23,6 +24,21 @@ page has its own layout for iPad and iPhone, portrait and landscape.
 
 ## Features
 
+### Five tabs
+
+| Tab | What it holds |
+|---|---|
+| **Home** | Live status: a **Needs You** list (Claude Code and Codex sessions waiting for you), activity rings, Now Playing, Mac stats, calendar and weather |
+| **AI** | Claude Code and Codex: usage rings, sessions, permission prompts, replies and new sessions. With both tools on the Mac a switch flips between them; each keeps its own colours |
+| **App** | A page for the app in front on the Mac: FL Studio or Ableton Live mixer, or meeting keys while a call runs. Hidden when there is nothing to show; **Stay on This Page** pins it |
+| **Audio** | Per-app volume, mute and output through Mixr, and the Music card (Mixer is hidden without Mixr) |
+| **Deck** | Your keys: apps, shortcuts, Apple Shortcuts, system and media keys, and the Apps page |
+
+On the iPad the tabs are at the top; on the iPhone they are an icon tab bar at the bottom (in landscape
+in the title bar). An earlier default moves to these tabs by itself; a config you edited moves with Settings →
+**General** → **Layout** → **Use New Layout…** (backup first; your own keys move to Deck; [docs/config.md](docs/config.md),
+"Use New Layout").
+
 ### Deck keys
 
 ![Deck page: app keys, media keys and system keys](docs/images/deck.webp)
@@ -36,8 +52,8 @@ page editor or in `config.json` ([docs/config.md](docs/config.md)):
 - **System actions:** lock screen, sleep, quit all apps, log out, restart, shut down. The
   irreversible ones ask for confirmation on the Mac first.
 - **Media keys:** previous, play/pause, next.
-- **Pages:** go to a page, back, next, previous; swipe between pages (on the iPad a tab bar at the
-  top also switches pages); the **…** menu stays on this page, shows all pages or opens settings.
+- **Pages:** go to a page, back, next, previous; swipe between pages (the tab bar also switches
+  pages: at the top on the iPad, icons at the bottom on the iPhone); the **…** menu stays on this page, shows all pages or opens settings.
 - **Dynamic pages:** host-generated **Apps** (open apps, quit, move windows between displays) and
   **Audio** (per-app volume, mute and output device through Mixr) pages.
 - **Auto pages:** switch page automatically when Claude Code is waiting for you, when an app comes
@@ -52,6 +68,7 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 
 | Tile | Shows |
 |---|---|
+| `home.needsYou` | Claude Code and Codex sessions waiting for you, then turns that just ended |
 | `clock` | Lock Screen-style clock with a short status line (Claude usage, waiting prompts, music) |
 | `media.nowPlaying` | Now Playing card for Music or Spotify, with cover, progress and controls |
 | `weather` | Temperature, hourly strip and 7-day forecast (Open-Meteo) |
@@ -60,7 +77,7 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 | `mac.topApps` | The apps using the most CPU in the last minute |
 | `push` | A value that your own script, Shortcut or cron job pushes to the Mac |
 
-![Mac page: Mac stats and top CPU apps](docs/images/status.webp)
+![Mac stats and top CPU apps (a stack on Home)](docs/images/status.webp)
 
 ![Music page: Now Playing card](docs/images/music.webp)
 
@@ -75,9 +92,15 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 - **Codex limits:** the same rings for Codex (needs the Codex CLI signed in with ChatGPT).
 - **Sessions:** running Claude Code sessions with model, context fill and estimated cost; a list
   that marks which session is waiting for you, with a detail sheet per session.
-- **Token rate:** tokens per minute across the Mac's sessions.
+- **Token rate:** tokens per minute across the Mac's sessions (a tile you can add; not on the
+  default pages).
+- **Codex page:** Codex's rings, sessions and today's tokens, added by itself when the Codex CLI or
+  app is on the Mac (sessions need the Codex hooks: Settings → **Integrations** → Codex → **Set Up…**).
 - **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad or iPhone.
 - **Fixed replies:** send a fixed reply into a Claude Code session over channels.
+- **Write to Claude (opt-in):** type or dictate a message to a Claude Code session, after Face ID or the
+  passcode, in a sheet that shows the session's chat like the terminal.
+- **New Session:** start `claude-deck` in a new Terminal or iTerm window on the Mac, in a chosen folder.
 
 ![Permission prompt on the iPad and iPhone](docs/images/approve.webp)
 
@@ -97,6 +120,25 @@ per-layout positions. Changes are saved to `config.json` at once (with a backup)
 connected device updates immediately. Details: [docs/config.md](docs/config.md), "Page Editor".
 
 ![Settings: General](docs/images/settings.webp)
+
+### App tab: music apps and meetings
+
+Each integration is a ready-made page in the page editor (grid button) and shows in the App tab while its app is in
+front (meetings: while a call runs). Design rules: [docs/integrations-design.md](docs/integrations-design.md).
+
+- **FL Studio mixer:** Master and tracks 1-32, eight at a time, with FL Studio's own names, colours
+  and levels; volume, mute, solo, record arm, a transport bar and a detail window per track (pan,
+  stereo width, effects, sends). Two-way MIDI through a script deckOS installs.
+- **Ableton Live mixer:** the Main track and up to 64 tracks with Live's names, colours and levels;
+  activator, solo, arm, transport with tempo and position, a **Clips** grid (session view, scenes,
+  stop keys) and a detail window (pan, sends, devices on/off). Two-way through a Remote Script deckOS
+  installs (Live 11 or later).
+- **Meetings:** Zoom, Microsoft Teams, Google Meet (and Zoom/Teams on the web) and Discord voice: Mic,
+  Camera, Raise Hand (Discord: Deafen), Stop Sharing and Leave, each with the call's live state, read
+  through Accessibility. There is no start-share key.
+
+Setup steps and MIDI tables: [docs/config.md](docs/config.md), "FL Studio Mixer", "Ableton Live
+Mixer" and "Meetings".
 
 ### Mixr, studio and home tools
 
@@ -142,7 +184,7 @@ are kept). The iPad or iPhone app comes from TestFlight or the cable install bel
 ([docs/release.md](docs/release.md)).
 
 **From source:** one command sets up everything on the Mac: it pulls the latest main, builds, signs, notarizes and
-installs DeckHost, installs or updates Mixr, lays out the Dashboard pages, connects Claude Code
+installs DeckHost, installs or updates Mixr, lays out the Dashboard pages (older configs only), connects Claude Code
 (after showing the change to `~/.claude/settings.json` and asking) and installs DeckRemote on the
 iPad on the cable.
 
@@ -153,7 +195,7 @@ git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/se
 ```
 
 Running it again is safe: each step checks first and updates what changed (without `--update` it
-also lays out the Dashboard pages again). With more than one iPad in reach it installs
+also lays out the Dashboard pages again, unless the config is already on the five-tab layout). With more than one iPad in reach it installs
 only on the one on the cable, or the one in `DECKOS_DEVICE=<identifier>`. When it finishes it lists
 what only you can do: allow the macOS permission dialogs, allow audio capture in Mixr, pair the iPad
 (on the Mac **Pair Device…**, on the iPad **Scan Code**, check the 6 digits, **Add**) and restart
@@ -180,13 +222,11 @@ The steps it runs can also be run one by one:
    writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
    `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
-6. **Dashboard pages:** a new install starts with the Home, Claude, Mac, Music and Deck pages and
-   their iPad/iPhone layouts; updates add new layouts by themselves (no script needed), and a sample config from an
-   earlier version that you never edited is replaced by them (backup first; docs/config.md "Layouts
-   after an update"). Only a config you edited before the Dashboard pages existed needs
-   `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]`, then **Reload** (⌘R). Its top-row
-   app keys move to the Home Dock on the first run and page keys go; the Home, Claude, Mac and Music
-   pages are rewritten on every run (the Dock is kept), so edit them after the last run.
+6. **Dashboard pages:** a new install starts with the five tabs (Home, AI, Audio, Deck; App appears
+   by itself) and their iPad/iPhone layouts, and updates add new layouts by themselves (backup first;
+   docs/config.md "Layouts after an update"); an earlier default you never edited moves by itself.
+   A config you edited moves to the five tabs with Settings → **General** → **Layout** →
+   **Use New Layout…**: your own keys move to Deck, other pages stay.
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
    **Remote Access**.
@@ -243,6 +283,7 @@ common cases:
 | [docs/protocol.md](docs/protocol.md) | Wire protocol between iPad and Mac |
 | [docs/security.md](docs/security.md) | Threat model and security rules |
 | [docs/release.md](docs/release.md) | Signing, notarization and the install scripts |
+| [docs/integrations-design.md](docs/integrations-design.md) | How App tab integrations (FL Studio, Ableton, meetings) are designed |
 
 ## Repository layout
 
