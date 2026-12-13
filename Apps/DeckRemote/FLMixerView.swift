@@ -149,10 +149,17 @@ struct FLMixerView: View {
         .onDisappear { controller.pageSwipeBlocked = false }
     }
 
-    private func detail(_ size: CGSize?) -> some View {
-        FLDetailView(view: view, selected: selectedID, connected: controller.connected, available: size, wideSheet: short,
-                     onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
-                     onClose: { showsDetail = false })
+    @ViewBuilder private func detail(_ size: CGSize?) -> some View {
+        switch slots.app {
+        case .flStudio:
+            FLDetailView(view: view, selected: selectedID, connected: controller.connected, available: size,
+                         wideSheet: short, onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
+                         onClose: { showsDetail = false })
+        case .ableton:
+            AbletonDetailView(view: view, selected: selectedID, connected: controller.connected, available: size,
+                              onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
+                              onClose: { showsDetail = false })
+        }
     }
 
     /// The strip of the selected track: two tracks may have the same name.
@@ -169,8 +176,8 @@ struct FLMixerView: View {
 
     private var clips: Bool { slots.app == .ableton && showsClips }
 
-    /// FL Studio's tracks have a detail window; Live's not yet.
-    private var hasDetail: Bool { slots.app == .flStudio }
+    /// The strips' detail window; not over Live's clip grid.
+    private var hasDetail: Bool { !clips }
 
     /// The app's selected track, like the large meter at the left of FL Studio's own mixer.
     private var panel: some View {

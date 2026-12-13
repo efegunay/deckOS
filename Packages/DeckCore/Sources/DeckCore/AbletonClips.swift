@@ -98,11 +98,11 @@ extension AbletonFeedback {
             }
             return .sceneCount(Int(body[0]), window: AbletonWindow(group: Int(body[1]), scene: Int(body[2])))
         default:
-            return nil
+            return detailMessage(kind, body)
         }
     }
 
-    private static func color(_ bytes: [UInt8]) -> UInt32 { bytes.prefix(3).reduce(0) { $0 << 8 | UInt32($1) } }
+    static func color(_ bytes: [UInt8]) -> UInt32 { bytes.prefix(3).reduce(0) { $0 << 8 | UInt32($1) } }
 }
 
 extension HostCore {
