@@ -12,18 +12,32 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     case flStudio
     /// Meeting keys for a call in Zoom, Teams or Meet (Meeting.swift, security.md 5.20).
     case meeting
+    /// Ableton Live's mixer (AbletonLive.swift): Master and eight tracks at a time.
+    case ableton
 
     /// Pressing a slot opens a menu page.
     public var hasMenu: Bool { self == .apps || self == .audio }
 
     /// A page shown in the "App" tab (protocol.md 7.3), not as its own.
-    public var isAppPage: Bool { self == .flStudio || self == .meeting }
+    public var isAppPage: Bool { self == .flStudio || self == .meeting || self == .ableton }
 
     /// The Mac app the page is for: shown in the "App" tab (protocol.md 7.3), not as its own.
-    public var appBundleID: String? { self == .flStudio ? FLStudioMixer.bundleID : nil }
+    public var appBundleID: String? {
+        switch self {
+        case .flStudio: return FLStudioMixer.bundleID
+        case .ableton: return AbletonLive.bundleID
+        default: return nil
+        }
+    }
 
     /// That app's name: VoiceOver reads it on the tab, which shows only the icon.
-    public var appName: String? { self == .flStudio ? "FL Studio" : nil }
+    public var appName: String? {
+        switch self {
+        case .flStudio: return "FL Studio"
+        case .ableton: return AbletonLive.appName
+        default: return nil
+        }
+    }
 }
 
 // MARK: - Mac state DeckHost reports
@@ -123,7 +137,8 @@ public enum DynamicRun: Equatable, Sendable {
     case app(HostAppAction)
     /// A Mixr action with Mixr's own app ID or device UID, and the validated input.
     case mixr(Action, InputEvent)
-    /// MIDI for FL Studio's script (security.md 5.13); may be empty when the value did not change.
+    /// MIDI for FL Studio's or Ableton Live's script (security.md 5.13); may be empty when the value did
+    /// not change.
     case output([OutputMessage])
     /// A meeting key for the call DeckHost found (security.md 5.20).
     case meeting(MeetingKey)
@@ -183,6 +198,8 @@ public enum DynamicSlot: Hashable, Sendable {
     case flStudioSwitch(FLStudioSwitch, Int), flStudioGroup(Int), flStudioTransport(FLStudioTransport)
     case flStudioMasterSelect, flStudioSelect(Int), flStudioSelected, flStudioDetail(FLStudioDetailSlot)
     case meeting(MeetingKey)
+    case abletonMaster, abletonMasterSelect, abletonVolume(Int), abletonSwitch(FLStudioSwitch, Int)
+    case abletonSelect(Int), abletonSelected, abletonTransport(AbletonTransport), abletonGroup(Int)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -215,6 +232,14 @@ public enum DynamicSlot: Hashable, Sendable {
         case .flStudioTransport(let k): return "\(p)flStudio.transport.\(k)"
         case .flStudioGroup(let i): return "\(p)flStudio.group.\(i)"
         case .meeting(let k): return "\(p)meeting.\(k.rawValue)"
+        case .abletonMaster: return "\(p)ableton.master"
+        case .abletonMasterSelect: return "\(p)ableton.master.select"
+        case .abletonVolume(let i): return "\(p)ableton.\(i).volume"
+        case .abletonSwitch(let f, let i): return "\(p)ableton.\(i).\(f)"
+        case .abletonSelect(let i): return "\(p)ableton.\(i).select"
+        case .abletonSelected: return "\(p)ableton.selected"
+        case .abletonTransport(let k): return "\(p)ableton.transport.\(k)"
+        case .abletonGroup(let i): return "\(p)ableton.group.\(i)"
         }
     }
 }
@@ -295,7 +320,23 @@ public enum DynamicLayout {
                     : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
             }
             return slots
-        case (.flStudio, true), (.meeting, true):
+        case (.ableton, false):
+            // Drawn as a mixer like FL Studio's; Master has no mute, solo or arm in Live.
+            let strips = cols - 1
+            let bottom = last - strips
+            var slots = [fader(.abletonMaster, col: cols - 1, rows: grid.rows - 1),
+                         key(.abletonMasterSelect, cell: last), key(.abletonSelected, cell: last)]
+            for i in 0..<AbletonLive.perGroup {
+                slots.append(fader(.abletonVolume(i), col: i % strips, rows: grid.rows - 1))
+                for s in FLStudioSwitch.allCases {
+                    slots.append(key(.abletonSwitch(s, i), cell: bottom + i % strips))
+                }
+                slots.append(key(.abletonSelect(i), cell: bottom + i % strips))
+            }
+            for t in AbletonTransport.allCases { slots.append(key(.abletonTransport(t), cell: t.rawValue % cols)) }
+            for g in 0..<AbletonLive.groups { slots.append(key(.abletonGroup(g), cell: g % cols)) }
+            return slots
+        case (.flStudio, true), (.meeting, true), (.ableton, true):
             return []
         case (.meeting, false):
             // Remotes draw this page as five large keys (direction B); the cells are a plain fallback.

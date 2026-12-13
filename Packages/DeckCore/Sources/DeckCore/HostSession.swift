@@ -41,6 +41,9 @@ public final class HostCore {
     /// FL Studio's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var flStudio = FLStudioState()
     var flStudioFeedback = FLStudioFeedback()
+    /// Ableton Live's mixer and the reader of what its script sends (security.md 5.13).
+    public internal(set) var ableton = AbletonState()
+    var abletonFeedback = AbletonFeedback()
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -824,6 +827,12 @@ public final class HostConnection {
         return patch(core.flStudioStates(view: shownView))
     }
 
+    /// Ableton Live's mixer changed, like `flStudioChanged`.
+    public func abletonChanged() -> [HostOutput] {
+        guard isAuthenticated, shownView.showsAbletonLevels else { return [] }
+        return patch(core.abletonStates(view: shownView))
+    }
+
     /// One `state.patch` with the fields of `now` that differ from what the remote has.
     private func patch(_ now: [String: ControlState]) -> [HostOutput] {
         var changes: [String: ControlStatePatch] = [:]
@@ -843,6 +852,7 @@ public final class HostConnection {
         var v = view
         let shown = shownPageID
         v.showsLevels = core.config.pages.contains { $0.dynamic == .flStudio && $0.pageID == shown }
+        v.showsAbletonLevels = core.config.pages.contains { $0.dynamic == .ableton && $0.pageID == shown }
         return v
     }
 
@@ -1136,7 +1146,7 @@ public final class HostConnection {
         currentPageID = destination
         revision += 1
         // The mixer's state as it is now; it is not sent while another page is shown.
-        return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))] + flStudioChanged()
+        return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))] + flStudioChanged() + abletonChanged()
     }
 
     // MARK: Dynamic pages (protocol.md 7.5, security.md 5.1)
@@ -1176,8 +1186,17 @@ public final class HostConnection {
             return [.runDynamic(.output(core.flStudioTransportMessage(key)), inputID: id)]
         case .flStudioParameter(let parameter, let track):
             return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
-        case .flStudioVolume:
+        case .flStudioVolume, .abletonVolume:
             return []
+        case .abletonGroup(let group):
+            view.abletonGroup = group
+            return abletonChanged()
+        case .abletonSwitch(let flag, let track):
+            return [.runDynamic(.output(core.toggleAbleton(flag, track, now: lastTouch)), inputID: id)]
+        case .abletonSelect(let track):
+            return [.runDynamic(.output(core.selectAbletonTrack(track, now: lastTouch)), inputID: id)]
+        case .abletonTransport(let key):
+            return [.runDynamic(.output(core.abletonTransportMessage(key)), inputID: id)]
         case .meeting(let key):
             return [.runDynamic(.meeting(key), inputID: id)]
         case .back:
@@ -1203,6 +1222,12 @@ public final class HostConnection {
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setFLStudioVolume(track, value, now: self.lastTouch))
+            }
+        case .abletonVolume(let track) where control.isRunnable:
+            binding = "ableton.\(track)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setAbletonVolume(track, value, now: self.lastTouch))
             }
         case .flStudioParameter(let parameter, let track) where control.isRunnable:
             binding = "flStudio.\(track).\(parameter)"

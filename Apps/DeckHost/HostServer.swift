@@ -112,6 +112,7 @@ final class HostServer {
             guard let self else { return false }
             let ok = self.outputs.send(messages)
             self.broadcastFLStudio()
+            self.broadcastAbleton()
             return ok
         }
         runner.meeting = { [weak self] key, completion in
@@ -169,7 +170,11 @@ final class HostServer {
         mixr.start()
         // DAWs list the "deckOS" source before the first key is pressed (security.md 5.13).
         outputs.onReceive = { [weak self] words in
-            guard let self, self.core.receiveFLStudio(words, now: Self.now) else { return }
+            guard let self else { return }
+            // Both readers see every message: each takes only its own SysEx header or channels.
+            let fl = self.core.receiveFLStudio(words, now: Self.now)
+            let live = self.core.receiveAbleton(words, now: Self.now)
+            guard fl || live else { return }
             // One update of the script is several MIDI messages: they become one patch. Any app on this
             // Mac can write here, so the rate is kept here too (protocol.md 7.5: 20 a second).
             guard !self.flStudioPending else { return }
@@ -180,6 +185,7 @@ final class HostServer {
                 self.flStudioPending = false
                 self.flStudioSentAt = Self.now
                 self.broadcastFLStudio()
+                self.broadcastAbleton()
             }
         }
         openMIDI(core.config)
@@ -559,7 +565,7 @@ final class HostServer {
     /// The MIDI ports the config needs (security.md 5.13).
     private func openMIDI(_ config: HostConfig) {
         if config.usesMIDI { outputs.openMIDI() }
-        if config.hasFLStudioPage { outputs.openFeedback() } else { outputs.closeFeedback() }
+        if config.hasFLStudioPage || config.hasAbletonPage { outputs.openFeedback() } else { outputs.closeFeedback() }
     }
 
     /// `host|port` of every `osc.send` key in the config.
@@ -759,6 +765,13 @@ final class HostServer {
     private func broadcastFLStudio() {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.flStudioChanged() ?? [])
+        }
+    }
+
+    /// Ableton Live's mixer moved, like `broadcastFLStudio`.
+    private func broadcastAbleton() {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.abletonChanged() ?? [])
         }
     }
 
@@ -985,6 +998,7 @@ final class HostServer {
             }
         }
         if core.expireFLStudio(now: now) { broadcastFLStudio() }
+        if core.expireAbleton(now: now) { broadcastAbleton() }
         if core.expirePairing(now: now) {
             onEvent(.pairingClosed)
             updateListening()

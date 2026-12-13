@@ -408,7 +408,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   Ping/pong do not count as input; it is also not moved while a key is pressed or a fader is held. If the idle time has
   already elapsed when a rule ends, it goes directly to the first page. Automatic transitions are also added to
   the page history (`back` undoes them too).
-- **App tab:** a page made for one Mac app (`PageLayout.app: true`; the FL Studio Mixer and the meeting page) has no
+- **App tab:** a page made for one Mac app (`PageLayout.app: true`; the FL Studio and Ableton Live Mixers and the meeting page) has no
   tab or page dot of its own. All of them share one last tab, with that app's icon, so more integrations never make
   the tab bar longer. It opens the page of the app in front on the Mac; the host sends that page's ID as
   the `subtitle` of the state `deckos.appTab` (no control has this ID; `hidden: true` when the app in
@@ -452,7 +452,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
 
 ### 7.5 Dynamic pages (Phase 6)
 
-The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"`, `"flStudio"` or `"meeting"` in the configuration
+The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"`, `"flStudio"`, `"ableton"` or `"meeting"` in the configuration
 (config.md). The list is always on the Mac; the remote still sends only `input` (K1).
 
 - The layout is fixed: each dynamic page carries fixed "slots" in the grid (see the table below for 5 × 3). When
@@ -506,6 +506,15 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
   track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
   cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
+- **Ableton Live Mixer** (`ableton`): like the FL Studio Mixer, with `deckos.ableton.` instead of `deckos.flStudio.`:
+  `master` (Live's Main track; no switches), `master.select`, eight strips `N.volume` / `N.mute` / `N.solo` / `N.arm` /
+  `N.select`, `selected`, and `group.G` for tracks 8G+1 to 8G+8 of up to 64 (the tracks Live's mixer shows; folded
+  groups hide theirs). A volume's `value` is Live's 0...1 (0.85 = 0 dB, 1 = +6 dB) and its `subtitle` Live's own text
+  for it, such as `-3.2 dB`. `N.mute` is the track activator (`active`: muted); `N.arm` is `hidden` for a track Live
+  cannot arm (a group track). The transport keys are `deckos.ableton.transport.X` (X: `play`, `stop`, `record`
+  (arrangement), `sessionRecord`, `loop`, `metronome`, `tapTempo`, `tempoDown`, `tempoUp`); `play` starts or stops,
+  `tempoDown`/`tempoUp` round to the next whole BPM. `transport.play` carries the position (bars.beats.sixteenths) in
+  `subtitle` and the tempo in `note`. No detail window yet. Updates come about ten times a second.
 - **Meeting** (`meeting`, security.md 5.20): five keys `deckos.meeting.mic`, `.camera`, `.hand`, `.share`, `.leave`.
   `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's
   label could not be read. Every key is disabled with the badge "No call" while there is none; `share` is enabled only
@@ -518,8 +527,8 @@ New optional fields (an old remote ignores them, the major version does not chan
 | Field | Meaning |
 |---|---|
 | `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
-| `ControlState.levels` | Left and right level, 0...1 (FL Studio Mixer volumes only). |
-| `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio Mixer volumes only). |
+| `ControlState.levels` | Left and right level, 0...1 (FL Studio and Ableton Live Mixer volumes only). |
+| `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio and Ableton Live Mixer volumes only). |
 | `ControlState.theme` | `"claude"` or `"codex"`: draw the tile in that AI's colours on any page (7.6 "Page themes"; `claude.rings`, `codex.rings`). |
 | `PageLayout.app` | `true`: a page for one Mac app, shown in the App tab (7.3). |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
@@ -1134,3 +1143,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Tabs (7.3): an iPhone held sideways shows the tab icons in the title bar. Remote only; no new messages or fields. |
 | 2026-12-12 | 1 | FL Studio Mixer page (7.5) and App tab (7.3): optional `ControlState.levels`, `ControlState.color` and `PageLayout.app`, state `deckos.appTab`. No new messages. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-12 | 1 | Page themes (7.6): optional `ControlState.theme` ("claude", "codex") on `claude.rings` and `codex.rings`, so Home's rings use the AI's colours. Older remotes ignore it. |
+| 2026-12-12 | 1 | Ableton Live Mixer page (7.5): dynamic kind `ableton`, controls `deckos.ableton.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |

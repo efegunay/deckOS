@@ -13,8 +13,11 @@ public struct DynamicView: Equatable, Sendable {
     public var appsGroup = 0
     public var audioGroup = 0
     public var flStudioGroup = 0
+    public var abletonGroup = 0
     /// The connection shows the FL Studio Mixer: only then are its levels sent.
     var showsLevels = false
+    /// The same for the Ableton Live Mixer.
+    var showsAbletonLevels = false
 
     public init() {}
 }
@@ -48,6 +51,12 @@ public enum DynamicBehavior: Equatable, Sendable {
     case flStudioGroup(Int)
     /// A meeting key (security.md 5.20).
     case meeting(MeetingKey)
+    /// A mixer track of Ableton Live (0 = Master).
+    case abletonVolume(Int)
+    case abletonSwitch(FLStudioSwitch, Int)
+    case abletonTransport(AbletonTransport)
+    case abletonSelect(Int)
+    case abletonGroup(Int)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -78,6 +87,7 @@ public enum DynamicText {
     public static let pan = "Pan"
     public static let stereoWidth = "Stereo Width"
     public static let flStudioSilent = "No signal from FL Studio"
+    public static let abletonSilent = "No signal from Ableton Live"
 }
 
 extension HostCore {
@@ -260,6 +270,9 @@ extension HostCore {
             return flStudioControl(slot, view: view)
         case .meeting(let k):
             return meetingControl(k)
+        case .abletonMaster, .abletonMasterSelect, .abletonVolume, .abletonSwitch, .abletonSelect,
+             .abletonSelected, .abletonTransport, .abletonGroup:
+            return abletonControl(slot, view: view)
         }
     }
 

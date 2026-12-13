@@ -29,9 +29,9 @@ the middle and the selected key on the right.
 
 - **Pages:** **+** adds a page, **−** removes it (refused while a key of another page goes to it; its
   automatic page rules go with it), the arrows change the order, the title field renames it (Return).
-  Apps, Audio and FL Mixer pages are made by deckOS and cannot be edited.
-- **Ready-made pages:** the grid button next to **+** adds the "FL Studio Mixer" page (see "FL Studio
-  Mixer" below).
+  Apps, Audio, FL Mixer and Ableton Live pages are made by deckOS and cannot be edited.
+- **Ready-made pages:** the grid button next to **+** adds the "FL Studio Mixer" or "Ableton Live Mixer" page (see
+  "FL Studio Mixer" and "Ableton Live Mixer" below).
 - **Layout:** iPad Landscape (the base, `col`/`row`), iPad Portrait, iPhone Portrait, iPhone Landscape
   (`layouts`, see "Layouts" below). Another layout is "Automatic" until you drag a key in it or press
   **Customize**; **Reset to Automatic** removes it.
@@ -846,6 +846,39 @@ Then, once, in FL Studio: Options → MIDI Settings (F10):
 Arm chooses the tracks whose audio is recorded. Two things can only be set in FL Studio, its scripts have no
 command for them: the audio input (the track's input menu in the mixer) and what the record button records
 (right-click it: audio, notes, automation).
+
+#### Ableton Live Mixer
+
+The Main track and up to 64 tracks (those Live's mixer shows; a folded group hides its tracks), eight at a time, as the
+same channel strips with Live's own names, colours, levels and dB values: the yellow numbered key is the track activator
+(dark when the track is muted), then solo and record arm (not on group tracks). A tap on a name selects the track in Live
+and the other way round. The transport bar has play/stop, stop, arrangement record, session record, loop, metronome, the
+tempo with -1 / +1 and Tap, and the position (bars.beats.sixteenths). A double tap on a fader goes back to 0 dB.
+
+In **Edit Pages…**, the grid button → **Ableton Live Mixer…** → **Add Page and Install Script** adds one page and installs
+the Remote Script `__init__.py` in `~/Music/Ableton/User Library/Remote Scripts/deckOS/`. Settings → Integrations →
+**Install Script** writes it again.
+
+```json
+{ "pageID": "ableton", "title": "Ableton Live", "dynamic": "ableton" }
+```
+
+Like the FL Studio page it is shown in the App tab, with Live's icon, while Live is in front (`com.ableton.live`).
+
+Then, once, in Live (11 or later): restart it, open Settings → Link, Tempo & MIDI and choose "deckOS" as a **Control
+Surface**, with "deckOS" as its **Input** and **Output**. Without the output the faders work, but the page shows "No
+signal from Ableton Live".
+
+| Control | Message | Ableton Live |
+|---|---|---|
+| Fader, track 0 (Main) to 64 | channel 8, CC 20-84 | Volume, -inf to +6 dB; 0 dB (0.85) has a notch |
+| Activator, track 1 to 64 | channel 7, CC 21-84, 127 / 0 | Mutes / unmutes the track |
+| Solo, track 1 to 64 | channel 6, CC 21-84, 127 / 0 | Solos / unsolos the track |
+| Arm, track 1 to 64 | channel 5, CC 21-84, 127 / 0 | Arms / disarms the track |
+| Select | channel 5, CC 111, track 0-64 | Selects the track |
+| Transport | channel 5, CC 102-110, 127 | Play/stop, stop, arrangement record, session record, loop, metronome, tap tempo, tempo -1, tempo +1 |
+
+Return tracks, clips and devices are not on the page yet.
 
 ### OSC
 

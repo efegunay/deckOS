@@ -183,7 +183,7 @@ struct FLTransportBar: View {
 }
 
 /// `Equatable`: the position changes about 20 times a second, the keys do not.
-private struct FLRoundKey: View, Equatable {
+struct FLRoundKey: View, Equatable {
     let symbol: String
     let label: String
     let fill: Color?
@@ -198,7 +198,7 @@ private struct FLRoundKey: View, Equatable {
     }
 }
 
-private struct FLRoundKeyLabel: View {
+struct FLRoundKeyLabel: View {
     let symbol: String
     var fill: Color?
 

@@ -7,7 +7,8 @@ import os
 /// Sends MIDI and OSC messages that DeckCore built (security.md 5.13). MIDI goes out through a
 /// CoreMIDI virtual source named "deckOS", opened once the config has a MIDI action; OSC is one UDP
 /// datagram to an address the config gave, checked again here. Only FL Studio's script answers,
-/// through a virtual destination also named "deckOS" (`FLStudioFeedback`).
+/// through a virtual destination also named "deckOS" (`FLStudioFeedback`); Ableton Live's script too
+/// (`AbletonFeedback`).
 /// Main queue only.
 final class OutputSender {
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "output")
