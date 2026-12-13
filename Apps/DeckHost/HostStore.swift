@@ -196,6 +196,23 @@ enum HostStore {
         return next
     }
 
+    static let antigravityRingsMigratedKey = "antigravityRingsMigrated"
+
+    /// Upgrades an untouched earlier Antigravity page (`tokenRate`) once to `antigravity.rings`
+    /// (security.md 5.21).
+    static func upgradeAntigravityPageIfUntouched(in config: HostConfig) throws -> HostConfig {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: antigravityRingsMigratedKey) else { return config }
+        guard let next = config.upgradingAntigravityPage(grid: grid) else {
+            defaults.set(true, forKey: antigravityRingsMigratedKey)
+            return config
+        }
+        try backUpConfig()
+        try saveConfig(next)
+        defaults.set(true, forKey: antigravityRingsMigratedKey)
+        return next
+    }
+
     static var backupsFolder: URL { folder.appendingPathComponent("backups", isDirectory: true) }
     static let keptBackups = 10
     private static var backedUp = false

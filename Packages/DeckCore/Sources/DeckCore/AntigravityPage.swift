@@ -1,9 +1,10 @@
 import Foundation
 
 // The Antigravity page (config.md "Antigravity page", security.md 5.21): laid out like the Claude
-// and Codex pages, with the 2x2 token rate chart instead of usage limit rings. DeckHost adds it
-// once to config.json when it finds Antigravity on the Mac; a page the user deletes afterwards is
-// not added again (the host remembers that it offered it). Only adds: nothing else changes.
+// and Codex pages, with 2x2 usage limit rings (`antigravity.rings`), 3x2 session list and 5x1
+// today summary. DeckHost adds it once to config.json when it finds Antigravity on the Mac; a
+// page the user deletes afterwards is not added again (the host remembers that it offered it).
+// Only adds: nothing else changes.
 
 public enum AntigravityPage {
     public static let pageID = "antigravity"
@@ -12,9 +13,28 @@ public enum AntigravityPage {
         .at(GridSlot(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan))
     }
 
-    /// Token rate 2x2, sessions 3x2 and today 5x1 on the 5x3 base grid (iPad and iPhone landscape),
+    /// Rings 2x2, sessions 3x2 and today 5x1 on the 5x3 base grid (iPad and iPhone landscape),
     /// with iPad portrait (3x5) and iPhone portrait (4x6) layouts matching the Codex page.
     public static var page: PageConfig {
+        PageConfig(pageID: pageID, title: "Antigravity", controls: [
+            tile("antigravityRings", 0, 0, .antigravityRings, 2, 2),
+            tile("antigravitySessions", 2, 0, .antigravitySessionList, 3, 2),
+            tile("antigravityToday", 0, 2, .antigravityToday, 5),
+        ], layouts: [
+            .padPortrait: [
+                "antigravityRings": at(0, 0, 3, 2), "antigravitySessions": at(0, 2, 3, 2),
+                "antigravityToday": at(0, 4, 3, 1),
+            ],
+            .phonePortrait: [
+                "antigravityRings": at(0, 0, 4, 2), "antigravitySessions": at(0, 2, 4, 3),
+                "antigravityToday": at(0, 5, 4, 1),
+            ],
+        ])
+    }
+
+    /// Earlier Antigravity page that showed `antigravity.tokenRate` instead of `antigravity.rings`.
+    /// Replaced once by `page` when still completely untouched (`upgradingAntigravityPage`).
+    static var pageV1: PageConfig {
         PageConfig(pageID: pageID, title: "Antigravity", controls: [
             tile("antigravityToken", 0, 0, .antigravityTokenRate, 2, 2),
             tile("antigravitySessions", 2, 0, .antigravitySessionList, 3, 2),
@@ -80,6 +100,19 @@ extension HostConfig {
         let page = AntigravityPage.page.withUniqueControlIDs(avoiding: used)
         var copy = self
         copy.pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
+        guard (try? copy.validate(grid: grid)) != nil else { return nil }
+        return copy
+    }
+
+    /// Upgrades an untouched `AntigravityPage.pageV1` to today's `AntigravityPage.page` (with
+    /// `antigravity.rings`), or returns nil when no untouched v1 page exists or `"antigravityRings"`
+    /// is already used on another page.
+    public func upgradingAntigravityPage(grid: Grid) -> HostConfig? {
+        guard let index = pages.firstIndex(where: { $0 == AntigravityPage.pageV1 }) else { return nil }
+        let otherIDs = Set(pages.enumerated().filter { $0.offset != index }.flatMap { $0.element.controls.map(\.controlID) })
+        guard !otherIDs.contains("antigravityRings") else { return nil }
+        var copy = self
+        copy.pages[index] = AntigravityPage.page
         guard (try? copy.validate(grid: grid)) != nil else { return nil }
         return copy
     }

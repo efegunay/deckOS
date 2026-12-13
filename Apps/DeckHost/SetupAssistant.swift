@@ -705,8 +705,8 @@ struct SetupView: View {
 
     private var antigravity: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header("Antigravity", "Sessions, tokens/min and today's totals on the Antigravity page come "
-                   + "from Antigravity hooks.")
+            header("Antigravity", "Sessions and today's totals on the Antigravity page come from "
+                   + "Antigravity hooks. Usage limits come from the agy CLI itself and need no setup.")
             antigravityStatus
             if let plan = state.antigravity.plan, !plan.unchanged {
                 Text("deckOS adds a deckos hook group to ~/.gemini/config/hooks.json. Your own hooks stay; "
