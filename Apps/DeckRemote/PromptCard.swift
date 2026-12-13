@@ -55,36 +55,38 @@ private struct PromptCard: View {
 
     var body: some View {
         let text = Self.displayText(item.body)
-        // Re-evaluated often enough for the countdown and the 0.5 s "Allow" delay.
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            let now = ProcessInfo.processInfo.systemUptime
-            VStack(alignment: .leading, spacing: 16) {
-                header(now: now)
-                ScrollView {
-                    Text(verbatim: text)
-                        .font(.system(size: 17, design: .monospaced))
-                        .foregroundStyle(DeckStyle.text)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                }
-                .frame(maxHeight: stacked ? 260 : 360)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
-                .environment(\.layoutDirection, .leftToRight)
-                if !item.allowShown {
-                    Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(DeckStyle.warn)
-                        .lineLimit(1)
-                }
-                buttons(now: now)
+        VStack(alignment: .leading, spacing: 16) {
+            // Re-evaluated often enough for the countdown and the 0.5 s "Allow" delay; the
+            // summary below is not redrawn with them.
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                header(now: ProcessInfo.processInfo.systemUptime)
             }
-            .padding(22)
-            .padding(.bottom, stacked ? 12 : 0)
-            .frame(maxWidth: stacked ? .infinity : 560)
-            .background(sheetShape.fill(DeckStyle.surface).ignoresSafeArea(edges: stacked ? .bottom : []))
+            ScrollView {
+                Text(verbatim: text)
+                    .font(.system(size: 17, design: .monospaced))
+                    .foregroundStyle(DeckStyle.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+            }
+            .frame(maxHeight: stacked ? 260 : 360)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
+            .environment(\.layoutDirection, .leftToRight)
+            if !item.allowShown {
+                Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(DeckStyle.warn)
+                    .lineLimit(1)
+            }
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                buttons(now: ProcessInfo.processInfo.systemUptime)
+            }
         }
+        .padding(22)
+        .padding(.bottom, stacked ? 12 : 0)
+        .frame(maxWidth: stacked ? .infinity : 560)
+        .background(sheetShape.fill(DeckStyle.surface).ignoresSafeArea(edges: stacked ? .bottom : []))
     }
 
     /// Sheet corners: all four on a form sheet, the top two on a bottom sheet.

@@ -514,7 +514,9 @@ final class RemoteController: ObservableObject {
         } else if promptTimer == nil {
             let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                 guard let self else { return }
-                self.prompts.tick(now: Self.uptime)
+                var queue = self.prompts
+                queue.tick(now: Self.uptime)
+                if queue != self.prompts { self.prompts = queue }
                 if self.prompts.current == nil { self.updatePromptTimer() }
             }
             RunLoop.main.add(t, forMode: .common)

@@ -703,12 +703,15 @@ final class HostController: ObservableObject {
         case .permissionsChanged:
             updatePermissions()
         case .desktopChanged:
-            displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+            // Sent on every app launch and quit: publish only a changed list (no redraw otherwise).
+            let names = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+            if names != displayNames { displayNames = names }
             // `display` matches part of a name, or `builtin` (config.md "Open app"); names past
             // the field's 64 bytes are cut on a character boundary.
-            displayChoices = server?.displays.map { d in
+            let choices = server?.displays.map { d in
                 d.isBuiltin ? ("Mac Display", "builtin") : (d.name, Self.cut(d.name, bytes: 64))
             } ?? []
+            if !choices.elementsEqual(displayChoices, by: ==) { displayChoices = choices }
         case .tokenReceiverChanged:
             tokenReceiverError = server?.tokenReceiverFailure
         case .claudePermissionsChanged:
@@ -942,6 +945,8 @@ private struct MenuRow: View {
 
 struct PairingView: View {
     @ObservedObject var controller: HostController
+    /// The drawn QR and the text it holds; kept only while this view is open.
+    @State private var qr: (text: String, image: NSImage?)?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -957,10 +962,14 @@ struct PairingView: View {
                 }
             } else if let invite = controller.invite {
                 Text("Scan this code with deckOS on the iPad").font(.title2)
-                if let image = qrImage(invite.uri(address: controller.inviteAddress)) {
-                    Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
-                        .accessibilityLabel("Pairing QR Code")
+                let uri = invite.uri(address: controller.inviteAddress)
+                Group {
+                    if let image = qr?.text == uri ? qr?.image : qrImage(uri) {
+                        Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
+                            .accessibilityLabel("Pairing QR Code")
+                    }
                 }
+                .task(id: uri) { qr = (uri, qrImage(uri)) }
                 Text("The code is valid for 2 minutes and works once.").foregroundStyle(.secondary)
                 Button("Cancel") { controller.stopPairing() }
             } else if let name = controller.pairedName {

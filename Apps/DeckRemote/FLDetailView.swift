@@ -434,7 +434,7 @@ struct FLSlider: View, Equatable {
                     var v = min(1, max(0, start + g.translation.width / travel))
                     if abs(v - normal) < 0.015 { v = normal }
                     drag = (start, v)
-                    sliding = true
+                    if !sliding { sliding = true }
                     onChange(first ? .begin : .change, v)
                 })
         }

@@ -281,11 +281,15 @@ extension PairedDevice {
     /// "Never connected" or how long ago the device was last seen, in English.
     var lastSeenText: String {
         guard let date = lastSeen else { return "Never connected" }
+        return Self.relative.localizedString(for: date, relativeTo: Date())
+    }
+
+    private static let relative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "en_US")
         f.unitsStyle = .short
-        return f.localizedString(for: date, relativeTo: Date())
-    }
+        return f
+    }()
 }
 
 // MARK: Claude
