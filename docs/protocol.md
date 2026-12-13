@@ -408,7 +408,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   Ping/pong do not count as input; it is also not moved while a key is pressed or a fader is held. If the idle time has
   already elapsed when a rule ends, it goes directly to the first page. Automatic transitions are also added to
   the page history (`back` undoes them too).
-- **App tab:** a page made for one Mac app (`PageLayout.app: true`; the FL Studio and Ableton Live Mixers and the meeting page) has no
+- **App tab:** a page made for one Mac app (`PageLayout.app: true`; the FL Studio, Ableton Live and Logic Pro Mixers and the meeting page) has no
   tab or page dot of its own. All of them share one last tab, with that app's icon, so more integrations never make
   the tab bar longer. It opens the page of the app in front on the Mac; the host sends that page's ID as
   the `subtitle` of the state `deckos.appTab` (no control has this ID; `hidden: true` when the app in
@@ -452,7 +452,7 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
 
 ### 7.5 Dynamic pages (Phase 6)
 
-The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"`, `"flStudio"`, `"ableton"` or `"meeting"` in the configuration
+The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"`, `"flStudio"`, `"ableton"`, `"logic"` or `"meeting"` in the configuration
 (config.md). The list is always on the Mac; the remote still sends only `input` (K1).
 
 - The layout is fixed: each dynamic page carries fixed "slots" in the grid (see the table below for 5 × 3). When
@@ -506,6 +506,17 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
   track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
   cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
+- **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
+  (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
+  and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =
+  +6 dB), its `subtitle` dB worked out from it (`-3.2`, `-∞`), `note` the highest meter step of the last 2 s in dB,
+  `levels` the strip's meter (one value twice; Mackie Control has one coarse meter a strip and none for Stereo Out), and
+  `title` the name on Logic's display (at most 7 characters, no colour). `N.pan` has `value` 0...1 (64/127 the middle)
+  and `subtitle` such as `L20`, `C`, `R10`. A strip the bank does not fill is `hidden`; `group.G` is shown for the
+  banks known to have strips. The transport keys are `deckos.logic.transport.X` (X: `start`, `rewind`, `forward`,
+  `play`, `stop`, `record`, `cycle`, `click`); `transport.play` carries the position from Logic's time display in
+  `subtitle`. No tempo. Before Logic answers, `master` has the `badge` "No signal from Logic Pro". A fader drag
+  touches the fader in Logic at `begin` and lets it go at `end`.
 - **Ableton Live Mixer** (`ableton`): like the FL Studio Mixer, with `deckos.ableton.` instead of `deckos.flStudio.`:
   `master` (Live's Main track; no switches), `master.select`, eight strips `N.volume` / `N.mute` / `N.solo` / `N.arm` /
   `N.select`, `selected`, and `group.G` for tracks 8G+1 to 8G+8 of up to 64 (the tracks Live's mixer shows; folded
@@ -1161,3 +1172,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Ableton Live Mixer page (7.5): dynamic kind `ableton`, controls `deckos.ableton.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
 | 2026-12-13 | 1 | Ableton Live detail window (7.5): `deckos.ableton.detail.volume`, `.pan`, `.send.N`, `.device.N`. No new messages or fields. |
+| 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |

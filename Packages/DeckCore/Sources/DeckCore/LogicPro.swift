@@ -296,7 +296,7 @@ public struct LogicState: Equatable, Sendable {
     }
 
     /// Logic answered the handshake or sent anything since it last went away.
-    var connected = false
+    public internal(set) var connected = false
     var faders: [Int: Int] = [:]
     /// Lit button lights by note: 1 blinking, 2 on.
     var lights: [Int: Int] = [:]
@@ -319,7 +319,8 @@ public struct LogicState: Equatable, Sendable {
     /// The time meters were last worked out for.
     var clock: Double = 0
 
-    var stereoOutIndex: Int { LogicPro.master }
+    /// A fader is still touched from here: DeckHost keeps checking until it is released.
+    public var hasTouches: Bool { !touched.isEmpty }
 
     func isLit(_ note: UInt8) -> Bool { lights[Int(note)] != nil }
 

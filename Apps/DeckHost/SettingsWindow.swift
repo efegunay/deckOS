@@ -468,6 +468,18 @@ private struct IntegrationsSettings: View {
             } header: {
                 Text("Ableton Live")
             }
+            // security.md 5.13: Logic's own Mackie Control support on the "deckOS Logic" MIDI port pair.
+            Section {
+                LabeledContent {
+                    EmptyView()
+                } label: {
+                    Text("Mackie Control")
+                    Text("For the Logic Pro Mixer page: in Logic, Control Surfaces \u{2192} Setup, Mackie Control "
+                        + "with \u{201C}deckOS Logic\u{201D} as input and output. No script.")
+                }
+            } header: {
+                Text("Logic Pro")
+            }
             // security.md 5.11: local scripts only, token in push-auth.
             Section {
                 LabeledContent {

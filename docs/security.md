@@ -822,7 +822,8 @@ The `obs.*` actions (config.md) use OBS's own WebSocket server (obs-websocket 5.
 ### 5.13 MIDI and OSC
 
 Two outputs for driving DAW, lighting and video software. Both only send, with two exceptions:
-FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton Live" below). deckOS does not listen for OSC.
+FL Studio's, Ableton Live's and Logic Pro's mixer state ("From FL Studio", "From Ableton Live" and "Logic Pro" below).
+deckOS does not listen for OSC.
 
 - **MIDI:** DeckHost opens a virtual source named "deckOS" in CoreMIDI (only if the configuration
   has a `midi.*` action or the FL Studio or Ableton Live Mixer page). There is no network (network MIDI sessions are in macOS's Audio MIDI
@@ -871,6 +872,21 @@ FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton L
   most 12 and 16; a value for another track or past those numbers is dropped), and the return tracks' names and
   colours. Anything else, including CCs, is dropped. Like FL
   Studio's, it changes only what the page shows; it never runs an action.
+- **Logic Pro (Mackie Control):** if the configuration has the Logic Pro Mixer page, DeckHost opens a second virtual
+  source and destination, both named "deckOS Logic", with fixed CoreMIDI IDs. Logic has no script: deckOS is a Mackie
+  Control surface that the user sets up in Logic (Control Surfaces → Setup) or that Logic finds by itself. deckOS sends
+  only Mackie Control messages built in DeckCore (`MackieControl`): button presses on channel 1 (mute, solo, record
+  arm and select of the eight strips Logic shows, Assign Pan, Bank Left/Right, Stop, Play, Record, Rewind, Forward,
+  Cycle, Click), fader position and touch of those strips and Stereo Out, V-Pot turns (pan), and the fixed handshake
+  answers. So a paired iPad can do what those keys of a hardware Mackie Control do and nothing more: it can start a
+  recording of the armed tracks (the user's own press), but not open menus, plug-ins or files. From the destination,
+  which any app on the Mac can write to and is therefore untrusted, only these are read: notes on channel 1 (lights),
+  pitch bend on channels 1-9 (fader positions), CC 48-55 (V-Pot rings) and 64-73 (time display digits) on channel 1,
+  channel pressure on channel 1 (meters 0-12 of strips 0-7) and SysEx with the Mackie Control header (`00 00 66 14`)
+  of at most 118 bytes: device query, host reply, version request, offline and display text (at most 112
+  characters, only printable ASCII shown). The only answers are the three fixed handshake replies. It changes only what
+  the page shows; it never runs an action. Received words wait for the main queue with the same limit as the "deckOS"
+  destination.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
   private IPv4 (`10/8`, `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) and IPv6 ULA
