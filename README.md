@@ -36,10 +36,14 @@ page editor or in `config.json` ([docs/config.md](docs/config.md)):
 - **System actions:** lock screen, sleep, quit all apps, log out, restart, shut down. The
   irreversible ones ask for confirmation on the Mac first.
 - **Media keys:** previous, play/pause, next.
-- **Pages:** go to a page, back, next, previous; swipe between pages (on the iPad a tab bar at the
-  top also switches pages); the **…** menu stays on this page, shows all pages or opens settings.
+- **Pages and tabs:** go to a page, back, next, previous, or swipe. The tab bar (top on the iPad,
+  icons at the bottom on the iPhone, in the title bar when it is sideways) groups related pages: a new install has **Home**, **AI**
+  (Claude and Codex), **Audio** (Mixer and Music) and **Deck** (Deck and Apps). The **…** menu stays
+  on this page, shows all pages or opens settings.
+- **App tab:** one last tab for the page made for the app you are using: the FL Studio and Ableton
+  Live mixers while that app is in front, and the meeting keys while a call runs.
 - **Dynamic pages:** host-generated **Apps** (open apps, quit, move windows between displays) and
-  **Audio** (per-app volume, mute and output device through Mixr) pages.
+  **Audio** (per-app volume, mute and output device through Mixr; hidden when Mixr is not installed) pages.
 - **Auto pages:** switch page automatically when Claude Code is waiting for you, when an app comes
   to the front or when music starts; return to the home page after idle time.
 
@@ -55,6 +59,7 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
 | `clock` | Lock Screen-style clock with a short status line (Claude usage, waiting prompts, music) |
 | `media.nowPlaying` | Now Playing card for Music or Spotify, with cover, progress and controls |
 | `weather` | Temperature, hourly strip and 7-day forecast (Open-Meteo) |
+| `home.needsYou` | Claude Code and Codex sessions that wait for you, then turns that just ended |
 | `calendar.next` | Today and the next events with a countdown |
 | `mac.cpu`, `mac.gpu`, `mac.memory`, `mac.network` | Usage with a two-minute chart |
 | `mac.topApps` | The apps using the most CPU in the last minute |
@@ -72,19 +77,25 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
   nested rings, like the Fitness app.
 - **Usage limits:** Claude's 5-hour and weekly limits as single rings with a pace notch (when you
   will run out at this rate), plus an estimate of usage outside this Mac.
-- **Codex limits:** the same rings for Codex (needs the Codex CLI signed in with ChatGPT).
+- **Codex page:** the same rings for Codex's limits, its sessions and today's tokens. DeckHost adds the
+  page once when it finds Codex on the Mac (the Codex CLI must be signed in with ChatGPT).
 - **Sessions:** running Claude Code sessions with model, context fill and estimated cost; a list
   that marks which session is waiting for you, with a detail sheet per session.
 - **Token rate:** tokens per minute across the Mac's sessions.
 - **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad or iPhone.
-- **Fixed replies:** send a fixed reply into a Claude Code session over channels.
+- **Replies (opt-in):** send a fixed reply into a Claude Code session over channels, or type or dictate
+  your own message and read the session's chat. Typed text asks for Face ID or the passcode.
+- **New session:** a key opens a terminal window on the Mac and starts Claude Code in a folder you chose.
 
 ![Permission prompt on the iPad and iPhone](docs/images/approve.webp)
 
 Limits, tokens, sessions and the permission card are connected with one **Set Up…** step in
 Settings → **Claude** (see [Install](#install)); permission prompts also need a switch and a per-iPad switch in Settings → **Claude**.
-Fixed replies have their own setup on the **Allow Replies to Claude** row in Settings → **Claude**
-([docs/setup-and-testing.md](docs/setup-and-testing.md), 2.17). Codex needs no setup in deckOS.
+Replies and the new session key have their own setup on the **Allow Replies to Claude** row in
+Settings → **Claude** ([docs/setup-and-testing.md](docs/setup-and-testing.md), 2.17); typed text also
+needs the device's switch under **Can Type to Claude**. Codex limits need no setup in deckOS; Codex
+sessions and tokens need its hooks: Settings → **Integrations** → Codex → **Set Up…**, then `/hooks`
+in Codex to trust them.
 
 ### Mac app: Settings and page editor
 
@@ -97,6 +108,29 @@ per-layout positions. Changes are saved to `config.json` at once (with a backup)
 connected device updates immediately. Details: [docs/config.md](docs/config.md), "Page Editor".
 
 ![Settings: General](docs/images/settings.webp)
+
+### FL Studio and Ableton Live
+
+Two-way mixer pages with the app's own track names, colours, levels, volume, mute, solo and record
+arm, eight tracks at a time, and a transport bar:
+
+- **FL Studio:** Master and mixer tracks 1–32; volume, pan, stereo width, effects (on/off and mix) and
+  sends of the selected track.
+- **Ableton Live (11 or later):** Main and up to 64 tracks; a clip grid to launch clips and scenes;
+  pan, sends and devices (on/off) of the selected track.
+
+Add them in **Edit Pages…** → the grid button next to **+**: this adds the page and installs deckOS's
+script for that app. Then choose "deckOS" once in the app's own MIDI settings
+([docs/config.md](docs/config.md), "FL Studio Mixer" and "Ableton Live Mixer").
+
+### Meetings
+
+**Meeting Keys** (the same grid button) gives a call in Zoom, Microsoft Teams, Google Meet or Discord
+five large keys with live state: mic, camera, raise hand (Discord: deafen), stop sharing and leave.
+There is no key that starts sharing. Only on/off states and the app's name leave the Mac. It needs the
+Accessibility permission; states are read from English labels (Discord also Turkish). Discord's
+camera and stream have no readable state, so those keys stay off there
+([docs/config.md](docs/config.md), "Meetings").
 
 ### Mixr, studio and home tools
 
@@ -116,10 +150,10 @@ connected device updates immediately. Details: [docs/config.md](docs/config.md),
 - Pairing with a one-time QR code and a 6-digit code shown on both screens; the Mac's key is
   pinned on the iPad and lives in the Keychain.
 - Local network by default. Optional access over **Tailscale** (VPN) on a fixed port. Over VPN,
-  calendar titles are hidden, Claude permission prompts and fixed replies are off, and push tiles
-  can be hidden.
-- Actions are defined only on the Mac; the iPad only says which control was pressed, and the Mac
-  checks every input. Rules:
+  calendar titles are hidden, Claude permission prompts, replies and new sessions are off, and push
+  tiles can be hidden.
+- Actions are defined only on the Mac; the iPad says which control was pressed (and sends the text
+  you type to Claude, if you turned that on), and the Mac checks every input. Rules:
   [docs/security.md](docs/security.md).
 
 ## Requirements
@@ -129,7 +163,7 @@ connected device updates immediately. Details: [docs/config.md](docs/config.md),
 | Mac | macOS 14.2 or later. To build from source: Xcode 16+ signed in to a paid Apple Developer team, XcodeGen (`brew install xcodegen`), a Developer ID Application certificate and a `notarytool` profile |
 | iPad / iPhone | iPadOS or iOS 17 or later; for a cable install Developer Mode on, or the TestFlight app instead |
 | Network | Mac and iPad on the same local network; Tailscale on both for remote access |
-| Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, OBS Studio |
+| Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, OBS Studio, FL Studio, Ableton Live 11+ |
 
 One-time signing setup: [docs/release.md](docs/release.md).
 
@@ -180,13 +214,11 @@ The steps it runs can also be run one by one:
    writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
    `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
    prompts on the iPad are a separate switch, off by default.
-6. **Dashboard pages:** a new install starts with the Home, Claude, Mac, Music and Deck pages and
-   their iPad/iPhone layouts; updates add new layouts by themselves (no script needed), and a sample config from an
-   earlier version that you never edited is replaced by them (backup first; docs/config.md "Layouts
-   after an update"). Only a config you edited before the Dashboard pages existed needs
-   `cd ~/deckOS && python3 scripts/pano-layout.py [--dry-run]`, then **Reload** (⌘R). Its top-row
-   app keys move to the Home Dock on the first run and page keys go; the Home, Claude, Mac and Music
-   pages are rewritten on every run (the Dock is kept), so edit them after the last run.
+6. **Pages:** a new install starts with the Home, Claude, Mixer, Music, Deck and Apps pages and their
+   iPad/iPhone layouts. Updates add new layouts by themselves, and default pages you never edited move
+   to the new default (backup first; docs/config.md "Layouts after an update"). To move an edited
+   config, use Settings → **General** → Layout → **Use New Layout…**: it makes a backup, replaces the
+   default pages and moves your own keys on them to free cells on Deck.
 7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
    **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
    **Remote Access**.
