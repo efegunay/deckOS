@@ -123,12 +123,12 @@ extension AbletonFeedback {
                   Int(body[1]) < AbletonParameter.sends else { return nil }
             return .send(track: Int(body[0]), Int(body[1]), step: Int(body[2]), text: text(body.dropFirst(3)))
         case 14:
-            guard body.count >= 1, Int(body[0]) < AbletonParameter.sends, let bytes = hex(body.dropFirst()),
+            guard body.count >= 1, Int(body[0]) < AbletonParameter.sends, let bytes = hexDecoded(body.dropFirst()),
                   bytes.count >= 3 else { return nil }
             return .returnTrack(Int(body[0]), name: name(bytes.dropFirst(3)), color: color(bytes))
         case 15:
             guard body.count >= 3, Int(body[0]) <= AbletonLive.tracks, Int(body[1]) < AbletonParameter.devices,
-                  let bytes = hex(body.dropFirst(3)) else { return nil }
+                  let bytes = hexDecoded(body.dropFirst(3)) else { return nil }
             return .device(track: Int(body[0]), Int(body[1]), on: body[2] & 1 != 0, name: name(bytes[...]))
         default:
             return nil
@@ -187,7 +187,7 @@ extension HostCore {
     func abletonDetailControl(_ slot: AbletonDetailSlot) -> DynamicControl {
         let enabled = supportedActions.contains(.midiCC)
         let track = ableton.selected
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         if slot == .volume {
             return DynamicControl(
                 state: ControlState(title: ableton.title(track), value: ableton.volume(track), enabled: enabled,

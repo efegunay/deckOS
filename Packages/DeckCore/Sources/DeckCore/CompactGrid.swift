@@ -13,6 +13,13 @@ public struct GridSlot: Codable, Equatable, Hashable, Sendable {
         self.colSpan = colSpan
         self.rowSpan = rowSpan
     }
+
+    /// Inside `grid`. Subtraction: a huge value in a file must not overflow.
+    func fits(in grid: Grid) -> Bool {
+        col >= 0 && row >= 0 && colSpan >= 1 && rowSpan >= 1
+            && colSpan <= grid.columns && rowSpan <= grid.rows
+            && col <= grid.columns - colSpan && row <= grid.rows - rowSpan
+    }
 }
 
 /// Redraws a page for a narrow screen (iPhone in portrait). The Mac's layout stays as it is; only
@@ -90,7 +97,7 @@ public enum CompactGrid {
 
     /// The control's width and height on the narrow grid (rules above).
     static func size(_ item: Item, columns: Int) -> (Int, Int) {
-        let w = max(item.slot.colSpan, 1), h = max(item.slot.rowSpan, 1)
+        let w = max(item.slot.colSpan, 1), h = min(max(item.slot.rowSpan, 1), maxRows)
         if item.kind == .fader { return (min(w, columns), h) }
         // Fewer than three columns: plain capping, "almost full" would mean every control.
         if columns >= 3 && w >= columns - 1 { return (columns, h) }

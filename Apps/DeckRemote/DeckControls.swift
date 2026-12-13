@@ -60,6 +60,18 @@ extension Color {
     }
 }
 
+extension TileTint {
+    var color: Color {
+        switch self {
+        case .green: return .green
+        case .blue: return .blue
+        case .orange: return DeckStyle.warn
+        case .pink: return .pink
+        case .purple: return .purple
+        }
+    }
+}
+
 extension PageTheme {
     func palette(_ scheme: ColorScheme) -> ThemePalette { palette(dark: scheme == .dark) }
 
@@ -87,7 +99,6 @@ struct Wallpaper: View {
 /// The body of a tile or rotary: a widget surface, darker while pressed. No border, no glow.
 struct KeySlab: View {
     var pressed = false
-    var enabled = true
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
@@ -630,7 +641,7 @@ struct RotaryView: View {
         GeometryReader { geo in
             let dial = min(geo.size.width, geo.size.height) * 0.5
             ZStack {
-                KeySlab(pressed: turning, enabled: enabled)
+                KeySlab(pressed: turning)
                 VStack(spacing: 10) {
                     ZStack {
                         ZStack {
@@ -688,7 +699,7 @@ struct RotaryView: View {
         .sensoryFeedback(.selection, trigger: sentSteps) { _, new in new != 0 }
         .allowsHitTesting(enabled)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
         .accessibilityValue(value.map { "\(Int(($0 * 100).rounded()))%" } ?? "")
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }

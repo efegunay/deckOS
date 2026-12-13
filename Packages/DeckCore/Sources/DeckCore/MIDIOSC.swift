@@ -264,7 +264,7 @@ public struct OutputState: Equatable, Sendable {
                 return []
             }
             ccValues[controlID] = next
-            return [.midi([0xB0 | UInt8(ch - 1), UInt8(controller), UInt8(next)])]
+            return [midiControlChange(channel: ch, controller, next)]
         default:
             return []
         }
@@ -324,4 +324,33 @@ public struct OutputState: Equatable, Sendable {
     private static func clamp(_ v: Int) -> Int { Swift.min(127, Swift.max(0, v)) }
 
     private static func unit(_ v: Double) -> Double { v.isFinite ? Swift.min(1, Swift.max(0, v)) : 0 }
+}
+
+// MARK: Shared by the FL Studio and Ableton Live scripts
+
+/// 0...1 as a 7-bit step; anything else is clamped, not-a-number is 0.
+func midiStep(_ value: Double) -> Int {
+    value.isFinite ? Int((min(max(value, 0), 1) * 127).rounded()) : 0
+}
+
+/// One control change on `channel` (1...16).
+func midiControlChange(channel: Int, _ controller: Int, _ value: Int) -> OutputMessage {
+    .midi([0xB0 | UInt8(channel - 1), UInt8(controller), UInt8(value)])
+}
+
+/// ASCII hex digits from a script's SysEx as bytes; nil if a digit is wrong or one is missing.
+func hexDecoded(_ data: ArraySlice<UInt8>) -> [UInt8]? {
+    let digits = data.map { Character(UnicodeScalar($0)).hexDigitValue }
+    guard digits.count % 2 == 0, !digits.contains(nil) else { return nil }
+    return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0]! << 4 | digits[$0 + 1]!) }
+}
+
+/// A track or device name from a script: untrusted, so capped and without control characters.
+func midiName(_ bytes: ArraySlice<UInt8>, maxBytes: Int) -> String {
+    // A name cut in the middle of a character ends with a replacement character: drop it.
+    var text = String(decoding: bytes.prefix(maxBytes), as: UTF8.self)
+    while text.last == "\u{FFFD}" { text.removeLast() }
+    return String(String.UnicodeScalarView(text.unicodeScalars.filter {
+        !$0.properties.generalCategory.isControlOrFormat
+    })).trimmingCharacters(in: .whitespaces)
 }

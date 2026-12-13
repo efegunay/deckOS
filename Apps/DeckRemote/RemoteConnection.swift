@@ -144,8 +144,6 @@ final class RemoteConnection {
     /// The Mac accepts typed text (`claudeCompose.v1`, protocol.md 7.8).
     var supportsCompose: Bool { session?.hostSupportsCompose ?? false }
 
-    /// Typed text from the "Write…" sheet. False if nothing went out (not connected, another
-    /// one still waits, or the text breaks the rule); never queued (K7).
     /// The Mac takes "Write" from a session's detail (`claudeSession.v1`, protocol.md 7.8).
     var supportsSessionCompose: Bool { session?.hostSupportsSessionCompose ?? false }
 
@@ -156,6 +154,8 @@ final class RemoteConnection {
         return !out.isEmpty
     }
 
+    /// Typed text from the "Write…" sheet. False if nothing went out (not connected, another
+    /// one still waits, or the text breaks the rule); never queued (K7).
     func compose(controlID: String?, text: String) -> Bool {
         let out = session?.compose(controlID: controlID, text: text) ?? []
         perform(out)
@@ -268,7 +268,8 @@ final class RemoteConnection {
         let bounds = UIScreen.main.bounds
         let screen = ScreenInfo(width: bounds.width, height: bounds.height, scale: UIScreen.main.scale)
         let s = RemoteSession(mode: mode, signer: signer, channelBinding: cb, app: Self.appInfo,
-                              device: DeviceInfo(kind: "ipad", name: UIDevice.current.name, screen: screen),
+                              device: DeviceInfo(kind: DeckStyle.isPhone ? "iphone" : "ipad",
+                                                 name: UIDevice.current.name, screen: screen),
                               now: Self.now)
         session = s
         retryDelay = 0.5

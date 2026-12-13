@@ -1,4 +1,3 @@
-import AppKit
 import Security
 import DeckCore
 import Foundation
@@ -49,7 +48,8 @@ enum HostStore {
         do {
             data = try Data(contentsOf: configURL)
         } catch {
-            let config = exampleConfig()
+            // The first-launch layout (DeckCore DefaultConfig.swift, docs/examples/default-config.json).
+            let config = HostConfig.defaultConfig
             let missing = (error as? CocoaError)?.code == .fileReadNoSuchFile
                 && !FileManager.default.fileExists(atPath: configURL.path)
             guard missing else { return (config, describe(error)) }
@@ -61,7 +61,7 @@ enum HostStore {
             try config.validate(grid: grid)
             return (config, nil)
         } catch {
-            return (exampleConfig(), describe(error))
+            return (HostConfig.defaultConfig, describe(error))
         }
     }
 
@@ -167,14 +167,6 @@ enum HostStore {
         let old = ((try? fm.contentsOfDirectory(atPath: backupsFolder.path)) ?? [])
             .filter { $0.hasPrefix("config-") && $0.hasSuffix(".json") }.sorted().dropLast(keptBackups)
         for name in old { try? fm.removeItem(at: backupsFolder.appendingPathComponent(name)) }
-    }
-
-    /// The first-launch layout: Home (Needs You and the Dashboard stacks), Claude, the dynamic
-    /// Mixer page, Music, Deck with the app keys and shortcuts, and the dynamic Apps page
-    /// (DeckCore DefaultConfig.swift, docs/examples/default-config.json). Apple Shortcuts are
-    /// left out because their names are the user's own (see docs/config.md).
-    static func exampleConfig() -> HostConfig {
-        HostConfig.defaultConfig
     }
 
     /// A short, user-facing reason for a bad `config.json`.

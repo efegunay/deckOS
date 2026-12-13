@@ -90,7 +90,7 @@ func sanitizedName(_ s: String) -> String {
     })).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-private extension Unicode.GeneralCategory {
+extension Unicode.GeneralCategory {
     var isControlOrFormat: Bool {
         switch self {
         case .control, .format, .lineSeparator, .paragraphSeparator: return true

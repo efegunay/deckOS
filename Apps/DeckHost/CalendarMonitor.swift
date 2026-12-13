@@ -52,7 +52,12 @@ final class CalendarMonitor {
         let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-24 * 3_600),
                                                  end: now.addingTimeInterval(CalendarTile.horizon),
                                                  calendars: nil)
-        let events = store.events(matching: predicate).prefix(200).compactMap { e -> CalendarEventInfo? in
+        // EventKit promises no order: the earliest 200 that have not ended (the tile drops ended
+        // ones anyway), not any 200.
+        let found = store.events(matching: predicate)
+            .filter { ($0.endDate ?? now) >= now }
+            .sorted { $0.compareStartDate(with: $1) == .orderedAscending }
+        let events = found.prefix(200).compactMap { e -> CalendarEventInfo? in
             guard let start = e.startDate, let end = e.endDate, e.status != .canceled else { return nil }
             // Like the Calendar widget: invitations the user declined are not shown.
             if e.attendees?.first(where: { $0.isCurrentUser })?.participantStatus == .declined { return nil }

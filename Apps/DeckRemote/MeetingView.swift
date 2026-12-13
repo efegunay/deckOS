@@ -88,7 +88,7 @@ private struct MeetingKeyView: View {
     private var on: Bool? { state?.active }
 
     var body: some View {
-        let look = Look(key: key, on: on, enabled: enabled, deafen: state?.title == MeetingText.deafen)
+        let look = Look(key: key, on: on, deafen: state?.title == MeetingText.deafen)
         RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
             .fill(look.fill)
             .overlay {
@@ -185,7 +185,6 @@ private struct MeetingKeyView: View {
 private struct Look {
     let key: MeetingKey
     let on: Bool?
-    let enabled: Bool
 
     /// Discord: the host titles the `hand` key "Deafen"; `on` is then "deafened".
     var deafen = false

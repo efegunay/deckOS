@@ -3,7 +3,7 @@ import DeckCore
 import SwiftUI
 
 /// The Settings window's tabs. `HostController.settingsTab` picks one before the window opens.
-enum SettingsTab: String, Hashable {
+enum SettingsTab: Hashable {
     case general, devices, pages, claude, integrations
 }
 
@@ -168,7 +168,7 @@ private struct GeneralSettings: View {
             if missing {
                 Button(button, action: action)
             } else {
-                Label("Not needed or allowed", systemImage: "checkmark.circle.fill")
+                Label("No action needed", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.secondary)
             }
         } label: {
@@ -183,7 +183,7 @@ private struct GeneralSettings: View {
         case .on: return "deckOS opens by itself at login and after a crash."
         case .off: return nil
         case .needsApproval: return "Turn on DeckHost in System Settings → General → Login Items."
-        case .notInstalled: return "Installed copy only: install with scripts/install-host.sh."
+        case .notInstalled: return "Installed copy only: install with scripts/setup.sh."
         }
     }
 }

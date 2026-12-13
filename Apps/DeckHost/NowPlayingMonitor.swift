@@ -1,6 +1,5 @@
 import AppKit
 import DeckCore
-import os
 
 /// Reads what Music or Spotify plays for the Now Playing card (protocol.md 7.6, security.md 5.6).
 /// The scripts are DeckCore's fixed text, run with `/usr/bin/osascript` (argv, no shell) and a
@@ -16,7 +15,6 @@ final class NowPlayingMonitor {
     /// Set by the owner after each reading: read every 3 s while playing, otherwise 15 s.
     var playing = false
 
-    private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "nowplaying")
     private var timer: Timer?
     private var lastRead: Double = -.infinity
     private var reading = false

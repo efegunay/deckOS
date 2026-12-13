@@ -84,11 +84,11 @@ extension AbletonFeedback {
             let slot = AbletonSession.Slot(track: Int(body[0]), scene: Int(body[1]))
             let flags = body[2]
             guard flags & 1 != 0 else { return .clip(slot, nil) }
-            guard let bytes = hex(body.dropFirst(3)), bytes.count >= 3 else { return nil }
+            guard let bytes = hexDecoded(body.dropFirst(3)), bytes.count >= 3 else { return nil }
             return .clip(slot, AbletonClip(name: name(bytes.dropFirst(3)), color: color(bytes),
                                            playing: flags & 2 != 0, queued: flags & 4 != 0, recording: flags & 8 != 0))
         case 6:
-            guard body.count >= 2, Int(body[0]) < AbletonClips.scenes, let bytes = hex(body.dropFirst(2)),
+            guard body.count >= 2, Int(body[0]) < AbletonClips.scenes, let bytes = hexDecoded(body.dropFirst(2)),
                   bytes.count >= 3 else { return nil }
             return .scene(Int(body[0]), name: name(bytes.dropFirst(3)), color: color(bytes), queued: body[1] & 1 != 0)
         case 7:
@@ -151,9 +151,9 @@ extension HostCore {
 
     /// The window Live reports, as the messages that ask for it.
     public func abletonWindowMessages() -> [OutputMessage] {
-        let channel = 0xB0 | UInt8(AbletonTransport.channel - 1)
-        return [.midi([channel, UInt8(AbletonClips.windowGroupCC), UInt8(abletonWindow.group)]),
-                .midi([channel, UInt8(AbletonClips.windowSceneCC), UInt8(abletonWindow.scene)])]
+        let channel = AbletonTransport.channel
+        return [midiControlChange(channel: channel, AbletonClips.windowGroupCC, abletonWindow.group),
+                midiControlChange(channel: channel, AbletonClips.windowSceneCC, abletonWindow.scene)]
     }
 
     /// A connection now shows another part: Live reports that one from now on.
@@ -168,7 +168,7 @@ extension HostCore {
 
     /// Clips, scenes and stop keys of the Ableton page (protocol.md 7.5).
     func abletonSessionControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         let enabled = supportedActions.contains(.midiCC)
         let first = abletonSceneOffset(view)
         let session = abletonSession
@@ -230,12 +230,12 @@ extension HostCore {
     }
 
     func fireAbletonClip(track: Int, scene: Int) -> [OutputMessage] {
-        let channel = 0xB0 | UInt8(AbletonTransport.channel - 1)
-        return [.midi([channel, UInt8(AbletonClips.trackCC), UInt8(track)]),
-                .midi([channel, UInt8(AbletonClips.fireCC), UInt8(scene)])]
+        let channel = AbletonTransport.channel
+        return [midiControlChange(channel: channel, AbletonClips.trackCC, track),
+                midiControlChange(channel: channel, AbletonClips.fireCC, scene)]
     }
 
     func abletonSessionMessage(_ cc: Int, _ value: Int) -> [OutputMessage] {
-        [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(cc), UInt8(value)])]
+        [midiControlChange(channel: AbletonTransport.channel, cc, value)]
     }
 }

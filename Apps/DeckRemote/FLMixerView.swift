@@ -219,6 +219,7 @@ struct FLMixerView: View {
         let pan = index.flatMap { i in slots.pan.map { $0(i) } }.flatMap { slot -> LogicPanKnob.Model? in
             guard let s = self.state(slot), s.hidden != true else { return nil }
             return LogicPanKnob.Model(value: s.value ?? LogicPanKnob.centre, text: s.subtitle ?? "", name: name,
+                                      enabled: controller.connected && state?.enabled == true,
                                       onChange: { controller.fader(slot.controlID, $0, $1) })
         }
         return LogicMixerStrip(
@@ -782,19 +783,11 @@ private struct FLStripKeys: View, Equatable {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(label(kind, on)) \(name)")
+            .accessibilityLabel("\(kind.title(on: on)) \(name)")
             .accessibilityAddTraits(on ? .isSelected : [])
         } else {
             // Not on this track: its place stays empty, so the strips line up.
             Color.clear.frame(maxWidth: .infinity).frame(height: short ? 36 : 44)
-        }
-    }
-
-    private func label(_ kind: FLStudioSwitch, _ on: Bool) -> String {
-        switch kind {
-        case .mute: return on ? DynamicText.unmute : DynamicText.mute
-        case .solo: return DynamicText.solo
-        case .arm: return DynamicText.arm
         }
     }
 

@@ -86,6 +86,7 @@ struct ClockTileView: View {
     private func symbolColor(_ item: SummaryItem) -> Color {
         if item.tone != SummaryTone.normal { return textColor(item.tone) }
         // Claude's own colour for its sparkle, like the Claude tiles.
-        return item.symbol == SummarySymbol.claude ? Color(red: 0.85, green: 0.47, blue: 0.34) : DeckStyle.secondaryText
+        return item.symbol == SummarySymbol.claude ? Color(rgb: PageTheme.claude.palette(.dark).chart)
+            : DeckStyle.secondaryText
     }
 }

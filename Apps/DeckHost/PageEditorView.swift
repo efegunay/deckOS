@@ -1,7 +1,6 @@
 import AppKit
 import DeckCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The page editor in Settings → Pages (config.md "Page Editor"): pages on the left, the page in
 /// one of four layouts in the middle, the selected key on the right. Every change goes through
@@ -553,7 +552,7 @@ struct PageEditorView: View {
 }
 
 /// The four layouts the editor shows (config.md "Layouts").
-enum EditorLayout: Hashable, CaseIterable {
+enum EditorLayout: Hashable {
     case padLandscape, padPortrait, phonePortrait, phoneLandscape
 
     var variant: LayoutVariant? {

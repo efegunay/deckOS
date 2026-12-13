@@ -185,16 +185,11 @@ public enum Action: Equatable, Sendable {
         return url
     }
 
-    /// Spaces, control characters (C0, DEL, C1) and invisible format characters: zero-width,
-    /// line/paragraph separators, bidirectional marks and isolates.
+    /// Every Unicode white space (also the wide and thin spaces, line/paragraph separators),
+    /// control characters (C0, DEL, C1) and invisible format characters: zero-width,
+    /// bidirectional marks and isolates.
     private static func isHidden(_ s: Unicode.Scalar) -> Bool {
-        switch s.value {
-        case 0 ... 0x20, 0x7F ... 0xA0, 0x200B ... 0x200F, 0x2028 ... 0x202E, 0x2066 ... 0x2069, 0xFEFF:
-            return true
-        default:
-            // Every other invisible format character: soft hyphen, U+061C, word joiner, ...
-            return s.properties.generalCategory == .format
-        }
+        s.properties.isWhitespace || [.control, .format].contains(s.properties.generalCategory)
     }
 
     /// `http:`, `https:` or `mailto:`: the addresses an imported file may open without asking
@@ -313,7 +308,7 @@ public struct KeyboardShortcut: Codable, Equatable, Sendable {
     /// frontmost app. From the Mac's config only, never from the network (K2, K3).
     public var bundleID: String?
 
-    public enum Modifier: String, Codable, Sendable, CaseIterable {
+    public enum Modifier: String, Codable, Sendable {
         case command, option, control, shift, function
     }
 

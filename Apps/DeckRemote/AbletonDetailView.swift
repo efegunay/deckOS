@@ -162,6 +162,7 @@ struct AbletonDetailView: View {
         return FLSlider(name: title, value: state?.value ?? normal, normal: normal, centred: centred,
                         enabled: connected && state?.enabled == true,
                         text: { v in v == state?.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                        liveText: liveText,
                         sliding: $sliding, onChange: { onFader(.abletonDetail(slot), $0, $1) }).equatable()
     }
 
@@ -221,6 +222,7 @@ struct AbletonDetailView: View {
                 FLSlider(name: row.state.title ?? "", value: row.state.value ?? 0, normal: 1, inline: true,
                          enabled: connected && row.state.enabled == true,
                          text: { v in v == row.state.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                         liveText: liveText,
                          sliding: $sliding, onChange: { onFader(.abletonDetail(.send(row.index)), $0, $1) })
                     .equatable()
             }

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ControlKind: String, Codable, Sendable, CaseIterable {
+public enum ControlKind: String, Codable, Sendable {
     case key, fader, rotary
 }
 

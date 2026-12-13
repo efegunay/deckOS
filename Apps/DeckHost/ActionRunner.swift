@@ -493,7 +493,6 @@ final class ActionRunner {
         case .system(.sleep): return "Sleep"
         case .system(.lockScreen): return "Lock Screen"
         case .openApp(let id, _): return id
-        case .openURL(let url): return Self.urlSummary(url)
         case .appleShortcut(let name): return name
         case .mediaKey(let key): return key.rawValue
         case .claudeNewSession(let folder, _): return "New Claude Session in " + ClaudeNewSession.label(folder)

@@ -35,6 +35,15 @@ public enum FLStudioSwitch: CaseIterable, Sendable {
         case .arm: return 13
         }
     }
+
+    /// The key's name; mute says what a press does now.
+    public func title(on: Bool) -> String {
+        switch self {
+        case .mute: return on ? DynamicText.unmute : DynamicText.mute
+        case .solo: return DynamicText.solo
+        case .arm: return DynamicText.arm
+        }
+    }
 }
 
 /// The transport bar's keys. Each press is one message: controller `firstCC + rawValue`, value 127.
@@ -76,10 +85,6 @@ public enum FLStudioMixer {
     public static let unity = 0.8
     /// The step of 127 that means exactly `unity`.
     static let unityStep = 102
-
-    static func step(_ value: Double) -> Int {
-        value.isFinite ? Int((min(max(value, 0), 1) * 127).rounded()) : 0
-    }
 
     static func value(step: Int) -> Double { step == unityStep ? unity : Double(step) / 127 }
 
