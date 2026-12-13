@@ -8,7 +8,7 @@ import SwiftUI
 /// to connected devices. Keys' actions stay on the Mac (K2); scripts and Claude replies are not
 /// written here (K4, security.md 5.16).
 struct PageEditorView: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
     @State private var pageID: String?
     @State private var layout = EditorLayout.padLandscape
     @State private var selected: String?

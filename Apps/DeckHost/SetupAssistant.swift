@@ -80,24 +80,25 @@ enum SetupStep: Int, CaseIterable {
 
 /// Live state for the window: permissions polled every second while it is open, and the Claude
 /// Code check.
-final class SetupState: ObservableObject {
-    @Published var step = SetupStep.welcome {
+@Observable
+final class SetupState {
+    var step = SetupStep.welcome {
         didSet { if step == .permissions { refresh() } }
     }
     /// Opened for one step only (`SetupWindow.show(step:)`).
-    @Published var single = false
-    @Published var accessibility = false
-    @Published var automation = AutomationState.unknown
-    @Published var calendar = EKAuthorizationStatus.notDetermined
-    @Published var claude = ClaudeSetup.Check()
+    var single = false
+    var accessibility = false
+    var automation = AutomationState.unknown
+    var calendar = EKAuthorizationStatus.notDetermined
+    var claude = ClaudeSetup.Check()
     /// What the last Claude Code write did, or why it failed.
-    @Published var claudeResult: String?
-    @Published var claudeFailed = false
-    @Published var codex = CodexSetup.Check()
-    @Published var codexResult: String?
-    @Published var codexFailed = false
+    var claudeResult: String?
+    var claudeFailed = false
+    var codex = CodexSetup.Check()
+    var codexResult: String?
+    var codexFailed = false
     /// "Open at Login" choice, applied by Done (it restarts DeckHost once, LoginItem.set).
-    @Published var openAtLogin = true
+    var openAtLogin = true
     /// The pairing code shown in the Pair step was opened by this window.
     var startedPairing = false
     /// An Automation prompt is waiting for the user: no polling behind it.
@@ -392,8 +393,8 @@ enum ClaudeSetup {
 // MARK: - Views
 
 struct SetupView: View {
-    @ObservedObject var controller: HostController
-    @ObservedObject var state: SetupState
+    let controller: HostController
+    @Bindable var state: SetupState
     let close: () -> Void
 
     var body: some View {

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// per-screen layout, delete. Only the actions the editor writes can be chosen
 /// (`Action.isEditorWritable`); any other action in the file is shown and left as it is.
 struct KeyInspector: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
     let control: ControlConfig
     let page: PageConfig
     let config: HostConfig?

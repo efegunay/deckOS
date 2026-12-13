@@ -59,7 +59,7 @@ struct MixerSlots {
 /// The host updates it about 20 times a second, so sizes are worked out once from the page's width
 /// (no `ViewThatFits`) and the parts that rarely change are `Equatable`: an update draws the meters only.
 struct FLMixerView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let view: RemoteViewState
     let slots: MixerSlots
     /// iPhone in portrait: the half of the host's group of eight on screen (four strips fit).

@@ -8,7 +8,7 @@ import SwiftUI
 /// that holds wins), and the idle return to the first page. Every change is written to
 /// `config.json` at once through `HostController.editAutoPages`; the rules stay on the Mac (K2).
 struct AutoPagesSections: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
 
     @State private var when = AutoPageTrigger.claudeWaiting
     @State private var page = ""

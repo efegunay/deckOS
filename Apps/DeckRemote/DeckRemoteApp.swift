@@ -6,7 +6,7 @@ import UIKit
 /// iPad remote: pair by QR, then draw the host's grid and send key presses (protocol.md 6-7).
 @main
 struct DeckRemoteApp: App {
-    @StateObject private var controller = RemoteController()
+    @State private var controller = RemoteController()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -28,11 +28,12 @@ struct DeckRemoteApp: App {
     }
 }
 
-final class RemoteController: ObservableObject {
-    @Published var record: PairingRecord? = RemoteKeychain.loadPairing()
-    @Published var status = ""
-    @Published var pairingCode: String?
-    @Published var view: RemoteViewState? {
+@Observable
+final class RemoteController {
+    var record: PairingRecord? = RemoteKeychain.loadPairing()
+    var status = ""
+    var pairingCode: String?
+    var view: RemoteViewState? {
         didSet {
             // A group tab opens on its page seen last (protocol.md 7.3 "Tabs"); kept on the device.
             if let id = view?.layout.currentPageID, let group = PageTabs.group(of: id),
@@ -53,25 +54,25 @@ final class RemoteController: ObservableObject {
         return pages
     }()
     private static let tabPagesKey = "deckTabPages"
-    @Published var connected = false
-    @Published var error: String?
+    var connected = false
+    var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
-    @Published var icons: [String: UIImage] = [:]
+    var icons: [String: UIImage] = [:]
     /// The last page shown that is not a menu: drawn under the app and audio menu sheet
     /// (`MenuSheet`, protocol.md 7.5).
-    @Published private(set) var backdropPageID: String?
+    private(set) var backdropPageID: String?
     /// The last page change went to a later page in the configuration's order (slide direction).
-    @Published private(set) var pageForward = true
+    private(set) var pageForward = true
     /// Claude Code permission prompts from the Mac (protocol.md 7.7). Memory only: never
     /// written to disk, cache or log, no notification; emptied when the app leaves the
     /// foreground or the connection drops (the Mac shows open ones again on reconnect).
-    @Published private(set) var prompts = PromptQueue()
+    private(set) var prompts = PromptQueue()
     /// The app is inactive (Control Center, app switcher): the card is covered, not dropped, so
     /// it is back at once if the user returns without going to the background (protocol.md 7.7).
-    @Published private(set) var promptsCovered = false
+    private(set) var promptsCovered = false
     /// Bumped when a key is pressed while the Mac is not connected: the banner shakes and a
     /// different sound plays, so a lost press is never silent (protocol.md 8).
-    @Published private(set) var missedPresses = 0
+    private(set) var missedPresses = 0
 
     private var connection: RemoteConnection?
     /// Closes cards whose time ran out while any is shown.
@@ -238,7 +239,7 @@ final class RemoteController: ObservableObject {
     // MARK: Smart stacks (protocol.md 7.6 "Stack")
 
     /// Which tile of each stack is in front. iPad-only: turning sends nothing to the Mac.
-    @Published private(set) var stacks = SmartStacks()
+    private(set) var stacks = SmartStacks()
     private var stackTimer: Timer?
     /// A finger is on a stacked tile: the deck's own page swipe stays off, the stack decides.
     private var touchingStack = false
@@ -306,9 +307,9 @@ final class RemoteController: ObservableObject {
     private static let pinKey = "deckPagePinned"
     /// "Stay on this page": the Mac stops moving this iPad by itself (automatic pages, idle
     /// return). Kept on this iPad and sent again after every connect; swipes and keys still work.
-    @Published private(set) var pagePinned = UserDefaults.standard.bool(forKey: RemoteController.pinKey)
+    private(set) var pagePinned = UserDefaults.standard.bool(forKey: RemoteController.pinKey)
     /// The connected Mac understands the pin (older hosts do not; the button is hidden).
-    @Published private(set) var pagePinAvailable = false
+    private(set) var pagePinAvailable = false
 
     func setPagePinned(_ on: Bool) {
         pagePinned = on
@@ -539,18 +540,18 @@ final class RemoteController: ObservableObject {
     }
 
     /// The `claude.compose` key whose sheet is open.
-    @Published private(set) var composeControlID: String?
+    private(set) var composeControlID: String?
     /// The sheet was opened by "Write" in a session's detail (no key; protocol.md 7.8).
-    @Published private(set) var composeFromSession = false
+    private(set) var composeFromSession = false
     var composeOpen: Bool { composeControlID != nil || composeFromSession }
     /// The Mac takes "Write" from a session's detail (protocol.md 7.8).
     var supportsSessionCompose: Bool { connected && connection?.supportsSessionCompose == true }
-    @Published private(set) var composeStatus = ComposeStatus.editing
+    private(set) var composeStatus = ComposeStatus.editing
     /// Kept while a permission card covers the sheet or the sheet is closed by mistake.
-    @Published var composeDraft = ""
+    var composeDraft = ""
     /// The target session's prompts and answers (protocol.md 7.9). Memory only; cleared when
     /// the connection goes (security.md 5.16 "Chat view").
-    @Published private(set) var chat = ClaudeChatBody.empty
+    private(set) var chat = ClaudeChatBody.empty
     private var composeTimer: Timer?
     /// Longer than the Mac's 30 s confirmation (K8).
     static let composeTimeout: TimeInterval = 45
@@ -773,7 +774,7 @@ final class RemoteController: ObservableObject {
 }
 
 struct ContentView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     @State private var scanning = false
     /// The camera opened once by itself for an unpaired app (first run); later only by the button.
     @State private var autoScanned = false
@@ -997,7 +998,7 @@ struct ContentView: View {
 /// The Mac with its connection state sits under (or after) the title, the "…" menu on the right.
 /// The page name stays the screen's header for VoiceOver.
 struct DeckTopBar: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     /// Large title (iPad); inline otherwise.
     var large = false
     /// iPhone sideways: the page tabs as small icons in this bar (`PhoneTabBar`, compact).
@@ -1070,7 +1071,7 @@ struct DeckTopBar: View {
 /// The one "…" button of every page header, like a navigation bar's More menu (HIG: Menus):
 /// stay on this page, all pages, Settings. Replaces the separate pin and gear buttons.
 struct DeckMenuButton: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onSettings: () -> Void
     let onOverview: () -> Void
 
@@ -1291,7 +1292,7 @@ struct StatusLine: View {
 /// Draws the current page. Keys send `down` on touch and `up` on release; the remote never
 /// knows what a key does (security.md K1).
 struct DeckGrid: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     /// Opens Settings from the iPhone's page header (portrait has no top bar).
     let onSettings: () -> Void
     /// Opens all pages at once, from the header's "…" menu.
@@ -1866,7 +1867,7 @@ enum PhoneMetrics {
 /// The iPhone page's header, like a large navigation title: the page name, the Mac with its
 /// connection state under it, and the "…" menu on the right.
 struct PhoneHeader: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onSettings: () -> Void
     let onOverview: () -> Void
 
@@ -2083,7 +2084,7 @@ struct PhoneTabBar: View, Equatable {
 /// The Mac, remote access and "forget this Mac", out of the way of the deck. Forgetting asks
 /// first; it only removes the pairing from this iPad.
 struct SettingsView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onDone: () -> Void
     @State private var confirmForget = false
     @AppStorage(DeckSounds.enabledKey) private var soundsEnabled = true

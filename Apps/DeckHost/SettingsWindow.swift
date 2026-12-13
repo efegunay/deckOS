@@ -11,7 +11,7 @@ enum SettingsTab: Hashable {
 /// switch writes `config.json` or `devices.json` through `HostController`, the same calls the
 /// panel used, so the file rules stay as they were (docs/config.md, security.md 5.5, 5.16, 9).
 struct SettingsView: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         TabView(selection: $controller.settingsTab) {
@@ -92,7 +92,7 @@ func showSettings(_ controller: HostController, tab: SettingsTab? = nil,
 // MARK: General
 
 private struct GeneralSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {
@@ -191,7 +191,7 @@ private struct GeneralSettings: View {
 // MARK: Devices
 
 private struct DevicesSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
     @Environment(\.openWindow) private var openWindow
     /// The device whose remove button was pressed: asks before removing (security.md 4.4).
     @State private var confirmRemove: PairedDevice?
@@ -302,7 +302,7 @@ extension PairedDevice {
 // MARK: Claude
 
 private struct ClaudeSettingsTab: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {
@@ -418,7 +418,7 @@ private struct ClaudeSettingsTab: View {
 // MARK: Integrations
 
 private struct IntegrationsSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {

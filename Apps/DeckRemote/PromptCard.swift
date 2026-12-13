@@ -9,7 +9,7 @@ import SwiftUI
 /// only when the card may offer it, and only 0.5 s after the card shows another prompt;
 /// otherwise the reason line says to answer on the Mac.
 struct PromptOverlay: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

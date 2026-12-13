@@ -8,7 +8,7 @@ import UIKit
 /// sends the same `down`/`up` (K1); the Mac still decides what it does. "Done" and a swipe down
 /// press the menu's own "‹ Back" key; after "Quit" the Mac leaves the menu and the sheet closes.
 struct MenuSheet: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let page: PageLayout
     let onDone: () -> Void
 
