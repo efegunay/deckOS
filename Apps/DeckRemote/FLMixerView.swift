@@ -107,7 +107,7 @@ struct FLMixerView: View {
                         strip(slots.master, slots.masterSelect, nil, metrics, slots.masterSwitch)
                         // Master stands apart from the tracks.
                         Capsule()
-                            .fill(Color(uiColor: .separator))
+                            .fill(DeckStyle.separator)
                             .frame(width: 2)
                             .padding(.vertical, 24)
                             .padding(.horizontal, (metrics.divider - 2) / 2)
@@ -530,7 +530,7 @@ private struct FLMixerStrip: View {
             ZStack(alignment: .top) {
                 Capsule().fill(DeckStyle.well).frame(width: 6)
                 Capsule()
-                    .fill(muted ? Color(uiColor: .systemGray3) : DeckStyle.accent)
+                    .fill(muted ? DeckStyle.offFill : DeckStyle.accent)
                     .frame(width: 6, height: max(0, geo.size.height - y - metrics.knob.height / 2))
                     .offset(y: y + metrics.knob.height / 2)
                 // The 100% notch.

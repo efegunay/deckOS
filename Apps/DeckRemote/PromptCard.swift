@@ -96,7 +96,7 @@ private struct PromptCard: View {
                 .font(.title3)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DeckStyle.warn))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.allowShown ? "Allow in Claude Code?" : "Claude Code Request")

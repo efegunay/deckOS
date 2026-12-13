@@ -77,8 +77,8 @@ struct ClockTileView: View {
 
     private func textColor(_ tone: String) -> Color {
         switch tone {
-        case SummaryTone.warning: return .orange
-        case SummaryTone.critical: return .red
+        case SummaryTone.warning: return DeckStyle.warn
+        case SummaryTone.critical: return DeckStyle.danger
         default: return DeckStyle.text
         }
     }

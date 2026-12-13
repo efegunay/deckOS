@@ -1082,7 +1082,7 @@ struct DeckMenuButton: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(DeckStyle.text)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(uiColor: .tertiarySystemFill)))
+                .background(Circle().fill(DeckStyle.well))
                 // HIG: at least a 44 × 44 pt target.
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -1168,7 +1168,7 @@ struct PageTabBar: View, Equatable {
                         .padding(.horizontal, 16)
                         // HIG: at least a 44 pt tall target.
                         .frame(minHeight: 44)
-                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear)
+                        .background(Capsule().fill(selected ? DeckStyle.well : .clear)
                             .padding(.vertical, 4))
                         .contentShape(Capsule())
                 }
@@ -1213,7 +1213,7 @@ struct GroupSwitch: View {
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(uiColor: .tertiarySystemFill)))
+                .fill(DeckStyle.well))
             // HIG: a 44 pt target around the 36 pt control.
             .frame(minHeight: 44)
             .frame(maxWidth: 320)
@@ -2008,7 +2008,7 @@ struct PhoneTabBar: View, Equatable {
         // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
         let width: CGFloat = compact ? 48 : 56
         let height: CGFloat = compact ? 36 : 44
-        let fill: Color = selected ? Color(uiColor: .tertiarySystemFill) : .clear
+        let fill: Color = selected ? DeckStyle.well : .clear
         return tabIcon(tab, look: look, selected: selected)
             .frame(width: width, height: height)
             .background(Capsule().fill(fill))

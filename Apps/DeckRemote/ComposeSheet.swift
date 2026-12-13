@@ -140,11 +140,11 @@ struct ComposeSheet: View {
             }
         case .sent(let text):
             HStack(spacing: 8) {
-                Image(systemName: "checkmark").foregroundStyle(.green)
+                Image(systemName: "checkmark").foregroundStyle(DeckStyle.ok)
                 Text(text).foregroundStyle(.white)
             }
         case .failed(let text):
-            Text(text).foregroundStyle(.red)
+            Text(text).foregroundStyle(DeckStyle.danger)
         }
     }
 
@@ -209,7 +209,7 @@ struct ComposeSheet: View {
                 Spacer()
                 Text("\(counts.scalars) / \(ClaudeReplyText.maxScalars)")
                     .foregroundStyle(counts.scalars > ClaudeReplyText.maxScalars
-                                     || counts.lines > ClaudeReplyText.maxLines ? .red : Self.dim)
+                                     || counts.lines > ClaudeReplyText.maxLines ? DeckStyle.danger : Self.dim)
             }
             .font(.caption2)
             .foregroundStyle(Self.dim)

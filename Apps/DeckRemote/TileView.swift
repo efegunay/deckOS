@@ -483,7 +483,7 @@ private struct TileRowView: View {
         case "waiting": DeckStyle.danger
         // The theme's colour on the Claude and Codex pages (7.6 "Page themes").
         case "running": theme.map { Color(rgb: $0.palette(scheme).running) } ?? DeckStyle.warn
-        default: Color(uiColor: .systemGray)
+        default: DeckStyle.neutral
         }
         HStack(spacing: 12) {
             if let mark = ToolMark(tool: row.tool) {
