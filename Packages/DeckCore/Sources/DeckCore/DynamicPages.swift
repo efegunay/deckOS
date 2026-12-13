@@ -66,6 +66,9 @@ public enum DynamicBehavior: Equatable, Sendable {
     case abletonStopAll
     /// The previous or next five scenes.
     case abletonScenes(up: Bool)
+    /// A clip or scene of a window Live does not report now (another remote asked for another): asks for this
+    /// connection's window again; nothing is launched.
+    case abletonRefresh
 }
 
 public struct DynamicControl: Equatable, Sendable {

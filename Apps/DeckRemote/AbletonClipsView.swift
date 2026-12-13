@@ -103,6 +103,7 @@ struct AbletonClipsView: View {
         let slot = DynamicSlot.abletonScene(row)
         if let state = state(slot), state.hidden != true {
             let queued = state.subtitle == "queued"
+            let unknown = state.subtitle == "unknown"
             Button { press(slot) } label: {
                 HStack(spacing: 6) {
                     Text(state.title ?? "")
@@ -110,7 +111,7 @@ struct AbletonClipsView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Image(systemName: queued ? "clock" : "play.fill")
+                    Image(systemName: unknown ? "arrow.clockwise" : queued ? "clock" : "play.fill")
                         .font(.subheadline)
                 }
                 .padding(.horizontal, 12)
@@ -126,8 +127,8 @@ struct AbletonClipsView: View {
             .buttonStyle(.plain)
             .disabled(!connected || state.enabled != true)
             .accessibilityLabel("Scene \(state.title ?? "")")
-            .accessibilityValue(queued ? "Queued" : "")
-            .accessibilityHint("Launches the scene")
+            .accessibilityValue(queued ? "Queued" : unknown ? "Not loaded" : "")
+            .accessibilityHint(unknown ? "Loads these scenes" : "Launches the scene")
         } else {
             Color.clear
         }
@@ -179,6 +180,7 @@ private struct AbletonClipCell: View, Equatable {
     private var playing: Bool { state.active == true }
     private var queued: Bool { state.subtitle == "queued" }
     private var recording: Bool { state.subtitle == "recording" }
+    private var unknown: Bool { state.subtitle == "unknown" }
 
     var body: some View {
         Button(action: action) {
@@ -188,7 +190,12 @@ private struct AbletonClipCell: View, Equatable {
                     .opacity(queued ? 0.6 : 1)
                 if empty {
                     Group {
-                        if state.subtitle == "armed" {
+                        if unknown {
+                            // Another iPad shows another part of Live's session: tap to load this one.
+                            Image(systemName: "arrow.clockwise")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DeckStyle.secondaryText)
+                        } else if state.subtitle == "armed" {
                             Circle().fill(DeckStyle.danger).frame(width: 12, height: 12)
                         } else {
                             RoundedRectangle(cornerRadius: 2).fill(DeckStyle.secondaryText.opacity(0.4))
@@ -221,8 +228,9 @@ private struct AbletonClipCell: View, Equatable {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel(empty ? state.subtitle == "armed" ? "Empty slot, records" : "Empty slot"
-                                  : state.title ?? "")
+        .accessibilityLabel(unknown ? "Not loaded, tap to load"
+                            : empty ? state.subtitle == "armed" ? "Empty slot, records" : "Empty slot"
+                            : state.title ?? "")
         .accessibilityValue(recording ? "Recording" : playing ? "Playing" : queued ? "Queued" : "")
     }
 }

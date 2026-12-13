@@ -1199,6 +1199,8 @@ public final class HostConnection {
             view.abletonScene = core.abletonSceneOffset(view) + (up ? -1 : 1) * AbletonClips.perPage
             view.abletonScene = core.abletonSceneOffset(view)
             return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
+        case .abletonRefresh:
+            return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
         case .abletonClip(let track, let scene):
             return [.runDynamic(.output(core.showAbletonWindow(view) + core.fireAbletonClip(track: track, scene: scene)),
                                 inputID: id)]

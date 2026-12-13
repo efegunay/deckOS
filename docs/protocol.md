@@ -520,7 +520,9 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   `subtitle` `armed` when the track is armed), `scene.R` (`title` Live's name or the scene number, `subtitle` `queued`),
   `N.stop`, `stopAll`, and `scenes.up` / `scenes.down` (both `title` the scenes shown, such as `6-10`; `enabled` when
   there are more). A press launches the clip or scene, stops the track or all clips, or shows other scenes. Live
-  reports one window of eight tracks by five scenes: the last remote to choose a group or scenes sets it. A remote shows
+  reports one window of eight tracks by five scenes: the last remote to choose a group or scenes sets it. On another
+  remote, clips and scenes of a window Live does not report have `subtitle` `unknown` (no `title`): a press asks for
+  that remote's window again and launches nothing. A remote shows
   the clips or the strips (a Mixer | Clips switch of its own).
 - **Meeting** (`meeting`, security.md 5.20): five keys `deckos.meeting.mic`, `.camera`, `.hand`, `.share`, `.leave`.
   `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's

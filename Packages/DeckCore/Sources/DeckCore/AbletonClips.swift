@@ -176,10 +176,17 @@ extension HostCore {
             let t = (view.abletonGroup % ableton.groupCount) * AbletonLive.perGroup + strip + 1
             return t <= ableton.trackCount ? t : nil
         }
+        // A window Live does not report now (another remote asked for another one): its slots are unknown, not
+        // empty. A press asks for this window again and launches nothing.
+        let shown = AbletonWindow(group: view.abletonGroup % ableton.groupCount, scene: first)
+        let reported = abletonWindow == shown && session.liveWindow == shown
+        let unknown = DynamicControl(state: ControlState(enabled: enabled, subtitle: "unknown"),
+                                     behavior: .abletonRefresh)
         switch slot {
         case .abletonClip(let strip, let row):
             let scene = first + row
             guard let t = track(strip), scene < session.scenes else { return hidden }
+            guard reported else { return unknown }
             guard let clip = session.clips[AbletonSession.Slot(track: t, scene: scene)] else {
                 // An empty slot stops the track's clip, or records into it when the track is armed.
                 let armed = ableton.isOn(.arm, t)
@@ -194,6 +201,10 @@ extension HostCore {
         case .abletonScene(let row):
             let scene = first + row
             guard scene < session.scenes else { return hidden }
+            guard reported else {
+                return DynamicControl(state: ControlState(title: "\(scene + 1)", enabled: enabled, subtitle: "unknown"),
+                                      behavior: .abletonRefresh)
+            }
             return DynamicControl(
                 state: ControlState(title: session.sceneTitle(scene), enabled: enabled,
                                     subtitle: session.sceneQueued.contains(scene) ? "queued" : nil,

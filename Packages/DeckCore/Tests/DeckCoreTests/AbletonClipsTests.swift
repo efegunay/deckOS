@@ -117,6 +117,15 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertFalse(core.receiveAbleton(Self.sysEx([6, 20, 0] + Self.hex("123456", "Far")), now: 3))
         XCTAssertEqual(core.abletonSession.clips.count, 1)
         XCTAssertTrue(core.abletonSession.sceneNames.isEmpty)
+        // Another remote shows another window: here the slots are unknown, not empty, and a press only asks
+        // for this window again.
+        var other = view
+        other.abletonScene = 0
+        XCTAssertEqual(core.controlStates(view: other)["deckos.ableton.clip.0.0"]?.subtitle, "unknown")
+        XCTAssertNil(core.controlStates(view: other)["deckos.ableton.clip.0.0"]?.title)
+        XCTAssertEqual(core.controlStates(view: other)["deckos.ableton.scene.0"]?.subtitle, "unknown")
+        XCTAssertEqual(core.dynamicControl(.abletonClip(0, 0), view: other).behavior, .abletonRefresh)
+        XCTAssertNil(s("clip.0.0")?.subtitle, "the window Live reports")
         // A smaller set (seven scenes): scenes 11-15 are gone, so the last page (6-7) is asked for.
         _ = core.takeAbletonWindowRequest()
         _ = core.receiveAbleton(Self.sysEx([7, 7, 0, 10]), now: 3)
