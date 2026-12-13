@@ -63,7 +63,7 @@ private struct PromptCard: View {
             }
             ScrollView {
                 Text(verbatim: text)
-                    .font(.system(size: 17, design: .monospaced))
+                    .font(.body.monospaced())
                     .foregroundStyle(DeckStyle.text)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -75,9 +75,9 @@ private struct PromptCard: View {
             .environment(\.layoutDirection, .leftToRight)
             if !item.allowShown {
                 Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(DeckStyle.warn)
-                    .lineLimit(1)
+                    .lineLimit(2)
             }
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 buttons(now: ProcessInfo.processInfo.systemUptime)
@@ -121,11 +121,11 @@ private struct PromptCard: View {
             Spacer(minLength: 8)
             if let position {
                 Text(verbatim: position)
-                    .font(.system(size: 14, weight: .medium).monospacedDigit())
+                    .font(.subheadline.weight(.medium).monospacedDigit())
                     .foregroundStyle(DeckStyle.secondaryText)
             }
             Text(verbatim: "\(queue.secondsLeft(now: now)) s")
-                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(DeckStyle.secondaryText)
         }
     }

@@ -115,8 +115,10 @@ struct SessionDetailSheet: View {
                         } header: {
                             Text("Tokens")
                         } footer: {
-                            Text("Since DeckHost first saw this session. Input also counts "
-                                 + "what was written to the cache.")
+                            Text("""
+                                Since DeckHost first saw this session. Input also counts what was written to \
+                                the cache.
+                                """)
                         }
                     }
                 }

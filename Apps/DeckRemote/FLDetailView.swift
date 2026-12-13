@@ -163,8 +163,10 @@ struct FLDetailView: View {
                     Self.sides($0, "Merged", "Separated", "Default")
                 }
             } else {
-                Text("FL Studio has not sent this track's details. If this stays, install the script again on "
-                    + "the Mac: deckOS Settings, Integrations, FL Studio. Then restart FL Studio.")
+                Text("""
+                    FL Studio has not sent this track's details. If this stays, install the script again on \
+                    the Mac: deckOS Settings, Integrations, FL Studio. Then restart FL Studio.
+                    """)
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: 2 * FLSlider.height, alignment: .leading)

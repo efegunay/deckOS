@@ -147,8 +147,10 @@ struct AbletonDetailView: View {
             if known {
                 slider(.pan, title: DynamicText.pan, normal: 0.5, centred: true)
             } else {
-                Text("Ableton Live has not sent this track's details. If this stays, install the script again on the "
-                    + "Mac: deckOS Settings, Integrations, Ableton Live. Then restart Live.")
+                Text("""
+                    Ableton Live has not sent this track's details. If this stays, install the script again on \
+                    the Mac: deckOS Settings, Integrations, Ableton Live. Then restart Live.
+                    """)
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: FLSlider.height, alignment: .leading)

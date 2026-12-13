@@ -937,13 +937,30 @@ struct ContentView: View {
     }
 
     private var pairingPrompt: some View {
+        // Scrolls only when it does not fit: iPhone in landscape, large text, or the keyboard up.
+        ViewThatFits(in: .vertical) {
+            pairingContent
+            ScrollView { pairingContent.padding(.vertical, 16) }
+        }
+        // Not paired: go straight to the camera once, so the first run needs no extra tap.
+        .onAppear {
+            guard !autoScanned, controller.pairingCode == nil,
+                  UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+            autoScanned = true
+            scanning = true
+        }
+    }
+
+    private var pairingContent: some View {
         VStack(spacing: 22) {
             Image(systemName: "qrcode.viewfinder")
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
                 .accessibilityHidden(true)
-            Text("Scan the code that deckOS shows on the Mac: in the setup window, or under “Pair Device…” "
-                 + "in the deckOS menu.")
+            Text("""
+                Scan the code that deckOS shows on the Mac: in the setup window, or under “Pair Device…” \
+                in the deckOS menu.
+                """)
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)
@@ -967,13 +984,6 @@ struct ContentView: View {
                     .disabled(pasted.isEmpty)
             }
             .frame(maxWidth: 520)
-        }
-        // Not paired: go straight to the camera once, so the first run needs no extra tap.
-        .onAppear {
-            guard !autoScanned, controller.pairingCode == nil,
-                  UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
-            autoScanned = true
-            scanning = true
         }
     }
 }
@@ -2096,20 +2106,31 @@ struct SettingsView: View {
                         ForEach(DeckAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
-                    Text("Automatic follows the iPad's light or dark mode. Default is Dark.")
+                    Text("Automatic follows this device's light or dark mode. Default is Dark.")
                 }
                 Section {
                     Toggle("Sounds", isOn: $soundsEnabled)
                 } footer: {
-                    Text("A click when you press a key, and a short sound for a Claude permission card and an automatic "
-                         + "page switch. It stands in for haptics, since the iPad has no haptic motor; "
-                         + "silent while the iPad is muted.")
+                    if DeckStyle.isPhone {
+                        Text("""
+                            A click when you press a key, and a short sound for a Claude permission card and an \
+                            automatic page switch; silent while the iPhone is muted.
+                            """)
+                    } else {
+                        Text("""
+                            A click when you press a key, and a short sound for a Claude permission card and an \
+                            automatic page switch. It stands in for haptics, since the iPad has no haptic motor; \
+                            silent while the iPad is muted.
+                            """)
+                    }
                 }
                 Section {
                     Button("Forget This Mac", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("The pairing is deleted from this iPad only. Remove the Mac's record in deckOS "
-                         + "Settings → Devices on the Mac.")
+                    Text("""
+                        The pairing is deleted from this device only. Remove the Mac's record in deckOS \
+                        Settings → Devices on the Mac.
+                        """)
                 }
             }
             .navigationTitle("Settings")
@@ -2146,10 +2167,12 @@ struct RemoteAddressView: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
             } footer: {
-                Text("To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. "
-                     + "On the Mac, turn on “Allow Access over VPN” in deckOS Settings → Devices; "
-                     + "you see the address below it. Left empty, only the local network is used. "
-                     + "Scripts on the Mac do not run over remote connections.")
+                Text("""
+                    To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. On the Mac, \
+                    turn on “Allow Access over VPN” in deckOS Settings → Devices; you see the address below \
+                    it. Left empty, only the local network is used. Scripts on the Mac do not run over remote \
+                    connections.
+                    """)
             }
             if invalid {
                 Text("Enter only an IP or domain name (no http:// or port).").foregroundStyle(.red)
