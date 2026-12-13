@@ -471,7 +471,7 @@ public final class HostCore {
             if control.show == .mediaNowPlaying { ids.formUnion(PlaybackApp.allCases.map(\.bundleID)) }
             if control.show == .macTopApps { ids.formUnion(dashboard.topApps?.compactMap(\.bundleID) ?? []) }
         }
-        ids.formUnion(config.pages.compactMap { $0.dynamic?.appBundleID })
+        ids.formUnion(config.pages.flatMap { $0.dynamic?.appBundleIDs ?? [] })
         if config.hasMeetingPage, let call = meeting { ids.insert(call.bundleID) }
         ids.formUnion(desktop.apps.compactMap(\.bundleID))
         ids.formUnion(audioKnown.values.compactMap(\.bundleID))
