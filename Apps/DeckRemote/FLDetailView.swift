@@ -378,7 +378,8 @@ struct FLSlider: View, Equatable {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == normal)
+        // Only under the finger: automation or the Mac's mouse passing the default stays silent.
+        .sensoryFeedback(.selection, trigger: shown == normal) { _, new in new && drag != nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(text(shown))

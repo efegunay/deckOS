@@ -21,6 +21,15 @@ struct AutoPagesSections: View {
         let bundleID: String
     }
 
+    private var canAdd: Bool {
+        !page.isEmpty && !(when == .appFront && app.isEmpty) && controller.autoPageRules.count < AutoPages.maxRules
+    }
+
+    private func addRule() {
+        controller.editAutoPages(.add(AutoPageRule(when: when, app: when == .appFront ? app : nil, page: page)))
+        if controller.autoPageError == nil { app = "" }
+    }
+
     var body: some View {
         Group {
             Section {
@@ -55,6 +64,7 @@ struct AutoPagesSections: View {
                     TextField("Bundle ID", text: $app, prompt: Text("e.g. us.zoom.xos"))
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
+                        .onSubmit { if canAdd { addRule() } }
                 }
                 Picker("Page", selection: $page) {
                     Text("Choose…").tag("")
@@ -65,15 +75,9 @@ struct AutoPagesSections: View {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                     Spacer()
-                    Button("Add") {
-                        controller.editAutoPages(.add(AutoPageRule(when: when,
-                                                                   app: when == .appFront ? app : nil,
-                                                                   page: page)))
-                        if controller.autoPageError == nil { app = "" }
-                    }
-                    .disabled(page.isEmpty || (when == .appFront && app.isEmpty)
-                              || controller.autoPageRules.count >= AutoPages.maxRules)
-                    .keyboardShortcut(.defaultAction)
+                    // Not the default button: the sheet's Done is, so Return never does both.
+                    Button("Add", action: addRule)
+                        .disabled(!canAdd)
                 }
             }
 

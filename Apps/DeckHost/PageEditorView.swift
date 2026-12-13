@@ -47,7 +47,8 @@ struct PageEditorView: View {
             if pageID == nil { pageID = config?.pages.first?.pageID }
             titleText = page?.title ?? ""
         }
-        .onChange(of: pageID) { _, _ in
+        .onChange(of: pageID) { old, _ in
+            if let old { renamePage(old) }
             selected = nil
             titleText = page?.title ?? ""
         }
@@ -232,7 +233,7 @@ struct PageEditorView: View {
                 TextField("Title", text: $titleText)
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 120, maxWidth: 240)
-                    .onSubmit { renamePage() }
+                    .onSubmit { if let id = page?.pageID { renamePage(id) } }
                     .disabled(page == nil)
                 Spacer(minLength: 8)
                 // Two small pickers instead of one four-way one, so the header fits narrow windows.
@@ -272,9 +273,9 @@ struct PageEditorView: View {
         .padding(14)
     }
 
-    private func renamePage() {
-        guard let page, titleText != page.title else { return }
-        controller.editPages(.renamePage(pageID: page.pageID, title: titleText))
+    private func renamePage(_ id: String) {
+        guard let page = config?.pages.first(where: { $0.pageID == id }), titleText != page.title else { return }
+        controller.editPages(.renamePage(pageID: id, title: titleText))
     }
 
     @ViewBuilder private func layoutStatus(_ page: PageConfig) -> some View {

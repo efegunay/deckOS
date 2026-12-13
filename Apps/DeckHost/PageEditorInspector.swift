@@ -35,6 +35,11 @@ struct KeyInspector: View {
                     .onChange(of: titleFocused) { _, now in if !now { saveTitle() } }
                     .disabled(control.kind != .key)
             }
+            // Another key picked on the canvas replaces this inspector without moving focus.
+            .onDisappear {
+                if titleFocused { saveTitle() }
+                if urlFocused { saveURL() }
+            }
             if control.kind != .key {
                 note("A fader or knob. Its action is set in config.json.")
             } else if let source = control.show {
