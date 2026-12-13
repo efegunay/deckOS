@@ -260,6 +260,9 @@ final class AbletonClipsTests: XCTestCase {
         print(json.dumps(calls))
         s.update_display()
         print(json.dumps([m for m in s.out if m[4] in (5, 6, 7)]))
+        again = []
+        for _ in range(3): s.out.clear(); s.update_display(); again += [m for m in s.out if m[4] in (5, 6)]
+        print(json.dumps(again))
         """.utf8).write(to: dir.appendingPathComponent("run.py"))
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: python)
@@ -274,7 +277,13 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertEqual(lines.first, #"["fire 2 1", "scene 6", "stop 1", "stop all"]"#,
                        "no track 9 and no scene 50: nothing")
         // Scenes 6-8 (the window asked for) of tracks 1 and 2, the scene count and the three scenes.
-        let sent = try JSONDecoder().decode([[UInt8]].self, from: Data(try XCTUnwrap(lines.last).utf8))
+        XCTAssertEqual(lines.count, 3)
+        let sent = try JSONDecoder().decode([[UInt8]].self, from: Data(lines[1].utf8))
+        // Unchanged, every shown clip and scene is still sent again within a round (a lost message heals).
+        let again = try JSONDecoder().decode([[UInt8]].self, from: Data(lines[2].utf8))
+        func clips(_ m: [[UInt8]]) -> Set<[UInt8]> { Set(m.filter { $0[4] == 5 }.map { [$0[5], $0[6]] }) }
+        XCTAssertEqual(clips(again), clips(sent))
+        XCTAssertFalse(again.filter { $0[4] == 6 }.isEmpty)
         XCTAssertEqual(sent.filter { $0[4] == 5 }.count, 6)
         XCTAssertEqual(sent.filter { $0[4] == 6 }.map { $0[5] }, [5, 6, 7])
         XCTAssertTrue(sent.contains([0xF0, 0x7D, 0x64, 0x41, 7, 8, 0, 5, 0xF7]))

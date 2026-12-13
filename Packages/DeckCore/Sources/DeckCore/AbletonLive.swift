@@ -277,6 +277,10 @@ public enum AbletonLive {
             self._resend = self._resend + 1 if self._resend < len(tracks) - 1 else 0
             self._sent.pop(("state", self._resend), None)
             self._sent.pop(("name", self._resend), None)
+            # The same for the shown clips of that track and one shown scene (a lost message heals).
+            for s in range(self._scene, self._scene + SCENES_SHOWN):
+                self._sent.pop(("clip", self._resend, s), None)
+            self._sent.pop(("scene", self._scene + self._resend % SCENES_SHOWN), None)
             if self._resend == 0:
                 self._sent.pop("transport", None)
                 self._sent.pop("levels", None)
