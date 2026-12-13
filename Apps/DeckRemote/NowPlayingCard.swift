@@ -30,9 +30,12 @@ struct NowPlayingCard: View {
             ZStack {
                 // Sized to the card: an aspect-fill cover is larger than the card and would
                 // otherwise grow the stack past its cell (seen on the page-sized card).
+                // `.clipped()` only clips rendering, so disable hit-testing on the overflow or
+                // a wide card's tall artwork steals taps from `DeckTopBar` above it.
                 background
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                    .allowsHitTesting(false)
                 if full {
                     fullPlayer(size: geo.size)
                         .padding(36)
@@ -198,6 +201,8 @@ struct NowPlayingCard: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        // `.clipShape` only clips rendering; non-square artwork must not intercept nearby taps.
+        .allowsHitTesting(false)
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .accessibilityHidden(true)
     }

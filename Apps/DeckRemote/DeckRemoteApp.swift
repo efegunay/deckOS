@@ -813,6 +813,8 @@ struct ContentView: View {
                     if (!phonePortrait || controller.view == nil || !controller.connected) && !phoneSideways {
                         DeckTopBar(controller: controller, large: !DeckStyle.isPhone,
                                    onSettings: { showingSettings = true }, onOverview: openOverview)
+                            // Keep the header (GroupSwitch, More menu) above any overflow from DeckGrid.
+                            .zIndex(1)
                     }
                     DeckGrid(controller: controller, onSettings: { showingSettings = true },
                              onOverview: openOverview)
