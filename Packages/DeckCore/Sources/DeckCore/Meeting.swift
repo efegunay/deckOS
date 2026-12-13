@@ -292,8 +292,10 @@ public enum Meeting {
             "lower hand": (.hand, true), "raise hand": (.hand, false),
             "stop presenting": (.sharing, true),
         ],
-        // Discord's voice panel (aria labels), English and Turkish. Not yet checked on a device:
-        // a label that differs stays unknown (nil) and the key falls back to the shortcut.
+        // Discord's voice panel (aria labels), English and Turkish. Checked on Discord 2026-12 (Turkish):
+        // Mute "Sustur" and Deafen "Sağırlaştır" are switches with a fixed label (`switchTable`),  // tr-ok
+        // Disconnect is "Bağlantıyı Kes"; the camera and stream toggles had no label, so they stay  // tr-ok
+        // unknown until Discord labels them. The other entries are kept for other versions.
         .discord: [
             "mute": (.mic, true), "unmute": (.mic, false),
             "deafen": (.deafen, false), "undeafen": (.deafen, true),
@@ -381,7 +383,8 @@ extension HostCore {
         case .share: on = call.state.sharing
         case .leave: on = nil
         }
-        let enabled = key != .share || on == true
+        // Discord's camera toggle has no label to find or press and no shortcut: off until one is read.
+        let enabled = (key != .share || on == true) && !(discord && key == .camera && on == nil)
         let badge = key != .leave && on == nil ? MeetingText.unknown : nil
         return DynamicControl(state: ControlState(title: title, badge: badge, enabled: enabled, active: on),
                               behavior: .meeting(key))

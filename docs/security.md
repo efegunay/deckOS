@@ -1400,7 +1400,10 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   gives the state; any other value is ignored. Menu items are not read in Discord windows, because
   member menus have "Mute" items for other people. Shortcuts: ⌘⇧M and ⌘⇧D, app only (never in a
   browser). Camera, Stop Streaming and Disconnect are AX presses only; there is no stream start.
-  Discord's channel, server and member names are never read into the state.
+  Discord's channel, server and member names are never read into the state. Checked on Efe's
+  Discord (Turkish UI, December 2026): Mute and Deafen are switches with fixed labels, Disconnect is a
+  labelled button; the camera and stream toggles carry no label, so the Camera key is off (Unknown)
+  and Stop Streaming never lights in Discord until they do.
 - **Language.** Labels are English only for now (Discord: English and Turkish); in another UI language the keys still work but
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.

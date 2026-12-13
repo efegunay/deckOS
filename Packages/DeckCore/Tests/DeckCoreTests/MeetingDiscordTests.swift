@@ -119,3 +119,23 @@ final class MeetingDiscordWindowTests: XCTestCase {
         XCTAssertEqual(s?.deafened, false)
     }
 }
+
+/// Discord's camera toggle has no label: the key stays off rather than doing nothing when tapped.
+final class MeetingDiscordCameraTests: XCTestCase {
+    func testCameraKeyOffWhileUnknown() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        let base = HostConfig(pages: [PageConfig(pageID: "home", title: "Home", controls: [])])
+        let c = HostCore(hostID: "h", registry: DeviceRegistry(),
+                         config: try base.applying(.addTemplate(.meeting), grid: grid), grid: grid,
+                         app: AppInfo(name: "t", version: "1", build: "1"), supportedActions: [])
+        let id = DynamicSlot.meeting(.camera).controlID
+        c.meeting = MeetingCall(bundleID: "com.hnc.Discord", state: MeetingState(app: .discord, mic: true))
+        XCTAssertEqual(c.controlStates()[id]?.enabled, false)
+        XCTAssertEqual(c.controlStates()[id]?.badge, MeetingText.unknown)
+        c.meeting = MeetingCall(bundleID: "com.hnc.Discord",
+                                state: MeetingState(app: .discord, mic: true, camera: false))
+        XCTAssertEqual(c.controlStates()[id]?.enabled, true)
+        c.meeting = MeetingCall(bundleID: "us.zoom.xos", state: MeetingState(app: .zoom, mic: true))
+        XCTAssertEqual(c.controlStates()[id]?.enabled, true, "other apps keep the shortcut fallback")
+    }
+}

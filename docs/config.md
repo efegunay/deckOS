@@ -948,7 +948,8 @@ and Leave (hold). Each key shows the app's live state, or grey when it cannot be
 
 A Discord voice channel (`com.hnc.Discord`, PTB, Canary, or discord.com in one of those browsers) counts as a
 call too: the tab is named "Discord", the third key is **Deafen** (Discord has no raised hand) and Leave is
-**Disconnect**. Camera, Stop Streaming and Disconnect press Discord's own buttons; Mic (⌘⇧M) and Deafen
+**Disconnect**. Disconnect presses Discord's own button; Discord's camera and stream toggles have no
+label to read, so Camera shows "Unknown" (off) and Stop Streaming stays off there; Mic (⌘⇧M) and Deafen
 (⌘⇧D) fall back to Discord's shortcuts. No channel, server or member name is shown. Labels are read in
 English and Turkish.
 
