@@ -21,6 +21,8 @@ struct PageEditorView: View {
     /// What installing the FL Studio script did, shown once.
     @State private var flStudioResult: String?
     @State private var titleText = ""
+    /// The page `titleText` was loaded from, so a switch never renames another page with it.
+    @State private var titlePageID: String?
     /// A key being moved or resized with the mouse, and how far.
     @State private var gesture: TileGesture?
 
@@ -45,19 +47,19 @@ struct PageEditorView: View {
             controller.pageEditError = nil
             controller.updateAutoPages()
             if pageID == nil { pageID = config?.pages.first?.pageID }
-            titleText = page?.title ?? ""
+            loadTitle()
         }
         .onChange(of: pageID) { old, _ in
             if let old { renamePage(old) }
             selected = nil
-            titleText = page?.title ?? ""
+            loadTitle()
         }
         .onChange(of: controller.editorConfig) { _, _ in
             // The page or key may be gone (Reload, Undo).
             if page?.pageID != pageID { pageID = page?.pageID }
             if let id = selected, control(id) == nil { selected = nil }
             gesture = nil  // a drag cut short by a reload leaves nothing behind
-            titleText = page?.title ?? ""
+            loadTitle()
         }
         .alert("Add FL Studio Mixer?", isPresented: $askFLStudio) {
             Button("Add Page and Install Script") { addTemplate(.flStudioMixer, installScript: true) }
@@ -273,8 +275,14 @@ struct PageEditorView: View {
         .padding(14)
     }
 
+    private func loadTitle() {
+        titleText = page?.title ?? ""
+        titlePageID = page?.pageID
+    }
+
     private func renamePage(_ id: String) {
-        guard let page = config?.pages.first(where: { $0.pageID == id }), titleText != page.title else { return }
+        guard titlePageID == id, let page = config?.pages.first(where: { $0.pageID == id }),
+              titleText != page.title else { return }
         controller.editPages(.renamePage(pageID: id, title: titleText))
     }
 
