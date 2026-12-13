@@ -10,7 +10,7 @@ struct LogicMixerStrip: View {
     /// Logic's 0...1 fader, `unity` its 0 dB.
     let volume: Double
     let unity: Double
-    /// dB worked out from the fader, such as "-3.2".
+    /// Volume in dB from Logic's Mixer when available.
     let valueText: String
     /// The highest meter step of the last seconds, in dB; nil while quiet.
     let peakText: String?
@@ -98,8 +98,10 @@ struct LogicMixerStrip: View {
             Text(name)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(selected ? .white : DeckStyle.text)
-                .lineLimit(1)
+                .lineLimit(metrics.short ? 1 : 2)
                 .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 2)
                 .frame(maxWidth: .infinity, minHeight: metrics.short ? 32 : 44)
                 .background(selected ? DeckStyle.accent : DeckStyle.well)
                 .padding(.horizontal, -metrics.padding)

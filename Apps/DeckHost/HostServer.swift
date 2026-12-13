@@ -54,6 +54,7 @@ final class HostServer {
     private let obs = OBSClient()
     /// MIDI through a virtual source, OSC over UDP to configured addresses (security.md 5.13).
     private let outputs = OutputSender()
+    private let logicAXReader = LogicAXReader()
     /// Open apps and displays for dynamic pages (protocol.md 7.5).
     private let desktop = DesktopMonitor()
     /// Claude Code usage from the status line bridge, for dashboard tiles (protocol.md 7.6).
@@ -227,7 +228,9 @@ final class HostServer {
         // Apps and displays drive the dynamic pages; remotes get a `state.patch` (7.5).
         desktop.onChange = { [weak self] state in
             guard let self else { return }
+            let logicPID = self.core.logicAXProcessID
             self.core.desktop = state
+            if self.core.logicAXProcessID != logicPID { self.clearLogicAXSource() }
             self.loadIcons()
             self.onEvent(.desktopChanged)
             for driver in Array(self.connections.values) {
@@ -532,6 +535,7 @@ final class HostServer {
     func replaceConfig(_ config: HostConfig) {
         let previous = core.config
         core.replaceConfig(config)
+        if !config.hasLogicPage { clearLogicAXSource() }
         // Reload looks again: Mixr may have been installed or removed since.
         core.mixrInstalled = Self.mixrIsInstalled(connected: mixr.state.connected)
         nowPlaying.enabled = Self.hasNowPlayingTile(config)
@@ -806,6 +810,44 @@ final class HostServer {
     private var logicSentAt: Double = 0
     /// Lowers Logic's meters between its messages, and releases a fader touch left by a lost drag.
     private var logicMeterTimer: Timer?
+    private var logicAXReading = false
+    private var logicAXSource: Int32?
+    private var logicAXGeneration = 0
+    private var lastLogicAXRead: Double?
+
+    private var logicAXTarget: Int32? {
+        guard core.wantsLogicAX, connections.values.contains(where: { $0.session?.showsLogicMixer == true })
+        else { return nil }
+        return core.logicAXProcessID
+    }
+
+    private func clearLogicAXSource() {
+        logicAXSource = nil
+        logicAXGeneration &+= 1
+        lastLogicAXRead = nil
+        if core.receiveLogicAX(nil, now: Self.now) { broadcastLogic() }
+    }
+
+    private func pollLogicAX(now: Double) {
+        let pid = logicAXTarget
+        if pid != logicAXSource {
+            clearLogicAXSource()
+            logicAXSource = pid
+        }
+        if core.expireLogicAX(now: now) { broadcastLogic() }
+        guard let pid, !logicAXReading,
+              lastLogicAXRead.map({ now - $0 >= LogicAccessibility.interval - 0.05 }) ?? true else { return }
+        logicAXReading = true
+        lastLogicAXRead = now
+        let generation = logicAXGeneration
+        logicAXReader.read(pid: pid) { [weak self] snapshot, started in
+            guard let self else { return }
+            self.logicAXReading = false
+            guard self.logicAXGeneration == generation, self.logicAXTarget == pid,
+                  Self.now - started <= LogicAccessibility.maxAge else { return }
+            if self.core.receiveLogicAX(snapshot, now: started) { self.broadcastLogic() }
+        }
+    }
 
     /// Logic Pro's mixer moved, like `broadcastFLStudio`.
     private func broadcastLogic() {
@@ -1055,6 +1097,7 @@ final class HostServer {
         if core.expireFLStudio(now: now) { broadcastFLStudio() }
         if core.expireAbleton(now: now) { broadcastAbleton() }
         if core.expireLogic() { broadcastLogic() }
+        pollLogicAX(now: now)
         if core.expirePairing(now: now) {
             onEvent(.pairingClosed)
             updateListening()

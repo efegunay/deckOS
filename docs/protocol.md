@@ -515,8 +515,13 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   and `subtitle` such as `L20`, `C`, `R10`. A strip the bank does not fill is `hidden`; `group.G` is shown for the
   banks known to have strips. The transport keys are `deckos.logic.transport.X` (X: `start`, `rewind`, `forward`,
   `play`, `stop`, `record`, `cycle`, `click`); `transport.play` carries the position from Logic's time display in
-  `subtitle`. No tempo. Before Logic answers, `master` has the `badge` "No signal from Logic Pro". A fader drag
+  `subtitle`. Before Logic answers, `master` has the `badge` "No signal from Logic Pro". A fader drag
   touches the fader in Logic at `begin` and lets it go at `end`.
+  While a remote shows the page and the Mac has Accessibility access, DeckHost can read Logic's open Mixer
+  (security.md 5.13). The matched strips and `selected` use the full names in `title`. The volume and Stereo Out
+  use Logic's displayed dB in `subtitle`, except while a local move is newer than the reading. The metronome's
+  `transport.click.subtitle` carries tempo and, when available, time signature (e.g. `120 BPM · 4/4`).
+  If that reading goes away, titles and dB return to the Mackie Control values and the tempo subtitle clears.
 - **Ableton Live Mixer** (`ableton`): like the FL Studio Mixer, with `deckos.ableton.` instead of `deckos.flStudio.`:
   `master` (Live's Main track; no switches), `master.select`, eight strips `N.volume` / `N.mute` / `N.solo` / `N.arm` /
   `N.select`, `selected`, and `group.G` for tracks 8G+1 to 8G+8 of up to 64 (the tracks Live's mixer shows; folded
@@ -1173,3 +1178,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
 | 2026-12-13 | 1 | Ableton Live detail window (7.5): `deckos.ableton.detail.volume`, `.pan`, `.send.N`, `.device.N`. No new messages or fields. |
 | 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
+| 2026-12-13 | 1 | Logic Pro Mixer (7.5): uses the open Logic Mixer for full strip names and exact fader dB, and adds tempo and time signature to the metronome's `subtitle`. No new messages or fields. |
