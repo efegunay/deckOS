@@ -299,10 +299,10 @@ public enum Meeting {
             "deafen": (.deafen, false), "undeafen": (.deafen, true),
             "turn off camera": (.camera, true), "turn on camera": (.camera, false),
             "stop streaming": (.sharing, true), "share your screen": (.sharing, false),
-            "sustur": (.mic, true), "susturmayı kaldır": (.mic, false),
-            "sağırlaştır": (.deafen, false), "sağırlaştırmayı kaldır": (.deafen, true),
-            "kamerayı kapat": (.camera, true), "kamerayı aç": (.camera, false),
-            "yayını durdur": (.sharing, true), "ekranını paylaş": (.sharing, false),
+            "sustur": (.mic, true), "susturmayı kaldır": (.mic, false),  // tr-ok
+            "sağırlaştır": (.deafen, false), "sağırlaştırmayı kaldır": (.deafen, true),  // tr-ok
+            "kamerayı kapat": (.camera, true), "kamerayı aç": (.camera, false),  // tr-ok
+            "yayını durdur": (.sharing, true), "ekranını paylaş": (.sharing, false),  // tr-ok
         ],
     ]
 
@@ -311,7 +311,7 @@ public enum Meeting {
     private static let switchTable: [MeetingApp: [String: (Field, Bool)]] = [
         .discord: [
             "mute": (.mic, false), "sustur": (.mic, false),
-            "deafen": (.deafen, true), "sağırlaştır": (.deafen, true),
+            "deafen": (.deafen, true), "sağırlaştır": (.deafen, true),  // tr-ok
         ],
     ]
 
@@ -320,7 +320,7 @@ public enum Meeting {
         .zoom: ["leave meeting", "leave"],
         .teams: ["leave", "hang up"],
         .meet: ["leave call"],
-        .discord: ["disconnect", "bağlantıyı kes"],
+        .discord: ["disconnect", "bağlantıyı kes"],  // tr-ok
     ]
 
     /// A label that only exists during a call. Zoom's "Meeting" menu has the audio item only in a call.
@@ -329,7 +329,7 @@ public enum Meeting {
         .teams: ["leave", "hang up"],
         .meet: ["leave call"],
         // Mute and Deafen are always shown in Discord; Disconnect only while in a voice channel.
-        .discord: ["disconnect", "bağlantıyı kes"],
+        .discord: ["disconnect", "bağlantıyı kes"],  // tr-ok
     ]
 }
 
