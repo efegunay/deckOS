@@ -38,6 +38,11 @@ extension EnvironmentValues {
     @Entry var pageTheme: PageTheme? = nil
 }
 
+extension Double {
+    /// 0.42 as "42%", rounded to a whole percent.
+    var percentText: String { "\(Int((self * 100).rounded()))%" }
+}
+
 /// A tile the host marks with an AI's theme (`ControlState.theme`, protocol.md 7.6 "Page themes"),
 /// e.g. the Claude rings on Home, is drawn in that AI's colours on any page; otherwise the page's.
 struct StateTheme: ViewModifier {
@@ -440,7 +445,7 @@ struct FaderView: View {
         .onDisappear(perform: finishDrag)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityValue(hasValue ? "\(Int((shown * 100).rounded()))%" : "")
+        .accessibilityValue(hasValue ? shown.percentText : "")
         .accessibilityAdjustableAction { direction in
             guard enabled, let value else { return }
             let step = direction == .increment ? Self.accessibilityStep : -Self.accessibilityStep
@@ -555,7 +560,7 @@ struct FaderView: View {
                 .onChange(of: trackGeo.frame(in: .named(Self.rowSpace))) { _, new in track = new }
             }
             if hasValue {
-                Text("\(Int((shown * 100).rounded()))%")
+                Text(shown.percentText)
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.secondaryText)
@@ -586,7 +591,7 @@ struct FaderView: View {
                 }
                 Spacer(minLength: 4)
                 if hasValue {
-                    Text("\(Int((shown * 100).rounded()))%")
+                    Text(shown.percentText)
                         .font(.headline)
                         .monospacedDigit()
                 }
@@ -697,7 +702,7 @@ struct RotaryView: View {
         .allowsHitTesting(enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityValue(value.map { "\(Int(($0 * 100).rounded()))%" } ?? "")
+        .accessibilityValue(value.map { $0.percentText } ?? "")
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
             onTurn(direction == .increment ? 1 : -1)

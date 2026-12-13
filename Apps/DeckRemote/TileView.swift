@@ -351,7 +351,7 @@ struct TileView: View {
             Spacer(minLength: 0)
             ZStack {
                 UsageRing(value: value, mark: mark, color: color, lineWidth: max(8, diameter * 0.11))
-                Text(inside ? lines.main : "\(Int((min(max(value, 0), 1) * 100).rounded()))%")
+                Text(inside ? lines.main : min(max(value, 0), 1).percentText)
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.text)

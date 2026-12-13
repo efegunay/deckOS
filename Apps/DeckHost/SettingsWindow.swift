@@ -16,11 +16,11 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $controller.settingsTab) {
             GeneralSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             DevicesSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
                 .tag(SettingsTab.devices)
             PageEditorView(controller: controller)
@@ -29,11 +29,11 @@ struct SettingsView: View {
                 .tabItem { Label("Pages", systemImage: "square.grid.2x2") }
                 .tag(SettingsTab.pages)
             ClaudeSettingsTab(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Claude", systemImage: "text.bubble") }
                 .tag(SettingsTab.claude)
             IntegrationsSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
                 .tag(SettingsTab.integrations)
         }
@@ -274,6 +274,13 @@ private struct DevicesSettings: View {
         }
         if let address = controller.vpnAddress { return "Remote address: \(address). \(scripts)" }
         return "No Tailscale address found. Is Tailscale on? \(scripts)"
+    }
+}
+
+/// The size of every preference tab except the page editor, which needs more room.
+private struct SettingsPane: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
     }
 }
 

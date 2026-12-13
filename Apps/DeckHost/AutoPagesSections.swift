@@ -155,13 +155,6 @@ struct AutoPagesSections: View {
 
     /// Apps with a Dock icon, by name; only their bundle IDs are stored.
     private static func regularApps() -> [AppChoice] {
-        var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> AppChoice? in
-                guard let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
-                return AppChoice(name: app.localizedName ?? id, bundleID: id)
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        AppField.runningApps.map { AppChoice(name: $0.0, bundleID: $0.1) }
     }
 }
