@@ -13,6 +13,10 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     case abletonMixer
     /// Logic Pro's mixer through Mackie Control (LogicPro.swift, security.md 5.13).
     case logicMixer
+    /// Codex page (CodexPage.swift, security.md 5.15).
+    case codex
+    /// Antigravity page (AntigravityPage.swift, security.md 5.21).
+    case antigravity
 
     public var title: String {
         switch self {
@@ -20,6 +24,8 @@ public enum PageTemplate: String, CaseIterable, Sendable {
         case .meeting: return "Meeting Keys"
         case .abletonMixer: return "Ableton Live Mixer"
         case .logicMixer: return "Logic Pro Mixer"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
         }
     }
 }

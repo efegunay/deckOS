@@ -294,4 +294,48 @@ final class CodexPageTests: XCTestCase {
                                        PageConfig(pageID: "apps", title: "Apps", controls: [], dynamic: .apps)])
         XCTAssertEqual(plain.addingCodexPage(grid: grid)?.pages.map(\.pageID), ["main", "codex", "apps"])
     }
+
+    func testEnsuringCodexPageAddsPageWhenCodexTileExistsOnlyOnHome() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        var config = HostConfig.defaultConfig
+        // Home ("ana") has a Codex tile whose controlID collides with CodexPage.page.
+        config.pages[0].controls[1] = ControlConfig(controlID: "codexHalkalar", kind: .key,
+                                                    col: 3, row: 0, colSpan: 2, show: .codexRings)
+        config.pages[0].layouts = [:]
+        XCTAssertTrue(config.hasCodexTile)
+        XCTAssertFalse(config.hasDedicatedCodexPage)
+        XCTAssertNil(config.addingCodexPage(grid: grid))
+
+        let ensured = try XCTUnwrap(config.ensuringCodexPage(grid: grid))
+        XCTAssertNoThrow(try ensured.validate(grid: grid))
+        let ids = ensured.pages.map(\.pageID)
+        XCTAssertEqual(ids.firstIndex(of: "codex"), (ids.firstIndex(of: "claude") ?? -1) + 1)
+        let codex = try XCTUnwrap(ensured.pages.first { $0.pageID == "codex" })
+        XCTAssertTrue(codex.controls.contains { $0.controlID == "codexHalkalar2" && $0.show == .codexRings })
+        XCTAssertNotNil(codex.layouts[.padPortrait]?["codexHalkalar2"])
+        XCTAssertNotNil(codex.layouts[.phonePortrait]?["codexHalkalar2"])
+    }
+
+    func testEnsuringCodexPageSkipsDedicatedCodexPage() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        let withCodex = try XCTUnwrap(HostConfig.defaultConfig.ensuringCodexPage(grid: grid))
+        XCTAssertTrue(withCodex.hasDedicatedCodexPage)
+        XCTAssertNil(withCodex.ensuringCodexPage(grid: grid))
+
+        // A Codex tile on a non-Home page (like Deck) counts as a dedicated Codex surface.
+        var onDeck = HostConfig.defaultConfig
+        let deckIndex = try XCTUnwrap(onDeck.pages.firstIndex { $0.pageID == "main" })
+        onDeck.pages[deckIndex].controls.append(ControlConfig(controlID: "deckCodex", kind: .key,
+                                                            col: 4, row: 2, show: .codexFiveHour))
+        XCTAssertTrue(onDeck.hasDedicatedCodexPage)
+        XCTAssertNil(onDeck.ensuringCodexPage(grid: grid))
+    }
+
+    func testAddTemplateCodexInsertsAndPreventsDuplicate() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        let added = try HostConfig.defaultConfig.applying(.addTemplate(.codex), grid: grid)
+        let ids = added.pages.map(\.pageID)
+        XCTAssertEqual(ids.firstIndex(of: "codex"), (ids.firstIndex(of: "claude") ?? -1) + 1)
+        XCTAssertThrowsError(try added.applying(.addTemplate(.codex), grid: grid))
+    }
 }

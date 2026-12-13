@@ -981,9 +981,11 @@ Claude's.
   or `codex.rings` tile, and stops it
   when the last tile is gone. When DeckHost closes, the app-server sees stdin close and exits.
 - The executable is searched for only in fixed paths (`CodexAppServer.executableCandidates`:
-  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app); no
-  shell, no PATH search, the only argument is `app-server`. The child's PATH is the file's folder and
-  fixed system folders (the npm launcher looks for `node`). This is a program the user installed
+  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`,
+  `~/.volta/bin`, `~/.local/share/mise/shims`, `~/.asdf/shims`, `~/Library/pnpm`, Codex.app); no
+  shell, no PATH search, the only argument is `app-server`. `~/.codex` and `/Applications/Codex.app`
+  are checked as fixed paths for Codex page detection only. The child's PATH is the file's folder
+  and fixed system folders (the npm launcher looks for `node`). This is a program the user installed
   themselves; no value from the network or the iPad enters the path, the argument or the line
   written (K3).
 - The lines DeckHost writes are fixed texts in DeckCore: `initialize`, `initialized` and

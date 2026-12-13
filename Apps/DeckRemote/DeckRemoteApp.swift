@@ -1014,19 +1014,19 @@ struct DeckTopBar: View {
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
         // On a group tab the switch stands in for the title (protocol.md 7.3 "Tabs").
-        let groupSwitch = layout.flatMap { l -> GroupSwitch? in
-            let tabs = PageTabs.tabs(for: l.pages)
-            guard let i = PageTabs.index(of: l.currentPageID, in: tabs), tabs[i].isGroup else { return nil }
-            return GroupSwitch(layout: l) { controller.requestPage(PageRequestBody(pageID: $0)) }
-        }
+        let groupTab = layout?.groupTab
         let status = StatusLine(hostName: controller.record?.hostName ?? "Mac", status: controller.status,
                                 connected: controller.connected, pinned: controller.pagePinned)
         Group {
             if large {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let groupSwitch {
-                            groupSwitch.frame(maxWidth: 300).padding(.bottom, 4)
+                        if let groupTab, let layout {
+                            GroupSwitch(tab: groupTab, layout: layout) {
+                                controller.requestPage(PageRequestBody(pageID: $0))
+                            }
+                            .frame(maxWidth: groupTab.pageIDs.count > 2 ? 380 : 300)
+                            .padding(.bottom, 4)
                         } else if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))
@@ -1043,8 +1043,12 @@ struct DeckTopBar: View {
                 }
             } else {
                 HStack(spacing: 10) {
-                    if let groupSwitch {
-                        groupSwitch.frame(width: 220)
+                    if let groupTab, let layout {
+                        GroupSwitch(tab: groupTab, layout: layout) {
+                            controller.requestPage(PageRequestBody(pageID: $0))
+                        }
+                        .frame(maxWidth: groupTab.pageIDs.count > 2 ? 290 : 220)
+                        .layoutPriority(1)
                     } else if !title.isEmpty {
                         Text(title)
                             .font(.title3.weight(.bold))
@@ -1201,50 +1205,50 @@ struct PageTabBar: View, Equatable {
     }
 }
 
-/// The switch at the top of a group tab ("Claude | Codex", "Audio | Music", "Deck | Apps") when two
-/// or more of its pages are there (protocol.md 7.3 "Tabs"), like a segmented control (HIG: Segmented
-/// controls). Claude in serif, Codex monospaced (7.6 "Page themes"). A tap asks the Mac for that page.
+/// The switch at the top of a group tab ("Claude | Codex | Antigravity", "Audio | Music",
+/// "Deck | Apps") when two or more of its pages are there (protocol.md 7.3 "Tabs"), like a
+/// segmented control (HIG: Segmented controls). A tap asks the Mac for that page.
 struct GroupSwitch: View {
+    let tab: PageTab
     let layout: DeckCore.Layout
     let onSelect: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let tabs = PageTabs.tabs(for: layout.pages)
-        if let i = PageTabs.index(of: layout.currentPageID, in: tabs), tabs[i].isGroup {
-            let pages = tabs[i].pageIDs.compactMap { id in layout.pages.first { $0.pageID == id } }
-            HStack(spacing: 2) {
-                ForEach(pages, id: \.pageID) { page in
-                    let selected = page.pageID == layout.currentPageID
-                    Button { onSelect(page.pageID) } label: {
-                        Text(page.title.isEmpty ? "Page" : page.title)
-                            .font(.subheadline.weight(.semibold))
-                            .fontDesign(PageTheme(pageID: page.pageID)?.fontDesign ?? .default)
-                            .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 32)
-                            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(selected ? Color(uiColor: .systemGray3) : .clear))
-                            // HIG: the touch area reaches 44 pt; the drawn segment stays 32 pt.
-                            .padding(.vertical, -6)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                            .padding(.vertical, -6)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+        let pages = tab.pageIDs.compactMap { id in layout.pages.first { $0.pageID == id } }
+        HStack(spacing: 2) {
+            ForEach(pages, id: \.pageID) { page in
+                let selected = page.pageID == layout.currentPageID
+                Button { onSelect(page.pageID) } label: {
+                    Text(page.title.isEmpty ? "Page" : page.title)
+                        .font(.subheadline.weight(.semibold))
+                        .fontDesign(PageTheme(pageID: page.pageID)?.fontDesign ?? .default)
+                        .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selected ? Color(uiColor: .systemGray3) : .clear))
+                        // HIG: the touch area reaches 44 pt; the drawn segment stays 32 pt.
+                        .padding(.vertical, -6)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -6)
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(DeckStyle.well))
-            // HIG: a 44 pt target around the 36 pt control.
-            .frame(minHeight: 44)
-            .frame(maxWidth: 320)
-            .animation(.easeInOut(duration: 0.2), value: layout.currentPageID)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(tabs[i].title)
         }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(DeckStyle.well))
+        // HIG: a 44 pt target around the 36 pt control.
+        .frame(minHeight: 44)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: layout.currentPageID)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tab.title)
     }
 }
 
@@ -1878,11 +1882,7 @@ struct PhoneHeader: View {
         let title = layout?.currentPage?.title ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         // A group tab: its title ("AI", "Audio", "Deck") over the switch (protocol.md 7.3 "Tabs").
-        let groupTab = layout.flatMap { l -> PageTab? in
-            let tabs = PageTabs.tabs(for: l.pages)
-            return PageTabs.index(of: l.currentPageID, in: tabs).map { tabs[$0] }
-                .flatMap { $0.isGroup ? $0 : nil }
-        }
+        let groupTab = layout?.groupTab
         let group = groupTab != nil
         let design: Font.Design = group ? .default
             : layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
@@ -1902,8 +1902,8 @@ struct PhoneHeader: View {
                 Spacer(minLength: 8)
                 DeckMenuButton(controller: controller, onSettings: onSettings, onOverview: onOverview)
             }
-            if group, let layout {
-                GroupSwitch(layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
+            if let groupTab, let layout {
+                GroupSwitch(tab: groupTab, layout: layout) { controller.requestPage(PageRequestBody(pageID: $0)) }
                     .frame(maxWidth: .infinity)
             }
         }
@@ -2236,6 +2236,11 @@ struct AudioEmptyView: View {
 
 private extension DeckCore.Layout {
     var currentPage: PageLayout? { pages.first { $0.pageID == currentPageID } }
+
+    var groupTab: PageTab? {
+        let tabs = PageTabs.tabs(for: pages)
+        return PageTabs.index(of: currentPageID, in: tabs).map { tabs[$0] }.flatMap { $0.isGroup ? $0 : nil }
+    }
 }
 
 private extension ControlState {
