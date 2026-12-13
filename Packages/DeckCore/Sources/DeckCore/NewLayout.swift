@@ -25,14 +25,15 @@ public struct NewLayoutResult: Equatable, Sendable {
 extension HostConfig {
     /// Page IDs the default owns, plus the Mac page (`durum`) earlier defaults had.
     static let newLayoutReplacedPageIDs: Set<String> = ["ana", "claude", "durum", "muzik", "main", "apps",
-                                                       "audio", CodexPage.pageID]
+                                                       "audio", CodexPage.pageID, AntigravityPage.pageID]
     static let deckPageID = "main"
 
     /// This config moved to today's default pages. Throws the validation error when the result
     /// would not be valid (for example one of the user's pages uses a default control ID).
     public func usingNewLayout(grid: Grid) throws -> NewLayoutResult {
         let hasCodex = pages.contains { $0.pageID == CodexPage.pageID } || hasCodexTile
-        var result = Self.defaultConfig.pagesWithCodex(hasCodex)
+        let hasAntigravity = pages.contains { $0.pageID == AntigravityPage.pageID } || hasAntigravityTile
+        var result = Self.defaultConfig.pagesWithCodex(hasCodex, antigravity: hasAntigravity)
         let defaultKinds = Set(result.compactMap(\.dynamic))
         let others = pages.filter { !Self.newLayoutReplacedPageIDs.contains($0.pageID) }
         var kept = others.filter { $0.dynamic.map { !defaultKinds.contains($0) } ?? true }
@@ -41,7 +42,7 @@ extension HostConfig {
         let defaultActions = defaultControls.compactMap(\.action)
         // Controls of today's or earlier defaults (tiles, Music's old volume fader): not the user's.
         let oldDefaults = Self.layoutV3Config.pages.flatMap(\.controls) + defaultControls
-            + CodexPage.pageV3.controls + CodexPage.page.controls
+            + CodexPage.pageV3.controls + CodexPage.page.controls + AntigravityPage.page.controls
         var usedIDs = Set(defaultControls.map(\.controlID) + kept.flatMap(\.controls).map(\.controlID))
 
         // The user's own keys on replaced pages, in page order: a key with an action that is not a

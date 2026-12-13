@@ -552,6 +552,7 @@ private struct ToolMark {
         switch tool {
         case NeedsYou.claudeTool: (theme, symbol, name) = (.claude, "asterisk", "Claude")
         case NeedsYou.codexTool: (theme, symbol, name) = (.codex, "chevron.left.forwardslash.chevron.right", "Codex")
+        case NeedsYou.antigravityTool: (theme, symbol, name) = (.antigravity, "atom", "Antigravity")
         default: return nil
         }
     }

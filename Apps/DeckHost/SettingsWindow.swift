@@ -444,6 +444,17 @@ private struct IntegrationsSettings: View {
             } header: {
                 Text("Codex")
             }
+            // security.md 5.21: Antigravity hooks for the Antigravity page, added from the setup window.
+            Section {
+                LabeledContent {
+                    Button("Set Up…") { controller.openSetupAssistant(step: .antigravity) }
+                } label: {
+                    Text("Antigravity Hooks")
+                    Text("Sessions and tokens on the Antigravity page")
+                }
+            } header: {
+                Text("Antigravity")
+            }
             // security.md 5.12: typed here, kept in the Keychain only.
             Section {
                 LabeledContent {

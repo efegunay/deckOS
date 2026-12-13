@@ -1,0 +1,63 @@
+import Foundation
+
+// The Antigravity page (config.md "Antigravity page", security.md 5.21): laid out like the Claude
+// and Codex pages, with the 2x2 token rate chart instead of usage limit rings. DeckHost adds it
+// once to config.json when it finds Antigravity on the Mac; a page the user deletes afterwards is
+// not added again (the host remembers that it offered it). Only adds: nothing else changes.
+
+public enum AntigravityPage {
+    public static let pageID = "antigravity"
+
+    private static func at(_ col: Int, _ row: Int, _ colSpan: Int = 1, _ rowSpan: Int = 1) -> VariantSlot {
+        .at(GridSlot(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan))
+    }
+
+    /// Token rate 2x2, sessions 3x2 and today 5x1 on the 5x3 base grid (iPad and iPhone landscape),
+    /// with iPad portrait (3x5) and iPhone portrait (4x6) layouts matching the Codex page.
+    public static var page: PageConfig {
+        PageConfig(pageID: pageID, title: "Antigravity", controls: [
+            tile("antigravityToken", 0, 0, .antigravityTokenRate, 2, 2),
+            tile("antigravitySessions", 2, 0, .antigravitySessionList, 3, 2),
+            tile("antigravityToday", 0, 2, .antigravityToday, 5),
+        ], layouts: [
+            .padPortrait: [
+                "antigravityToken": at(0, 0, 3, 2), "antigravitySessions": at(0, 2, 3, 2),
+                "antigravityToday": at(0, 4, 3, 1),
+            ],
+            .phonePortrait: [
+                "antigravityToken": at(0, 0, 4, 2), "antigravitySessions": at(0, 2, 4, 3),
+                "antigravityToday": at(0, 5, 4, 1),
+            ],
+        ])
+    }
+
+    private static func tile(_ id: String, _ col: Int, _ row: Int, _ show: DashboardSource, _ cs: Int = 1,
+                             _ rs: Int = 1) -> ControlConfig {
+        ControlConfig(controlID: id, kind: .key, col: col, row: row, colSpan: cs, rowSpan: rs, show: show)
+    }
+}
+
+extension HostConfig {
+    /// True when a page shows any Antigravity tile (the user already has Antigravity on the iPad).
+    public var hasAntigravityTile: Bool {
+        pages.contains { $0.controls.contains { $0.show?.rawValue.hasPrefix("antigravity.") == true } }
+    }
+
+    /// The config with the Antigravity page added right after the Codex page (or Claude, or the
+    /// last non-dynamic page), or nil when it should not be added: an Antigravity tile already
+    /// exists, the page ID or one of its control IDs is taken, or the result would not validate.
+    public func addingAntigravityPage(grid: Grid) -> HostConfig? {
+        guard !hasAntigravityTile else { return nil }
+        let page = AntigravityPage.page
+        let ids = Set(page.controls.map(\.controlID))
+        guard !pages.contains(where: { $0.pageID == page.pageID }),
+              !pages.contains(where: { $0.controls.contains { ids.contains($0.controlID) } }) else { return nil }
+        var copy = self
+        let index = (pages.firstIndex { $0.pageID == CodexPage.pageID && $0.dynamic == nil }
+                     ?? pages.firstIndex { $0.pageID == "claude" && $0.dynamic == nil }
+                     ?? pages.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? pages.count
+        copy.pages.insert(page, at: index)
+        guard (try? copy.validate(grid: grid)) != nil else { return nil }
+        return copy
+    }
+}
