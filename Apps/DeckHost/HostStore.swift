@@ -101,48 +101,98 @@ enum HostStore {
     /// throws and leaves the file as it was (`describe` names the validation error).
     static func useNewLayout() throws -> NewLayoutResult {
         let config = try readConfigFile()
-        let result = try config.usingNewLayout(grid: grid)
+        var result = try config.usingNewLayout(grid: grid)
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: codexPageDismissedKey), CodexSetup.isInstalled(),
+           let withCodex = result.config.ensuringCodexPage(grid: grid) {
+            result.config = withCodex
+            defaults.set(aiPageOfferVersion, forKey: codexPageOfferedVersionKey)
+        }
+        if !defaults.bool(forKey: antigravityPageDismissedKey), AntigravitySetup.isInstalled(),
+           let withAntigravity = result.config.ensuringAntigravityPage(grid: grid) {
+            result.config = withAntigravity
+            defaults.set(aiPageOfferVersion, forKey: antigravityPageOfferedVersionKey)
+        }
         try backUpConfig()
         try saveConfig(result.config)
         return result
     }
 
-    /// Set once DeckHost offered the Codex page (added it, or found a Codex tile already), so a
-    /// page the user deletes is not added again (CodexPage.swift, config.md "Codex page").
-    static let codexPageOfferedKey = "codexPageOffered"
+    /// Bumped when automatic AI page recovery improves, so users who were previously blocked by a
+    /// Home tile or narrow CLI detection get a new automatic check unless they explicitly deleted the page.
+    static let aiPageOfferVersion = 2
+    static let codexPageOfferedVersionKey = "codexPageOfferedVersion"
+    static let codexPageDismissedKey = "codexPageDismissed"
+    static let antigravityPageOfferedVersionKey = "antigravityPageOfferedVersion"
+    static let antigravityPageDismissedKey = "antigravityPageDismissed"
 
-    /// Adds the Codex page once, when the Codex CLI is found (security.md 5.15). Like the layout
-    /// update: `config` is the file as just read and validated, a backup is made first, and a
-    /// failed backup or save throws and leaves the file as it was. Without Codex nothing is
-    /// written and the next launch looks again.
+    /// Adds the Codex page once for `aiPageOfferVersion`, when Codex is found (security.md 5.15).
+    /// Like the layout update: `config` is the file as just read and validated, a backup is made
+    /// first, and a failed backup or save throws and leaves the file as it was.
     static func addCodexPageIfFound(to config: HostConfig) throws -> HostConfig {
+        try addAIPageIfFound(to: config, dismissedKey: codexPageDismissedKey,
+                             offeredVersionKey: codexPageOfferedVersionKey,
+                             isInstalled: CodexSetup.isInstalled,
+                             hasDedicatedPage: { $0.hasDedicatedCodexPage },
+                             ensuring: { $0.ensuringCodexPage(grid: $1) })
+    }
+
+    /// Adds the Antigravity page once for `aiPageOfferVersion`, when Antigravity is found (security.md 5.21).
+    static func addAntigravityPageIfFound(to config: HostConfig) throws -> HostConfig {
+        try addAIPageIfFound(to: config, dismissedKey: antigravityPageDismissedKey,
+                             offeredVersionKey: antigravityPageOfferedVersionKey,
+                             isInstalled: AntigravitySetup.isInstalled,
+                             hasDedicatedPage: { $0.hasDedicatedAntigravityPage },
+                             ensuring: { $0.ensuringAntigravityPage(grid: $1) })
+    }
+
+    /// Explicitly adds the Codex page on user request (e.g. from Setup Assistant) if missing.
+    static func ensureCodexPage() throws -> HostConfig? {
+        try ensureAIPage(dismissedKey: codexPageDismissedKey,
+                         offeredVersionKey: codexPageOfferedVersionKey) { $0.ensuringCodexPage(grid: $1) }
+    }
+
+    /// Explicitly adds the Antigravity page on user request (e.g. from Setup Assistant) if missing.
+    static func ensureAntigravityPage() throws -> HostConfig? {
+        try ensureAIPage(dismissedKey: antigravityPageDismissedKey,
+                         offeredVersionKey: antigravityPageOfferedVersionKey) { $0.ensuringAntigravityPage(grid: $1) }
+    }
+
+    private static func addAIPageIfFound(
+        to config: HostConfig,
+        dismissedKey: String,
+        offeredVersionKey: String,
+        isInstalled: () -> Bool,
+        hasDedicatedPage: (HostConfig) -> Bool,
+        ensuring: (HostConfig, Grid) -> HostConfig?
+    ) throws -> HostConfig {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: codexPageOfferedKey) else { return config }
-        guard CodexUsageMonitor.executable() != nil else { return config }
-        guard let next = config.addingCodexPage(grid: grid) else {
-            defaults.set(true, forKey: codexPageOfferedKey)  // a Codex tile exists, or the IDs are taken
+        guard !defaults.bool(forKey: dismissedKey) else { return config }
+        guard defaults.integer(forKey: offeredVersionKey) < aiPageOfferVersion else { return config }
+        guard isInstalled() else { return config }
+        if hasDedicatedPage(config) {
+            defaults.set(aiPageOfferVersion, forKey: offeredVersionKey)
             return config
         }
+        guard let next = ensuring(config, grid) else { return config }
         try backUpConfig()
         try saveConfig(next)
-        defaults.set(true, forKey: codexPageOfferedKey)
+        defaults.set(aiPageOfferVersion, forKey: offeredVersionKey)
         return next
     }
 
-    static let antigravityPageOfferedKey = "antigravityPageOffered"
-
-    /// Adds the Antigravity page once, when Antigravity is found on this Mac (security.md 5.21).
-    static func addAntigravityPageIfFound(to config: HostConfig) throws -> HostConfig {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: antigravityPageOfferedKey) else { return config }
-        guard AntigravitySetup.isInstalled() else { return config }
-        guard let next = config.addingAntigravityPage(grid: grid) else {
-            defaults.set(true, forKey: antigravityPageOfferedKey)
-            return config
-        }
+    private static func ensureAIPage(
+        dismissedKey: String,
+        offeredVersionKey: String,
+        ensuring: (HostConfig, Grid) -> HostConfig?
+    ) throws -> HostConfig? {
+        let config = try readConfigFile()
+        guard let next = ensuring(config, grid) else { return nil }
         try backUpConfig()
         try saveConfig(next)
-        defaults.set(true, forKey: antigravityPageOfferedKey)
+        let defaults = UserDefaults.standard
+        defaults.set(false, forKey: dismissedKey)
+        defaults.set(aiPageOfferVersion, forKey: offeredVersionKey)
         return next
     }
 

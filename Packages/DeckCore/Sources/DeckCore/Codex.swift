@@ -77,6 +77,10 @@ public enum CodexAppServer {
         "~/.local/bin/codex",
         "~/.npm-global/bin/codex",
         "~/.bun/bin/codex",
+        "~/.volta/bin/codex",
+        "~/.local/share/mise/shims/codex",
+        "~/.asdf/shims/codex",
+        "~/Library/pnpm/codex",
         "/Applications/Codex.app/Contents/Resources/codex",
     ]
 

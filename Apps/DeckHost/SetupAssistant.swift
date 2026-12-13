@@ -240,14 +240,16 @@ final class SetupState {
 extension SetupState {
     // MARK: Codex (security.md 5.15)
 
-    func applyCodex() {
+    func applyCodex(onApplied: (() -> Void)? = nil) {
         guard let plan = codex.plan else { return }
         queue.async { [weak self] in
             let result: (String, Bool)
+            var succeeded = false
             do {
                 let backup = try CodexSetup.apply(plan)
                 let trust = "In Codex, type /hooks and trust the deckOS hooks; Codex skips them until then."
                 result = (backup.map { "Done. Backup: \($0). \(trust)" } ?? "Done. \(trust)", false)
+                succeeded = true
             } catch {
                 result = (CodexSetup.describe(error), true)
             }
@@ -256,20 +258,23 @@ extension SetupState {
                 self?.codexResult = result.0
                 self?.codexFailed = result.1
                 self?.codex = check
+                if succeeded { onApplied?() }
             }
         }
     }
 
     // MARK: Antigravity (security.md 5.21)
 
-    func applyAntigravity() {
+    func applyAntigravity(onApplied: (() -> Void)? = nil) {
         guard let plan = antigravity.plan else { return }
         queue.async { [weak self] in
             let result: (String, Bool)
+            var succeeded = false
             do {
                 let backup = try AntigravitySetup.apply(plan)
                 let note = "Sessions and tokens appear on the Antigravity page from the next turn."
                 result = (backup.map { "Done. Backup: \($0). \(note)" } ?? "Done. \(note)", false)
+                succeeded = true
             } catch {
                 result = (AntigravitySetup.describe(error), true)
             }
@@ -278,6 +283,7 @@ extension SetupState {
                 self?.antigravityResult = result.0
                 self?.antigravityFailed = result.1
                 self?.antigravity = check
+                if succeeded { onApplied?() }
             }
         }
     }
@@ -655,9 +661,12 @@ struct SetupView: View {
             HStack {
                 if state.codex.plan != nil, !state.codex.isSetUp {
                     Button(state.codex.plan?.unchanged == true ? "Install Script" : "Add to hooks.json") {
-                        state.applyCodex()
+                        state.applyCodex { controller.ensureCodexPage() }
                     }
                     .buttonStyle(.borderedProminent)
+                }
+                if !controller.hasPage(CodexPage.pageID) {
+                    Button("Add Codex Page") { controller.ensureCodexPage() }
                 }
                 Button("Check Again") {
                     state.codexResult = nil
@@ -713,9 +722,12 @@ struct SetupView: View {
             HStack {
                 if state.antigravity.plan != nil, !state.antigravity.isSetUp {
                     Button(state.antigravity.plan?.unchanged == true ? "Install Script" : "Add to hooks.json") {
-                        state.applyAntigravity()
+                        state.applyAntigravity { controller.ensureAntigravityPage() }
                     }
                     .buttonStyle(.borderedProminent)
+                }
+                if !controller.hasPage(AntigravityPage.pageID) {
+                    Button("Add Antigravity Page") { controller.ensureAntigravityPage() }
                 }
                 Button("Check Again") {
                     state.antigravityResult = nil

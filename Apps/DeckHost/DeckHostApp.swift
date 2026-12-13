@@ -252,6 +252,8 @@ final class HostController {
         layoutUpdateError = nil
         do {
             running = try HostStore.addMissingLayouts(to: config).config
+            running = try HostStore.addCodexPageIfFound(to: running)
+            running = try HostStore.addAntigravityPageIfFound(to: running)
         } catch {
             layoutUpdateError = Self.layoutUpdateFailure(error)
         }
@@ -378,6 +380,46 @@ final class HostController {
     /// The first save of a run backs up the file first.
     func editPages(_ edit: PageEdit) {
         commitPages { try $0.applying(edit, grid: HostStore.grid) }
+        guard pageEditError == nil else { return }
+        let defaults = UserDefaults.standard
+        switch edit {
+        case .removePage(let pageID) where pageID == CodexPage.pageID:
+            defaults.set(true, forKey: HostStore.codexPageDismissedKey)
+        case .removePage(let pageID) where pageID == AntigravityPage.pageID:
+            defaults.set(true, forKey: HostStore.antigravityPageDismissedKey)
+        case .addTemplate(.codex):
+            defaults.set(false, forKey: HostStore.codexPageDismissedKey)
+            defaults.set(HostStore.aiPageOfferVersion, forKey: HostStore.codexPageOfferedVersionKey)
+        case .addTemplate(.antigravity):
+            defaults.set(false, forKey: HostStore.antigravityPageDismissedKey)
+            defaults.set(HostStore.aiPageOfferVersion, forKey: HostStore.antigravityPageOfferedVersionKey)
+        default:
+            break
+        }
+    }
+
+    func hasPage(_ pageID: String) -> Bool {
+        autoPageTargets.contains { $0.pageID == pageID }
+    }
+
+    func ensureCodexPage() {
+        ensureAIPage { try HostStore.ensureCodexPage() }
+    }
+
+    func ensureAntigravityPage() {
+        ensureAIPage { try HostStore.ensureAntigravityPage() }
+    }
+
+    private func ensureAIPage(_ apply: () throws -> HostConfig?) {
+        guard let server else { return }
+        do {
+            guard let updated = try apply() else { return }
+            configError = nil
+            server.replaceConfig(updated)
+            configReplaced()
+        } catch {
+            layoutUpdateError = Self.layoutUpdateFailure(error)
+        }
     }
 
     /// Adds a key on iPad portrait or an iPhone layout as one change (one save, one Undo): the

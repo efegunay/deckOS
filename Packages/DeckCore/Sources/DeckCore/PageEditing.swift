@@ -146,6 +146,18 @@ extension HostConfig {
             let id = Self.newID("meeting", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: MeetingText.page, controls: [], dynamic: .meeting))
 
+        case .addTemplate(.codex):
+            guard !hasCodexPage else { throw PageEditError.invalid(.duplicatePageID(CodexPage.pageID)) }
+            let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
+            let page = CodexPage.page.withUniqueControlIDs(avoiding: used)
+            pages.insert(page, at: insertionIndex(after: "claude"))
+
+        case .addTemplate(.antigravity):
+            guard !hasAntigravityPage else { throw PageEditError.invalid(.duplicatePageID(AntigravityPage.pageID)) }
+            let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
+            let page = AntigravityPage.page.withUniqueControlIDs(avoiding: used)
+            pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
+
         case .removePage(let id):
             let i = try pageIndex(id)
             guard pages.count > 1 else { throw PageEditError.lastPage }

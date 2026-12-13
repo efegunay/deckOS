@@ -28,12 +28,20 @@ enum CodexSetup {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/hooks.json")
     }
 
+    /// True when the Codex CLI exists at a known path, `~/.codex` exists, or `Codex.app` is installed.
+    /// Fixed paths only; no shell, no PATH search (security.md 5.15, K3).
+    static func isInstalled() -> Bool {
+        if CodexUsageMonitor.executable() != nil { return true }
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        let codexHome = fm.fileExists(atPath: hooksURL.deletingLastPathComponent().path, isDirectory: &isDir)
+            && isDir.boolValue
+        return codexHome || fm.fileExists(atPath: "/Applications/Codex.app")
+    }
+
     static func check() -> Check {
         var check = Check(checked: true)
-        var isDir: ObjCBool = false
-        let codexHome = FileManager.default.fileExists(atPath: hooksURL.deletingLastPathComponent().path,
-                                                       isDirectory: &isDir) && isDir.boolValue
-        check.codexFound = codexHome || CodexUsageMonitor.executable() != nil
+        check.codexFound = isInstalled()
         check.scriptCurrent = (try? Data(contentsOf: scriptURL)) == Data(CodexHooks.script.utf8)
             && FileManager.default.isExecutableFile(atPath: scriptURL.path)
         do {

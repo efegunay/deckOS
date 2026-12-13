@@ -38,9 +38,23 @@ public enum AntigravityPage {
 }
 
 extension HostConfig {
+    /// True when the configuration already has an `antigravity` page.
+    public var hasAntigravityPage: Bool {
+        pages.contains { $0.pageID == AntigravityPage.pageID }
+    }
+
     /// True when a page shows any Antigravity tile (the user already has Antigravity on the iPad).
     public var hasAntigravityTile: Bool {
         pages.contains { $0.controls.contains { $0.show?.rawValue.hasPrefix("antigravity.") == true } }
+    }
+
+    /// True when a dedicated Antigravity page or non-Home page with an Antigravity tile already exists.
+    /// Summary tiles on Home (`ana`) do not block adding the Antigravity page under the AI tab.
+    public var hasDedicatedAntigravityPage: Bool {
+        hasAntigravityPage || pages.contains { page in
+            page.pageID != DashboardLayouts.dockPage
+                && page.controls.contains { $0.show?.rawValue.hasPrefix("antigravity.") == true }
+        }
     }
 
     /// The config with the Antigravity page added right after the Codex page (or Claude, or the
@@ -53,10 +67,19 @@ extension HostConfig {
         guard !pages.contains(where: { $0.pageID == page.pageID }),
               !pages.contains(where: { $0.controls.contains { ids.contains($0.controlID) } }) else { return nil }
         var copy = self
-        let index = (pages.firstIndex { $0.pageID == CodexPage.pageID && $0.dynamic == nil }
-                     ?? pages.firstIndex { $0.pageID == "claude" && $0.dynamic == nil }
-                     ?? pages.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? pages.count
-        copy.pages.insert(page, at: index)
+        copy.pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
+        guard (try? copy.validate(grid: grid)) != nil else { return nil }
+        return copy
+    }
+
+    /// Adds the Antigravity page right after Codex (or Claude) unless a dedicated Antigravity page
+    /// already exists. Summary tiles on Home do not block this, and colliding control IDs are deduplicated.
+    public func ensuringAntigravityPage(grid: Grid) -> HostConfig? {
+        guard !hasDedicatedAntigravityPage else { return nil }
+        let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
+        let page = AntigravityPage.page.withUniqueControlIDs(avoiding: used)
+        var copy = self
+        copy.pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
         guard (try? copy.validate(grid: grid)) != nil else { return nil }
         return copy
     }

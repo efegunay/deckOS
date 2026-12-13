@@ -351,4 +351,40 @@ final class AntigravityPageTests: XCTestCase {
         let solo = PageTabs.tabs(for: [PageLayout(pageID: AntigravityPage.pageID, title: "Antigravity", controls: [])])
         XCTAssertEqual(solo.map(PageTabSymbols.symbol(for:)), ["atom"])
     }
+
+    func testEnsuringAntigravityPageIgnoresHomeTileAndDeduplicatesIDs() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        var config = HostConfig.defaultConfig
+        config.pages[0].controls[1] = ControlConfig(controlID: "antigravityToken", kind: .key,
+                                                    col: 3, row: 0, colSpan: 2, show: .antigravityToday)
+        config.pages[0].layouts = [:]
+        XCTAssertTrue(config.hasAntigravityTile)
+        XCTAssertFalse(config.hasDedicatedAntigravityPage)
+        XCTAssertNil(config.addingAntigravityPage(grid: grid))
+
+        let ensured = try XCTUnwrap(config.ensuringAntigravityPage(grid: grid))
+        XCTAssertNoThrow(try ensured.validate(grid: grid))
+        let page = try XCTUnwrap(ensured.pages.first { $0.pageID == AntigravityPage.pageID })
+        XCTAssertTrue(page.controls.contains {
+            $0.controlID == "antigravityToken2" && $0.show == .antigravityTokenRate
+        })
+        XCTAssertNotNil(page.layouts[.padPortrait]?["antigravityToken2"])
+        XCTAssertNotNil(page.layouts[.phonePortrait]?["antigravityToken2"])
+        XCTAssertNil(ensured.ensuringAntigravityPage(grid: grid))
+    }
+
+    func testAddTemplateAntigravityInsertsAfterCodexOrClaude() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        let withoutCodex = try HostConfig.defaultConfig.applying(.addTemplate(.antigravity), grid: grid)
+        let noCodexIDs = withoutCodex.pages.map(\.pageID)
+        XCTAssertEqual(noCodexIDs.firstIndex(of: AntigravityPage.pageID),
+                       (noCodexIDs.firstIndex(of: "claude") ?? -1) + 1)
+
+        let withCodex = try HostConfig.defaultConfig.applying(.addTemplate(.codex), grid: grid)
+            .applying(.addTemplate(.antigravity), grid: grid)
+        let withCodexIDs = withCodex.pages.map(\.pageID)
+        XCTAssertEqual(withCodexIDs.firstIndex(of: AntigravityPage.pageID),
+                       (withCodexIDs.firstIndex(of: CodexPage.pageID) ?? -1) + 1)
+        XCTAssertThrowsError(try withCodex.applying(.addTemplate(.antigravity), grid: grid))
+    }
 }

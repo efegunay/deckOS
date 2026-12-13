@@ -148,6 +148,11 @@ struct PageEditorView: View {
                     .help("Add a page")
                     .accessibilityLabel("Add Page")
                 Menu {
+                    Button("Codex") { addTemplate(.codex, installScript: false) }
+                        .disabled(config?.hasCodexPage == true)
+                    Button("Antigravity") { addTemplate(.antigravity, installScript: false) }
+                        .disabled(config?.hasAntigravityPage == true)
+                    Divider()
                     Button("FL Studio Mixer…") { askFLStudio = true }
                         .disabled(config?.hasFLStudioPage == true)
                     Button("Ableton Live Mixer…") { askAbleton = true }

@@ -2,7 +2,7 @@ import Foundation
 
 /// The remote's tabs (protocol.md 7.3 "Tabs"): one per page that is not hidden, except pages of a
 /// known group, which share one tab with a switch at the top when two or more of them are there:
-/// "AI" (Claude | Codex), "Audio" (the Mixr page | Music) and "Deck" (the Deck | Apps).
+/// "AI" (Claude | Codex | Antigravity), "Audio" (the Mixr page | Music) and "Deck" (the Deck | Apps).
 /// Worked out by the remote from the layout alone: nothing on the wire changes, and a tab only asks
 /// the Mac for one of its pages (`page.request { "pageID" }`), so the host still decides (K1).
 public struct PageTab: Equatable, Sendable {
@@ -19,7 +19,7 @@ public struct PageTab: Equatable, Sendable {
         self.pageIDs = pageIDs
     }
 
-    /// True for the AI tab holding both the Claude and the Codex page (draws the switch).
+    /// True for the AI tab holding two or more AI pages (draws the switch).
     public var isAIGroup: Bool { id == PageTabs.aiTabID && pageIDs.count > 1 }
     /// True for any tab holding more than one page (draws the switch).
     public var isGroup: Bool { pageIDs.count > 1 }
@@ -33,7 +33,7 @@ public struct PageTabGroup: Equatable, Sendable {
 }
 
 public enum PageTabs {
-    /// The ID of the tab that holds both AI pages.
+    /// The ID of the tab that holds the AI pages.
     public static let aiTabID = "ai"
     /// The pages the AI tab groups, in switch order: Claude (DefaultConfig), Codex (`CodexPage`)
     /// and Antigravity (`AntigravityPage`).
