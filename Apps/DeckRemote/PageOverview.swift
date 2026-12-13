@@ -34,12 +34,17 @@ enum DeckAppearance: String, CaseIterable, Identifiable {
 /// same `page.request { pageID }` as a page dot (protocol.md 7.3): a request, not an action
 /// (K1). Menu pages (`PageLayout.hidden`) are left out, as they have no dot.
 struct PageOverview: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onClose: () -> Void
 
     var body: some View {
         GeometryReader { geo in
-            let aspect = geo.size.height > 0 ? geo.size.width / geo.size.height : 4 / 3
+            let window = geo.size.height > 0 ? geo.size.width / geo.size.height : 4 / 3
+            // Upright (iPhone, iPad in portrait or a narrow window) the window's shape would squeeze
+            // a wide page into a tall card: the page's own grid gives the shape then.
+            let grid = controller.view?.layout.grid
+            let aspect = window >= 1 ? window
+                : grid.map { CGFloat(max($0.columns, 1)) / CGFloat(max($0.rows, 1)) } ?? window
             let columns = [GridItem(.adaptive(minimum: 240, maximum: 340), spacing: 36)]
             ZStack {
                 Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
@@ -73,6 +78,8 @@ struct PageOverview: View {
                 .padding(.bottom, 20)
             }
         }
+        // VoiceOver's two-finger scrub closes it like Done.
+        .accessibilityAction(.escape, onClose)
         .transition(.opacity)
     }
 
@@ -90,7 +97,7 @@ struct PageOverview: View {
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
                     .overlay {
                         if current {
-                            shape.inset(by: -5).stroke(Color.accentColor, lineWidth: 3)
+                            shape.inset(by: -5).stroke(DeckStyle.accent, lineWidth: 3)
                         }
                     }
                     .overlay(alignment: .topTrailing) {
@@ -98,7 +105,7 @@ struct PageOverview: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.title2)
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Color.accentColor)
+                                .foregroundStyle(.white, DeckStyle.accent)
                                 .offset(x: 12, y: -12)
                         }
                     }
@@ -213,7 +220,7 @@ struct PageThumbnail: View {
             } else if let icon = state?.iconHash.flatMap({ icons[$0] }) {
                 Image(uiImage: icon).resizable().scaledToFit().padding(cell * 0.18)
             } else {
-                Circle().fill(Color(uiColor: .tertiarySystemFill)).padding(cell * 0.18)
+                Circle().fill(DeckStyle.well).padding(cell * 0.18)
             }
         }
     }

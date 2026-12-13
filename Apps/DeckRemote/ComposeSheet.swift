@@ -6,7 +6,7 @@ import SwiftUI
 /// black, monospaced, a framed "> " input. The target is the one the key shows, or the session
 /// the Mac made the target; the text goes only after Face ID or the passcode.
 struct ComposeSheet: View {
-    @ObservedObject var controller: RemoteController
+    @Bindable var controller: RemoteController
     @FocusState private var focused: Bool
 
     private static let accent = Color(rgb: PageTheme.claude.palette(.dark).chart)
@@ -140,16 +140,16 @@ struct ComposeSheet: View {
             }
         case .sent(let text):
             HStack(spacing: 8) {
-                Image(systemName: "checkmark").foregroundStyle(.green)
+                Image(systemName: "checkmark").foregroundStyle(DeckStyle.ok)
                 Text(text).foregroundStyle(.white)
             }
         case .failed(let text):
-            Text(text).foregroundStyle(.red)
+            Text(text).foregroundStyle(DeckStyle.danger)
         }
     }
 
     private func chipRow(_ ids: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(ids, id: \.self) { id in
                     let chip = controller.view?.states[id]
@@ -168,6 +168,7 @@ struct ComposeSheet: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
     }
 
     private var input: some View {
@@ -176,6 +177,7 @@ struct ComposeSheet: View {
                 Text(">").foregroundStyle(Self.dim).padding(.top, 8)
                 TextField("", text: $controller.composeDraft, axis: .vertical)
                     .lineLimit(1 ... 6)
+                    .accessibilityLabel("Message to Claude")
                     .focused($focused)
                     .foregroundStyle(.white)
                     .tint(Self.accent)
@@ -209,7 +211,7 @@ struct ComposeSheet: View {
                 Spacer()
                 Text("\(counts.scalars) / \(ClaudeReplyText.maxScalars)")
                     .foregroundStyle(counts.scalars > ClaudeReplyText.maxScalars
-                                     || counts.lines > ClaudeReplyText.maxLines ? .red : Self.dim)
+                                     || counts.lines > ClaudeReplyText.maxLines ? DeckStyle.danger : Self.dim)
             }
             .font(.caption2)
             .foregroundStyle(Self.dim)

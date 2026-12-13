@@ -24,7 +24,7 @@ struct AbletonClipsView: View {
             }
             ForEach(0..<AbletonClips.perPage, id: \.self) { row in
                 GridRow {
-                    ForEach(strips, id: \.self) { clip(.abletonClip($0, row)) }
+                    ForEach(strips, id: \.self) { clip(.abletonClip($0, row), place: place($0, row)) }
                     fillers
                     scene(row)
                 }
@@ -80,7 +80,10 @@ struct AbletonClipsView: View {
             Image(systemName: up ? "chevron.up" : "chevron.down")
                 .font(.subheadline.weight(.semibold))
                 .frame(width: 36, height: 36)
+                // HIG: a 44 pt touch area around the 36 pt arrow, without moving the header.
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
+                .padding(-4)
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? DeckStyle.text : DeckStyle.secondaryText.opacity(0.4))
@@ -89,9 +92,17 @@ struct AbletonClipsView: View {
         .accessibilityValue(state?.title ?? "")
     }
 
-    @ViewBuilder private func clip(_ slot: DynamicSlot) -> some View {
+    /// "Bass, Verse" for VoiceOver: the track and the scene of a clip cell.
+    private func place(_ strip: Int, _ row: Int) -> String {
+        [state(.abletonVolume(strip))?.title, state(.abletonScene(row))?.title]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    @ViewBuilder private func clip(_ slot: DynamicSlot, place: String) -> some View {
         if let state = state(slot), state.hidden != true {
-            AbletonClipCell(state: state, enabled: connected && state.enabled == true) { press(slot) }
+            AbletonClipCell(state: state, enabled: connected && state.enabled == true, place: place) {
+                press(slot)
+            }
         } else {
             RoundedRectangle(cornerRadius: 12).fill(DeckStyle.surface.opacity(0.4))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -172,9 +183,13 @@ struct AbletonClipsView: View {
 private struct AbletonClipCell: View, Equatable {
     let state: ControlState
     let enabled: Bool
+    /// Track and scene, for VoiceOver.
+    let place: String
     let action: () -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.state == b.state && a.enabled == b.enabled }
+    static func == (a: Self, b: Self) -> Bool {
+        a.state == b.state && a.enabled == b.enabled && a.place == b.place
+    }
 
     private var empty: Bool { state.title == nil }
     private var playing: Bool { state.active == true }
@@ -228,9 +243,9 @@ private struct AbletonClipCell: View, Equatable {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel(unknown ? "Not loaded, tap to load"
-                            : empty ? state.subtitle == "armed" ? "Empty slot, records" : "Empty slot"
-                            : state.title ?? "")
+        .accessibilityLabel((unknown ? "Not loaded, tap to load"
+                             : empty ? state.subtitle == "armed" ? "Empty slot, records" : "Empty slot"
+                             : state.title ?? "") + (place.isEmpty ? "" : ", \(place)"))
         .accessibilityValue(recording ? "Recording" : playing ? "Playing" : queued ? "Queued" : "")
     }
 }

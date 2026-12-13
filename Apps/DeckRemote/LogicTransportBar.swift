@@ -108,5 +108,6 @@ struct LogicTransportBar: View {
         .fixedSize()
         .frame(minWidth: 96, alignment: .trailing)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }

@@ -9,11 +9,13 @@ import SwiftUI
 /// only when the card may offer it, and only 0.5 s after the card shows another prompt;
 /// otherwise the reason line says to answer on the Mac.
 struct PromptOverlay: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// An iPhone held upright: a bottom sheet with stacked buttons.
-    private var bottomSheet: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// An iPhone held upright, or a narrow iPad window: a bottom sheet with stacked buttons.
+    private var bottomSheet: Bool { heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact) }
 
     var body: some View {
         if let item = controller.prompts.current {
@@ -23,6 +25,7 @@ struct PromptOverlay: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {}
+                    .accessibilityHidden(true)
                 // Inactive (app switcher, Control Center): the text is not on screen (7.7).
                 if !controller.promptsCovered {
                     PromptCard(item: item, position: controller.prompts.position, queue: controller.prompts,
@@ -31,9 +34,12 @@ struct PromptOverlay: View {
                                onDeny: { controller.answerPrompt(allow: false) })
                         .padding(bottomSheet ? 0 : DeckStyle.isPhone ? 12 : 32)
                         .id(item.body.promptID)
-                        .transition(.move(edge: bottomSheet ? .bottom : .top).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity
+                                    : .move(edge: bottomSheet ? .bottom : .top).combined(with: .opacity))
                 }
             }
+            // VoiceOver stays on the card too: the keys below cannot be reached (security.md 5.5).
+            .accessibilityAddTraits(.isModal)
             .transition(.opacity)
         }
     }
@@ -50,36 +56,38 @@ private struct PromptCard: View {
 
     var body: some View {
         let text = Self.displayText(item.body)
-        // Re-evaluated often enough for the countdown and the 0.5 s "Allow" delay.
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-            let now = ProcessInfo.processInfo.systemUptime
-            VStack(alignment: .leading, spacing: 16) {
-                header(now: now)
-                ScrollView {
-                    Text(verbatim: text)
-                        .font(.system(size: 17, design: .monospaced))
-                        .foregroundStyle(DeckStyle.text)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                }
-                .frame(maxHeight: stacked ? 260 : 360)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
-                .environment(\.layoutDirection, .leftToRight)
-                if !item.allowShown {
-                    Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(DeckStyle.warn)
-                        .lineLimit(1)
-                }
-                buttons(now: now)
+        VStack(alignment: .leading, spacing: 16) {
+            // Re-evaluated often enough for the countdown and the 0.5 s "Allow" delay; the
+            // summary below is not redrawn with them.
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                header(now: ProcessInfo.processInfo.systemUptime)
             }
-            .padding(22)
-            .padding(.bottom, stacked ? 12 : 0)
-            .frame(maxWidth: stacked ? .infinity : 560)
-            .background(sheetShape.fill(DeckStyle.surface).ignoresSafeArea(edges: stacked ? .bottom : []))
+            ScrollView {
+                Text(verbatim: text)
+                    .font(.body.monospaced())
+                    .foregroundStyle(DeckStyle.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+            }
+            .frame(maxHeight: stacked ? 260 : 360)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DeckStyle.well))
+            .environment(\.layoutDirection, .leftToRight)
+            if !item.allowShown {
+                Text(verbatim: item.body.reason?.message ?? "Answer on Mac")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(DeckStyle.warn)
+                    .lineLimit(2)
+            }
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                buttons(now: ProcessInfo.processInfo.systemUptime)
+            }
         }
+        .padding(22)
+        .padding(.bottom, stacked ? 12 : 0)
+        .frame(maxWidth: stacked ? .infinity : 560)
+        .background(sheetShape.fill(DeckStyle.surface).ignoresSafeArea(edges: stacked ? .bottom : []))
     }
 
     /// Sheet corners: all four on a form sheet, the top two on a bottom sheet.
@@ -96,7 +104,7 @@ private struct PromptCard: View {
                 .font(.title3)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DeckStyle.warn))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.allowShown ? "Allow in Claude Code?" : "Claude Code Request")
@@ -114,11 +122,11 @@ private struct PromptCard: View {
             Spacer(minLength: 8)
             if let position {
                 Text(verbatim: position)
-                    .font(.system(size: 14, weight: .medium).monospacedDigit())
+                    .font(.subheadline.weight(.medium).monospacedDigit())
                     .foregroundStyle(DeckStyle.secondaryText)
             }
             Text(verbatim: "\(queue.secondsLeft(now: now)) s")
-                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .font(.subheadline.weight(.semibold).monospacedDigit())
                 .foregroundStyle(DeckStyle.secondaryText)
         }
     }

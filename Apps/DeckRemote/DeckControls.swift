@@ -20,6 +20,10 @@ enum DeckStyle {
     static let ok = Color.green
     static let warn = Color.orange
     static let danger = Color.red
+    /// A status with no colour of its own (idle, unknown).
+    static let neutral = Color(uiColor: .systemGray)
+    /// The fill of a control that is off or cannot be used (fader cap, muted strip).
+    static let offFill = Color(uiColor: .systemGray3)
     /// Smaller on the iPhone, where keys are about half as wide as on the iPad.
     static let keyRadius: CGFloat = isPhone ? 18 : 24
     /// Gap between keys: tighter on the iPhone's smaller screen.
@@ -30,15 +34,13 @@ enum DeckStyle {
 
 /// The Claude or Codex theme of the page being drawn (protocol.md 7.6 "Page themes"), nil on
 /// every other page. Set by `DeckGrid` from the shown page's ID; only colours and fonts change.
-private struct PageThemeKey: EnvironmentKey {
-    static let defaultValue: PageTheme? = nil
+extension EnvironmentValues {
+    @Entry var pageTheme: PageTheme? = nil
 }
 
-extension EnvironmentValues {
-    var pageTheme: PageTheme? {
-        get { self[PageThemeKey.self] }
-        set { self[PageThemeKey.self] = newValue }
-    }
+extension Double {
+    /// 0.42 as "42%", rounded to a whole percent.
+    var percentText: String { "\(Int((self * 100).rounded()))%" }
 }
 
 /// A tile the host marks with an AI's theme (`ControlState.theme`, protocol.md 7.6 "Page themes"),
@@ -63,7 +65,7 @@ extension Color {
 extension TileTint {
     var color: Color {
         switch self {
-        case .green: return .green
+        case .green: return DeckStyle.ok
         case .blue: return .blue
         case .orange: return DeckStyle.warn
         case .pink: return .pink
@@ -209,7 +211,7 @@ struct KeyView: View {
                     } else {
                         // No icon from the host: a round button with the page arrow or an initial.
                         Circle()
-                            .fill(palette.map { Color(rgb: $0.keyFill) } ?? Color(uiColor: .tertiarySystemFill))
+                            .fill(palette.map { Color(rgb: $0.keyFill) } ?? DeckStyle.well)
                             .overlay {
                                 if let arrow = t.arrow {
                                     Image(systemName: arrow == .back ? "chevron.backward" : "chevron.forward")
@@ -236,8 +238,8 @@ struct KeyView: View {
                         // Page keys keep a small chevron after the title so they read as navigation.
                         let chevron = Text(Image(systemName: "chevron.forward"))
                             .font(.footnote.weight(.semibold))
-                            .foregroundColor(.secondary)
-                        (t.arrow == .forward ? Text(t.text) + Text(" ") + chevron : Text(t.text))
+                            .foregroundStyle(.secondary)
+                        (t.arrow == .forward ? Text("\(t.text) \(chevron)") : Text(t.text))
                             .font(compact ? .caption.weight(.medium) : .headline)
                             .foregroundStyle(DeckStyle.text)
                             .multilineTextAlignment(.center)
@@ -265,7 +267,7 @@ struct KeyView: View {
         .allowsHitTesting(enabled || isDown)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityTitle(t) + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(enabled ? .isButton : [])
         // VoiceOver double-tap: a full press, since the drag gesture above is not reachable.
         .accessibilityAction {
             guard enabled else { return }
@@ -443,7 +445,7 @@ struct FaderView: View {
         .onDisappear(perform: finishDrag)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityValue(hasValue ? "\(Int((shown * 100).rounded()))%" : "")
+        .accessibilityValue(hasValue ? shown.percentText : "")
         .accessibilityAdjustableAction { direction in
             guard enabled, let value else { return }
             let step = direction == .increment ? Self.accessibilityStep : -Self.accessibilityStep
@@ -488,7 +490,7 @@ struct FaderView: View {
         return ZStack(alignment: .bottom) {
             Rectangle().fill(.regularMaterial)
             Rectangle()
-                .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
+                .fill(enabled ? Color.white : DeckStyle.offFill)
                 .frame(height: fill)
             labels(shown: shown, hasValue: hasValue, onFill: false)
             // The part of the labels over the fill turns black, as in Control Center.
@@ -543,7 +545,7 @@ struct FaderView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(DeckStyle.well).frame(height: 4)
                     Capsule()
-                        .fill(enabled ? DeckStyle.accent : Color(uiColor: .systemGray3))
+                        .fill(enabled ? DeckStyle.accent : DeckStyle.offFill)
                         .frame(width: hasValue ? x + Self.knob / 2 : 0, height: 4)
                     if hasValue {
                         Circle()
@@ -558,7 +560,7 @@ struct FaderView: View {
                 .onChange(of: trackGeo.frame(in: .named(Self.rowSpace))) { _, new in track = new }
             }
             if hasValue {
-                Text("\(Int((shown * 100).rounded()))%")
+                Text(shown.percentText)
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.secondaryText)
@@ -570,7 +572,7 @@ struct FaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
             .fill(DeckStyle.surface))
-        .coordinateSpace(name: Self.rowSpace)
+        .coordinateSpace(.named(Self.rowSpace))
         .contentShape(Rectangle())
         .gesture(drag {
             across($0.x - track.minX - Self.knob / 2, width: max(track.width, Self.knob) - Self.knob)
@@ -589,7 +591,7 @@ struct FaderView: View {
                 }
                 Spacer(minLength: 4)
                 if hasValue {
-                    Text("\(Int((shown * 100).rounded()))%")
+                    Text(shown.percentText)
                         .font(.headline)
                         .monospacedDigit()
                 }
@@ -700,7 +702,7 @@ struct RotaryView: View {
         .allowsHitTesting(enabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityValue(value.map { "\(Int(($0 * 100).rounded()))%" } ?? "")
+        .accessibilityValue(value.map { $0.percentText } ?? "")
         .accessibilityAdjustableAction { direction in
             guard enabled else { return }
             onTurn(direction == .increment ? 1 : -1)

@@ -15,8 +15,11 @@ struct TopAppsList: View {
     /// The tile's height, to draw only the rows that fit.
     let height: CGFloat
 
-    /// The header takes about 34 pt, each row about 46 pt.
-    private var fit: Int { max(1, Int((height - 36 - 34) / 46)) }
+    /// A row's height, about 46 pt at the default text size.
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 46
+
+    /// The header takes about 34 pt, each row `rowHeight`.
+    private var fit: Int { max(1, Int((height - 36 - 34) / rowHeight)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,7 +66,7 @@ private struct TopAppRow: View {
                 } else {
                     // No icon yet (or none): a neutral app-shaped plate.
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .fill(DeckStyle.well)
                         .overlay(Image(systemName: "app.dashed")
                             .font(.footnote)
                             .foregroundStyle(DeckStyle.secondaryText))

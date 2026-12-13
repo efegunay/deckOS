@@ -8,7 +8,7 @@ import SwiftUI
 /// to connected devices. Keys' actions stay on the Mac (K2); scripts and Claude replies are not
 /// written here (K4, security.md 5.16).
 struct PageEditorView: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
     @State private var pageID: String?
     @State private var layout = EditorLayout.padLandscape
     @State private var selected: String?
@@ -21,6 +21,8 @@ struct PageEditorView: View {
     /// What installing the FL Studio script did, shown once.
     @State private var flStudioResult: String?
     @State private var titleText = ""
+    /// The page `titleText` was loaded from, so a switch never renames another page with it.
+    @State private var titlePageID: String?
     /// A key being moved or resized with the mouse, and how far.
     @State private var gesture: TileGesture?
 
@@ -45,18 +47,19 @@ struct PageEditorView: View {
             controller.pageEditError = nil
             controller.updateAutoPages()
             if pageID == nil { pageID = config?.pages.first?.pageID }
-            titleText = page?.title ?? ""
+            loadTitle()
         }
-        .onChange(of: pageID) { _, _ in
+        .onChange(of: pageID) { old, _ in
+            if let old { renamePage(old) }
             selected = nil
-            titleText = page?.title ?? ""
+            loadTitle()
         }
         .onChange(of: controller.editorConfig) { _, _ in
             // The page or key may be gone (Reload, Undo).
             if page?.pageID != pageID { pageID = page?.pageID }
             if let id = selected, control(id) == nil { selected = nil }
             gesture = nil  // a drag cut short by a reload leaves nothing behind
-            titleText = page?.title ?? ""
+            loadTitle()
         }
         .alert("Add FL Studio Mixer?", isPresented: $askFLStudio) {
             Button("Add Page and Install Script") { addTemplate(.flStudioMixer, installScript: true) }
@@ -143,6 +146,7 @@ struct PageEditorView: View {
             HStack(spacing: 4) {
                 Button { addPage() } label: { Self.toolbarIcon("plus") }
                     .help("Add a page")
+                    .accessibilityLabel("Add Page")
                 Menu {
                     Button("FL Studio Mixer…") { askFLStudio = true }
                         .disabled(config?.hasFLStudioPage == true)
@@ -158,16 +162,18 @@ struct PageEditorView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Add a ready-made page")
+                    .accessibilityLabel("Add Ready-Made Page")
                 Button { if let id = page?.pageID { controller.editPages(.removePage(pageID: id)) } } label: {
                     Self.toolbarIcon("minus")
                 }
                 .help("Remove this page")
+                .accessibilityLabel("Remove Page")
                 .disabled((config?.pages.count ?? 0) < 2)
                 Spacer()
                 Button { movePage(by: -1) } label: { Self.toolbarIcon("chevron.up") }
-                    .help("Move up").disabled(pageIndex == 0)
+                    .help("Move up").accessibilityLabel("Move Page Up").disabled(pageIndex == 0)
                 Button { movePage(by: 1) } label: { Self.toolbarIcon("chevron.down") }
-                    .help("Move down").disabled(pageIndex == (config?.pages.count ?? 1) - 1)
+                    .help("Move down").accessibilityLabel("Move Page Down").disabled(pageIndex == (config?.pages.count ?? 1) - 1)
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 10)
@@ -229,7 +235,7 @@ struct PageEditorView: View {
                 TextField("Title", text: $titleText)
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 120, maxWidth: 240)
-                    .onSubmit { renamePage() }
+                    .onSubmit { if let id = page?.pageID { renamePage(id) } }
                     .disabled(page == nil)
                 Spacer(minLength: 8)
                 // Two small pickers instead of one four-way one, so the header fits narrow windows.
@@ -269,9 +275,15 @@ struct PageEditorView: View {
         .padding(14)
     }
 
-    private func renamePage() {
-        guard let page, titleText != page.title else { return }
-        controller.editPages(.renamePage(pageID: page.pageID, title: titleText))
+    private func loadTitle() {
+        titleText = page?.title ?? ""
+        titlePageID = page?.pageID
+    }
+
+    private func renamePage(_ id: String) {
+        guard titlePageID == id, let page = config?.pages.first(where: { $0.pageID == id }),
+              titleText != page.title else { return }
+        controller.editPages(.renamePage(pageID: id, title: titleText))
     }
 
     @ViewBuilder private func layoutStatus(_ page: PageConfig) -> some View {
@@ -336,7 +348,7 @@ struct PageEditorView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(0 ..< grid.rows * grid.columns, id: \.self) { i in
                     let c = i % grid.columns, r = i / grid.columns
-                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r))) {
+                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r)), col: c, row: r) {
                         addKey(at: GridSlot(col: c, row: r), page: page)
                     }
                     .frame(width: cell, height: cell)
@@ -434,8 +446,14 @@ struct PageEditorView: View {
             .offset(x: CGFloat(s.col) * (cell + gap) + moving.width,
                     y: CGFloat(s.row) * (cell + gap) + moving.height)
             .zIndex(g == nil ? 0 : 1)
-            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
+            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: g?.kind == .move ? 10 : 0)
             .onTapGesture { selected = id }
+            .accessibilityAddTraits(selected == id ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { selected = id }
+            .accessibilityAction(named: "Move Left") { nudge(id, s, -1, 0, page, slots) }
+            .accessibilityAction(named: "Move Right") { nudge(id, s, 1, 0, page, slots) }
+            .accessibilityAction(named: "Move Up") { nudge(id, s, 0, -1, page, slots) }
+            .accessibilityAction(named: "Move Down") { nudge(id, s, 0, 1, page, slots) }
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged {
                     selected = id
@@ -483,6 +501,13 @@ struct PageEditorView: View {
         CGFloat(n) * cell + CGFloat(max(n - 1, 0)) * gap
     }
 
+    /// One cell over, for VoiceOver's Move actions; `move` keeps it inside the grid.
+    private func nudge(_ id: String, _ s: GridSlot, _ dc: Int, _ dr: Int, _ page: PageConfig,
+                       _ slots: [String: GridSlot]) {
+        guard s.col + dc >= 0, s.row + dr >= 0 else { return }
+        move(id, to: s.col + dc, s.row + dr, page: page, slots: slots)
+    }
+
     /// Drops keep the control's size in this layout, cut to fit.
     private func move(_ id: String, to col: Int, _ row: Int, page: PageConfig, slots: [String: GridSlot]) {
         guard let c = page.controls.first(where: { $0.controlID == id }) else { return }
@@ -499,7 +524,7 @@ struct PageEditorView: View {
         if let variant = layout.variant, let given = page.resolvedLayout(variant) {
             let hidden = page.controls.filter { given[$0.controlID] == .hidden }
             if !hidden.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
+                ScrollView(.horizontal) { HStack(spacing: 8) {
                     Text("Hidden on \(layout.title):").font(.caption).foregroundStyle(.secondary)
                     ForEach(hidden, id: \.controlID) { c in
                         Text(c.displayTitle)
@@ -509,9 +534,12 @@ struct PageEditorView: View {
                             .draggable(c.controlID)
                             // Simultaneous, so the tap does not keep the drag from starting.
                             .simultaneousGesture(TapGesture().onEnded { selected = c.controlID })
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { selected = c.controlID }
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
                 } }
+                .scrollIndicators(.hidden)
             }
         }
     }
@@ -655,6 +683,7 @@ extension GridSlot {
 
 private struct EmptyCell: View {
     let showsAdd: Bool
+    let col: Int, row: Int
     let add: () -> Void
     @State private var hovering = false
 
@@ -670,6 +699,7 @@ private struct EmptyCell: View {
                     }
                     .buttonStyle(.plain)
                     .help("Add a key here")
+                    .accessibilityLabel("Add Key, Column \(col + 1), Row \(row + 1)")
                 }
             }
             .onHover { hovering = $0 }
@@ -721,8 +751,7 @@ struct KeyTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(control.enabled ? 1 : 0.5)
         .contentShape(Rectangle())
-        .accessibilityLabel(control.title?.isEmpty == false || control.show != nil
-                            ? control.displayTitle : control.controlID)
+        .accessibilityLabel(control.displayTitle)
     }
 }
 

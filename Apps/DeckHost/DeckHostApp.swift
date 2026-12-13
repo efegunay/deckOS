@@ -8,7 +8,7 @@ import SwiftUI
 /// (docs/config.md), edited by hand and reloaded.
 /// Started by `DeckHostMain` (ClaudeChannelHelper.swift) unless DeckHost runs as a channel helper.
 struct DeckHostApp: App {
-    @StateObject private var controller = HostController()
+    @State private var controller = HostController()
 
     var body: some Scene {
         MenuBarExtra {
@@ -18,6 +18,8 @@ struct DeckHostApp: App {
             Image(systemName: controller.needsAttention ? "exclamationmark.triangle"
                   : (controller.connectedIDs.isEmpty ? "square.grid.3x3" : "square.grid.3x3.fill"))
                 .accessibilityLabel("deckOS")
+                .accessibilityValue(controller.needsAttention ? "Needs attention"
+                                    : controller.connectedIDs.isEmpty ? "" : "Connected")
         }
         .menuBarExtraStyle(.window)
         Window("Pair Device", id: "pair") {
@@ -31,31 +33,32 @@ struct DeckHostApp: App {
     }
 }
 
-final class HostController: ObservableObject {
-    @Published var status = "Starting…"
-    @Published var devices: [PairedDevice] = []
-    @Published var invite: PairingInvite?
+@Observable
+final class HostController {
+    var status = "Starting…"
+    var devices: [PairedDevice] = []
+    var invite: PairingInvite?
     /// The VPN address put in the QR (`a`, protocol.md 10), if VPN access is on.
-    @Published var inviteAddress: String?
+    var inviteAddress: String?
     /// "Allow access over VPN" (security.md 9) and what Settings says about it.
-    @Published var allowVPN = false
-    @Published var vpnAddress: String?
-    @Published var fixedPortUnavailable = false
-    @Published var pending: PendingPairing?
-    @Published var pairedName: String?
+    var allowVPN = false
+    var vpnAddress: String?
+    var fixedPortUnavailable = false
+    var pending: PendingPairing?
+    var pairedName: String?
     /// Why `config.json` was not loaded, for the panel and Settings.
-    @Published var configError: String?
+    var configError: String?
     /// The new page layouts could not be saved (config.md "Layouts after an update"); the file
     /// loaded and runs as it is.
-    @Published var layoutUpdateError: String?
+    var layoutUpdateError: String?
     /// What "Use New Layout…" did last, or why it failed (config.md "Use New Layout").
-    @Published var newLayoutNote: String?
+    var newLayoutNote: String?
     /// Permissions the configured actions need and the host does not have (security.md 10).
-    @Published var missingPermissions: Set<HostPermission> = []
+    var missingPermissions: Set<HostPermission> = []
     /// Connected display names, for `app.open` `display` (config.md).
-    @Published var displayNames: [String] = []
+    var displayNames: [String] = []
     /// The page editor's display choices: shown name and the value saved in `display`.
-    @Published var displayChoices: [(String, String)] = []
+    var displayChoices: [(String, String)] = []
 
     static func cut(_ s: String, bytes: Int) -> String {
         var out = ""
@@ -63,52 +66,52 @@ final class HostController: ObservableObject {
         return out
     }
     /// Result of "Install Claude Code bridge" (security.md 5.2), shown in Settings.
-    @Published var claudeBridgeNote: String?
+    var claudeBridgeNote: String?
     /// Whether Claude Code has the deckOS settings and scripts (SetupAssistant.swift); nil until checked.
-    @Published var claudeSetUp: Bool?
+    var claudeSetUp: Bool?
     /// The push row's note (security.md 5.11).
-    @Published var pushNote: String?
+    var pushNote: String?
     /// What "Install Script" for FL Studio did, for Settings.
-    @Published var flStudioNote: String?
-    @Published var abletonNote: String?
+    var flStudioNote: String?
+    var abletonNote: String?
     /// Why the Claude Code token receiver is not running (security.md 5.3).
-    @Published var tokenReceiverError: String?
+    var tokenReceiverError: String?
     /// Weather tile city (`settings.weatherCity`) and why it has no data (security.md 5.7).
-    @Published var weatherCity = OpenMeteo.defaultCity
-    @Published var weatherError: String?
+    var weatherCity = OpenMeteo.defaultCity
+    var weatherError: String?
     /// OBS connection for the panel; nil while no key uses OBS (security.md 5.12).
-    @Published var obsStatus: String?
+    var obsStatus: String?
     /// Paired devices with a live, authenticated connection.
-    @Published var connectedIDs: Set<String> = []
+    var connectedIDs: Set<String> = []
     /// "Send Claude Code permission prompts to the iPad" (`settings.claudeApprovals`,
     /// security.md 5.5) and why the hook's socket is not open, if it is not.
-    @Published var claudeApprovals = false
-    @Published var claudePermissionError: String?
+    var claudeApprovals = false
+    var claudePermissionError: String?
     /// "Allow replies to Claude" (`settings.claudeReplies`, security.md 5.16), its socket error
     /// and how many sessions were started with the channel.
-    @Published var claudeReplies = false
-    @Published var claudeChannelError: String?
-    @Published var claudeChannelCount = 0
-    @Published var claudeChannelNote: String?
+    var claudeReplies = false
+    var claudeChannelError: String?
+    var claudeChannelCount = 0
+    var claudeChannelNote: String?
     /// Automatic page rules and the idle return as the running config has them (config.md
     /// "Automatic Pages"), the pages they may show, and why the last edit was refused.
-    @Published var autoPageRules: [AutoPageRule] = []
-    @Published var autoPageTargets: [PageConfig] = []
-    @Published var idleHomeMinutes = AutoPages.defaultIdleHomeMinutes
-    @Published var autoPageError: String?
+    var autoPageRules: [AutoPageRule] = []
+    var autoPageTargets: [PageConfig] = []
+    var idleHomeMinutes = AutoPages.defaultIdleHomeMinutes
+    var autoPageError: String?
     /// "Open at login" (LoginItem.swift) and why the last change failed.
-    @Published var loginItem = LoginItem.State.off
-    @Published var loginItemError: String?
+    var loginItem = LoginItem.State.off
+    var loginItemError: String?
     /// In-app updates (AppUpdater.swift, security.md 14.2).
     let updater = AppUpdater()
-    @Published var canCheckForUpdates = false
+    var canCheckForUpdates = false
     /// The Settings window's tab, set before the window is opened from the panel.
-    @Published var settingsTab = SettingsTab.general
+    var settingsTab = SettingsTab.general
     /// The running config, for the page editor (PageEditorView.swift); why its last edit was
     /// refused; and the configs before its edits, for Undo.
-    @Published var editorConfig: HostConfig?
-    @Published var pageEditError: String?
-    @Published var canUndoPageEdit = false
+    var editorConfig: HostConfig?
+    var pageEditError: String?
+    var canUndoPageEdit = false
     /// Each editor save as (before, after). Undo works only while the running config is the
     /// last `after`, and a change made elsewhere (a Settings switch, a hand edit) clears the
     /// list, so Undo never takes back anything but the editor's own changes.
@@ -701,12 +704,15 @@ final class HostController: ObservableObject {
         case .permissionsChanged:
             updatePermissions()
         case .desktopChanged:
-            displayNames = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+            // Sent on every app launch and quit: publish only a changed list (no redraw otherwise).
+            let names = server?.displays.map { $0.isBuiltin ? "\($0.name) (builtin)" : $0.name } ?? []
+            if names != displayNames { displayNames = names }
             // `display` matches part of a name, or `builtin` (config.md "Open app"); names past
             // the field's 64 bytes are cut on a character boundary.
-            displayChoices = server?.displays.map { d in
+            let choices = server?.displays.map { d in
                 d.isBuiltin ? ("Mac Display", "builtin") : (d.name, Self.cut(d.name, bytes: 64))
             } ?? []
+            if !choices.elementsEqual(displayChoices, by: ==) { displayChoices = choices }
         case .tokenReceiverChanged:
             tokenReceiverError = server?.tokenReceiverFailure
         case .claudePermissionsChanged:
@@ -727,7 +733,7 @@ final class HostController: ObservableObject {
 /// grouped rows with a coloured symbol, a standard switch, and menu-like rows at the bottom.
 /// Light and dark follow the system.
 struct HostPanel: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -939,7 +945,9 @@ private struct MenuRow: View {
 }
 
 struct PairingView: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
+    /// The drawn QR and the text it holds; kept only while this view is open.
+    @State private var qr: (text: String, image: NSImage?)?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -948,15 +956,21 @@ struct PairingView: View {
                 Text("The code on the iPad must match this one:")
                 Text("\(String(p.sas.prefix(3))) \(String(p.sas.suffix(3)))")
                     .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                    .speechSpellsOutCharacters()
                 HStack {
                     Button("Deny") { controller.answer(accept: false) }
                     Button("Add") { controller.answer(accept: true) }.keyboardShortcut(.defaultAction)
                 }
             } else if let invite = controller.invite {
                 Text("Scan this code with deckOS on the iPad").font(.title2)
-                if let image = qrImage(invite.uri(address: controller.inviteAddress)) {
-                    Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
+                let uri = invite.uri(address: controller.inviteAddress)
+                Group {
+                    if let image = qr?.text == uri ? qr?.image : qrImage(uri) {
+                        Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
+                            .accessibilityLabel("Pairing QR Code")
+                    }
                 }
+                .task(id: uri) { qr = (uri, qrImage(uri)) }
                 Text("The code is valid for 2 minutes and works once.").foregroundStyle(.secondary)
                 Button("Cancel") { controller.stopPairing() }
             } else if let name = controller.pairedName {

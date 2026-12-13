@@ -163,8 +163,10 @@ struct FLDetailView: View {
                     Self.sides($0, "Merged", "Separated", "Default")
                 }
             } else {
-                Text("FL Studio has not sent this track's details. If this stays, install the script again on "
-                    + "the Mac: deckOS Settings, Integrations, FL Studio. Then restart FL Studio.")
+                Text("""
+                    FL Studio has not sent this track's details. If this stays, install the script again on \
+                    the Mac: deckOS Settings, Integrations, FL Studio. Then restart FL Studio.
+                    """)
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: 2 * FLSlider.height, alignment: .leading)
@@ -280,9 +282,9 @@ private struct FLEffectRow: View, Equatable {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(name)
+            .accessibilityLabel("\(name) Power")
             .accessibilityValue(on ? "On" : "Off")
-            FLSlider(name: name, value: mix, normal: 1, enabled: enabled, text: { "\(Int(($0 * 100).rounded()))%" },
+            FLSlider(name: name, value: mix, normal: 1, enabled: enabled, text: { $0.percentText },
                      sliding: $sliding, onChange: onMix)
                 .opacity(on ? 1 : 0.5)
         }
@@ -378,7 +380,8 @@ struct FLSlider: View, Equatable {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == normal)
+        // Only under the finger: automation or the Mac's mouse passing the default stays silent.
+        .sensoryFeedback(.selection, trigger: shown == normal) { _, new in new && drag != nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(text(shown))
@@ -434,7 +437,7 @@ struct FLSlider: View, Equatable {
                     var v = min(1, max(0, start + g.translation.width / travel))
                     if abs(v - normal) < 0.015 { v = normal }
                     drag = (start, v)
-                    sliding = true
+                    if !sliding { sliding = true }
                     onChange(first ? .begin : .change, v)
                 })
         }

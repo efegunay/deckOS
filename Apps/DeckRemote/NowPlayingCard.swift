@@ -99,13 +99,18 @@ struct NowPlayingCard: View {
         }
         .overlay(alignment: .topTrailing) {
             if let appIcon {
-                Image(uiImage: appIcon)
-                    .resizable()
-                    .frame(width: large ? 32 : 24, height: large ? 32 : 24)
-                    .clipShape(RoundedRectangle(cornerRadius: large ? 7 : 5.5, style: .continuous))
-                    .accessibilityHidden(true)
+                Self.appBadge(appIcon, size: large ? 32 : 24, radius: large ? 7 : 5.5)
             }
         }
+    }
+
+    /// The playing app's icon, decorative (the card already names the media).
+    private static func appBadge(_ icon: UIImage, size: CGFloat, radius: CGFloat) -> some View {
+        Image(uiImage: icon)
+            .resizable()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     /// Apple Music's full-screen Now Playing: a large cover on the left; the app, title and
@@ -116,12 +121,8 @@ struct NowPlayingCard: View {
             cover(side: side)
             VStack(alignment: .leading, spacing: 0) {
                 if let appIcon {
-                    Image(uiImage: appIcon)
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    Self.appBadge(appIcon, size: 28, radius: 6.5)
                         .padding(.bottom, 14)
-                        .accessibilityHidden(true)
                 }
                 Text(media.title)
                     .font(.title.weight(.bold))
@@ -170,11 +171,7 @@ struct NowPlayingCard: View {
                 }
                 Spacer(minLength: 0)
                 if let appIcon {
-                    Image(uiImage: appIcon)
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                        .accessibilityHidden(true)
+                    Self.appBadge(appIcon, size: 28, radius: 6.5)
                 }
             }
             progress
@@ -192,7 +189,7 @@ struct NowPlayingCard: View {
                 Image(uiImage: artwork).resizable().aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    Color(uiColor: .tertiarySystemFill)
+                    DeckStyle.well
                     Image(systemName: "music.note")
                         .font(.system(size: side * 0.4, weight: .medium))
                         .foregroundStyle(.white.opacity(0.5))

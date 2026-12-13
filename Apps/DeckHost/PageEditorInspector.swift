@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// per-screen layout, delete. Only the actions the editor writes can be chosen
 /// (`Action.isEditorWritable`); any other action in the file is shown and left as it is.
 struct KeyInspector: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
     let control: ControlConfig
     let page: PageConfig
     let config: HostConfig?
@@ -34,6 +34,11 @@ struct KeyInspector: View {
                     // Saved when the field loses focus too, not only on Return.
                     .onChange(of: titleFocused) { _, now in if !now { saveTitle() } }
                     .disabled(control.kind != .key)
+            }
+            // Another key picked on the canvas replaces this inspector without moving focus.
+            .onDisappear {
+                if titleFocused { saveTitle() }
+                if urlFocused { saveURL() }
             }
             if control.kind != .key {
                 note("A fader or knob. Its action is set in config.json.")
@@ -427,7 +432,7 @@ enum SystemName {
 }
 
 /// Open App: pick an app in Finder or from the running apps; only its bundle ID is saved.
-private struct AppField: View {
+struct AppField: View {
     let action: Action?
     /// (shown name, value saved in `display`): `builtin` for the Mac's own display.
     let displays: [(String, String)]

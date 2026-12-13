@@ -10,10 +10,11 @@ import SwiftUI
 /// - Leave: held for `leaveHold` with a filling ring, so a stray tap never ends a call.
 /// - Stop Sharing: live only while a share runs; there is no key that starts one.
 struct MeetingView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let view: RemoteViewState
     let page: PageLayout
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     static let leaveHold: Double = 0.6
 
@@ -23,8 +24,10 @@ struct MeetingView: View {
 
     private func state(_ key: MeetingKey) -> ControlState? { view.states[DynamicSlot.meeting(key).controlID] }
 
-    /// iPhone held upright: two columns.
-    private var narrow: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// iPhone held upright, or a narrow iPad window: two columns.
+    private var narrow: Bool {
+        heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact)
+    }
 
     var body: some View {
         let gap = DeckStyle.keySpacing
@@ -80,6 +83,8 @@ private struct MeetingKeyView: View {
 
     @State private var isDown = false
     @State private var holdTask: Task<Void, Never>?
+    /// This touch became a swipe: it sends nothing until the finger lifts.
+    @State private var swiped = false
     /// Leave: the ring fills while held.
     @State private var progress: Double = 0
 
@@ -129,11 +134,25 @@ private struct MeetingKeyView: View {
             .opacity(enabled ? 1 : 0.45)
             .brightness(isDown ? -0.12 : 0)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in began() }.onEnded { _ in ended() })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    guard !swiped else { return }
+                    began()
+                    // Past the slop it is a page swipe, not a press: the key lets go and sends
+                    // nothing for this touch, like the deck's keys (StackTouch.slop, protocol.md 7.3).
+                    let t = g.translation
+                    if isDown, Double((t.width * t.width + t.height * t.height).squareRoot()) > StackTouch.slop {
+                        swiped = true
+                        cancel()
+                    }
+                }
+                .onEnded { _ in
+                    if swiped { swiped = false } else { ended() }
+                })
             .onDisappear { cancel() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(look.accessibility(state?.title, badge: state?.badge))
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(enabled ? .isButton : [])
             .accessibilityAction { if enabled { tap() } }
     }
 
@@ -216,7 +235,7 @@ private struct Look {
         if key == .leave { return DeckStyle.danger.opacity(0.18) }
         if off { return DeckStyle.danger.opacity(0.16) }
         if key == .hand && !deafen && on == true { return Color.yellow.opacity(0.18) }
-        return on == true ? Color(uiColor: .tertiarySystemFill) : DeckStyle.surface
+        return on == true ? DeckStyle.well : DeckStyle.surface
     }
 
     var stroke: Color? {

@@ -42,6 +42,8 @@ struct TileView: View {
     /// A tap on a row with `info` (protocol.md 7.6). Rows without `info` are not tappable.
     var onRowInfo: ((TileRow) -> Void)? = nil
     @State private var isDown = false
+    /// A list row's height, about 50 pt at the default text size.
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 50
     /// The Claude or Codex page theme (protocol.md 7.6 "Page themes").
     @Environment(\.pageTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -102,6 +104,12 @@ struct TileView: View {
         // Tappable rows stay separate accessibility elements.
         .accessibilityElement(children: hasInfoRows ? .contain : .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
+        // VoiceOver double-tap: a full press, like KeyView (the drag gesture is not reachable).
+        .accessibilityAction {
+            guard enabled else { return }
+            onDown(nil)
+            onUp()
+        }
         .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
@@ -343,7 +351,7 @@ struct TileView: View {
             Spacer(minLength: 0)
             ZStack {
                 UsageRing(value: value, mark: mark, color: color, lineWidth: max(8, diameter * 0.11))
-                Text(inside ? lines.main : "\(Int((min(max(value, 0), 1) * 100).rounded()))%")
+                Text(inside ? lines.main : min(max(value, 0), 1).percentText)
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.text)
@@ -422,9 +430,9 @@ struct TileView: View {
 
     /// Like a Reminders list widget: a header, then rows with a status dot, label and detail.
     private func list(_ rows: [TileRow], height: CGFloat) -> some View {
-        // The header takes about 44 pt, each row about 50 pt.
+        // The header takes about 44 pt, each row `rowHeight`.
         let extra: CGFloat = (lines.detail == nil ? 0 : 20) + (note == nil ? 0 : 20)
-        let fit = max(1, Int((height - 80 - extra) / 50))
+        let fit = max(1, Int((height - 80 - extra) / rowHeight))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
@@ -483,7 +491,7 @@ private struct TileRowView: View {
         case "waiting": DeckStyle.danger
         // The theme's colour on the Claude and Codex pages (7.6 "Page themes").
         case "running": theme.map { Color(rgb: $0.palette(scheme).running) } ?? DeckStyle.warn
-        default: Color(uiColor: .systemGray)
+        default: DeckStyle.neutral
         }
         HStack(spacing: 12) {
             if let mark = ToolMark(tool: row.tool) {

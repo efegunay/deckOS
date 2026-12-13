@@ -6,7 +6,7 @@ import UIKit
 /// iPad remote: pair by QR, then draw the host's grid and send key presses (protocol.md 6-7).
 @main
 struct DeckRemoteApp: App {
-    @StateObject private var controller = RemoteController()
+    @State private var controller = RemoteController()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -28,11 +28,12 @@ struct DeckRemoteApp: App {
     }
 }
 
-final class RemoteController: ObservableObject {
-    @Published var record: PairingRecord? = RemoteKeychain.loadPairing()
-    @Published var status = ""
-    @Published var pairingCode: String?
-    @Published var view: RemoteViewState? {
+@Observable
+final class RemoteController {
+    var record: PairingRecord? = RemoteKeychain.loadPairing()
+    var status = ""
+    var pairingCode: String?
+    var view: RemoteViewState? {
         didSet {
             // A group tab opens on its page seen last (protocol.md 7.3 "Tabs"); kept on the device.
             if let id = view?.layout.currentPageID, let group = PageTabs.group(of: id),
@@ -53,25 +54,25 @@ final class RemoteController: ObservableObject {
         return pages
     }()
     private static let tabPagesKey = "deckTabPages"
-    @Published var connected = false
-    @Published var error: String?
+    var connected = false
+    var error: String?
     /// Icons by hash for the controls that name one (protocol.md 7.4).
-    @Published var icons: [String: UIImage] = [:]
+    var icons: [String: UIImage] = [:]
     /// The last page shown that is not a menu: drawn under the app and audio menu sheet
     /// (`MenuSheet`, protocol.md 7.5).
-    @Published private(set) var backdropPageID: String?
+    private(set) var backdropPageID: String?
     /// The last page change went to a later page in the configuration's order (slide direction).
-    @Published private(set) var pageForward = true
+    private(set) var pageForward = true
     /// Claude Code permission prompts from the Mac (protocol.md 7.7). Memory only: never
     /// written to disk, cache or log, no notification; emptied when the app leaves the
     /// foreground or the connection drops (the Mac shows open ones again on reconnect).
-    @Published private(set) var prompts = PromptQueue()
+    private(set) var prompts = PromptQueue()
     /// The app is inactive (Control Center, app switcher): the card is covered, not dropped, so
     /// it is back at once if the user returns without going to the background (protocol.md 7.7).
-    @Published private(set) var promptsCovered = false
+    private(set) var promptsCovered = false
     /// Bumped when a key is pressed while the Mac is not connected: the banner shakes and a
     /// different sound plays, so a lost press is never silent (protocol.md 8).
-    @Published private(set) var missedPresses = 0
+    private(set) var missedPresses = 0
 
     private var connection: RemoteConnection?
     /// Closes cards whose time ran out while any is shown.
@@ -238,7 +239,7 @@ final class RemoteController: ObservableObject {
     // MARK: Smart stacks (protocol.md 7.6 "Stack")
 
     /// Which tile of each stack is in front. iPad-only: turning sends nothing to the Mac.
-    @Published private(set) var stacks = SmartStacks()
+    private(set) var stacks = SmartStacks()
     private var stackTimer: Timer?
     /// A finger is on a stacked tile: the deck's own page swipe stays off, the stack decides.
     private var touchingStack = false
@@ -306,9 +307,9 @@ final class RemoteController: ObservableObject {
     private static let pinKey = "deckPagePinned"
     /// "Stay on this page": the Mac stops moving this iPad by itself (automatic pages, idle
     /// return). Kept on this iPad and sent again after every connect; swipes and keys still work.
-    @Published private(set) var pagePinned = UserDefaults.standard.bool(forKey: RemoteController.pinKey)
+    private(set) var pagePinned = UserDefaults.standard.bool(forKey: RemoteController.pinKey)
     /// The connected Mac understands the pin (older hosts do not; the button is hidden).
-    @Published private(set) var pagePinAvailable = false
+    private(set) var pagePinAvailable = false
 
     func setPagePinned(_ on: Bool) {
         pagePinned = on
@@ -514,7 +515,9 @@ final class RemoteController: ObservableObject {
         } else if promptTimer == nil {
             let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                 guard let self else { return }
-                self.prompts.tick(now: Self.uptime)
+                var queue = self.prompts
+                queue.tick(now: Self.uptime)
+                if queue != self.prompts { self.prompts = queue }
                 if self.prompts.current == nil { self.updatePromptTimer() }
             }
             RunLoop.main.add(t, forMode: .common)
@@ -537,18 +540,18 @@ final class RemoteController: ObservableObject {
     }
 
     /// The `claude.compose` key whose sheet is open.
-    @Published private(set) var composeControlID: String?
+    private(set) var composeControlID: String?
     /// The sheet was opened by "Write" in a session's detail (no key; protocol.md 7.8).
-    @Published private(set) var composeFromSession = false
+    private(set) var composeFromSession = false
     var composeOpen: Bool { composeControlID != nil || composeFromSession }
     /// The Mac takes "Write" from a session's detail (protocol.md 7.8).
     var supportsSessionCompose: Bool { connected && connection?.supportsSessionCompose == true }
-    @Published private(set) var composeStatus = ComposeStatus.editing
+    private(set) var composeStatus = ComposeStatus.editing
     /// Kept while a permission card covers the sheet or the sheet is closed by mistake.
-    @Published var composeDraft = ""
+    var composeDraft = ""
     /// The target session's prompts and answers (protocol.md 7.9). Memory only; cleared when
     /// the connection goes (security.md 5.16 "Chat view").
-    @Published private(set) var chat = ClaudeChatBody.empty
+    private(set) var chat = ClaudeChatBody.empty
     private var composeTimer: Timer?
     /// Longer than the Mac's 30 s confirmation (K8).
     static let composeTimeout: TimeInterval = 45
@@ -771,7 +774,7 @@ final class RemoteController: ObservableObject {
 }
 
 struct ContentView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     @State private var scanning = false
     /// The camera opened once by itself for an unpaired app (first run); later only by the button.
     @State private var autoScanned = false
@@ -787,6 +790,10 @@ struct ContentView: View {
     @State private var showingOverview = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    /// Side margin: tight on an iPhone and in a narrow iPad window, roomy on a full iPad.
+    private var sideMargin: CGFloat { DeckStyle.isPhone || widthClass == .compact ? 12 : 32 }
 
     /// An iPhone held upright: the page is a scrolling column with its own header.
     private var phonePortrait: Bool { DeckStyle.isPhone && heightClass != .compact }
@@ -824,7 +831,7 @@ struct ContentView: View {
                                    app: AppTabLook(view, icons: controller.icons),
                                    onSelect: { controller.requestTab($0) })
                             .equatable()
-                            .padding(.horizontal, 32)
+                            .padding(.horizontal, sideMargin)
                     } else if phoneSideways {
                         // iPhone sideways: the tab icons sit in the title bar, not under the deck,
                         // so the short rows keep their height (protocol.md 7.3 "Tabs"); outside the
@@ -843,7 +850,7 @@ struct ContentView: View {
                             .equatable()
                     }
                 }
-                .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
+                .padding(.horizontal, phonePortrait ? 0 : sideMargin)
                 .padding(.top, DeckStyle.isPhone ? 0 : 6)
                 .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
                 if showingOverview {
@@ -935,13 +942,30 @@ struct ContentView: View {
     }
 
     private var pairingPrompt: some View {
+        // Scrolls only when it does not fit: iPhone in landscape, large text, or the keyboard up.
+        ViewThatFits(in: .vertical) {
+            pairingContent
+            ScrollView { pairingContent.padding(.vertical, 16) }
+        }
+        // Not paired: go straight to the camera once, so the first run needs no extra tap.
+        .onAppear {
+            guard !autoScanned, controller.pairingCode == nil,
+                  UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
+            autoScanned = true
+            scanning = true
+        }
+    }
+
+    private var pairingContent: some View {
         VStack(spacing: 22) {
             Image(systemName: "qrcode.viewfinder")
                 .font(.system(size: 64, weight: .light))
                 .foregroundStyle(DeckStyle.accent)
                 .accessibilityHidden(true)
-            Text("Scan the code that deckOS shows on the Mac: in the setup window, or under “Pair Device…” "
-                 + "in the deckOS menu.")
+            Text("""
+                Scan the code that deckOS shows on the Mac: in the setup window, or under “Pair Device…” \
+                in the deckOS menu.
+                """)
                 .font(.title3)
                 .foregroundStyle(DeckStyle.text)
                 .multilineTextAlignment(.center)
@@ -966,13 +990,6 @@ struct ContentView: View {
             }
             .frame(maxWidth: 520)
         }
-        // Not paired: go straight to the camera once, so the first run needs no extra tap.
-        .onAppear {
-            guard !autoScanned, controller.pairingCode == nil,
-                  UIImagePickerController.isSourceTypeAvailable(.camera) else { return }
-            autoScanned = true
-            scanning = true
-        }
     }
 }
 
@@ -981,7 +998,7 @@ struct ContentView: View {
 /// The Mac with its connection state sits under (or after) the title, the "…" menu on the right.
 /// The page name stays the screen's header for VoiceOver.
 struct DeckTopBar: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     /// Large title (iPad); inline otherwise.
     var large = false
     /// iPhone sideways: the page tabs as small icons in this bar (`PhoneTabBar`, compact).
@@ -1007,7 +1024,7 @@ struct DeckTopBar: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let groupSwitch {
-                            groupSwitch.frame(width: 300).padding(.bottom, 4)
+                            groupSwitch.frame(maxWidth: 300).padding(.bottom, 4)
                         } else if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))
@@ -1054,7 +1071,7 @@ struct DeckTopBar: View {
 /// The one "…" button of every page header, like a navigation bar's More menu (HIG: Menus):
 /// stay on this page, all pages, Settings. Replaces the separate pin and gear buttons.
 struct DeckMenuButton: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onSettings: () -> Void
     let onOverview: () -> Void
 
@@ -1082,7 +1099,7 @@ struct DeckMenuButton: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(DeckStyle.text)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Color(uiColor: .tertiarySystemFill)))
+                .background(Circle().fill(DeckStyle.well))
                 // HIG: at least a 44 × 44 pt target.
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -1168,7 +1185,7 @@ struct PageTabBar: View, Equatable {
                         .padding(.horizontal, 16)
                         // HIG: at least a 44 pt tall target.
                         .frame(minHeight: 44)
-                        .background(Capsule().fill(selected ? Color(uiColor: .tertiarySystemFill) : .clear)
+                        .background(Capsule().fill(selected ? DeckStyle.well : .clear)
                             .padding(.vertical, 4))
                         .contentShape(Capsule())
                 }
@@ -1205,7 +1222,11 @@ struct GroupSwitch: View {
                             .frame(maxWidth: .infinity, minHeight: 32)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(selected ? Color(uiColor: .systemGray3) : .clear))
+                            // HIG: the touch area reaches 44 pt; the drawn segment stays 32 pt.
+                            .padding(.vertical, -6)
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
+                            .padding(.vertical, -6)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1213,7 +1234,7 @@ struct GroupSwitch: View {
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(uiColor: .tertiarySystemFill)))
+                .fill(DeckStyle.well))
             // HIG: a 44 pt target around the 36 pt control.
             .frame(minHeight: 44)
             .frame(maxWidth: 320)
@@ -1271,7 +1292,7 @@ struct StatusLine: View {
 /// Draws the current page. Keys send `down` on touch and `up` on release; the remote never
 /// knows what a key does (security.md K1).
 struct DeckGrid: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     /// Opens Settings from the iPhone's page header (portrait has no top bar).
     let onSettings: () -> Void
     /// Opens all pages at once, from the header's "…" menu.
@@ -1390,7 +1411,7 @@ struct DeckGrid: View {
                             .background(.regularMaterial, in: Capsule())
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
                             .keyframeAnimator(initialValue: 0.0,
-                                              trigger: controller.missedPresses) { label, x in
+                                              trigger: reduceMotion ? 0 : controller.missedPresses) { label, x in
                                 label.offset(x: x)
                             } keyframes: { _ in
                                 KeyframeTrack {
@@ -1846,7 +1867,7 @@ enum PhoneMetrics {
 /// The iPhone page's header, like a large navigation title: the page name, the Mac with its
 /// connection state under it, and the "…" menu on the right.
 struct PhoneHeader: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onSettings: () -> Void
     let onOverview: () -> Void
 
@@ -2008,7 +2029,7 @@ struct PhoneTabBar: View, Equatable {
         // HIG: a 44 pt target; compact 48 x 36 pt so the capsule fits the 44 pt title bar.
         let width: CGFloat = compact ? 48 : 56
         let height: CGFloat = compact ? 36 : 44
-        let fill: Color = selected ? Color(uiColor: .tertiarySystemFill) : .clear
+        let fill: Color = selected ? DeckStyle.well : .clear
         return tabIcon(tab, look: look, selected: selected)
             .frame(width: width, height: height)
             .background(Capsule().fill(fill))
@@ -2063,7 +2084,7 @@ struct PhoneTabBar: View, Equatable {
 /// The Mac, remote access and "forget this Mac", out of the way of the deck. Forgetting asks
 /// first; it only removes the pairing from this iPad.
 struct SettingsView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onDone: () -> Void
     @State private var confirmForget = false
     @AppStorage(DeckSounds.enabledKey) private var soundsEnabled = true
@@ -2090,20 +2111,31 @@ struct SettingsView: View {
                         ForEach(DeckAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
-                    Text("Automatic follows the iPad's light or dark mode. Default is Dark.")
+                    Text("Automatic follows this device's light or dark mode. Default is Dark.")
                 }
                 Section {
                     Toggle("Sounds", isOn: $soundsEnabled)
                 } footer: {
-                    Text("A click when you press a key, and a short sound for a Claude permission card and an automatic "
-                         + "page switch. It stands in for haptics, since the iPad has no haptic motor; "
-                         + "silent while the iPad is muted.")
+                    if DeckStyle.isPhone {
+                        Text("""
+                            A click when you press a key, and a short sound for a Claude permission card and an \
+                            automatic page switch; silent while the iPhone is muted.
+                            """)
+                    } else {
+                        Text("""
+                            A click when you press a key, and a short sound for a Claude permission card and an \
+                            automatic page switch. It stands in for haptics, since the iPad has no haptic motor; \
+                            silent while the iPad is muted.
+                            """)
+                    }
                 }
                 Section {
                     Button("Forget This Mac", role: .destructive) { confirmForget = true }
                 } footer: {
-                    Text("The pairing is deleted from this iPad only. Remove the Mac's record in deckOS "
-                         + "Settings → Devices on the Mac.")
+                    Text("""
+                        The pairing is deleted from this device only. Remove the Mac's record in deckOS \
+                        Settings → Devices on the Mac.
+                        """)
                 }
             }
             .navigationTitle("Settings")
@@ -2127,10 +2159,16 @@ struct SettingsView: View {
 /// Address for remote access over the user's own VPN, e.g. Tailscale (security.md 9). The
 /// iPad tries it when Bonjour finds nothing; the Mac must have "Allow access over VPN" on.
 struct RemoteAddressView: View {
-    @State var address: String
+    /// Seeded once from the saved address; edits stay here until Save.
+    @State private var address: String
     let onSave: (String) -> Bool
     @State private var invalid = false
     @Environment(\.dismiss) private var dismiss
+
+    init(address: String, onSave: @escaping (String) -> Bool) {
+        _address = State(initialValue: address)
+        self.onSave = onSave
+    }
 
     var body: some View {
         Form {
@@ -2140,10 +2178,12 @@ struct RemoteAddressView: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
             } footer: {
-                Text("To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. "
-                     + "On the Mac, turn on “Allow Access over VPN” in deckOS Settings → Devices; "
-                     + "you see the address below it. Left empty, only the local network is used. "
-                     + "Scripts on the Mac do not run over remote connections.")
+                Text("""
+                    To connect to the Mac over your own VPN (e.g. Tailscale) when away from home. On the Mac, \
+                    turn on “Allow Access over VPN” in deckOS Settings → Devices; you see the address below \
+                    it. Left empty, only the local network is used. Scripts on the Mac do not run over remote \
+                    connections.
+                    """)
             }
             if invalid {
                 Text("Enter only an IP or domain name (no http:// or port).").foregroundStyle(.red)
