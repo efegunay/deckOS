@@ -215,6 +215,13 @@ final class AbletonDetailTests: XCTestCase {
                           [d.parameters[0].value for d in lead.devices], c.song.master_track.mixer_device.panning.value]))
         s.update_display()
         print(json.dumps([m for m in s.out if m[4] in (12, 13, 14, 15)]))
+        # deckOS restarts: with only three tracks, all 16 devices and 12 sends still come again within a round.
+        for i in range(14): lead.devices.append(Device("Extra %d" % i, 1.0))
+        for i in range(10): lead.mixer_device.sends.append(Parameter("S", 0.0))
+        s.update_display(); s.out.clear()
+        again = []
+        for _ in range(16): s.out.clear(); s.update_display(); again += s.out
+        print(json.dumps([sorted(set(m[6] for m in again if m[4] == 15)), sorted(set(m[6] for m in again if m[4] == 13))]))
         """.utf8).write(to: dir.appendingPathComponent("run.py"))
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: python)
@@ -226,7 +233,9 @@ final class AbletonDetailTests: XCTestCase {
         p.waitUntilExit()
         XCTAssertEqual(p.terminationStatus, 0)
         let lines = text.split(separator: "\n").map(String.init)
-        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(lines.last, "[[\(Array(0..<16).map(String.init).joined(separator: ", "))], "
+                       + "[\(Array(0..<12).map(String.init).joined(separator: ", "))]]")
         XCTAssertEqual(lines.first, "[-1.0, [0.5, 1.0], [1.0, 0.0], 0.0]",
                        "pan left, send B full, Echo off; nothing for a missing track, send or device")
         let sent = try JSONDecoder().decode([[UInt8]].self, from: Data(lines[1].utf8))

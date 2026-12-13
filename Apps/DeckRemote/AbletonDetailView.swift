@@ -94,7 +94,7 @@ struct AbletonDetailView: View {
                 if showsDevices {
                     deviceList(devices)
                 } else if sends.isEmpty {
-                    note(known ? "No return tracks in this set" : "")
+                    note(known ? "No sends on this track" : "")
                 } else {
                     list { sendRows(sends) }
                 }

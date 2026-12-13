@@ -145,8 +145,10 @@ extension HostCore {
         switch event {
         case .detail(let track, let pan, let sends, let devices, let panText):
             var d = state.detail?.track == track ? state.detail! : AbletonDetail(track: track, pan: pan)
-            if settled(.pan) || d.track != state.detail?.track { d.pan = pan }
-            d.panText = panText
+            if settled(.pan) || d.track != state.detail?.track {
+                d.pan = pan
+                d.panText = panText
+            }
             d.sendCount = sends
             d.deviceCount = devices
             d.sendSteps = d.sendSteps.filter { $0.key < sends }

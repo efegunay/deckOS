@@ -185,6 +185,7 @@ public enum AbletonLive {
             self._scene = 0  # and its first scene
             self._detail_track = 0
             self._sent_track = None  # the track whose details were sent
+            self._detail_resend = 0
 
         def disconnect(self):
             self._sent = {}
@@ -325,10 +326,12 @@ public enum AbletonLive {
                 self._sent.pop("levels", None)
                 self._sent.pop("scenes", None)
                 self._sent.pop("detail", None)
-            # One send, device and return track again each update, as for the tracks.
-            self._sent.pop(("send", self._resend % SENDS), None)
-            self._sent.pop(("device", self._resend % DEVICES), None)
-            self._sent.pop(("return", self._resend % SENDS), None)
+            # One send, device and return track again each update, on a round of their own (a set may have
+            # fewer tracks than a track has devices).
+            self._detail_resend = (self._detail_resend + 1) % max(SENDS, DEVICES)
+            self._sent.pop(("send", self._detail_resend % SENDS), None)
+            self._sent.pop(("device", self._detail_resend), None)
+            self._sent.pop(("return", self._detail_resend % SENDS), None)
             levels = [4]
             for i, track in enumerate(tracks):
                 # One track Live cannot read (another kind, another version) leaves the others working.
