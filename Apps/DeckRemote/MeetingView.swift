@@ -14,6 +14,7 @@ struct MeetingView: View {
     let view: RemoteViewState
     let page: PageLayout
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     static let leaveHold: Double = 0.6
 
@@ -23,8 +24,10 @@ struct MeetingView: View {
 
     private func state(_ key: MeetingKey) -> ControlState? { view.states[DynamicSlot.meeting(key).controlID] }
 
-    /// iPhone held upright: two columns.
-    private var narrow: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// iPhone held upright, or a narrow iPad window: two columns.
+    private var narrow: Bool {
+        heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact)
+    }
 
     var body: some View {
         let gap = DeckStyle.keySpacing

@@ -11,10 +11,11 @@ import SwiftUI
 struct PromptOverlay: View {
     @ObservedObject var controller: RemoteController
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// An iPhone held upright: a bottom sheet with stacked buttons.
-    private var bottomSheet: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// An iPhone held upright, or a narrow iPad window: a bottom sheet with stacked buttons.
+    private var bottomSheet: Bool { heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact) }
 
     var body: some View {
         if let item = controller.prompts.current {

@@ -69,10 +69,12 @@ struct FLMixerView: View {
     /// Ableton Live: the clip grid instead of the strips (remote only, the page has both).
     @State private var showsClips = false
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     static func isMixer(_ page: PageLayout) -> Bool { MixerSlots.of(page) != nil }
 
-    private var halves: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// iPhone upright or a narrow iPad window: eight strips and master do not fit, four do.
+    private var halves: Bool { heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact) }
     /// iPhone in landscape: no height for a bar of its own, so the transport sits next to the ranges.
     private var short: Bool { DeckStyle.isPhone && heightClass == .compact }
 
@@ -167,7 +169,7 @@ struct FLMixerView: View {
                          onClose: { showsDetail = false })
         case .ableton:
             AbletonDetailView(view: view, selected: selectedID, connected: controller.connected, available: size,
-                              onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
+                              wideSheet: short, onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
                               onClose: { showsDetail = false })
         case .logic:
             // Sends and inserts come in a later version; the page offers no details yet.

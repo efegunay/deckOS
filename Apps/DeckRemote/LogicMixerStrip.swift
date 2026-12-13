@@ -37,8 +37,8 @@ struct LogicMixerStrip: View {
 
     var body: some View {
         VStack(spacing: metrics.short ? 4 : 8) {
-            if let pan { LogicPanKnob(model: pan, short: metrics.short) } else if !metrics.short {
-                Color.clear.frame(height: LogicPanKnob.height)
+            if let pan { LogicPanKnob(model: pan, short: metrics.short) } else {
+                Color.clear.frame(height: metrics.short ? LogicPanKnob.shortSize : LogicPanKnob.height)
             }
             values
             HStack(spacing: FLStripMetrics.gap) {
@@ -200,7 +200,8 @@ struct LogicPanKnob: View {
     @State private var vertical: Bool?
 
     private var shown: Double { drag?.now ?? sent ?? model.value }
-    private var size: CGFloat { short ? 26 : 36 }
+    static let shortSize: CGFloat = 26
+    private var size: CGFloat { short ? Self.shortSize : 36 }
 
     var body: some View {
         VStack(spacing: 2) {
@@ -287,7 +288,8 @@ private struct LogicStripKeys: View, Equatable {
 
     var body: some View {
         if switches.isEmpty {
-            Color.clear.frame(height: short ? 0 : 50)
+            // The keys' height (two rows of 32 or 44 pt and the gap): the faders line up.
+            Color.clear.frame(height: short ? 32 + 4 + 32 : 44 + 6 + 44)
         } else {
             VStack(spacing: short ? 4 : 6) {
                 HStack(spacing: short ? 4 : 6) {
