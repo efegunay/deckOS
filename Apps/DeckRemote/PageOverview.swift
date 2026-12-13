@@ -39,7 +39,12 @@ struct PageOverview: View {
 
     var body: some View {
         GeometryReader { geo in
-            let aspect = geo.size.height > 0 ? geo.size.width / geo.size.height : 4 / 3
+            let window = geo.size.height > 0 ? geo.size.width / geo.size.height : 4 / 3
+            // Upright (iPhone, iPad in portrait or a narrow window) the window's shape would squeeze
+            // a wide page into a tall card: the page's own grid gives the shape then.
+            let grid = controller.view?.layout.grid
+            let aspect = window >= 1 ? window
+                : grid.map { CGFloat(max($0.columns, 1)) / CGFloat(max($0.rows, 1)) } ?? window
             let columns = [GridItem(.adaptive(minimum: 240, maximum: 340), spacing: 36)]
             ZStack {
                 Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()

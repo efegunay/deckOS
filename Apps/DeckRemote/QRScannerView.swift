@@ -21,6 +21,8 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
     private var preview: AVCaptureVideoPreviewLayer?
     private var done = false
 
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
@@ -49,12 +51,18 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
         layer.videoGravity = .resizeAspectFill
         view.layer.addSublayer(layer)
         preview = layer
+        rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         DispatchQueue.global(qos: .userInitiated).async { [session] in session.startRunning() }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         preview?.frame = view.bounds
+        // Level with the horizon in any orientation; only the preview turns, the scan does not change.
+        if let rotation, let connection = preview?.connection,
+           connection.isVideoRotationAngleSupported(rotation.videoRotationAngleForHorizonLevelPreview) {
+            connection.videoRotationAngle = rotation.videoRotationAngleForHorizonLevelPreview
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {

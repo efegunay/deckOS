@@ -789,6 +789,10 @@ struct ContentView: View {
     @State private var showingOverview = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
+
+    /// Side margin: tight on an iPhone and in a narrow iPad window, roomy on a full iPad.
+    private var sideMargin: CGFloat { DeckStyle.isPhone || widthClass == .compact ? 12 : 32 }
 
     /// An iPhone held upright: the page is a scrolling column with its own header.
     private var phonePortrait: Bool { DeckStyle.isPhone && heightClass != .compact }
@@ -826,7 +830,7 @@ struct ContentView: View {
                                    app: AppTabLook(view, icons: controller.icons),
                                    onSelect: { controller.requestTab($0) })
                             .equatable()
-                            .padding(.horizontal, 32)
+                            .padding(.horizontal, sideMargin)
                     } else if phoneSideways {
                         // iPhone sideways: the tab icons sit in the title bar, not under the deck,
                         // so the short rows keep their height (protocol.md 7.3 "Tabs"); outside the
@@ -845,7 +849,7 @@ struct ContentView: View {
                             .equatable()
                     }
                 }
-                .padding(.horizontal, phonePortrait ? 0 : DeckStyle.isPhone ? 12 : 32)
+                .padding(.horizontal, phonePortrait ? 0 : sideMargin)
                 .padding(.top, DeckStyle.isPhone ? 0 : 6)
                 .padding(.bottom, DeckStyle.isPhone ? 4 : 8)
                 if showingOverview {
@@ -1019,7 +1023,7 @@ struct DeckTopBar: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let groupSwitch {
-                            groupSwitch.frame(width: 300).padding(.bottom, 4)
+                            groupSwitch.frame(maxWidth: 300).padding(.bottom, 4)
                         } else if !title.isEmpty {
                             Text(title)
                                 .font(.largeTitle.weight(.bold))

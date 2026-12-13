@@ -11,6 +11,8 @@ struct AbletonDetailView: View {
     let connected: Bool
     /// The room there is. Nil in a sheet, which the content fills.
     let available: CGSize?
+    /// The sheet is low and wide: an iPhone in landscape.
+    var wideSheet = false
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
     let onPress: (DynamicSlot) -> Void
     let onClose: () -> Void
@@ -59,7 +61,7 @@ struct AbletonDetailView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .onTapGesture {}
             } else {
-                content(sends, devices, wide: false)
+                content(sends, devices, wide: wideSheet)
                     .padding(.horizontal, 20)
                     .padding(.top, 20)
             }
