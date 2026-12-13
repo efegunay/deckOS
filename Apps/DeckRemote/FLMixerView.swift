@@ -229,11 +229,7 @@ struct FLMixerView: View {
             metrics: metrics, name: name, volume: state?.value ?? slots.unity, unity: slots.unity,
             valueText: state?.subtitle ?? "", peakText: state?.note, levels: state?.levels ?? [], selected: selected,
             pan: pan,
-            switches: number == nil ? [] : FLStudioSwitch.allCases.map { s in
-                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
-                return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
-                                     press: slot.map { slot in { tap(slot) } })
-            },
+            switches: number == nil ? [] : switches(slot),
             enabled: controller.connected && state?.enabled == true,
             onVolume: { controller.fader(volume.controlID, $0, $1) },
             onSelect: select.map { select in { if !selected { tap(select) } } })
@@ -249,12 +245,7 @@ struct FLMixerView: View {
             metrics: metrics, name: state?.title ?? "", color: state?.color, volume: state?.value ?? slots.unity,
             unity: slots.unity, valueText: slots.app == .ableton ? state?.subtitle ?? "" : nil,
             levels: state?.levels ?? [], selected: selected,
-            switches: FLStudioSwitch.allCases.map { s in
-                // A switch the track does not have (Live: no arm on a group track) leaves its place empty.
-                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
-                return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
-                                     press: slot.map { slot in { tap(slot) } })
-            },
+            switches: switches(slot),
             activator: slots.app == .ableton ? number : nil,
             enabled: controller.connected && state?.enabled == true,
             onVolume: { controller.fader(volume.controlID, $0, $1) },
@@ -262,6 +253,16 @@ struct FLMixerView: View {
             onSelect: { if !selected { tap(select) } else if hasDetail { showsDetail = true } })
             // Another group's track is another fader: a drag never carries over.
             .id("\(volume.controlID).\(group)")
+    }
+
+    /// Mute, solo and arm of a strip. A switch the track does not have (Live: no arm on a group
+    /// track) has no press, so its place stays empty.
+    private func switches(_ slot: (FLStudioSwitch) -> DynamicSlot?) -> [FLStripSwitch] {
+        FLStudioSwitch.allCases.map { s in
+            let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
+            return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
+                                 press: slot.map { slot in { tap(slot) } })
+        }
     }
 
     private func tap(_ slot: DynamicSlot) {

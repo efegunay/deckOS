@@ -165,7 +165,7 @@ struct AbletonDetailView: View {
         let liveText = state?.subtitle ?? ""
         return FLSlider(name: title, value: state?.value ?? normal, normal: normal, centred: centred,
                         enabled: connected && state?.enabled == true,
-                        text: { v in v == state?.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                        text: { v in v == state?.value && !liveText.isEmpty ? liveText : v.percentText },
                         liveText: liveText,
                         sliding: $sliding, onChange: { onFader(.abletonDetail(slot), $0, $1) }).equatable()
     }
@@ -225,7 +225,7 @@ struct AbletonDetailView: View {
                 Capsule().fill(row.state.color.map { Color(rgb: $0) } ?? DeckStyle.well).frame(width: 4, height: 24)
                 FLSlider(name: row.state.title ?? "", value: row.state.value ?? 0, normal: 1, inline: true,
                          enabled: connected && row.state.enabled == true,
-                         text: { v in v == row.state.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                         text: { v in v == row.state.value && !liveText.isEmpty ? liveText : v.percentText },
                          liveText: liveText,
                          sliding: $sliding, onChange: { onFader(.abletonDetail(.send(row.index)), $0, $1) })
                     .equatable()

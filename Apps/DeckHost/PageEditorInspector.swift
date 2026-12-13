@@ -432,7 +432,7 @@ enum SystemName {
 }
 
 /// Open App: pick an app in Finder or from the running apps; only its bundle ID is saved.
-private struct AppField: View {
+struct AppField: View {
     let action: Action?
     /// (shown name, value saved in `display`): `builtin` for the Mac's own display.
     let displays: [(String, String)]

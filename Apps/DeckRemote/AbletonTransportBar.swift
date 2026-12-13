@@ -123,41 +123,13 @@ struct AbletonTransportBar: View {
     }
 
     private func readout(_ value: String?, _ title: String, width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value ?? "\u{2013}")
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(DeckStyle.secondaryText)
-        }
-        .lineLimit(1)
-        .fixedSize()
-        // The bar does not move while the song plays.
-        .frame(minWidth: width, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
+        TransportReadout(value: value, title: title, width: width)
     }
 
     /// Armed tracks, red while Live records.
-    @ViewBuilder private var recording: some View {
-        let on = isOn(.record) || isOn(.sessionRecord)
-        let names = state(.record)?.subtitle
-        if on || names != nil {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Circle().fill(on ? DeckStyle.danger : DeckStyle.secondaryText).frame(width: 9, height: 9)
-                    Text(!on ? "Armed" : isOn(.play) ? "Recording" : "Record Ready")
-                        .font(.subheadline.weight(.semibold))
-                }
-                Text(names ?? "No tracks armed")
-                    .font(.footnote)
-                    .foregroundStyle(DeckStyle.secondaryText)
-            }
-            .lineLimit(1)
-            .frame(maxWidth: 150, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
+    private var recording: some View {
+        TransportRecording(on: isOn(.record) || isOn(.sessionRecord), playing: isOn(.play),
+                           names: state(.record)?.subtitle)
     }
 }
 

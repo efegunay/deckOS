@@ -163,7 +163,7 @@ struct SessionDetailSheet: View {
 
     /// "41%".
     static func percent(_ value: Double) -> String {
-        "\(Int((min(max(value, 0), 1) * 100).rounded()))%"
+        min(max(value, 0), 1).percentText
     }
 
     /// "$3.46" (like the tiles).
