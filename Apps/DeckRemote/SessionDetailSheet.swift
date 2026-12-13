@@ -145,7 +145,7 @@ struct SessionDetailSheet: View {
         switch item.row.status {
         case "waiting": DeckStyle.danger
         case "running": DeckStyle.warn
-        default: Color(uiColor: .systemGray)
+        default: DeckStyle.neutral
         }
     }
 

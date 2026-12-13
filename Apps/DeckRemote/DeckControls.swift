@@ -20,6 +20,10 @@ enum DeckStyle {
     static let ok = Color.green
     static let warn = Color.orange
     static let danger = Color.red
+    /// A status with no colour of its own (idle, unknown).
+    static let neutral = Color(uiColor: .systemGray)
+    /// The fill of a control that is off or cannot be used (fader cap, muted strip).
+    static let offFill = Color(uiColor: .systemGray3)
     /// Smaller on the iPhone, where keys are about half as wide as on the iPad.
     static let keyRadius: CGFloat = isPhone ? 18 : 24
     /// Gap between keys: tighter on the iPhone's smaller screen.
@@ -63,7 +67,7 @@ extension Color {
 extension TileTint {
     var color: Color {
         switch self {
-        case .green: return .green
+        case .green: return DeckStyle.ok
         case .blue: return .blue
         case .orange: return DeckStyle.warn
         case .pink: return .pink
@@ -209,7 +213,7 @@ struct KeyView: View {
                     } else {
                         // No icon from the host: a round button with the page arrow or an initial.
                         Circle()
-                            .fill(palette.map { Color(rgb: $0.keyFill) } ?? Color(uiColor: .tertiarySystemFill))
+                            .fill(palette.map { Color(rgb: $0.keyFill) } ?? DeckStyle.well)
                             .overlay {
                                 if let arrow = t.arrow {
                                     Image(systemName: arrow == .back ? "chevron.backward" : "chevron.forward")
@@ -488,7 +492,7 @@ struct FaderView: View {
         return ZStack(alignment: .bottom) {
             Rectangle().fill(.regularMaterial)
             Rectangle()
-                .fill(enabled ? Color.white : Color(uiColor: .systemGray3))
+                .fill(enabled ? Color.white : DeckStyle.offFill)
                 .frame(height: fill)
             labels(shown: shown, hasValue: hasValue, onFill: false)
             // The part of the labels over the fill turns black, as in Control Center.
@@ -543,7 +547,7 @@ struct FaderView: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(DeckStyle.well).frame(height: 4)
                     Capsule()
-                        .fill(enabled ? DeckStyle.accent : Color(uiColor: .systemGray3))
+                        .fill(enabled ? DeckStyle.accent : DeckStyle.offFill)
                         .frame(width: hasValue ? x + Self.knob / 2 : 0, height: 4)
                     if hasValue {
                         Circle()

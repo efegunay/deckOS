@@ -216,7 +216,7 @@ private struct Look {
         if key == .leave { return DeckStyle.danger.opacity(0.18) }
         if off { return DeckStyle.danger.opacity(0.16) }
         if key == .hand && !deafen && on == true { return Color.yellow.opacity(0.18) }
-        return on == true ? Color(uiColor: .tertiarySystemFill) : DeckStyle.surface
+        return on == true ? DeckStyle.well : DeckStyle.surface
     }
 
     var stroke: Color? {

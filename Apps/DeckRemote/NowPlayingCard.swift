@@ -192,7 +192,7 @@ struct NowPlayingCard: View {
                 Image(uiImage: artwork).resizable().aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    Color(uiColor: .tertiarySystemFill)
+                    DeckStyle.well
                     Image(systemName: "music.note")
                         .font(.system(size: side * 0.4, weight: .medium))
                         .foregroundStyle(.white.opacity(0.5))

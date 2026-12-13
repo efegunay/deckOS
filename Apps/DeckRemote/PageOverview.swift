@@ -90,7 +90,7 @@ struct PageOverview: View {
                     .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
                     .overlay {
                         if current {
-                            shape.inset(by: -5).stroke(Color.accentColor, lineWidth: 3)
+                            shape.inset(by: -5).stroke(DeckStyle.accent, lineWidth: 3)
                         }
                     }
                     .overlay(alignment: .topTrailing) {
@@ -98,7 +98,7 @@ struct PageOverview: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.title2)
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Color.accentColor)
+                                .foregroundStyle(.white, DeckStyle.accent)
                                 .offset(x: 12, y: -12)
                         }
                     }
@@ -213,7 +213,7 @@ struct PageThumbnail: View {
             } else if let icon = state?.iconHash.flatMap({ icons[$0] }) {
                 Image(uiImage: icon).resizable().scaledToFit().padding(cell * 0.18)
             } else {
-                Circle().fill(Color(uiColor: .tertiarySystemFill)).padding(cell * 0.18)
+                Circle().fill(DeckStyle.well).padding(cell * 0.18)
             }
         }
     }

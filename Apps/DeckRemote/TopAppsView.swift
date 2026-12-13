@@ -63,7 +63,7 @@ private struct TopAppRow: View {
                 } else {
                     // No icon yet (or none): a neutral app-shaped plate.
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .fill(DeckStyle.well)
                         .overlay(Image(systemName: "app.dashed")
                             .font(.footnote)
                             .foregroundStyle(DeckStyle.secondaryText))
