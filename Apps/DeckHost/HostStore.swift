@@ -129,6 +129,23 @@ enum HostStore {
         return next
     }
 
+    static let antigravityPageOfferedKey = "antigravityPageOffered"
+
+    /// Adds the Antigravity page once, when Antigravity is found on this Mac (security.md 5.21).
+    static func addAntigravityPageIfFound(to config: HostConfig) throws -> HostConfig {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: antigravityPageOfferedKey) else { return config }
+        guard AntigravitySetup.isInstalled() else { return config }
+        guard let next = config.addingAntigravityPage(grid: grid) else {
+            defaults.set(true, forKey: antigravityPageOfferedKey)
+            return config
+        }
+        try backUpConfig()
+        try saveConfig(next)
+        defaults.set(true, forKey: antigravityPageOfferedKey)
+        return next
+    }
+
     static var backupsFolder: URL { folder.appendingPathComponent("backups", isDirectory: true) }
     static let keptBackups = 10
     private static var backedUp = false

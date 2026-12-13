@@ -64,7 +64,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
 }
 
 enum SetupStep: Int, CaseIterable {
-    case welcome, permissions, claude, codex, pair, finish
+    case welcome, permissions, claude, codex, antigravity, pair, finish
 
     var title: String {
         switch self {
@@ -72,6 +72,7 @@ enum SetupStep: Int, CaseIterable {
         case .permissions: return "Permissions"
         case .claude: return "Claude Code"
         case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
         case .pair: return "Pair iPad"
         case .finish: return "Finish"
         }
@@ -97,6 +98,9 @@ final class SetupState {
     var codex = CodexSetup.Check()
     var codexResult: String?
     var codexFailed = false
+    var antigravity = AntigravitySetup.Check()
+    var antigravityResult: String?
+    var antigravityFailed = false
     /// "Open at Login" choice, applied by Done (it restarts DeckHost once, LoginItem.set).
     var openAtLogin = true
     /// The pairing code shown in the Pair step was opened by this window.
@@ -115,6 +119,7 @@ final class SetupState {
         refresh()
         refreshClaude()
         refreshCodex()
+        refreshAntigravity()
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -151,6 +156,13 @@ final class SetupState {
         queue.async { [weak self] in
             let check = CodexSetup.check()
             DispatchQueue.main.async { self?.codex = check }
+        }
+    }
+
+    func refreshAntigravity() {
+        queue.async { [weak self] in
+            let check = AntigravitySetup.check()
+            DispatchQueue.main.async { self?.antigravity = check }
         }
     }
 
@@ -244,6 +256,28 @@ extension SetupState {
                 self?.codexResult = result.0
                 self?.codexFailed = result.1
                 self?.codex = check
+            }
+        }
+    }
+
+    // MARK: Antigravity (security.md 5.21)
+
+    func applyAntigravity() {
+        guard let plan = antigravity.plan else { return }
+        queue.async { [weak self] in
+            let result: (String, Bool)
+            do {
+                let backup = try AntigravitySetup.apply(plan)
+                let note = "Sessions and tokens appear on the Antigravity page from the next turn."
+                result = (backup.map { "Done. Backup: \($0). \(note)" } ?? "Done. \(note)", false)
+            } catch {
+                result = (AntigravitySetup.describe(error), true)
+            }
+            let check = AntigravitySetup.check()
+            DispatchQueue.main.async {
+                self?.antigravityResult = result.0
+                self?.antigravityFailed = result.1
+                self?.antigravity = check
             }
         }
     }
@@ -409,6 +443,7 @@ struct SetupView: View {
                 case .permissions: permissions
                 case .claude: claude
                 case .codex: codex
+                case .antigravity: antigravity
                 case .pair: pair
                 case .finish: finish
                 }
@@ -426,7 +461,7 @@ struct SetupView: View {
     static let minSize = CGSize(width: 640, height: 700)
 
     private var stepBar: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             ForEach(SetupStep.allCases, id: \.self) { step in
                 Button {
                     state.step = step
@@ -655,6 +690,61 @@ struct SetupView: View {
             SetupRow(symbol: "chevron.left.forwardslash.chevron.right", tint: .teal, title: "Not connected yet",
                      detail: check.codexFound ? nil : "Codex was not found. Install the Codex CLI or app first, "
                          + "or set it up now and it is used once Codex is installed.",
+                     status: .todo)
+        }
+    }
+
+    private var antigravity: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header("Antigravity", "Sessions, tokens/min and today's totals on the Antigravity page come "
+                   + "from Antigravity hooks.")
+            antigravityStatus
+            if let plan = state.antigravity.plan, !plan.unchanged {
+                Text("deckOS adds a deckos hook group to ~/.gemini/config/hooks.json. Your own hooks stay; "
+                     + "a backup is made first. The hook sends only the session, the workspace folder name, "
+                     + "the model and token counts.")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(plan.notes, id: \.self) { note in
+                    Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                }
+                DiffView(lines: state.antigravity.diff)
+            }
+            HStack {
+                if state.antigravity.plan != nil, !state.antigravity.isSetUp {
+                    Button(state.antigravity.plan?.unchanged == true ? "Install Script" : "Add to hooks.json") {
+                        state.applyAntigravity()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Button("Check Again") {
+                    state.antigravityResult = nil
+                    state.refreshAntigravity()
+                }
+            }
+            if let result = state.antigravityResult {
+                Text(result)
+                    .font(.caption)
+                    .foregroundStyle(state.antigravityFailed ? Color.red : Color.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var antigravityStatus: some View {
+        let check = state.antigravity
+        if !check.checked {
+            SetupRow(symbol: "atom", tint: .indigo, title: "Checking…", detail: nil, status: .unknown)
+        } else if let error = check.error {
+            SetupRow(symbol: "atom", tint: .indigo, title: "Cannot set up", detail: error, status: .warning)
+        } else if check.isSetUp {
+            SetupRow(symbol: "atom", tint: .indigo, title: "Antigravity hooks are added",
+                     detail: "Sessions started from now on show on the iPad.", status: .done)
+        } else {
+            SetupRow(symbol: "atom", tint: .indigo, title: "Not connected yet",
+                     detail: check.antigravityFound ? nil : "Antigravity was not found. Install Antigravity "
+                         + "first, or set it up now and it is used once Antigravity is installed.",
                      status: .todo)
         }
     }

@@ -274,6 +274,12 @@ final class HostServer {
             self.core.dashboard.codexActivity = snapshot
             self.refreshDashboardClock()
         }
+        // Antigravity sessions and tokens from Antigravity hooks (security.md 5.21).
+        tokens.onAntigravityChange = { [weak self] snapshot in
+            guard let self else { return }
+            self.core.dashboard.antigravityActivity = snapshot
+            self.refreshDashboardClock()
+        }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
         // Values pushed by local scripts (security.md 5.11).
         tokens.onPush = { [weak self] name, value in self?.pushed(name, value) ?? 404 }
@@ -1060,7 +1066,8 @@ final class HostServer {
         // The calendar countdown and Codex limits too (security.md 5.9, 5.15).
         if ticks % 60 == 0,
            core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil
-            || core.dashboard.codex != nil || core.dashboard.codexActivity != nil {
+            || core.dashboard.codex != nil || core.dashboard.codexActivity != nil
+            || core.dashboard.antigravityActivity != nil {
             core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
             broadcastStates()
         }

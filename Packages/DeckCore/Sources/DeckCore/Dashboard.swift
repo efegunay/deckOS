@@ -57,12 +57,20 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case codexTokenRate = "codex.tokenRate"
     /// Codex tokens and prompts since midnight, from Codex hooks (security.md 5.15).
     case codexToday = "codex.today"
-    /// Home's "Needs You" list: Claude and Codex sessions that wait for you, then turns that
-    /// ended in the last `NeedsYou.finishedWindow` (protocol.md 7.6).
+    /// Antigravity sessions from Antigravity hooks: which run or are idle (security.md 5.21).
+    case antigravitySessionList = "antigravity.sessionList"
+    /// Antigravity tokens per minute and the last 10 minutes, from Antigravity hooks (security.md 5.21).
+    case antigravityTokenRate = "antigravity.tokenRate"
+    /// Antigravity tokens and turns since midnight, from Antigravity hooks (security.md 5.21).
+    case antigravityToday = "antigravity.today"
+    /// Home's "Needs You" list: Claude, Codex and Antigravity sessions that wait for you, then turns
+    /// that ended in the last `NeedsYou.finishedWindow` (protocol.md 7.6).
     case homeNeedsYou = "home.needsYou"
 
     /// Sources fed by Codex hooks (security.md 5.15), not by `codex app-server`.
     public var isCodexHookTile: Bool { [.codexSessionList, .codexTokenRate, .codexToday].contains(self) }
+    /// Sources fed by Antigravity hooks (security.md 5.21).
+    public var isAntigravityHookTile: Bool { [.antigravitySessionList, .antigravityTokenRate, .antigravityToday].contains(self) }
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -94,6 +102,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexSessionList: return "Codex sessions"
         case .codexTokenRate: return "Codex tokens/min"
         case .codexToday: return "Codex today"
+        case .antigravitySessionList: return "Antigravity sessions"
+        case .antigravityTokenRate: return "Antigravity tokens/min"
+        case .antigravityToday: return "Antigravity today"
         case .homeNeedsYou: return "Needs You"
         }
     }
@@ -306,6 +317,9 @@ public struct DashboardState: Equatable, Sendable {
     /// Codex sessions and tokens from Codex hooks; nil until DeckHost publishes the first
     /// snapshot (security.md 5.15).
     public var codexActivity: CodexActivitySnapshot?
+    /// Antigravity sessions and tokens from Antigravity hooks; nil until DeckHost publishes the
+    /// first snapshot (security.md 5.21).
+    public var antigravityActivity: AntigravityActivitySnapshot?
     /// Values pushed by local scripts (security.md 5.11).
     public var pushed = PushStore()
     /// When `pushed` last changed or was pruned (Unix seconds), to hide an expired value.
@@ -412,6 +426,8 @@ public struct DashboardState: Equatable, Sendable {
             return state
         case .codexSessionList, .codexTokenRate, .codexToday:
             return codexActivityState(for: source, title: title, rowInfo: rowInfo)
+        case .antigravitySessionList, .antigravityTokenRate, .antigravityToday:
+            return antigravityActivityState(for: source, title: title, rowInfo: rowInfo)
         case .homeNeedsYou:
             return needsYouState(title: title)
         }
@@ -500,9 +516,11 @@ public struct DashboardState: Equatable, Sendable {
         switch source {
         case .claudeSessionList: return sessions?.contains { $0.status == .waiting } ?? false
         case .codexSessionList: return codexActivity?.sessions?.contains { $0.status == .waiting } ?? false
+        case .antigravitySessionList: return antigravityActivity?.sessions?.contains { $0.status == .waiting } ?? false
         case .homeNeedsYou:
             return (sessions ?? []).contains { $0.status == .waiting }
                 || (codexActivity?.sessions ?? []).contains { $0.status == .waiting }
+                || (antigravityActivity?.sessions ?? []).contains { $0.status == .waiting }
         case .mediaNowPlaying: return nowPlaying.shown?.playing == true
         default: return false
         }

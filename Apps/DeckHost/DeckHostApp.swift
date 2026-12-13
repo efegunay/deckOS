@@ -134,6 +134,8 @@ final class HostController {
                     config = try HostStore.addMissingLayouts(to: config).config
                     // The Codex page, once, when Codex is on this Mac (security.md 5.15).
                     config = try HostStore.addCodexPageIfFound(to: config)
+                    // The Antigravity page, once, when Antigravity is on this Mac (security.md 5.21).
+                    config = try HostStore.addAntigravityPageIfFound(to: config)
                 } catch {
                     layoutUpdateError = Self.layoutUpdateFailure(error)
                 }

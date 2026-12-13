@@ -35,8 +35,9 @@ public struct PageTabGroup: Equatable, Sendable {
 public enum PageTabs {
     /// The ID of the tab that holds both AI pages.
     public static let aiTabID = "ai"
-    /// The pages the AI tab groups, in switch order: Claude (DefaultConfig) and Codex (`CodexPage`).
-    public static let aiPageIDs = ["claude", CodexPage.pageID]
+    /// The pages the AI tab groups, in switch order: Claude (DefaultConfig), Codex (`CodexPage`)
+    /// and Antigravity (`AntigravityPage`).
+    public static let aiPageIDs = ["claude", CodexPage.pageID, AntigravityPage.pageID]
 
     /// The groups, by the default pages' IDs (DefaultConfig): AI, Audio (the Mixr page `audio` and
     /// the Music page `muzik`) and Deck (`main` and the Apps page `apps`).

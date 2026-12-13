@@ -77,12 +77,13 @@ extension TileTint {
 extension PageTheme {
     func palette(_ scheme: ColorScheme) -> ThemePalette { palette(dark: scheme == .dark) }
 
-    /// Serif on the Claude page, monospaced on the Codex page: the page title and a tile's
-    /// large value only.
+    /// Serif on the Claude page, monospaced on the Codex page, rounded on Antigravity: the page
+    /// title and a tile's large value only.
     var fontDesign: Font.Design {
         switch palette(dark: false).titleDesign {
         case .serif: return .serif
         case .monospaced: return .monospaced
+        case .rounded: return .rounded
         }
     }
 }

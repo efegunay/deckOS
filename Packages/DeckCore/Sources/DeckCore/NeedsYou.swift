@@ -9,6 +9,7 @@ public enum NeedsYou {
     /// `TileRow.tool` values.
     public static let claudeTool = "claude"
     public static let codexTool = "codex"
+    public static let antigravityTool = "antigravity"
     /// `TileRow.status` of a finished turn; a remote that does not know it draws it like `idle`.
     public static let finishedStatus = "done"
 }
@@ -24,6 +25,7 @@ extension DashboardState {
         let sources: [(String, String, [ClaudeSessionInfo])] = [
             (NeedsYou.claudeTool, "Claude", sessions ?? []),
             (NeedsYou.codexTool, "Codex", codexActivity?.sessions ?? []),
+            (NeedsYou.antigravityTool, "Antigravity", antigravityActivity?.sessions ?? []),
         ]
         for (tool, name, list) in sources {
             for s in list {

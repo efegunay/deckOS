@@ -1436,6 +1436,37 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.
 
+### 5.21 Antigravity page
+
+The `antigravity.sessionList`, `antigravity.tokenRate` and `antigravity.today` tiles (protocol.md
+7.6) come from Antigravity's documented command hooks (`~/.gemini/config/hooks.json`), following
+the same display-only model as the Codex page (5.15, K1):
+
+- Antigravity runs `~/Library/Application Support/deckOS/bin/deckos-antigravity-hook` (0700, text
+  fixed in DeckCore `AntigravityHooks.script`) on `SessionStart`, `PreInvocation`, `PostToolUse`,
+  `PostInvocation` and `Stop`. The script reads the hook input (at most 1 MiB), keeps only
+  `conversationId` (or `session_id`, `[A-Za-z0-9-]`, 1–64), the event name, the last path
+  component of the first `workspacePaths` entry (or `cwd`), `modelName` (or `model`,
+  `[A-Za-z0-9._ -]`, 32 characters) and, for `PostInvocation`, numeric token counts and context
+  window, and posts them with the time it ran to `http://127.0.0.1:4318/v1/antigravity/hooks`
+  (curl, 2 s limit). It never reads prompts, tool arguments, assistant messages or
+  `transcriptPath`, prints nothing and always exits 0, so it never blocks or steers a turn.
+- DeckHost's listener applies the same Host, method and content type checks as the Claude and
+  Codex hooks routes (5.3, 5.15). `AntigravityHook.parse` decodes only those fields; anything of
+  the wrong type or out of range is dropped. Any local process can post, so a fake post only
+  changes what the Antigravity tiles show. Session ids stay on the Mac; the iPad gets only the
+  folder name, state, durations, model and token counts. Memory only.
+- The `deckos` hook group is added to `~/.gemini/config/hooks.json` only from the setup window,
+  after the diff is shown and the user presses the button, using `SafeFileWrite` (5.2, 5.15):
+  the file must still have the text shown, a 0600 backup first, the user's own hook groups and
+  keys stay, and earlier deckOS entries (commands under `deckOS/bin/deckos-antigravity-`) are
+  replaced.
+- The Antigravity page is added to `config.json` once, when DeckHost finds Antigravity at fixed
+  install paths (`AntigravitySetup.installCandidates`: `/Applications/Antigravity.app`,
+  `/Applications/Antigravity IDE.app`, `~/.gemini/antigravity`, Homebrew/local `agy`; no shell,
+  no PATH search, K3), with a backup first (config.md "Antigravity page"); it adds display tiles
+  only, no action.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

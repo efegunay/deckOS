@@ -387,9 +387,9 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   (its body would be `bad_message` to it).
 - **Tabs** (remote only): the iPad tab bar and the iPhone tab bar show one tab per page that is not
   hidden, except pages of a group, which share one tab when two or more of them are in the layout: "AI"
-  (the Claude page `claude`, the Codex page `codex`), "Audio" (the Mixr page `audio`, the Music page
+  (the Claude page `claude`, the Codex page `codex`, the Antigravity page `antigravity`), "Audio" (the Mixr page `audio`, the Music page
   `muzik`) and "Deck" (`main`, the Apps page `apps`), in that switch order. The tab sits at the place of the
-  first of its pages and has a switch at the top of the page ("Claude | Codex"); a group page alone is a
+  first of its pages and has a switch at the top of the page (e.g. "Claude | Codex | Antigravity"); a group page alone is a
   normal tab under its own title (DeckCore `PageTabs`). Tapping a group tab asks for the page of it this
   device showed last. While pages share a tab, a swipe moves by tab: the remote sends
   `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and nothing at the
@@ -710,8 +710,11 @@ press), the remote turns when the 15 s are up, if `raise` is still
 | `codex.rings` | Codex | `5-hour 22% · Weekly 48%` (`· Context 31%` when Codex gives the context window); without limits the text of `codex.fiveHour` | short window's share used, its `mark`; `rings`: short window, long window (`—` / `Not on this account` if missing), the newest request's context in the last 10 minutes when known |
 | `codex.sessionList` | Codex sessions | format of `claude.sessionList`, from Codex hooks; before the first hook `Waiting for data` / `Set up Codex in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `claude.sessionList` |
 | `codex.tokenRate` | Codex tokens/min | format of `claude.tokenRate`; tokens of Codex model requests (cache = cached input) | none; `series` |
-| `home.needsYou` | Needs You | `2 waiting` / `1 finished`; with nothing `Nothing waiting` and no rows | none; `rows`: Claude and Codex sessions waiting (longest first, `Waiting · 3 min`), then turns ended (`Stop`; Codex also `Interrupt`) in the last 15 min (newest first, status `done`, `Done · 2 min`); each with `tool`; no `info` |
+| `home.needsYou` | Needs You | `2 waiting` / `1 finished`; with nothing `Nothing waiting` and no rows | none; `rows`: Claude, Codex and Antigravity sessions waiting (longest first, `Waiting · 3 min`), then turns ended (`Stop`; Codex also `Interrupt`) in the last 15 min (newest first, status `done`, `Done · 2 min`); each with `tool`; no `info` |
 | `codex.today` | Codex today | `412.0K` / `tokens · 23 prompts` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
+| `antigravity.sessionList` | Antigravity sessions | format of `claude.sessionList`, from Antigravity hooks; before the first hook `Waiting for data` / `Set up Antigravity in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `codex.sessionList` |
+| `antigravity.tokenRate` | Antigravity tokens/min | format of `claude.tokenRate`; tokens of Antigravity model invocations (cache = cached input) | none; `series` |
+| `antigravity.today` | Antigravity today | `412.0K` / `tokens · 23 turns` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
 | `claude.sessions` | Claude Code | `2 active · Opus 5.5` / `Context 38% · $3.12` | context fullness |
 | `deckos.connection` | deckOS | `Local network` or `VPN` / `1 paired device` | none |
 | `claude.sessionList` | Claude sessions | `1 waiting` / `2 running · 1 idle` (the first line is the first non-empty state) | none; `rows`: waiting, running, idle in that order, `deckOS · waiting · 3 min` |
@@ -743,10 +746,11 @@ the session tile says "No active sessions", the session list says "Waiting for d
 if there are no sessions, and the token tile says "Waiting for data" until the first data.
 The source of Claude Code data is in security.md 5.2 and 5.3.
 
-Page themes (remote only): a remote draws the page whose `pageID` is `claude` or `codex` in that AI's
-own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`): the rings and their labels, the
-`series` chart, the dot of a `running` row and the round button of a key without an icon; the page title
-and a tile's large value are serif on the Claude page and monospaced on the Codex page. The page
+Page themes (remote only): a remote draws the page whose `pageID` is `claude`, `codex` or
+`antigravity` in that AI's own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`):
+the rings and their labels, the `series` chart, the dot of a `running` row and the round button of
+a key without an icon; the page title and a tile's large value are serif on the Claude page,
+monospaced on the Codex page and rounded on the Antigravity page. The page
 background and cards stay the system ones, light and dark mode both; text keeps 4.5:1 and graphics
 3:1 against the card (WCAG AA). On other pages a tile is drawn in an AI's colours only when its
 `ControlState.theme` names that AI: the host sets `"claude"` on `claude.rings` and `"codex"` on

@@ -26,6 +26,9 @@ final class OTLPReceiver {
     /// Called on the main queue with the Codex page's data after each Codex hook, and every few
     /// seconds while there is any (the rate falls, sessions go stale, the day turns).
     var onCodexChange: (CodexActivitySnapshot) -> Void = { _ in }
+    /// Called on the main queue with the Antigravity page's data after each Antigravity hook, and
+    /// every few seconds while there is any.
+    var onAntigravityChange: (AntigravityActivitySnapshot) -> Void = { _ in }
     /// A pushed value for a configured name (security.md 5.11). Returns the HTTP status (200,
     /// or 429 past the rate limit).
     var onPush: (String, PushValue) -> Int = { _, _ in 404 }
@@ -47,6 +50,9 @@ final class OTLPReceiver {
     private var codex = CodexActivity()
     private var codexSeen = false
     private var lastCodex: CodexActivitySnapshot?
+    private var antigravity = AntigravityActivity()
+    private var antigravitySeen = false
+    private var lastAntigravity: AntigravityActivitySnapshot?
     private var timer: Timer?
 
     func start() {
@@ -125,7 +131,7 @@ final class OTLPReceiver {
                   let value = PushValue.parse(r.body, now: Date().timeIntervalSince1970) else { return 400 }
             return onPush(name, value)
         }
-        let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath, CodexHooks.path]
+        let paths: Set<String> = [LocalHTTP.metricsPath, LocalHTTP.hooksPath, CodexHooks.path, AntigravityHooks.path]
         if let status = LocalHTTP.checkLocalRequest(r, port: Self.port, paths: paths) { return status }
         if r.path == LocalHTTP.hooksPath {
             // Unknown events and bad bodies still get 200: a hook error would only add noise
@@ -142,6 +148,15 @@ final class OTLPReceiver {
                 codex.apply(hook, at: Date().timeIntervalSince1970, timeZone: .current)
                 codexSeen = true
                 publishCodex()
+            }
+            return 200
+        }
+        if r.path == AntigravityHooks.path {
+            // Same as Codex hooks: always 200, the body only feeds the Antigravity page (5.21).
+            if let hook = AntigravityHook.parse(r.body) {
+                antigravity.apply(hook, at: Date().timeIntervalSince1970, timeZone: .current)
+                antigravitySeen = true
+                publishAntigravity()
             }
             return 200
         }
@@ -174,9 +189,18 @@ final class OTLPReceiver {
         onCodexChange(snapshot)
     }
 
+    private func publishAntigravity() {
+        guard antigravitySeen else { return }
+        let snapshot = antigravity.snapshot(now: Date().timeIntervalSince1970, timeZone: .current)
+        guard snapshot != lastAntigravity else { return }
+        lastAntigravity = snapshot
+        onAntigravityChange(snapshot)
+    }
+
     private func publish() {
         publishSessions()
         publishCodex()
+        publishAntigravity()
         guard tracker.hasData else { return }
         let rate = tracker.rate(now: Date().timeIntervalSince1970)
         guard rate != last else { return }
