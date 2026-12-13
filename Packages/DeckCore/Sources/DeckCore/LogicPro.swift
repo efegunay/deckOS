@@ -40,6 +40,9 @@ public enum LogicTransport: Int, CaseIterable, Sendable {
 
 public enum LogicPro {
     public static let bundleID = "com.apple.logic10"
+    /// Logic Pro 12 (`logic10`) and the newer Logic Pro app (Creator Studio, `mobilelogic`): either
+    /// one in front opens the page.
+    public static let bundleIDs = [bundleID, "com.apple.mobilelogic"]
     public static let appName = "Logic Pro"
     public static let pageTitle = "Logic Pro"
     /// The MIDI source and destination Logic's Mackie Control is set to.
@@ -532,7 +535,8 @@ extension HostCore {
 
     /// Logic quit (or never ran): nothing it showed stays. True if it just happened.
     public func expireLogic() -> Bool {
-        guard logic.connected, !desktop.apps.contains(where: { $0.bundleID == LogicPro.bundleID }),
+        guard logic.connected,
+              !desktop.apps.contains(where: { LogicPro.bundleIDs.contains($0.bundleID ?? "") }),
               !desktop.apps.isEmpty else { return false }
         logic = LogicState()
         return true

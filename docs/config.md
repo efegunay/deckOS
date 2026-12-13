@@ -908,7 +908,8 @@ In **Edit Pages…**, the grid button → **Logic Pro Mixer…** → **Add Page*
 { "pageID": "logic", "title": "Logic Pro", "dynamic": "logic" }
 ```
 
-It is shown in the App tab, with Logic's icon, while Logic is in front (`com.apple.logic10`).
+It is shown in the App tab, with Logic's icon, while Logic is in front (`com.apple.logic10`, or
+`com.apple.mobilelogic` for the newer Logic Pro app).
 
 Then, once, in Logic: **Logic Pro → Control Surfaces → Setup…**, **New → Install…**, choose **Mackie Designs / Mackie
 Control** and set its **Output Port** and **Input Port** to "deckOS Logic" (Logic may also find it by itself). Until

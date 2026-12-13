@@ -20,7 +20,7 @@ extension HostCore {
     /// in front (security.md 5.20): the call goes on while the user presents or takes notes.
     public var appTabPageID: String? {
         if let front = frontmostBundleID,
-           let page = config.pages.first(where: { $0.dynamic?.appBundleID == front }) {
+           let page = config.pages.first(where: { $0.dynamic?.appBundleIDs.contains(front) == true }) {
             return page.pageID
         }
         guard meeting != nil else { return nil }
@@ -32,7 +32,9 @@ extension HostCore {
     var appTabStates: [String: ControlState] {
         var states: [String: ControlState] = [:]
         for page in config.pages {
-            guard let kind = page.dynamic, let bundleID = kind.appBundleID else { continue }
+            guard let kind = page.dynamic, let first = kind.appBundleID else { continue }
+            // The installed version's icon (Logic Pro has two bundle IDs).
+            let bundleID = kind.appBundleIDs.first { icons.hasAppIcon($0) } ?? first
             states[AppTab.stateID(pageID: page.pageID)] = ControlState(
                 title: kind.appName, iconHash: icons.iconHash(bundleID: bundleID), enabled: false)
         }

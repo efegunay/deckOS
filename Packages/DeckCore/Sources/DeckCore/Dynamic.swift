@@ -33,6 +33,12 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Every bundle ID of that app (an app sold in two versions has two); the first is `appBundleID`.
+    public var appBundleIDs: [String] {
+        if self == .logic { return LogicPro.bundleIDs }
+        return appBundleID.map { [$0] } ?? []
+    }
+
     /// That app's name: VoiceOver reads it on the tab, which shows only the icon.
     public var appName: String? {
         switch self {
