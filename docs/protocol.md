@@ -418,9 +418,9 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   `page.request` with `pageID` may name any app page ("All Pages" lists them). When a quiet, unpinned
   connection shows an app's page and another app with a page comes to the front, the host moves it there;
   it does not return to the first page after `idleHomeMinutes` while the page's app is in front.
-  The meeting page (7.5) belongs to the call, not to one app: the tab opens it while a call runs in Zoom, Teams or
-  Meet, whichever app is in front, unless the app in front has a page of its own. Its name is the call's app
-  ("Zoom", "Teams", "Meet"; "Meeting" with no call), its icon the app's own (a call in a browser: a camera symbol). The "first page" a
+  The meeting page (7.5) belongs to the call, not to one app: the tab opens it while a call runs in Zoom, Teams,
+  Meet or a Discord voice channel, whichever app is in front, unless the app in front has a page of its own. Its name is the call's app
+  ("Zoom", "Teams", "Meet", "Discord"; "Meeting" with no call), its icon the app's own (a call in a browser: a camera symbol). The "first page" a
   connection starts on and returns to is the first that is not an app's. The host never opens the
   tab by itself otherwise; an `app.front` rule does that.
 
@@ -533,7 +533,8 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   `active` is the call's state (mic open, camera on, hand up, sharing); absent with the badge "Unknown" when the app's
   label could not be read. Every key is disabled with the badge "No call" while there is none; `share` is enabled only
   while a share runs (it only stops one). A `down` presses the key once (the mic is a plain toggle; no
-  hold-to-talk yet, security.md 5.20). Leave is sent only after a 0.6 s hold on the remote.
+  hold-to-talk yet, security.md 5.20). Leave is sent only after a 0.6 s hold on the remote. In a Discord voice
+  channel `hand` is titled "Deafen" (`active`: deafened) and `leave` "Disconnect"; the remote draws them so.
   In a browser, Meet and the Zoom and Teams web apps get the camera symbol as the App tab icon. No menu page. A remote draws the page as five large keys (direction B), not as a grid.
 
 New optional fields (an old remote ignores them, the major version does not change):

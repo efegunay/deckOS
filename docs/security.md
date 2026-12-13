@@ -1344,7 +1344,7 @@ any other Claude page is left as it is, and the key can be added in the page edi
 - The Mac's confirm prompt always shows the key's scheme and host (`smb://host`, percent-encoded as
   written) next to its title, so a title cannot hide where the key goes.
 
-### 5.20 Meeting keys (Zoom, Microsoft Teams, Google Meet)
+### 5.20 Meeting keys (Zoom, Microsoft Teams, Google Meet, Discord)
 
 Mic, camera, raise hand, stop sharing and leave for a call in Zoom, Teams or Meet in a browser,
 with live on/off state (config.md "Meetings"). Code: `DeckCore/Meeting.swift` (tables, parsing,
@@ -1362,8 +1362,8 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   longer ones are ignored, extra ones dropped), titles with control characters are refused, and
   both are only matched against fixed tables. A label that is not in the table, or both labels of
   a pair seen together, leaves the value unknown (nil).
-- **What leaves the Mac.** Only `MeetingState`: the app id (`zoom`, `teams`, `meet`) and four
-  optional booleans. Never a meeting title, label, URL, meeting code or participant name, so the
+- **What leaves the Mac.** Only `MeetingState`: the app id (`zoom`, `teams`, `meet`, `discord`) and
+  five optional booleans (Discord: deafened instead of hand). Never a meeting title, label, URL, meeting code or participant name, so the
   iPad shows nothing a screen-share viewer or a VPN path could not already see (K1, section 9).
 - **Meet detection.** Only in a known browser (`Meeting.browserBundleIDs`) whose window title is
   `Meet - abc-defg-hij` (3-4-3 lowercase code), optionally followed by the browser's suffix. A page
@@ -1396,7 +1396,23 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   windows one by one and uses only the call window (and Zoom's menu bar): a Teams window counts
   only when its mic button is in the same window (`Meeting.callWindowState`), because chat and
   team windows also show "Leave"; labels and presses come from that one window.
-- **Language.** Labels are English only for now; in another UI language the keys still work but
+- **Discord.** A voice channel in the Discord app (`Meeting.discordBundleIDs`) or discord.com in a
+  known browser (title `Discord | …` or `… - Discord`). No RPC: Discord's local RPC needs a
+  developer app and OAuth token per user and is limited to 50 testers without Discord's approval;
+  deckOS opens no socket to Discord. In a voice channel only while "Disconnect" is seen (Mute and
+  Deafen are always shown), and only in a window that also has the Mute and Deafen buttons
+  (`Meeting.callWindowState`), so a "Disconnect" for a linked account in Settings never counts. Discord
+  windows (the app and discord.com tabs) are read last, after every other meeting window, so their
+  large tree cannot use up the scan budget. The `hand` key is Deafen there. Discord's Mute and Deafen may be
+  switches with a fixed label: for those labels only (`switchTable`) the checkbox `AXValue` (0/1)
+  gives the state; any other value is ignored. Menu items are not read in Discord windows, because
+  member menus have "Mute" items for other people. Shortcuts: ⌘⇧M and ⌘⇧D, app only (never in a
+  browser). Camera, Stop Streaming and Disconnect are AX presses only; there is no stream start.
+  Discord's channel, server and member names are never read into the state. Checked on Efe's
+  Discord (Turkish UI, December 2026): Mute and Deafen are switches with fixed labels, Disconnect is a
+  labelled button; the camera and stream toggles carry no label, so the Camera key is off (Unknown)
+  and Stop Streaming never lights in Discord until they do.
+- **Language.** Labels are English only for now (Discord: English and Turkish); in another UI language the keys still work but
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.
 

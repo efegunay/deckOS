@@ -946,7 +946,7 @@ and scene names are written the same as in the Home app.
 - If DeckHome is off the keys say "Home off". If you only want to run scenes, Shortcuts
   (`shortcuts.run`) also works, but it does not show state.
 
-### Meetings (Zoom, Teams, Meet)
+### Meetings (Zoom, Teams, Meet, Discord)
 
 Page editor → ready-made pages → "Meeting Keys" adds the page (`"dynamic": "meeting"`, one at most). It has
 no tab of its own: while a call runs, the App tab shows it, even when another app is in front. When a call runs in Zoom
@@ -956,13 +956,20 @@ tab) or Teams on the web ("… | Microsoft Teams" tab, shown tab only), the App 
 toggles), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
 and Leave (hold). Each key shows the app's live state, or grey when it cannot be read.
 
-| Key | Zoom | Teams | Meet |
-|---|---|---|---|
-| Mic | ⌘⇧A | ⌘⇧M | ⌘D |
-| Camera | ⌘⇧V | ⌘⇧O | ⌘E |
-| Raise Hand | ⌥Y | ⌘⇧K | ⌃⌘H |
-| Stop Sharing | app's Stop Share item | app's button | app's button |
-| Leave | app's button | ⌘⇧H | app's button |
+A Discord voice channel (`com.hnc.Discord`, PTB, Canary, or discord.com in one of those browsers) counts as a
+call too: the tab is named "Discord", the third key is **Deafen** (Discord has no raised hand) and Leave is
+**Disconnect**. Disconnect presses Discord's own button; Discord's camera and stream toggles have no
+label to read, so Camera shows "Unknown" (off) and Stop Streaming stays off there; Mic (⌘⇧M) and Deafen
+(⌘⇧D) fall back to Discord's shortcuts. No channel, server or member name is shown. Labels are read in
+English and Turkish.
+
+| Key | Zoom | Teams | Meet | Discord |
+|---|---|---|---|---|
+| Mic | ⌘⇧A | ⌘⇧M | ⌘D | ⌘⇧M |
+| Camera | ⌘⇧V | ⌘⇧O | ⌘E | app's button |
+| Raise Hand (Discord: Deafen) | ⌥Y | ⌘⇧K | ⌃⌘H | ⌘⇧D |
+| Stop Sharing | app's Stop Share item | app's button | app's button | app's Stop Streaming button |
+| Leave (Discord: Disconnect) | app's button | ⌘⇧H | app's button | app's button |
 
 DeckHost presses the app's own button (or Zoom's menu item) through Accessibility, so the meeting app
 does not come to the front; only when it finds none does it send the shortcut above, bringing the app
