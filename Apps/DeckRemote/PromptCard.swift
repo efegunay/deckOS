@@ -49,13 +49,14 @@ private struct PromptCard: View {
     let onDeny: () -> Void
 
     var body: some View {
+        let text = Self.displayText(item.body)
         // Re-evaluated often enough for the countdown and the 0.5 s "Allow" delay.
         TimelineView(.periodic(from: .now, by: 0.1)) { _ in
             let now = ProcessInfo.processInfo.systemUptime
             VStack(alignment: .leading, spacing: 16) {
                 header(now: now)
                 ScrollView {
-                    Text(verbatim: Self.displayText(item.body))
+                    Text(verbatim: text)
                         .font(.system(size: 17, design: .monospaced))
                         .foregroundStyle(DeckStyle.text)
                         .multilineTextAlignment(.leading)

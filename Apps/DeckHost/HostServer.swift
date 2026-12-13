@@ -163,9 +163,7 @@ final class HostServer {
             self.core.mixr = self.mixr.state
             self.updateMixrInstalled()
             self.loadIcons()
-            for driver in Array(self.connections.values) {
-                driver.perform(driver.session?.statesChanged() ?? [])
-            }
+            self.broadcastStates()
         }
         updateMixrInstalled()
         mixr.start()
@@ -230,9 +228,7 @@ final class HostServer {
             self.core.desktop = state
             self.loadIcons()
             self.onEvent(.desktopChanged)
-            for driver in Array(self.connections.values) {
-                driver.perform(driver.session?.statesChanged() ?? [])
-            }
+            self.broadcastStates()
         }
         desktop.start()
         // Claude Code usage drives dashboard tiles; remotes get a `state.patch` (7.6).
@@ -240,9 +236,7 @@ final class HostServer {
             guard let self else { return }
             self.core.dashboard.claude = usage
             self.localCost.update(usage.bySession)
-            self.core.dashboard.timeZone = .current
-            self.core.dashboard.now = Date().timeIntervalSince1970
-            self.broadcastStates()
+            self.refreshDashboardClock()
         }
         // Limits from `claude -p /usage`, and the off-Mac estimate (security.md 5.17).
         core.dashboard.offMac = ClaudeOffMacEstimator(ratios: ClaudeOffMacStore.load())
@@ -253,9 +247,7 @@ final class HostServer {
                 self.core.dashboard.offMac.add(fiveHour: w, localTotal: self.localCost.total, at: limits.updatedAt)
                 ClaudeOffMacStore.save(self.core.dashboard.offMac.ratios)
             }
-            self.core.dashboard.timeZone = .current
-            self.core.dashboard.now = Date().timeIntervalSince1970
-            self.broadcastStates()
+            self.refreshDashboardClock()
         }
         plan.enabled = Self.hasClaudeLimitTile(core.config)
         calendar.onDisable = { [weak self] in
@@ -280,9 +272,7 @@ final class HostServer {
         tokens.onCodexChange = { [weak self] snapshot in
             guard let self else { return }
             self.core.dashboard.codexActivity = snapshot
-            self.core.dashboard.timeZone = .current
-            self.core.dashboard.now = Date().timeIntervalSince1970
-            self.broadcastStates()
+            self.refreshDashboardClock()
         }
         tokens.onFailureChange = { [weak self] in self?.onEvent(.tokenReceiverChanged) }
         // Values pushed by local scripts (security.md 5.11).
@@ -355,18 +345,14 @@ final class HostServer {
             guard let self else { return }
             self.core.dashboard.calendarAllowed = events != nil
             self.core.dashboard.calendarEvents = events
-            self.core.dashboard.timeZone = .current
-            self.core.dashboard.now = Date().timeIntervalSince1970
-            self.broadcastStates()
+            self.refreshDashboardClock()
         }
         calendar.start()
         calendar.enabled = Self.hasCalendarTile(core.config)
         codex.onChange = { [weak self] status in
             guard let self else { return }
             self.core.dashboard.codex = status
-            self.core.dashboard.timeZone = .current
-            self.core.dashboard.now = Date().timeIntervalSince1970
-            self.broadcastStates()
+            self.refreshDashboardClock()
         }
         codex.enabled = Self.hasCodexTile(core.config)
         loadIcons()
@@ -543,8 +529,7 @@ final class HostServer {
         outputs.keepOSC(targets: Self.oscTargets(config))
         openMIDI(config)
         meetings.setEnabled(config.hasMeetingPage)
-        let systemTile = Self.hasSystemTile(config)
-        if system.enabled != systemTile { system.enabled = systemTile }
+        system.enabled = Self.hasSystemTile(config)
         topApps.enabled = Self.hasTopAppsTile(config)
         calendar.enabled = Self.hasCalendarTile(config)
         codex.enabled = Self.hasCodexTile(config)
@@ -783,6 +768,13 @@ final class HostServer {
         }
     }
 
+    /// New dashboard data: its times are shown relative to the wall clock (protocol.md 7.6).
+    private func refreshDashboardClock() {
+        core.dashboard.timeZone = .current
+        core.dashboard.now = Date().timeIntervalSince1970
+        broadcastStates()
+    }
+
     /// A broadcast of FL Studio's mixer is on its way.
     private var flStudioPending = false
     private var flStudioSentAt: Double = 0
@@ -987,7 +979,6 @@ final class HostServer {
         }
         let unauthenticated = connections.values.filter { !($0.session?.isAuthenticated ?? false) }.count
         guard unauthenticated < Limits.unauthenticatedConnections else {
-            let endpoint = String(describing: nw.endpoint)
             log.notice("refused \(endpoint, privacy: .public): too many unauthenticated")
             nw.cancel()
             return
@@ -1079,6 +1070,10 @@ final class HostServer {
         if ticks % 60 == 0, fixedPortUnavailable, listener != nil {
             restartListener()
             onEvent(.remoteAccessChanged)
+        } else if ticks % 60 == 0, listener == nil {
+            // A listener that failed (not "port in use") is gone: start it again. Start only:
+            // stopping here could cut a pairing that waits for "Add" past the window.
+            updateListening()
         }
         if ticks % 5 == 0, core.config.settings.allowVPN {
             let address = vpnAddress
@@ -1294,8 +1289,13 @@ final class ConnectionDriver {
         log.notice("\(reason, privacy: .public): \(self.address, privacy: .public)")
     }
 
+    private static let errorType = Data(#""type":"error""#.utf8)
+
     /// Refusals are logged with the source address, never with secrets (security.md 11).
     private func logIfRefusal(_ data: Data) {
+        // Most frames are snapshots, patches and icons: no decode for those. `WireCoding.encode`
+        // writes compact JSON, so every `error` envelope has these bytes.
+        guard data.range(of: Self.errorType) != nil else { return }
         guard case .error(let e)? = try? WireCoding.decode(data).message else { return }
         let logged: [ErrorCode] = [.authFailed, .pairingRejected, .pairingClosed, .busy, .rateLimited,
                                    .versionUnsupported]

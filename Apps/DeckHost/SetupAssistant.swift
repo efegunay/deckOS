@@ -81,7 +81,9 @@ enum SetupStep: Int, CaseIterable {
 /// Live state for the window: permissions polled every second while it is open, and the Claude
 /// Code check.
 final class SetupState: ObservableObject {
-    @Published var step = SetupStep.welcome
+    @Published var step = SetupStep.welcome {
+        didSet { if step == .permissions { refresh() } }
+    }
     /// Opened for one step only (`SetupWindow.show(step:)`).
     @Published var single = false
     @Published var accessibility = false
@@ -123,7 +125,9 @@ final class SetupState: ObservableObject {
     }
 
     /// Only changed values are assigned, so the window is not redrawn every second.
+    /// Only the Permissions step shows them: nothing is checked on the other steps.
     func refresh() {
+        guard step == .permissions else { return }
         let trusted = AXIsProcessTrusted()
         if trusted != accessibility { accessibility = trusted }
         let status = EKEventStore.authorizationStatus(for: .event)

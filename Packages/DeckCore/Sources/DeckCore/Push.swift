@@ -152,10 +152,7 @@ public enum PushEndpoint {
 
     /// The token as written to `push-auth`: base64url without padding.
     public static func encodeToken(_ bytes: Data) -> String {
-        bytes.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+        Base64URL.encode(bytes)
     }
 
     /// The `push-auth` file: one header line for `curl -H @file`, so the token stays off the

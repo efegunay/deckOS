@@ -251,11 +251,7 @@ final class HostController: ObservableObject {
             layoutUpdateError = Self.layoutUpdateFailure(error)
         }
         server?.replaceConfig(running)
-        updatePermissions()
-        updateRemoteAccess()
-        updateClaudeApprovals()
-        updateWeather()
-        updateAutoPages()
+        configReplaced()
     }
 
     /// "Use New Layout…" (config.md "Use New Layout", NewLayout.swift): asks first, then backs up
@@ -309,27 +305,7 @@ final class HostController: ObservableObject {
     /// is read again and only this setting changes, so a file that does not load is never
     /// overwritten. Edits saved but not yet reloaded are loaded with it.
     func setAllowVPN(_ on: Bool) {
-        guard let server else { return }
-        let loaded: HostConfig
-        do {
-            loaded = try HostStore.readConfigFile()
-        } catch {
-            configError = HostStore.describe(error)
-            return updateRemoteAccess()
-        }
-        configError = nil
-        var config = loaded
-        config.settings.allowVPN = on
-        do {
-            try HostStore.saveConfig(config)
-        } catch {
-            configError = "Could not save the setting: \(error.localizedDescription)"
-            return updateRemoteAccess()
-        }
-        server.replaceConfig(config)
-        updatePermissions()
-        updateRemoteAccess()
-        updateAutoPages()
+        setSetting { $0.settings.allowVPN = on }
     }
 
     // MARK: Weather (security.md 5.7)
@@ -340,27 +316,7 @@ final class HostController: ObservableObject {
         guard let server else { return }
         let city = OpenMeteo.city(text)
         guard city != OpenMeteo.city(server.core.config.settings.weatherCity) else { return updateWeather() }
-        let loaded: HostConfig
-        do {
-            loaded = try HostStore.readConfigFile()
-        } catch {
-            configError = HostStore.describe(error)
-            return updateWeather()
-        }
-        configError = nil
-        var config = loaded
-        config.settings.weatherCity = city
-        do {
-            try HostStore.saveConfig(config)
-        } catch {
-            configError = "Could not save the setting: \(error.localizedDescription)"
-            return updateWeather()
-        }
-        server.replaceConfig(config)
-        updatePermissions()
-        updateRemoteAccess()
-        updateWeather()
-        updateAutoPages()
+        setSetting { $0.settings.weatherCity = city }
     }
 
     func updateWeather() {
@@ -406,9 +362,7 @@ final class HostController: ObservableObject {
         }
         autoPageError = nil
         server.replaceConfig(config)
-        updatePermissions()
-        updateRemoteAccess()
-        updateAutoPages()
+        configReplaced()
     }
 
     // MARK: Page editor (config.md "Page Editor")
@@ -499,9 +453,7 @@ final class HostController: ObservableObject {
         pageEditError = nil
         configError = nil
         server.replaceConfig(next)
-        updatePermissions()
-        updateRemoteAccess()
-        updateAutoPages()
+        configReplaced()
     }
 
     func updateAutoPages() {
@@ -528,23 +480,26 @@ final class HostController: ObservableObject {
     /// same way as the VPN switch: the file is read again and only this setting changes.
     /// Turning it off answers open prompts `none` and closes the iPad's cards.
     func setClaudeApprovals(_ on: Bool) {
-        setClaudeSetting { $0.settings.claudeApprovals = on }
+        setSetting { $0.settings.claudeApprovals = on }
     }
 
     /// The "Allow replies to Claude" switch (`settings.claudeReplies`, security.md 5.16), saved
     /// like the approvals switch. Off: every reply and target key is disabled at once.
     func setClaudeReplies(_ on: Bool) {
-        setClaudeSetting { $0.settings.claudeReplies = on }
+        setSetting { $0.settings.claudeReplies = on }
     }
 
-    private func setClaudeSetting(_ change: (inout HostConfig) -> Void) {
+    /// One setting of `config.json`: the file is read again and only this setting changes, so a
+    /// file that does not load is never overwritten. On a failure the switches show the running
+    /// config again.
+    private func setSetting(_ change: (inout HostConfig) -> Void) {
         guard let server else { return }
         let loaded: HostConfig
         do {
             loaded = try HostStore.readConfigFile()
         } catch {
             configError = HostStore.describe(error)
-            return updateClaudeApprovals()
+            return configReplaced()
         }
         configError = nil
         var config = loaded
@@ -553,12 +508,18 @@ final class HostController: ObservableObject {
             try HostStore.saveConfig(config)
         } catch {
             configError = "Could not save the setting: \(error.localizedDescription)"
-            return updateClaudeApprovals()
+            return configReplaced()
         }
         server.replaceConfig(config)
+        configReplaced()
+    }
+
+    /// The published values that mirror the running config, read again.
+    private func configReplaced() {
         updatePermissions()
         updateRemoteAccess()
         updateClaudeApprovals()
+        updateWeather()
         updateAutoPages()
     }
 
@@ -829,7 +790,7 @@ struct HostPanel: View {
             .modifier(Grouped())
         }
         if controller.missingPermissions.contains(.automation) {
-            PanelRow(symbol: "gearshape.2.fill", tint: .orange, title: "Automation Permission",
+            PanelRow(symbol: "gearshape.2.fill", tint: .orange, title: "Automation Permission Needed",
                      subtitle: "Shut Down, Restart and Log Out ask for it on first use.") {
                 Button("Open Settings…") { controller.openAutomationSettings() }
             }

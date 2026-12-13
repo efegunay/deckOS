@@ -21,13 +21,7 @@ struct FLTransportBar: View {
     private func isOn(_ key: FLStudioTransport) -> Bool { state(key)?.active == true }
 
     var body: some View {
-        content
-        .padding(.horizontal, DeckStyle.isPhone ? 10 : 14)
-        .padding(.vertical, style == .compact ? 4 : 10)
-        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
-            .fill(DeckStyle.surface))
-        .opacity(connected && state(.play)?.enabled == true ? 1 : 0.5)
-        .disabled(!connected || state(.play)?.enabled != true)
+        content.transportBarChrome(compact: style == .compact, enabled: connected && state(.play)?.enabled == true)
     }
 
     @ViewBuilder private var content: some View {
@@ -228,5 +222,17 @@ private struct FLMoreMenu: View, Equatable {
             FLRoundKeyLabel(symbol: "ellipsis")
         }
         .accessibilityLabel("More")
+    }
+}
+
+extension View {
+    /// The look the FL Studio, Ableton Live and Logic bars share: dim and off while the app is away.
+    func transportBarChrome(compact: Bool, enabled: Bool) -> some View {
+        padding(.horizontal, DeckStyle.isPhone ? 10 : 14)
+            .padding(.vertical, compact ? 4 : 10)
+            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
+                .fill(DeckStyle.surface))
+            .opacity(enabled ? 1 : 0.5)
+            .disabled(!enabled)
     }
 }

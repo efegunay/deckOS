@@ -53,14 +53,28 @@ final class OutputSender {
     private static let destinationID: MIDIUniqueID = 0x6465_636C
     func openFeedback() {
         guard destination == 0, midiSource() != nil else { return }
-        let status = MIDIDestinationCreateWithProtocol(client, "deckOS" as CFString, ._1_0, &destination) {
-            [weak self] list, _ in
+        let block = receiveBlock(received) { if $0.destination != 0 { $0.onReceive?($1) } }
+        let name = "deckOS" as CFString
+        let status = MIDIDestinationCreateWithProtocol(client, name, ._1_0, &destination, block)
+        guard status == noErr else {
+            log.error("MIDI destination failed: \(status, privacy: .public)")
+            destination = 0
+            return
+        }
+        MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, Self.destinationID)
+    }
+
+    /// What a virtual destination does with the words a DAW sent: they wait in `buffer` for the
+    /// main queue, where `deliver` hands them on if its destination is still open.
+    private func receiveBlock(_ buffer: OSAllocatedUnfairLock<[UInt32]>,
+                              deliver: @escaping (OutputSender, [UInt32]) -> Void) -> MIDIReceiveBlock {
+        return { [weak self] list, _ in
             // CoreMIDI's own thread; the list is only valid during the call.
             var words: [UInt32] = []
             for packet in list.unsafeSequence() { words += Array(packet.words()) }
-            guard !words.isEmpty, let self else { return }
+            guard !words.isEmpty, self != nil else { return }
             // One block on the main queue at a time; what a flood sends beyond the limit is dropped.
-            let first = self.received.withLock { waiting in
+            let first = buffer.withLock { waiting in
                 guard waiting.count + words.count <= Self.maxWaitingWords else { return false }
                 defer { waiting += words }
                 return waiting.isEmpty
@@ -68,19 +82,13 @@ final class OutputSender {
             guard first else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                let words = self.received.withLock { waiting in
+                let words = buffer.withLock { waiting in
                     defer { waiting = [] }
                     return waiting
                 }
-                if self.destination != 0 { self.onReceive?(words) }
+                deliver(self, words)
             }
         }
-        guard status == noErr else {
-            log.error("MIDI destination failed: \(status, privacy: .public)")
-            destination = 0
-            return
-        }
-        MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, Self.destinationID)
     }
 
     /// The FL Studio page is gone from the config: nothing listens any more.
@@ -150,27 +158,9 @@ final class OutputSender {
             }
             MIDIObjectSetIntegerProperty(logicSource, kMIDIPropertyUniqueID, Self.logicSourceID)
         }
-        let status = MIDIDestinationCreateWithProtocol(client, name, ._1_0, &logicDestination) { [weak self] list, _ in
-            // CoreMIDI's own thread; the list is only valid during the call.
-            var words: [UInt32] = []
-            for packet in list.unsafeSequence() { words += Array(packet.words()) }
-            guard !words.isEmpty, let self else { return }
-            // Same limit as the "deckOS" destination: a flood beyond it is dropped.
-            let first = self.logicReceived.withLock { waiting in
-                guard waiting.count + words.count <= Self.maxWaitingWords else { return false }
-                defer { waiting += words }
-                return waiting.isEmpty
-            }
-            guard first else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                let words = self.logicReceived.withLock { waiting in
-                    defer { waiting = [] }
-                    return waiting
-                }
-                if self.logicDestination != 0 { self.onLogicReceive?(words) }
-            }
-        }
+        // Same limit as the "deckOS" destination: a flood beyond it is dropped.
+        let block = receiveBlock(logicReceived) { if $0.logicDestination != 0 { $0.onLogicReceive?($1) } }
+        let status = MIDIDestinationCreateWithProtocol(client, name, ._1_0, &logicDestination, block)
         guard status == noErr else {
             log.error("Logic MIDI destination failed: \(status, privacy: .public)")
             logicDestination = 0

@@ -263,8 +263,6 @@ public struct HelloBody: Codable, Equatable, Sendable {
 }
 
 // MARK: - Pairing and auth message shapes (security.md 4.2, 4.3)
-// Only the wire shapes live here. Signing, verification and the transcript encoding are
-// security-sensitive and come with the pairing work, not in this package skeleton.
 
 public struct PairRequestBody: Codable, Equatable, Sendable {
     public var hostID: String

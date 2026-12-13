@@ -59,10 +59,6 @@ public enum AbletonLive {
         }
     }
 
-    static func step(_ value: Double) -> Int {
-        value.isFinite ? Int((min(max(value, 0), 1) * 127).rounded()) : 0
-    }
-
     static func value(step: Int) -> Double { step == unityStep ? unity : Double(step) / 127 }
 
     // MARK: Remote Script
@@ -532,7 +528,7 @@ public struct AbletonFeedback: Equatable, Sendable {
         let body = Array(data.dropFirst(4))
         switch data[3] {
         case 1:
-            guard Int(body[0]) <= AbletonLive.tracks, let bytes = hex(body.dropFirst()), bytes.count >= 3 else { return nil }
+            guard Int(body[0]) <= AbletonLive.tracks, let bytes = hexDecoded(body.dropFirst()), bytes.count >= 3 else { return nil }
             return .track(Int(body[0]), name: name(bytes.dropFirst(3)),
                           color: bytes.prefix(3).reduce(0) { $0 << 8 | UInt32($1) })
         case 2:
@@ -565,20 +561,7 @@ public struct AbletonFeedback: Equatable, Sendable {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    static func hex(_ data: ArraySlice<UInt8>) -> [UInt8]? {
-        let digits = data.map { Character(UnicodeScalar($0)).hexDigitValue }
-        guard digits.count % 2 == 0, !digits.contains(nil) else { return nil }
-        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0]! << 4 | digits[$0 + 1]!) }
-    }
-
-    static func name(_ bytes: ArraySlice<UInt8>) -> String {
-        // A name cut in the middle of a character ends with a replacement character: drop it.
-        var text = String(decoding: bytes.prefix(maxNameBytes), as: UTF8.self)
-        while text.last == "\u{FFFD}" { text.removeLast() }
-        return String(String.UnicodeScalarView(text.unicodeScalars.filter {
-            ![.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory)
-        })).trimmingCharacters(in: .whitespaces)
-    }
+    static func name(_ bytes: ArraySlice<UInt8>) -> String { midiName(bytes, maxBytes: maxNameBytes) }
 }
 
 /// What Live's transport does now.
@@ -733,7 +716,7 @@ extension HostCore {
 
     /// State and behavior of one control of the Ableton Live Mixer page (protocol.md 7.5).
     func abletonControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         let enabled = supportedActions.contains(.midiCC)
         func volume(_ track: Int) -> DynamicControl {
             let badge = track == 0 && !ableton.connected ? DynamicText.abletonSilent : nil
@@ -748,12 +731,7 @@ extension HostCore {
             // Before Live answers every track may be armed; then only those that can.
             if flag == .arm, ableton.connected, !ableton.armable.contains(track) { return hidden }
             let on = ableton.isOn(flag, track)
-            let title: String
-            switch flag {
-            case .mute: title = on ? DynamicText.unmute : DynamicText.mute
-            case .solo: title = DynamicText.solo
-            case .arm: title = DynamicText.arm
-            }
+            let title = flag.title(on: on)
             return DynamicControl(state: ControlState(title: title, enabled: enabled, active: on ? true : nil),
                                   behavior: .abletonSwitch(flag, track))
         }
@@ -807,7 +785,7 @@ extension HostCore {
 
     /// A fader input: the new volume is shown at once and sent if it is another step.
     func setAbletonVolume(_ track: Int, _ value: Double, now: Double) -> [OutputMessage] {
-        let step = AbletonLive.step(value)
+        let step = midiStep(value)
         guard ableton.steps[track] != step else { return [] }
         ableton.steps[track] = step
         ableton.moved[track] = now
@@ -827,7 +805,7 @@ extension HostCore {
         if ableton.transport == nil { ableton.transport = AbletonTransportState() }
         ableton.transport?.selected = track
         ableton.selectedHere = now
-        return [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.selectCC), UInt8(track)])]
+        return [midiControlChange(channel: AbletonTransport.channel, AbletonTransport.selectCC, track)]
     }
 
     /// True once after Live starts answering, or reports another window: DeckHost then sends
@@ -839,10 +817,10 @@ extension HostCore {
 
     /// One press; what it did comes back from Live.
     func abletonTransportMessage(_ key: AbletonTransport) -> [OutputMessage] {
-        [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.firstCC + key.rawValue), 127])]
+        [midiControlChange(channel: AbletonTransport.channel, AbletonTransport.firstCC + key.rawValue, 127)]
     }
 
     private static func abletonMessage(_ channel: Int, _ track: Int, _ value: Int) -> [OutputMessage] {
-        [.midi([0xB0 | UInt8(channel - 1), UInt8(AbletonLive.firstCC + track), UInt8(value)])]
+        [midiControlChange(channel: channel, AbletonLive.firstCC + track, value)]
     }
 }

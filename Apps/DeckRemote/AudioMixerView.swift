@@ -38,8 +38,13 @@ struct AudioMixerView: View {
 
     // MARK: Controls of the page
 
-    private var byID: [String: ControlLayout] {
-        Dictionary(page.controls.map { ($0.controlID, $0) }, uniquingKeysWith: { a, _ in a })
+    private let byID: [String: ControlLayout]
+
+    init(controller: RemoteController, view: RemoteViewState, page: PageLayout) {
+        _controller = ObservedObject(wrappedValue: controller)
+        self.view = view
+        self.page = page
+        byID = Dictionary(page.controls.map { ($0.controlID, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     /// A control the page has and does not hide (an empty slot is not drawn, 7.5).

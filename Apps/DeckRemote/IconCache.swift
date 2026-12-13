@@ -40,7 +40,6 @@ final class IconCache {
         guard IconFetcher.isValidHash(hash), let image = UIImage(data: png) else { return nil }
         memory[hash] = image
         try? png.write(to: file(hash), options: .atomic)
-        trim()
         return image
     }
 
@@ -48,7 +47,8 @@ final class IconCache {
         directory.appendingPathComponent(hash + ".png")
     }
 
-    private func trim() {
+    /// Called when an icon batch ends, not per stored icon: it lists the whole directory.
+    func trim() {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }

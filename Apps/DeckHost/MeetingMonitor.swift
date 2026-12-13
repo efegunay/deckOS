@@ -168,6 +168,8 @@ final class MeetingMonitor {
     }
 
     private func find(in candidates: [Candidate]) -> Found? {
+        // A pid that is gone may be reused by another app: that one is asked again.
+        opened.formIntersection(candidates.map(\.pid))
         let deadline = Date().addingTimeInterval(Self.budget)
         // Discord windows (the app or a discord.com tab) are read only after every other meeting
         // window: Discord is open all day and its tree is large, so it must not use up the budget

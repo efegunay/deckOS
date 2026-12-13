@@ -329,6 +329,8 @@ struct FLSlider: View, Equatable {
     var inline = false
     let enabled: Bool
     let text: (Double) -> String
+    /// Text from the app that `text` captures (Live's own value text): compared, so a new one is drawn.
+    var liveText: String? = nil
     @Binding var sliding: Bool
     let onChange: (FaderPhase, Double) -> Void
     @State private var drag: (start: Double, now: Double)?
@@ -343,7 +345,7 @@ struct FLSlider: View, Equatable {
     private var shown: Double { drag?.now ?? sent ?? value }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.name == b.name && a.value == b.value && a.enabled == b.enabled
+        a.name == b.name && a.value == b.value && a.enabled == b.enabled && a.liveText == b.liveText
     }
 
     var body: some View {

@@ -57,15 +57,7 @@ struct TileView: View {
     }
 
     /// The host's `tint`, for a meter without a chart (a pushed value keeps its own colour).
-    private var tintColor: Color {
-        switch tint {
-        case .green: return .green
-        case .blue: return .blue
-        case .pink: return .pink
-        case .purple: return .purple
-        case .orange, nil: return DeckStyle.warn
-        }
-    }
+    private var tintColor: Color { tint?.color ?? DeckStyle.warn }
 
     private var lines: (main: String, detail: String?) {
         let parts = subtitle.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
@@ -81,7 +73,7 @@ struct TileView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                KeySlab(pressed: isDown, enabled: connected)
+                KeySlab(pressed: isDown)
                 Group {
                     if let rings, !rings.isEmpty {
                         activityRings(Array(rings.prefix(TileRing.maxRings)), size: geo.size)

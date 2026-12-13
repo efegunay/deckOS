@@ -10,15 +10,11 @@ import Foundation
 extension HostConfig {
     /// A new install's config.json: Home, Claude, Mixer, Music, Deck and Apps with their own
     /// layouts, already at `currentLayoutVersion` (the remote's Home, AI, Audio and Deck tabs).
-    public static var defaultConfig: HostConfig {
-        // The text is fixed and checked by the tests, so it always decodes.
-        try! HostConfig.decode(Data(defaultConfigJSON.utf8))
-    }
+    // The text is fixed and checked by the tests, so it always decodes.
+    public static let defaultConfig = try! HostConfig.decode(Data(defaultConfigJSON.utf8))
 
     /// The default config of layout versions 2 and 3 (Home, Claude, Mac, Music, Deck, Apps, Audio).
-    static var layoutV3Config: HostConfig {
-        try! HostConfig.decode(Data(layoutV3ConfigJSON.utf8))
-    }
+    static let layoutV3Config = try! HostConfig.decode(Data(layoutV3ConfigJSON.utf8))
 
     /// The sample earlier versions wrote at first launch (before the Dashboard pages). A file whose
     /// pages are exactly these was never edited, so the layout update may replace its pages.

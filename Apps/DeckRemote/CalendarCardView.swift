@@ -96,7 +96,7 @@ struct CalendarCardView: View {
     private func row(_ item: CalendarItem) -> some View {
         HStack(alignment: .top, spacing: 8) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(color(item.tint))
+                .fill(item.tint.color)
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
@@ -110,15 +110,5 @@ struct CalendarCardView: View {
             .minimumScaleFactor(0.85)
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func color(_ tint: TileTint) -> Color {
-        switch tint {
-        case .green: return .green
-        case .blue: return .blue
-        case .orange: return .orange
-        case .pink: return .pink
-        case .purple: return .purple
-        }
     }
 }

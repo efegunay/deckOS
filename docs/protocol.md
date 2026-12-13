@@ -30,7 +30,7 @@ Basic rules:
 - Discovery: Bonjour, service type `_deckos._tcp`. TXT records: `hid` (host ID, section 4),
   `pv` (supported protocol major versions, e.g. `1`). No user name or other personal data
   is put in the TXT.
-- Connection: TLS 1.3 over TCP, WebSocket on top of it (`wss`, path `/v1`). Both sides use
+- Connection: TLS 1.3 over TCP, WebSocket on top of it (`wss`). Both sides use
   Apple Network.framework (`NWProtocolTLS` + `NWProtocolWebSocket`).
 - Server identity: the host's self-signed certificate; verification is done not by chain or
   hostname but by the SPKI fingerprint obtained during pairing (certificate pinning).

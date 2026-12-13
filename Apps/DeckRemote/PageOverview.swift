@@ -206,7 +206,7 @@ struct PageThumbnail: View {
             } else if state?.subtitle != nil || state?.calendar != nil {
                 card.fill(DeckStyle.surface).overlay(alignment: .bottom) {
                     if state?.series != nil {
-                        Capsule().fill(tint(state?.tint)).frame(height: max(1.5, cell * 0.04))
+                        Capsule().fill(state?.tint?.color ?? DeckStyle.warn).frame(height: max(1.5, cell * 0.04))
                             .padding(.horizontal, cell * 0.12).padding(.bottom, cell * 0.12)
                     }
                 }
@@ -215,16 +215,6 @@ struct PageThumbnail: View {
             } else {
                 Circle().fill(Color(uiColor: .tertiarySystemFill)).padding(cell * 0.18)
             }
-        }
-    }
-
-    private func tint(_ t: TileTint?) -> Color {
-        switch t {
-        case .green: return .green
-        case .blue: return .blue
-        case .pink: return .pink
-        case .purple: return .purple
-        case .orange, nil: return DeckStyle.warn
         }
     }
 }

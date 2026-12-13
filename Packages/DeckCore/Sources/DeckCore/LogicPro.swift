@@ -544,7 +544,7 @@ extension HostCore {
 
     /// State and behavior of one control of the Logic Pro Mixer page (protocol.md 7.5).
     func logicControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         let shows = view.showsLogicLevels
         func strip(_ i: Int) -> Int? { logic.isEmpty(i) ? nil : i }
         switch slot {
@@ -571,12 +571,7 @@ extension HostCore {
         case .logicSwitch(let flag, let i):
             guard let i = strip(i) else { return hidden }
             let on = logic.isOn(flag, i)
-            let title: String
-            switch flag {
-            case .mute: title = on ? DynamicText.unmute : DynamicText.mute
-            case .solo: title = DynamicText.solo
-            case .arm: title = DynamicText.arm
-            }
+            let title = flag.title(on: on)
             return DynamicControl(state: ControlState(title: title, enabled: true, active: on ? true : nil),
                                   behavior: .logicSwitch(flag, i))
         case .logicSelect(let i):

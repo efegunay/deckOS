@@ -207,7 +207,9 @@ struct NowPlayingCard: View {
 
     /// The Lock Screen's thin scrubber with elapsed and remaining time. Display only.
     private var progress: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Nothing moves while paused or without a duration.
+        let period: TimeInterval = media.playing && media.duration != nil ? 1 : 3600
+        return TimelineView(.periodic(from: .now, by: period)) { context in
             let duration = media.duration ?? 0
             let position = media.position(at: context.date.timeIntervalSince1970) ?? 0
             let share = duration > 0 ? min(max(position / duration, 0), 1) : 0
@@ -230,6 +232,8 @@ struct NowPlayingCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(duration > 0 ? "\(Self.clock(position)) / \(Self.clock(duration))" : "")
         }
+        // A new timeline on play or pause: the hour-long wait must not outlive the pause.
+        .id(period)
         .opacity(media.duration == nil ? 0 : 1)
     }
 

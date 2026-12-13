@@ -13,7 +13,7 @@ public struct TileBar: Codable, Equatable, Sendable {
     public var label: String
     /// Share of the Mac's total CPU capacity, all cores = 1; 0...1. Not scaled to the largest.
     public var value: Double
-    /// The same share as text, `%7,1`; at most `maxText` characters.
+    /// The same share as text, `7.1%`; at most `maxText` characters.
     public var text: String
     /// The app's icon (protocol.md 7.4).
     public var iconHash: String?
@@ -94,7 +94,7 @@ public struct TopAppUsage: Equatable, Sendable {
 /// Per-app CPU over the last `window` seconds, fed every `interval` seconds by DeckHost.
 public struct TopAppsTracker: Equatable, Sendable {
     public static let interval: Double = 5
-    /// The average covers this many seconds (protocol.md 7.6: son 60 sn).
+    /// The average covers this many seconds (protocol.md 7.6: the last 60 s).
     public static let window: Double = 60
     /// At most this many bars (protocol.md 7.6).
     public static let maxApps = 5
@@ -166,7 +166,7 @@ public struct TopAppsTracker: Equatable, Sendable {
     }
 
     /// Apps with their average share over the window (time used / (window × cores)), largest
-    /// first, at most `maxApps`; apps under %0,1 are left out. Before the window is full the
+    /// first, at most `maxApps`; apps under 0.1% are left out. Before the window is full the
     /// average covers the time sampled so far.
     public var top: [TopAppUsage] {
         let span = slices.reduce(0) { $0 + ($1.end - $1.start) }

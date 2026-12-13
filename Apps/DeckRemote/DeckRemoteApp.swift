@@ -134,11 +134,15 @@ final class RemoteController: ObservableObject {
         promptsCovered = false
         connection?.stop()
         connection = nil
-        connected = false
-        // Hidden before the app switcher takes its snapshot (protocol.md 7.7).
-        clearPrompts()
+        // Prompts are hidden before the app switcher takes its snapshot (protocol.md 7.7).
         // stop() sends no `.disconnected`: a send waiting for its result ends here, and the
         // chat is dropped with the connection (security.md 5.16 "Chat view").
+        connectionLost()
+    }
+
+    private func connectionLost() {
+        connected = false
+        clearPrompts()
         composeLost()
         chat = .empty
     }
@@ -431,7 +435,7 @@ final class RemoteController: ObservableObject {
     /// session keeps to one open request and skips hashes the Mac did not have (protocol.md 7.4).
     private func fetchIcons() {
         guard let view else { return }
-        let current = view.layout.pages.first { $0.pageID == view.layout.currentPageID }
+        let current = view.layout.currentPage
         let currentIDs = Set(current?.controls.map(\.controlID) ?? [])
         var first: [String] = [], rest: [String] = []
         // Keep in memory only icons some control names now, so covers do not pile up.
@@ -715,7 +719,7 @@ final class RemoteController: ObservableObject {
                 DeckSounds.pageChanged()
             }
             awaitingFirstView = false
-            if let page = v.layout.pages.first(where: { $0.pageID == v.layout.currentPageID }),
+            if let page = v.layout.currentPage,
                page.hidden != true {
                 // By the tabs' order, not config.json's: grouped pages (Codex last in the file) slide
                 // the way the tab bar is drawn and the swipe went (protocol.md 7.3 "Tabs"). App pages
@@ -733,8 +737,13 @@ final class RemoteController: ObservableObject {
             scheduleStackTimer()
             fetchIcons()
         case .icon(let hash, let png):
-            if let image = iconCache.store(hash, png: png) { icons[hash] = image }
+            if let image = iconCache.store(hash, png: png) {
+                icons[hash] = image
+                notOnDisk.remove(hash)
+            }
         case .iconsIdle:
+            // Once per batch, not per icon: it lists the whole cache directory.
+            iconCache.trim()
             fetchIcons()
         case .promptShow(let body):
             showPrompt(body)
@@ -750,16 +759,10 @@ final class RemoteController: ObservableObject {
                 composeStatus = .failed(Self.describe(.notAllowed))
             }
         case .disconnected:
-            connected = false
             status = "Can't connect to Mac"
-            clearPrompts()
-            composeLost()
-            chat = .empty
+            connectionLost()
         case .failed(let message):
-            connected = false
-            clearPrompts()
-            composeLost()
-            chat = .empty
+            connectionLost()
             pairingCode = nil
             connection = nil
             error = message
@@ -984,11 +987,11 @@ struct DeckTopBar: View {
     /// iPhone sideways: the page tabs as small icons in this bar (`PhoneTabBar`, compact).
     var tabs = false
     let onSettings: () -> Void
-    var onOverview: () -> Void = {}
+    let onOverview: () -> Void
 
     var body: some View {
         let layout = controller.view?.layout
-        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        let title = layout?.currentPage?.title ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         let design = layout.flatMap { PageTheme(pageID: $0.currentPageID) }?.fontDesign ?? .default
         // On a group tab the switch stands in for the title (protocol.md 7.3 "Tabs").
@@ -1228,7 +1231,7 @@ struct StatusLine: View {
     let status: String
     let connected: Bool
     /// The page is pinned (Stay on This Page): a small pin after the name.
-    var pinned = false
+    let pinned: Bool
 
     private var failed: Bool { status == RemoteConnection.actionFailedStatus }
 
@@ -1270,9 +1273,9 @@ struct StatusLine: View {
 struct DeckGrid: View {
     @ObservedObject var controller: RemoteController
     /// Opens Settings from the iPhone's page header (portrait has no top bar).
-    var onSettings: () -> Void = {}
+    let onSettings: () -> Void
     /// Opens all pages at once, from the header's "…" menu.
-    var onOverview: () -> Void = {}
+    let onOverview: () -> Void
     /// A page with its own layout for this screen and orientation is drawn from it (protocol.md
     /// 7.1 "Layout variants"). Otherwise an iPhone in portrait draws the page as a scrolling column
     /// (`PhoneLayout`); a narrow iPad window (compact width, regular height) reflows it into four
@@ -1319,7 +1322,7 @@ struct DeckGrid: View {
 
     var body: some View {
         if let view = controller.view,
-           let current = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }) {
+           let current = view.layout.currentPage {
             // An app or audio menu opens as a sheet over the page it came from (protocol.md 7.5).
             // If "Back" was not sent or the Mac does not answer, the grid shows the menu itself, so
             // its keys stay reachable.
@@ -1458,7 +1461,7 @@ struct DeckGrid: View {
     /// The menu page shown now, if it is one of the host's app or audio menus.
     private var currentMenu: PageLayout? {
         guard let view = controller.view,
-              let page = view.layout.pages.first(where: { $0.pageID == view.layout.currentPageID }),
+              let page = view.layout.currentPage,
               MenuSheet.isMenu(page) else { return nil }
         return page
     }
@@ -1563,8 +1566,8 @@ struct DeckGrid: View {
         func oneKey(_ c: ControlLayout) -> Bool {
             let s = view.states[c.controlID]
             return c.kind == .key && c.colSpan == 1 && c.rowSpan == 1 && !stacked.contains(c.controlID)
-                && s?.hidden != true && s?.subtitle == nil && s?.media == nil && s?.clock == nil
-                && s?.calendar == nil && s?.weather == nil && s?.rows == nil && s?.rings == nil
+                && s?.hidden != true && s?.subtitle == nil && s?.isCard != true
+                && s?.rows == nil && s?.rings == nil
         }
         let baseRow = view.layout.grid.rows - 1
         let phoneRow = LayoutVariant.phonePortrait.grid.rows - 1
@@ -1587,8 +1590,8 @@ struct DeckGrid: View {
 
     /// A stack is drawn once, where its first member is (protocol.md 7.6 "Stack").
     private func stackMap(_ page: PageLayout) -> [String: SmartStacks.StackKey] {
-        Dictionary(uniqueKeysWithValues: controller.stacks.stacks.filter { $0.key.pageID == page.pageID }
-            .flatMap { key, stack in stack.members.map { ($0, key) } })
+        Dictionary(controller.stacks.stacks.filter { $0.key.pageID == page.pageID }
+            .flatMap { key, stack in stack.members.map { ($0, key) } }, uniquingKeysWith: { a, _ in a })
     }
 
     /// A control, or the smart stack it leads, at its place.
@@ -1655,7 +1658,7 @@ struct DeckGrid: View {
         let byID = Dictionary(drawn.map { ($0.controlID, $0) }, uniquingKeysWith: { a, _ in a })
         let blocks = PhoneLayout.blocks(drawn.map { c in
             let s = view.states[c.controlID]
-            let card = s?.media != nil || s?.clock != nil || s?.calendar != nil || s?.weather != nil
+            let card = s?.isCard == true
             return PhoneLayout.Item(controlID: c.controlID, kind: c.kind,
                                     slot: GridSlot(col: c.col, row: c.row, colSpan: c.colSpan, rowSpan: c.rowSpan),
                                     isIcon: stackOf[c.controlID] == nil && !card && s?.subtitle == nil,
@@ -1732,7 +1735,7 @@ struct DeckGrid: View {
     /// A stacked key or plain tile that may run; cards take no body press (protocol.md 7.6).
     private func isPressable(_ s: ControlState?) -> Bool {
         guard controller.connected, let s, s.enabled == true else { return false }
-        return s.media == nil && s.clock == nil && s.calendar == nil && s.weather == nil
+        return !s.isCard
     }
 
     /// A stacked Now Playing card's buttons work as outside a stack.
@@ -1845,11 +1848,11 @@ enum PhoneMetrics {
 struct PhoneHeader: View {
     @ObservedObject var controller: RemoteController
     let onSettings: () -> Void
-    var onOverview: () -> Void = {}
+    let onOverview: () -> Void
 
     var body: some View {
         let layout = controller.view?.layout
-        let title = layout.flatMap { l in l.pages.first { $0.pageID == l.currentPageID }?.title } ?? ""
+        let title = layout?.currentPage?.title ?? ""
         // Serif on the Claude page, monospaced on the Codex page (7.6 "Page themes").
         // A group tab: its title ("AI", "Audio", "Deck") over the switch (protocol.md 7.3 "Tabs").
         let groupTab = layout.flatMap { l -> PageTab? in
@@ -1947,10 +1950,10 @@ struct PhoneTabBar: View, Equatable {
     /// iPhone sideways: smaller icons in the top bar instead of a capsule under the deck.
     private let compact: Bool
     private let onSelect: (PageTab) -> Void
-    private let onOverview: (() -> Void)?
+    private let onOverview: () -> Void
 
     init(view: RemoteViewState, app: AppTabLook?, compact: Bool = false, onSelect: @escaping (PageTab) -> Void,
-         onOverview: (() -> Void)? = nil) {
+         onOverview: @escaping () -> Void) {
         let tabs = PageTabs.tabs(for: view.tabs)
         self.tabs = tabs
         currentPageID = view.layout.currentPageID
@@ -1980,7 +1983,7 @@ struct PhoneTabBar: View, Equatable {
             .shadow(color: .black.opacity(compact ? 0 : 0.18), radius: 12, y: 4)
             .frame(maxWidth: compact ? nil : .infinity)
             // Above the tabs' own taps, so a held tab opens the overview instead of its page.
-            .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview?() })
+            .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in onOverview() })
             .animation(.easeInOut(duration: 0.2), value: currentPageID)
         }
     }
@@ -1991,7 +1994,7 @@ struct PhoneTabBar: View, Equatable {
         }
         .padding(compact ? 2 : 4)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08)))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
@@ -2017,7 +2020,7 @@ struct PhoneTabBar: View, Equatable {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onSelect(tab) }
-            .accessibilityAction(named: "All Pages") { onOverview?() }
+            .accessibilityAction(named: "All Pages") { onOverview() }
             .accessibilityLabel(name)
             .accessibilityValue(waiting)
             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -2187,4 +2190,13 @@ struct AudioEmptyView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
     }
+}
+
+private extension DeckCore.Layout {
+    var currentPage: PageLayout? { pages.first { $0.pageID == currentPageID } }
+}
+
+private extension ControlState {
+    /// Draws as a card (Now Playing, clock, calendar, weather; protocol.md 7.6).
+    var isCard: Bool { media != nil || clock != nil || calendar != nil || weather != nil }
 }

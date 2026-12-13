@@ -71,10 +71,11 @@ extension DashboardState {
     /// `media.nowPlaying` tile already makes the Mac read it (security.md 5.6).
     public func clockCard(promptsShown: Int, readsNowPlaying: Bool) -> ClockCard {
         var items: [SummaryItem] = []
-        if let claude, claude.limitsUpdatedAt != nil {
-            let used = claude.fiveHour?.usedPercent ?? 0
+        // The same windows as the `claude.fiveHour` tile, so both show one number.
+        if let limits = claudeLimits() {
+            let used = limits.fiveHour?.usedPercent ?? 0
             var tone = SummaryTone.normal
-            if let w = claude.fiveHour {
+            if let w = limits.fiveHour {
                 let pace = Self.pace(usedPercent: w.usedPercent, resetsAt: w.resetsAt,
                                      window: Self.fiveHourWindow, now: now)
                 if w.usedPercent >= 100 || (pace.map { w.usedPercent / 100 > $0.mark } ?? false) {

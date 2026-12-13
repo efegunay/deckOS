@@ -66,7 +66,8 @@ final class WeatherMonitor {
         }
         guard let url = OpenMeteo.geocodeURL(city: city) else { return finish(ok: false, "Invalid city name") }
         BoundedDownloader.weather.get(url) { [weak self] data in
-            guard let self, city == self.city else { self?.fetching = false; return }
+            // The city changed meanwhile: fetch the new one now, not at the next timer.
+            guard let self, city == self.city else { self?.fetching = false; self?.tick(); return }
             guard let data else { return self.finish(ok: false, "Could not get the weather (network)") }
             guard let place = OpenMeteo.parsePlace(data) else {
                 return self.finish(ok: false, "City not found: \(city)")
@@ -81,7 +82,8 @@ final class WeatherMonitor {
             return finish(ok: false, "Could not get the weather")
         }
         BoundedDownloader.weather.get(url) { [weak self] data in
-            guard let self, city == self.city else { self?.fetching = false; return }
+            // The city changed meanwhile: fetch the new one now, not at the next timer.
+            guard let self, city == self.city else { self?.fetching = false; self?.tick(); return }
             // The city as the user typed it is shown, not the geocoder's spelling.
             guard let card = data.flatMap({ OpenMeteo.parseForecast($0, city: city) }) else {
                 return self.finish(ok: false, "Could not get the weather")
