@@ -514,7 +514,12 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   cannot arm (a group track). The transport keys are `deckos.ableton.transport.X` (X: `play`, `stop`, `record`
   (arrangement), `sessionRecord`, `loop`, `metronome`, `tapTempo`, `tempoDown`, `tempoUp`); `play` starts or stops,
   `tempoDown`/`tempoUp` round to the next whole BPM. `transport.play` carries the position (bars.beats.sixteenths) in
-  `subtitle` and the tempo in `note`. No detail window yet. Updates come about ten times a second.
+  `subtitle` and the tempo in `note`. Updates come about ten times a second. The detail window of the selected
+  track: `detail.volume` (like its strip), `detail.pan` (`value` 0...1, 0.5 the middle, `subtitle` Live's text such
+  as `25L`), `detail.send.0` to `.11` (sends to return tracks A-L: `title` the return track's name, `color` its
+  colour, `value` 0...1, `subtitle` Live's text) and `detail.device.0` to `.15` (keys: `title` the device's name,
+  `active` while it is on). What the track does not have, and everything but `volume` before Live's script has
+  answered for that track, is `hidden`. A drag is bound to the track at `begin`, a press to the track shown.
   The page also has Live's session view, five scenes at a time: `clip.N.R` (strip N, row R 0-4; `title` and `color` the
   clip's, `active` while it plays or records, `subtitle` `queued` / `recording`; an empty slot has no `title` and
   `subtitle` `armed` when the track is armed), `scene.R` (`title` Live's name or the scene number, `subtitle` `queued`),
@@ -1154,3 +1159,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Page themes (7.6): optional `ControlState.theme` ("claude", "codex") on `claude.rings` and `codex.rings`, so Home's rings use the AI's colours. Older remotes ignore it. |
 | 2026-12-12 | 1 | Ableton Live Mixer page (7.5): dynamic kind `ableton`, controls `deckos.ableton.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
+| 2026-12-13 | 1 | Ableton Live detail window (7.5): `deckos.ableton.detail.volume`, `.pan`, `.send.N`, `.device.N`. No new messages or fields. |

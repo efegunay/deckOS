@@ -1199,6 +1199,8 @@ public final class HostConnection {
             view.abletonScene = core.abletonSceneOffset(view) + (up ? -1 : 1) * AbletonClips.perPage
             view.abletonScene = core.abletonSceneOffset(view)
             return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
+        case .abletonParameter(let parameter, let track):
+            return [.runDynamic(.output(core.toggleAbleton(parameter, track, now: lastTouch)), inputID: id)]
         case .abletonRefresh:
             return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
         case .abletonClip(let track, let scene):
@@ -1248,6 +1250,12 @@ public final class HostConnection {
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setAbletonVolume(track, value, now: self.lastTouch))
+            }
+        case .abletonParameter(let parameter, let track) where control.isRunnable:
+            binding = "ableton.\(track).\(parameter)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setAbleton(parameter, track, value, now: self.lastTouch))
             }
         case .flStudioParameter(let parameter, let track) where control.isRunnable:
             binding = "flStudio.\(track).\(parameter)"

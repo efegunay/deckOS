@@ -69,6 +69,8 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// A clip or scene of a window Live does not report now (another remote asked for another): asks for this
     /// connection's window again; nothing is launched.
     case abletonRefresh
+    /// Pan, a send or a device of the track the detail window showed (AbletonDetail.swift).
+    case abletonParameter(AbletonParameter, Int)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -284,7 +286,7 @@ extension HostCore {
             return meetingControl(k)
         case .abletonMaster, .abletonMasterSelect, .abletonVolume, .abletonSwitch, .abletonSelect,
              .abletonSelected, .abletonTransport, .abletonGroup, .abletonClip, .abletonScene, .abletonStopTrack,
-             .abletonStopAll, .abletonScenes:
+             .abletonStopAll, .abletonScenes, .abletonDetail:
             return abletonControl(slot, view: view)
         }
     }

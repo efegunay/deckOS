@@ -202,6 +202,7 @@ public enum DynamicSlot: Hashable, Sendable {
     case abletonSelect(Int), abletonSelected, abletonTransport(AbletonTransport), abletonGroup(Int)
     /// Clips area: strip 0-7 by row 0-4 of the scenes shown, the scene keys, stop keys, scene paging.
     case abletonClip(Int, Int), abletonScene(Int), abletonStopTrack(Int), abletonStopAll, abletonScenes(up: Bool)
+    case abletonDetail(AbletonDetailSlot)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -247,6 +248,7 @@ public enum DynamicSlot: Hashable, Sendable {
         case .abletonStopTrack(let i): return "\(p)ableton.\(i).stop"
         case .abletonStopAll: return "\(p)ableton.stopAll"
         case .abletonScenes(let up): return "\(p)ableton.scenes.\(up ? "up" : "down")"
+        case .abletonDetail(let d): return "\(p)ableton.detail.\(d.id)"
         }
     }
 }
@@ -349,6 +351,10 @@ public enum DynamicLayout {
             for r in 0..<AbletonClips.perPage { slots.append(key(.abletonScene(r), cell: last)) }
             slots += [key(.abletonStopAll, cell: last), key(.abletonScenes(up: true), cell: last),
                       key(.abletonScenes(up: false), cell: last)]
+            for d in AbletonDetailSlot.all {
+                slots.append(d.isKey ? key(.abletonDetail(d), cell: last)
+                    : fader(.abletonDetail(d), col: cols - 1, rows: grid.rows - 1))
+            }
             return slots
         case (.flStudio, true), (.meeting, true), (.ableton, true):
             return []

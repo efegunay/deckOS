@@ -881,11 +881,14 @@ signal from Ableton Live".
 | Scene | channel 5, CC 114, scene 0-63 | Launches the scene |
 | Stop | channel 5, CC 115 the track (1-64); CC 116 all | Stops the track's clips; all clips |
 | Window | channel 5, CC 117 the group (0-7), CC 118 the first scene | Which eight tracks by five scenes Live reports |
+| Details | channel 6: CC 119 the track (0-64), then CC 85 pan (64 is the middle), 86-97 send A-L level, 100-115 device 1-16 on / off (127 / 0) | Pan, sends and devices of the track |
 
 On the remote, **Clips** next to the track ranges shows Live's session view: the eight tracks by five scenes, a scene
 column with arrows for other scenes, and a row of stop keys.
 
-Return tracks and devices are not on the page yet.
+The selected strip's name (or **Details** under the large meter) opens its details: volume, pan, sends to Live's
+return tracks and its devices, each turned on or off with a tap. Other device settings and the return tracks' own
+strips are not on the page.
 
 ### OSC
 

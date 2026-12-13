@@ -108,6 +108,13 @@ public enum AbletonLive {
     NAME_BYTES = \(AbletonFeedback.maxNameBytes)
     TEXT_BYTES = \(AbletonFeedback.maxText)
     TURNS = 4  # names and colours of a track are read every fourth update
+    DETAIL_CHANNEL = \(AbletonParameter.channel - 1)
+    DETAIL_TRACK_CC = \(AbletonParameter.trackCC)  # then one of these with the value
+    PAN_CC = \(AbletonParameter.panCC)
+    SEND_CC = \(AbletonParameter.sendCC)
+    DEVICE_CC = \(AbletonParameter.deviceCC)
+    SENDS = \(AbletonParameter.sends)
+    DEVICES = \(AbletonParameter.devices)
 
 
     def play(song):
@@ -176,6 +183,9 @@ public enum AbletonLive {
             self._clip_track = 0
             self._group = 0  # the window of clips deckOS shows: a group of eight tracks
             self._scene = 0  # and its first scene
+            self._detail_track = 0
+            self._sent_track = None  # the track whose details were sent
+            self._detail_resend = 0
 
         def disconnect(self):
             self._sent = {}
@@ -193,6 +203,9 @@ public enum AbletonLive {
                     Live.MidiMap.forward_midi_cc(handle, midi_map_handle, channel, control)
             for control in range(TRANSPORT_CC, LAST_CC + 1):
                 Live.MidiMap.forward_midi_cc(handle, midi_map_handle, TRANSPORT_CHANNEL, control)
+            for control in ([DETAIL_TRACK_CC, PAN_CC] + list(range(SEND_CC, SEND_CC + SENDS))
+                            + list(range(DEVICE_CC, DEVICE_CC + DEVICES))):
+                Live.MidiMap.forward_midi_cc(handle, midi_map_handle, DETAIL_CHANNEL, control)
 
         def receive_midi(self, midi_bytes):
             if len(midi_bytes) != 3 or midi_bytes[0] & 0xF0 != 0xB0:
@@ -216,6 +229,9 @@ public enum AbletonLive {
                 return
             if channel == TRANSPORT_CHANNEL and control > SELECT_CC:
                 self._session(song, tracks, control, value)
+                return
+            if channel == DETAIL_CHANNEL and control > FIRST_CC + TRACKS:
+                self._detail(tracks, control, value)
                 return
             track = control - FIRST_CC
             if not 0 <= track < len(tracks):
@@ -257,6 +273,30 @@ public enum AbletonLive {
                     del self._sent[key]
                 self._sent.pop("scenes", None)  # it carries the window
 
+        def _detail(self, tracks, control, value):
+            # Only pan, send levels and a device's own on/off switch.
+            if control == DETAIL_TRACK_CC:
+                self._detail_track = value
+                return
+            if not 0 <= self._detail_track < len(tracks):
+                return
+            mixer = tracks[self._detail_track].mixer_device
+            if control == PAN_CC:
+                mixer.panning.value = max(-1.0, min(1.0, (max(1, value) - 64) / 63.0))
+            elif SEND_CC <= control < SEND_CC + SENDS:
+                sends = list(mixer.sends)
+                i = control - SEND_CC
+                if i < len(sends):
+                    p = sends[i]
+                    p.value = p.min + (p.max - p.min) * value / 127.0
+            elif DEVICE_CC <= control < DEVICE_CC + DEVICES:
+                devices = list(tracks[self._detail_track].devices)
+                i = control - DEVICE_CC
+                if i < len(devices):
+                    switch = devices[i].parameters[0]
+                    if switch.name == "Device On":
+                        switch.value = 1.0 if value >= 64 else 0.0
+
         def _send(self, key, data):
             if self._sent.get(key) != data:
                 self._sent[key] = data
@@ -285,6 +325,13 @@ public enum AbletonLive {
                 self._sent.pop("transport", None)
                 self._sent.pop("levels", None)
                 self._sent.pop("scenes", None)
+                self._sent.pop("detail", None)
+            # One send, device and return track again each update, on a round of their own (a set may have
+            # fewer tracks than a track has devices).
+            self._detail_resend = (self._detail_resend + 1) % max(SENDS, DEVICES)
+            self._sent.pop(("send", self._detail_resend % SENDS), None)
+            self._sent.pop(("device", self._detail_resend), None)
+            self._sent.pop(("return", self._detail_resend % SENDS), None)
             levels = [4]
             for i, track in enumerate(tracks):
                 # One track Live cannot read (another kind, another version) leaves the others working.
@@ -301,6 +348,51 @@ public enum AbletonLive {
             self._send("transport", self._transport(song, tracks))
             self._send("levels", levels)
             self._send_session(song, tracks)
+            self._send_detail(song, tracks)
+
+        def _send_detail(self, song, tracks):
+            selected = None
+            for i, track in enumerate(tracks):
+                if track == song.view.selected_track:
+                    selected = i
+                    break
+            for r, track in enumerate(list(song.return_tracks)[:SENDS]):
+                try:
+                    data = "%06x" % (track.color & 0xFFFFFF) + track.name.encode("utf-8")[:NAME_BYTES].hex()
+                    self._send(("return", r), [14, r] + list(data.encode("ascii")))
+                except Exception:
+                    pass
+            if selected is None:
+                return
+            track = tracks[selected]
+            if self._sent_track != selected:
+                # Another track: everything about it is new.
+                self._sent_track = selected
+                for key in [k for k in self._sent if isinstance(k, tuple) and k[0] in ("send", "device")]:
+                    del self._sent[key]
+                self._sent.pop("detail", None)
+            mixer = track.mixer_device
+            sends = list(mixer.sends)[:SENDS]
+            devices = list(track.devices)[:DEVICES]
+            pan = mixer.panning
+            step = max(1, min(127, int(round(pan.value * 63)) + 64))
+            self._send("detail", [12, selected, step, len(sends), len(devices)]
+                       + list(text(pan.str_for_value(pan.value), TEXT_BYTES)))
+            for i, p in enumerate(sends):
+                try:
+                    span = (p.max - p.min) or 1.0
+                    level = max(0, min(127, int(round((p.value - p.min) / span * 127))))
+                    value = text(p.str_for_value(p.value), TEXT_BYTES)
+                    self._send(("send", i), [13, selected, i, level] + list(value))
+                except Exception:
+                    pass
+            for i, device in enumerate(devices):
+                try:
+                    on = 1 if device.parameters[0].value >= 0.5 else 0
+                    name = device.name.encode("utf-8")[:NAME_BYTES].hex()
+                    self._send(("device", i), [15, selected, i, on] + list(name.encode("ascii")))
+                except Exception:
+                    pass
 
         def _send_session(self, song, tracks):
             scenes = list(song.scenes)[:SCENES]
@@ -380,6 +472,11 @@ public struct AbletonFeedback: Equatable, Sendable {
         case clip(AbletonSession.Slot, AbletonClip?)
         case scene(Int, name: String, color: UInt32, queued: Bool)
         case sceneCount(Int, window: AbletonWindow)
+        /// The selected track's details (AbletonDetail.swift).
+        case detail(track: Int, pan: Int, sends: Int, devices: Int, panText: String)
+        case send(track: Int, Int, step: Int, text: String)
+        case returnTrack(Int, name: String, color: UInt32)
+        case device(track: Int, Int, on: Bool, name: String)
     }
 
     static let sysExHeader: [UInt8] = [0x7D, 0x64, 0x41]
@@ -463,7 +560,7 @@ public struct AbletonFeedback: Equatable, Sendable {
     }
 
     /// Printable ASCII only.
-    private static func text(_ bytes: ArraySlice<UInt8>) -> String {
+    static func text(_ bytes: ArraySlice<UInt8>) -> String {
         String(decoding: bytes.filter { (0x20...0x7E).contains($0) }, as: UTF8.self)
             .trimmingCharacters(in: .whitespaces)
     }
@@ -523,6 +620,10 @@ public struct AbletonState: Equatable, Sendable {
     var selectedHere: Double?
     var lastHeard: Double?
     var moved: [Int: Double] = [:]
+    /// The selected track's pan, sends and devices, and the names of Live's return tracks.
+    var detail: AbletonDetail?
+    var returnNames: [Int: String] = [:]
+    var returnColors: [Int: UInt32] = [:]
 
     var connected: Bool { lastHeard != nil }
     /// Tracks without Master; all of them until Live says how many it has.
@@ -593,6 +694,8 @@ extension HostCore {
                 new.levels = levels
             case .clip, .scene, .sceneCount:
                 applyAbleton(event, to: &session)
+            case .detail, .send, .returnTrack, .device:
+                applyAbletonDetail(event, to: &new, now: now)
             }
         }
         var before = ableton
@@ -689,6 +792,7 @@ extension HostCore {
             return DynamicControl(state: ControlState(title: "\(first)-\(first + AbletonLive.perGroup - 1)",
                                                       enabled: true, active: shown ? true : nil),
                                   behavior: .abletonGroup(g))
+        case .abletonDetail(let d): return abletonDetailControl(d)
         default: return abletonSessionControl(slot, view: view)
         }
     }

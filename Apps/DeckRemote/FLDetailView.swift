@@ -317,7 +317,7 @@ private struct FLSendRow: View, Equatable {
 
 /// A horizontal slider under its name and value, or in one line with them. The knob moves with the
 /// finger and never jumps to it; a vertical drag scrolls the list instead.
-private struct FLSlider: View, Equatable {
+struct FLSlider: View, Equatable {
     static let height: CGFloat = 60
 
     let name: String
