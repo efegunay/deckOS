@@ -176,6 +176,7 @@ struct ComposeSheet: View {
                 Text(">").foregroundStyle(Self.dim).padding(.top, 8)
                 TextField("", text: $controller.composeDraft, axis: .vertical)
                     .lineLimit(1 ... 6)
+                    .accessibilityLabel("Message to Claude")
                     .focused($focused)
                     .foregroundStyle(.white)
                     .tint(Self.accent)

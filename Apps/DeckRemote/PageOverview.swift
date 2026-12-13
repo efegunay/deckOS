@@ -73,6 +73,8 @@ struct PageOverview: View {
                 .padding(.bottom, 20)
             }
         }
+        // VoiceOver's two-finger scrub closes it like Done.
+        .accessibilityAction(.escape, onClose)
         .transition(.opacity)
     }
 

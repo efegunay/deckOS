@@ -18,6 +18,8 @@ struct DeckHostApp: App {
             Image(systemName: controller.needsAttention ? "exclamationmark.triangle"
                   : (controller.connectedIDs.isEmpty ? "square.grid.3x3" : "square.grid.3x3.fill"))
                 .accessibilityLabel("deckOS")
+                .accessibilityValue(controller.needsAttention ? "Needs attention"
+                                    : controller.connectedIDs.isEmpty ? "" : "Connected")
         }
         .menuBarExtraStyle(.window)
         Window("Pair Device", id: "pair") {
@@ -948,6 +950,7 @@ struct PairingView: View {
                 Text("The code on the iPad must match this one:")
                 Text("\(String(p.sas.prefix(3))) \(String(p.sas.suffix(3)))")
                     .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                    .speechSpellsOutCharacters()
                 HStack {
                     Button("Deny") { controller.answer(accept: false) }
                     Button("Add") { controller.answer(accept: true) }.keyboardShortcut(.defaultAction)
@@ -956,6 +959,7 @@ struct PairingView: View {
                 Text("Scan this code with deckOS on the iPad").font(.title2)
                 if let image = qrImage(invite.uri(address: controller.inviteAddress)) {
                     Image(nsImage: image).interpolation(.none).resizable().frame(width: 260, height: 260)
+                        .accessibilityLabel("Pairing QR Code")
                 }
                 Text("The code is valid for 2 minutes and works once.").foregroundStyle(.secondary)
                 Button("Cancel") { controller.stopPairing() }

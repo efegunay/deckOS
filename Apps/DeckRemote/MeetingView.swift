@@ -133,7 +133,7 @@ private struct MeetingKeyView: View {
             .onDisappear { cancel() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(look.accessibility(state?.title, badge: state?.badge))
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(enabled ? .isButton : [])
             .accessibilityAction { if enabled { tap() } }
     }
 

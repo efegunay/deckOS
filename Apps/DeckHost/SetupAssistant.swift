@@ -434,11 +434,14 @@ struct SetupView: View {
                         Image(systemName: step.rawValue < state.step.rawValue ? "checkmark.circle.fill"
                               : (step == state.step ? "circle.inset.filled" : "circle"))
                             .foregroundStyle(step.rawValue <= state.step.rawValue ? Color.accentColor : .secondary)
+                            .accessibilityHidden(true)
                         Text(step.title)
                             .foregroundStyle(step == state.step ? .primary : .secondary)
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(step == state.step ? .isSelected : [])
+                .accessibilityValue(step.rawValue < state.step.rawValue ? "Done" : "")
             }
         }
         .font(.subheadline)

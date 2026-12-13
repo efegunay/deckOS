@@ -102,6 +102,12 @@ struct TileView: View {
         // Tappable rows stay separate accessibility elements.
         .accessibilityElement(children: hasInfoRows ? .contain : .combine)
         .accessibilityAddTraits(enabled ? .isButton : [])
+        // VoiceOver double-tap: a full press, like KeyView (the drag gesture is not reachable).
+        .accessibilityAction {
+            guard enabled else { return }
+            onDown(nil)
+            onUp()
+        }
         .pressEffect(isDown)
         .sensoryFeedback(.impact(weight: .medium), trigger: isDown) { _, new in new }
         .contentShape(Rectangle())
