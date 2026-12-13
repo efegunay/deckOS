@@ -1392,7 +1392,9 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   known browser (title `Discord | …` or `… - Discord`). No RPC: Discord's local RPC needs a
   developer app and OAuth token per user and is limited to 50 testers without Discord's approval;
   deckOS opens no socket to Discord. In a voice channel only while "Disconnect" is seen (Mute and
-  Deafen are always shown). The `hand` key is Deafen there. Discord's Mute and Deafen may be
+  Deafen are always shown), and only in a window that also has the Mute and Deafen buttons
+  (`Meeting.callWindowState`), so a "Disconnect" for a linked account in Settings never counts. Discord
+  is scanned last, after the browsers, so its large tree cannot use up the scan budget. The `hand` key is Deafen there. Discord's Mute and Deafen may be
   switches with a fixed label: for those labels only (`switchTable`) the checkbox `AXValue` (0/1)
   gives the state; any other value is ignored. Menu items are not read in Discord windows, because
   member menus have "Mute" items for other people. Shortcuts: ⌘⇧M and ⌘⇧D, app only (never in a

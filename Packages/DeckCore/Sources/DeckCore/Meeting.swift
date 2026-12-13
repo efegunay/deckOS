@@ -202,7 +202,9 @@ public enum Meeting {
 
     /// The call state of one window, only if it is the call window. Teams shows "Leave" in chat
     /// and team windows too, so a Teams window counts only with its mic button in the same
-    /// window; otherwise a Leave press could leave a group chat (security.md 5.20).
+    /// window; otherwise a Leave press could leave a group chat (security.md 5.20). Discord counts
+    /// only with both its Mute and Deafen buttons, so a "Disconnect" elsewhere (a linked account in
+    /// Settings) is never taken for a voice channel.
     public static func callWindowState(app: MeetingApp, labels: [String],
                                        checked: [Bool?] = []) -> MeetingState? {
         guard let state = state(app: app, labels: labels, checked: checked) else { return nil }
@@ -212,6 +214,17 @@ public enum Meeting {
                 return false
             }
             guard hasMic else { return nil }
+        }
+        if app == .discord {
+            var mic = false, deafen = false
+            for label in labels.prefix(maxLabels) {
+                switch classify(label, app: .discord) {
+                case .state(.mic, _)?: mic = true
+                case .state(.hand, _)?: deafen = true
+                default: break
+                }
+            }
+            guard mic && deafen else { return nil }
         }
         return state
     }

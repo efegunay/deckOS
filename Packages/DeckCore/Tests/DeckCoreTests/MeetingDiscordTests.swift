@@ -107,3 +107,15 @@ final class MeetingDiscordTests: XCTestCase {
         XCTAssertEqual(c.controlStates()[AppTab.stateID(pageID: page)]?.title, "Discord")
     }
 }
+
+/// A "Disconnect" outside the voice panel (a linked account in Settings) is not a voice channel.
+final class MeetingDiscordWindowTests: XCTestCase {
+    func testCallWindowNeedsMuteAndDeafen() {
+        XCTAssertNil(Meeting.callWindowState(app: .discord, labels: ["Disconnect", "Steam"]))
+        XCTAssertNil(Meeting.callWindowState(app: .discord, labels: ["Disconnect", "Mute"]))
+        let s = Meeting.callWindowState(app: .discord, labels: ["Mute", "Deafen", "Disconnect"],
+                                        checked: [true, false, nil])
+        XCTAssertEqual(s?.mic, false)
+        XCTAssertEqual(s?.deafened, false)
+    }
+}

@@ -952,13 +952,13 @@ call too: the tab is named "Discord", the third key is **Deafen** (Discord has n
 (⌘⇧D) fall back to Discord's shortcuts. No channel, server or member name is shown. Labels are read in
 English and Turkish.
 
-| Key | Zoom | Teams | Meet |
-|---|---|---|---|
-| Mic | ⌘⇧A | ⌘⇧M | ⌘D |
-| Camera | ⌘⇧V | ⌘⇧O | ⌘E |
-| Raise Hand | ⌥Y | ⌘⇧K | ⌃⌘H |
-| Stop Sharing | app's Stop Share item | app's button | app's button |
-| Leave | app's button | ⌘⇧H | app's button |
+| Key | Zoom | Teams | Meet | Discord |
+|---|---|---|---|---|
+| Mic | ⌘⇧A | ⌘⇧M | ⌘D | ⌘⇧M |
+| Camera | ⌘⇧V | ⌘⇧O | ⌘E | app's button |
+| Raise Hand (Discord: Deafen) | ⌥Y | ⌘⇧K | ⌃⌘H | ⌘⇧D |
+| Stop Sharing | app's Stop Share item | app's button | app's button | app's Stop Streaming button |
+| Leave (Discord: Disconnect) | app's button | ⌘⇧H | app's button | app's button |
 
 DeckHost presses the app's own button (or Zoom's menu item) through Accessibility, so the meeting app
 does not come to the front; only when it finds none does it send the shortcut above, bringing the app
