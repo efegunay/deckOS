@@ -132,6 +132,10 @@ final class LogicProTests: XCTestCase {
         _ = core.setLogicVolume(0, .begin, 0.5, now: 10)
         _ = core.receiveLogic(Self.words([Self.names(Array(repeating: "Trk", count: 8))]), now: 10)
         XCTAssertEqual(bytes(core.showLogicGroup(1)).first, [0x90, 0x68, 0x00])
+        // The new bank's channel takes Logic's position at once, not after the old strip's settle time.
+        _ = core.receiveLogic(Self.words([[0xE0, 0x00, 0x10]]), now: 10.1)
+        XCTAssertEqual(core.logic.faders[0], 0x800)
+        XCTAssertEqual(core.releaseLogicTouches(), [])
     }
 
     func testCurve() {

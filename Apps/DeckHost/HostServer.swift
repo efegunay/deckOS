@@ -585,7 +585,13 @@ final class HostServer {
     private func openMIDI(_ config: HostConfig) {
         if config.usesMIDI { outputs.openMIDI() }
         if config.hasFLStudioPage || config.hasAbletonPage { outputs.openFeedback() } else { outputs.closeFeedback() }
-        if config.hasLogicPage { outputs.openLogic() } else { outputs.closeLogic() }
+        if config.hasLogicPage {
+            outputs.openLogic()
+        } else {
+            // A drag in progress lets go of Logic's fader while the source is still there (security.md K7).
+            _ = outputs.send(core.releaseLogicTouches())
+            outputs.closeLogic()
+        }
     }
 
     /// `host|port` of every `osc.send` key in the config.

@@ -491,8 +491,9 @@ extension HostCore {
         return (logicStates(view: DynamicView(showingLogic: true)) != before, messages)
     }
 
-    /// Faders still touched from here, released: before the bank changes under them.
-    func releaseLogicTouches() -> [OutputMessage] {
+    /// Faders still touched from here, released: before the bank changes under them, and before DeckHost closes
+    /// the "deckOS Logic" port (security.md K7).
+    public func releaseLogicTouches() -> [OutputMessage] {
         defer { logic.touched = [:] }
         return logic.touched.keys.sorted().map { MackieControl.touch($0, false) }
     }
@@ -638,6 +639,10 @@ extension HostCore {
         guard steps != 0 else { return [] }
         let released = releaseLogicTouches()
         logic.bank = g
+        // What settles belongs to the old bank's channels: the new ones take Logic's values at once.
+        logic.moved = [:]
+        logic.panMoved = [:]
+        logic.sentPan = [:]
         // The new bank's names come from Logic; until then none are known.
         logic.lcd = [UInt8](repeating: 0x20, count: MackieControl.lcdSize)
         logic.lcdHeard = false
