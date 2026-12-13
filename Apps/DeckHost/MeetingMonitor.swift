@@ -155,9 +155,8 @@ final class MeetingMonitor {
         let bundleID: String
     }
 
-    /// Running meeting apps and browsers: Zoom first, then Teams, browsers, and Discord last. Discord
-    /// usually runs all day and its tree is large, so it must not use up the scan budget before a
-    /// call in a browser is seen.
+    /// Running meeting apps and browsers: Zoom first, then Teams, browsers, and the Discord app last
+    /// (`find` also defers Discord tabs in browsers).
     private static func candidates() -> [Candidate] {
         let ids = [Meeting.zoomBundleID] + Meeting.teamsBundleIDs + Meeting.browserBundleIDs.sorted()
             + Meeting.discordBundleIDs
@@ -170,6 +169,10 @@ final class MeetingMonitor {
 
     private func find(in candidates: [Candidate]) -> Found? {
         let deadline = Date().addingTimeInterval(Self.budget)
+        // Discord windows (the app or a discord.com tab) are read only after every other meeting
+        // window: Discord is open all day and its tree is large, so it must not use up the budget
+        // before a Zoom, Teams or Meet call is seen (security.md 5.20).
+        var discordWindows: [(Candidate, AXUIElement, AXUIElement)] = []
         for candidate in candidates {
             guard Date() < deadline else { break }
             let app = Self.element(AXUIElementCreateApplication(candidate.pid))
@@ -184,22 +187,39 @@ final class MeetingMonitor {
                 guard Date() < deadline else { break }
                 let title = Self.string(window, kAXTitleAttribute)
                 guard let kind = Meeting.app(bundleID: candidate.bundleID, windowTitle: title) else { continue }
-                // Chromium (Chrome, Edge, Brave, Arc, Teams, Discord) shows its web content to Accessibility only
-                // when asked; asked once per process, only after a meeting window was seen (any Discord
-                // window counts: whether it is in a voice channel shows only in its web content).
-                if !opened.contains(candidate.pid) {
-                    opened.insert(candidate.pid)
-                    AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                if kind == .discord {
+                    discordWindows.append((candidate, app, window))
+                    continue
                 }
-                // Discord's member menus have "Mute" items for other people: buttons only there.
-                let labels = Self.buttonLabels(window, until: deadline, menuItems: kind != .discord)
-                if let state = Meeting.callWindowState(app: kind, labels: labels.map(\.text),
-                                                       checked: labels.map(\.checked)) {
-                    return Found(call: MeetingCall(bundleID: candidate.bundleID, state: state), labels: labels)
+                if let found = read(window, kind: kind, candidate: candidate, app: app, until: deadline) {
+                    return found
                 }
             }
         }
+        for (candidate, app, window) in discordWindows {
+            guard Date() < deadline else { break }
+            if let found = read(window, kind: .discord, candidate: candidate, app: app, until: deadline) {
+                return found
+            }
+        }
         return nil
+    }
+
+    /// One meeting window's call state and labels, if it is the call window.
+    private func read(_ window: AXUIElement, kind: MeetingApp, candidate: Candidate, app: AXUIElement,
+                      until deadline: Date) -> Found? {
+        // Chromium (Chrome, Edge, Brave, Arc, Teams, Discord) shows its web content to Accessibility only
+        // when asked; asked once per process, only after a meeting window was seen (any Discord
+        // window counts: whether it is in a voice channel shows only in its web content).
+        if !opened.contains(candidate.pid) {
+            opened.insert(candidate.pid)
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        }
+        // Discord's member menus have "Mute" items for other people: buttons only there.
+        let labels = Self.buttonLabels(window, until: deadline, menuItems: kind != .discord)
+        guard let state = Meeting.callWindowState(app: kind, labels: labels.map(\.text),
+                                                  checked: labels.map(\.checked)) else { return nil }
+        return Found(call: MeetingCall(bundleID: candidate.bundleID, state: state), labels: labels)
     }
 
     /// Zoom: the items of every menu in its menu bar.
