@@ -96,7 +96,7 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertEqual(s("clip.0.0")?.title, "Beat A")
 
         // A new set: Live is back at its first window and sends that one's clips.
-        _ = core.receiveAbleton(Self.sysEx([7, 4, 0, 0]), now: 2)
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 0]), now: 2)
         XCTAssertTrue(core.takeAbletonWindowRequest(), "asks for this window again")
         XCTAssertNil(s("clip.0.0")?.title, "the old clips are gone")
         XCTAssertFalse(core.receiveAbleton(Self.sysEx([5, 1, 0, 1] + Self.hex("30d158", "Other")), now: 2),
@@ -111,9 +111,25 @@ final class AbletonClipsTests: XCTestCase {
         _ = core.receiveAbleton(Self.sysEx([7, 12, 0, 10]), now: 3)
         XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 1, 10, 1] + Self.hex("30d158", "New")), now: 3))
         XCTAssertEqual(s("clip.0.0")?.title, "New")
+        // Only the eight tracks by five scenes asked for: nothing outside the window is kept.
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([5, 9, 10, 1] + Self.hex("30d158", "Track 9")), now: 3))
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([5, 1, 15, 1] + Self.hex("30d158", "Scene 16")), now: 3))
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([6, 20, 0] + Self.hex("123456", "Far")), now: 3))
+        XCTAssertEqual(core.abletonSession.clips.count, 1)
+        XCTAssertTrue(core.abletonSession.sceneNames.isEmpty)
+        // A smaller set (seven scenes): scenes 11-15 are gone, so the last page (6-7) is asked for.
+        _ = core.takeAbletonWindowRequest()
+        _ = core.receiveAbleton(Self.sysEx([7, 7, 0, 10]), now: 3)
+        XCTAssertEqual(core.abletonWindow, AbletonWindow(group: 0, scene: 5))
+        XCTAssertTrue(core.takeAbletonWindowRequest())
+        XCTAssertTrue(core.abletonSession.clips.isEmpty)
+        _ = core.receiveAbleton(Self.sysEx([7, 7, 0, 5]), now: 3)
+        XCTAssertFalse(core.takeAbletonWindowRequest(), "Live reports it now")
+        XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 1, 6, 1] + Self.hex("30d158", "Six")), now: 3))
         // No scenes at all.
-        _ = core.receiveAbleton(Self.sysEx([7, 0, 0, 10]), now: 4)
+        _ = core.receiveAbleton(Self.sysEx([7, 0, 0, 5]), now: 4)
         XCTAssertEqual(s("scenes.up")?.title, "-")
+        XCTAssertEqual(core.abletonWindow.scene, 0)
     }
 
     func testMessages() throws {
@@ -126,7 +142,7 @@ final class AbletonClipsTests: XCTestCase {
         XCTAssertEqual(core.showAbletonWindow(view), [.midi([0xB4, 117, 1]), .midi([0xB4, 118, 5])])
         XCTAssertEqual(core.showAbletonWindow(view), [], "already that window")
         XCTAssertFalse(core.takeAbletonWindowRequest())
-        _ = core.receiveAbleton(Self.sysEx([7, 3, 1, 5]), now: 1)
+        _ = core.receiveAbleton(Self.sysEx([7, 12, 1, 5]), now: 1)
         XCTAssertTrue(core.takeAbletonWindowRequest(), "Live started answering")
         XCTAssertFalse(core.takeAbletonWindowRequest())
         XCTAssertEqual(core.abletonWindowMessages(), [.midi([0xB4, 117, 1]), .midi([0xB4, 118, 5])])

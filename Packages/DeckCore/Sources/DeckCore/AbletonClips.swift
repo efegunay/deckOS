@@ -107,9 +107,19 @@ extension AbletonFeedback {
 
 extension HostCore {
     func applyAbleton(_ event: AbletonFeedback.Event, to session: inout AbletonSession) {
-        // Clips and scenes of another window than the one asked for are dropped (stale, or Live restarted).
+        // Only clips and scenes inside the window asked for, once Live reports that window (security.md 5.13):
+        // a stale window, a restarted Live or a sender filling other slots changes nothing.
+        let window = abletonWindow
+        let first = window.group * AbletonLive.perGroup + 1
+        let tracks = first..<(first + AbletonLive.perGroup)
+        let scenes = window.scene..<(window.scene + AbletonClips.perPage)
         switch event {
-        case .clip, .scene: guard session.liveWindow == abletonWindow else { return }
+        case .clip(let slot, _):
+            guard session.liveWindow == window, tracks.contains(slot.track), scenes.contains(slot.scene) else {
+                return
+            }
+        case .scene(let scene, _, _, _):
+            guard session.liveWindow == window, scenes.contains(scene) else { return }
         default: break
         }
         switch event {
@@ -118,10 +128,17 @@ extension HostCore {
             session.sceneNames[scene] = name
             session.sceneColors[scene] = color
             if queued { session.sceneQueued.insert(scene) } else { session.sceneQueued.remove(scene) }
-        case .sceneCount(let count, let window):
+        case .sceneCount(let count, let reported):
             session.sceneCount = count
-            if session.liveWindow != window { session.clearWindow() }
-            session.liveWindow = window
+            if session.liveWindow != reported { session.clearWindow() }
+            session.liveWindow = reported
+            // A smaller set: the scenes asked for may be gone. Ask for the last page there is instead.
+            let last = max(0, session.scenes - 1) / AbletonClips.perPage * AbletonClips.perPage
+            if abletonWindow.scene > last {
+                abletonWindow.scene = last
+                abletonWantsWindow = true
+                session.clearWindow()
+            }
         default: break
         }
     }

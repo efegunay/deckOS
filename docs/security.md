@@ -864,7 +864,7 @@ FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton L
   most 16 printable ASCII characters of Live's volume text, transport flags, tempo, selected track and at most 16 printable
   ASCII characters of position, the levels of at most 65 tracks, and for the reported window of at most 8 tracks by 5
   scenes a clip's or scene's colour, name (same limit) and play/queued/record flags, plus the scene count and the
-  window Live reports (clips of another window are dropped). Anything else, including CCs, is dropped. Like FL
+  window Live reports (a clip or scene outside the window asked for is dropped). Anything else, including CCs, is dropped. Like FL
   Studio's, it changes only what the page shows; it never runs an action.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
