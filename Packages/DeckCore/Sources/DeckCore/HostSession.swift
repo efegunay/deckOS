@@ -48,6 +48,9 @@ public final class HostCore {
     public internal(set) var abletonSession = AbletonSession()
     public internal(set) var abletonWindow = AbletonWindow()
     var abletonWantsWindow = false
+    /// Logic Pro's mixer as its Mackie Control sees it, and the reader of what Logic sends (security.md 5.13).
+    public internal(set) var logic = LogicState()
+    var logicFeedback = LogicFeedback()
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -837,6 +840,12 @@ public final class HostConnection {
         return patch(core.abletonStates(view: shownView))
     }
 
+    /// Logic Pro's mixer changed, like `flStudioChanged`.
+    public func logicChanged() -> [HostOutput] {
+        guard isAuthenticated, shownView.showsLogicLevels else { return [] }
+        return patch(core.logicStates(view: shownView))
+    }
+
     /// One `state.patch` with the fields of `now` that differ from what the remote has.
     private func patch(_ now: [String: ControlState]) -> [HostOutput] {
         var changes: [String: ControlStatePatch] = [:]
@@ -857,6 +866,7 @@ public final class HostConnection {
         let shown = shownPageID
         v.showsLevels = core.config.pages.contains { $0.dynamic == .flStudio && $0.pageID == shown }
         v.showsAbletonLevels = core.config.pages.contains { $0.dynamic == .ableton && $0.pageID == shown }
+        v.showsLogicLevels = core.config.pages.contains { $0.dynamic == .logic && $0.pageID == shown }
         return v
     }
 
@@ -1151,6 +1161,7 @@ public final class HostConnection {
         revision += 1
         // The mixer's state as it is now; it is not sent while another page is shown.
         return [send(.pageShow(PageShowBody(pageID: destination, revision: revision)))] + flStudioChanged() + abletonChanged()
+            + logicChanged()
     }
 
     // MARK: Dynamic pages (protocol.md 7.5, security.md 5.1)
@@ -1190,8 +1201,16 @@ public final class HostConnection {
             return [.runDynamic(.output(core.flStudioTransportMessage(key)), inputID: id)]
         case .flStudioParameter(let parameter, let track):
             return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
-        case .flStudioVolume, .abletonVolume:
+        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan:
             return []
+        case .logicSwitch(let flag, let strip):
+            return [.runDynamic(.output(core.toggleLogic(flag, strip)), inputID: id)]
+        case .logicSelect(let strip):
+            return [.runDynamic(.output(core.selectLogic(strip)), inputID: id)]
+        case .logicTransport(let key):
+            return [.runDynamic(.output(core.logicTransportMessage(key)), inputID: id)]
+        case .logicGroup(let group):
+            return [.runDynamic(.output(core.showLogicGroup(group)), inputID: id)] + logicChanged()
         case .abletonGroup(let group):
             view.abletonGroup = group
             return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
@@ -1250,6 +1269,19 @@ public final class HostConnection {
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setAbletonVolume(track, value, now: self.lastTouch))
+            }
+        case .logicVolume(let strip) where control.isRunnable:
+            // The bank: the same strip of another bank is another channel.
+            binding = "logic.\(core.logic.bank).\(strip)"
+            run = {
+                guard case .fader(let phase, let value) = body.event else { return .output([]) }
+                return .output(self.core.setLogicVolume(strip, phase, value, now: self.lastTouch))
+            }
+        case .logicPan(let strip) where control.isRunnable:
+            binding = "logic.\(core.logic.bank).\(strip).pan"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setLogicPan(strip, value, now: self.lastTouch))
             }
         case .abletonParameter(let parameter, let track) where control.isRunnable:
             binding = "ableton.\(track).\(parameter)"

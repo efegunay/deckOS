@@ -178,6 +178,9 @@ public enum OutputMessage: Equatable, Sendable {
     case midi([UInt8])
     /// One UDP datagram.
     case osc(host: String, port: Int, packet: Data)
+    /// One Mackie Control message (a channel message or a SysEx) for Logic Pro, on the "deckOS Logic" source
+    /// (LogicPro.swift).
+    case mcu([UInt8])
 }
 
 /// Values the host remembers per control for MIDI and OSC: CC values (rotary, fader, toggle),

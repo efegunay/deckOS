@@ -138,6 +138,10 @@ extension HostConfig {
             let id = Self.newID("ableton", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: AbletonLive.pageTitle, controls: [], dynamic: .ableton))
 
+        case .addTemplate(.logicMixer):
+            let id = Self.newID("logic", prefix: "page", taken: Set(pages.map(\.pageID)))
+            pages.append(PageConfig(pageID: id, title: LogicPro.pageTitle, controls: [], dynamic: .logic))
+
         case .addTemplate(.meeting):
             let id = Self.newID("meeting", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: MeetingText.page, controls: [], dynamic: .meeting))

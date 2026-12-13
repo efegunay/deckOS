@@ -20,6 +20,8 @@ public struct DynamicView: Equatable, Sendable {
     var showsLevels = false
     /// The same for the Ableton Live Mixer.
     var showsAbletonLevels = false
+    /// The same for the Logic Pro Mixer.
+    var showsLogicLevels = false
 
     public init() {}
 }
@@ -71,6 +73,13 @@ public enum DynamicBehavior: Equatable, Sendable {
     case abletonRefresh
     /// Pan, a send or a device of the track the detail window showed (AbletonDetail.swift).
     case abletonParameter(AbletonParameter, Int)
+    /// A channel strip of Logic Pro's Mackie Control (0-7 in the shown bank, 8 Stereo Out).
+    case logicVolume(Int)
+    case logicPan(Int)
+    case logicSwitch(FLStudioSwitch, Int)
+    case logicSelect(Int)
+    case logicTransport(LogicTransport)
+    case logicGroup(Int)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -102,6 +111,7 @@ public enum DynamicText {
     public static let stereoWidth = "Stereo Width"
     public static let flStudioSilent = "No signal from FL Studio"
     public static let abletonSilent = "No signal from Ableton Live"
+    public static let logicSilent = "No signal from Logic Pro"
 }
 
 extension HostCore {
@@ -288,6 +298,9 @@ extension HostCore {
              .abletonSelected, .abletonTransport, .abletonGroup, .abletonClip, .abletonScene, .abletonStopTrack,
              .abletonStopAll, .abletonScenes, .abletonDetail:
             return abletonControl(slot, view: view)
+        case .logicMaster, .logicVolume, .logicPan, .logicSwitch, .logicSelect, .logicSelected, .logicTransport,
+             .logicGroup:
+            return logicControl(slot, view: view)
         }
     }
 
