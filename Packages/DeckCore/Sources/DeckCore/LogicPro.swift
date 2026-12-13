@@ -289,6 +289,8 @@ public struct LogicState: Equatable, Sendable {
     static let peakHold: Double = 2
     /// A touch without a move this long is released: the drag ended without its `end` (a lost connection).
     static let touchTimeout: Double = 3
+    /// The surface is set up again at most this often.
+    static let setupInterval: Double = 5
 
     struct Meter: Equatable, Sendable {
         var level: Int
@@ -297,6 +299,8 @@ public struct LogicState: Equatable, Sendable {
 
     /// Logic answered the handshake or sent anything since it last went away.
     public internal(set) var connected = false
+    /// Connected, and the surface's setup (pan, first bank) is still to be sent.
+    var needsSetup = false
     var faders: [Int: Int] = [:]
     /// Lit button lights by note: 1 blinking, 2 on.
     var lights: [Int: Int] = [:]
@@ -312,6 +316,8 @@ public struct LogicState: Equatable, Sendable {
     /// Banks known to hold strips: the shown one, and the next while every strip of the shown one is used.
     var groupsSeen = 1
     var moved: [Int: Double] = [:]
+    /// When a pan knob was last turned from here.
+    var panMoved: [Int: Double] = [:]
     /// Faders touched from here, with their last move: released at `end`, or after a quiet while.
     var touched: [Int: Double] = [:]
     /// Pan last sent from here, -64...63, while it settles.
@@ -352,7 +358,7 @@ public struct LogicState: Equatable, Sendable {
 
     /// Pan -64...63: the display's number when it shows one, else the LED ring.
     func pan(_ strip: Int, now: Double) -> Int {
-        if let sent = sentPan[strip], let at = moved[strip], now - at < Self.settle { return sent }
+        if let sent = sentPan[strip], let at = panMoved[strip], now - at < Self.settle { return sent }
         let text = lowerText(strip)
         if let n = Int(text.filter { $0 != " " }), (-64...64).contains(n) { return min(n, 63) }
         guard let ring = rings[strip], ring & 0x0F > 0 else { return 0 }
@@ -387,7 +393,7 @@ public struct LogicState: Equatable, Sendable {
         (0..<LogicPro.perGroup).first { isLit(MackieControl.selectNote + UInt8($0)) }
     }
 
-    /// The time display: `25.3.1.1` in bars and beats, `00:01:02:03` in SMPTE.
+    /// The time display, its groups joined by dots: `25.3.1.1` in bars and beats, `0.1.2.3` in SMPTE.
     var positionText: String {
         guard !time.isEmpty else { return "" }
         var text = ""
@@ -420,7 +426,7 @@ extension HostCore {
             }
             if !logic.connected {
                 logic.connected = true
-                replies += logicSetup()
+                logic.needsSetup = true
             }
             switch event {
             case .deviceQuery:
@@ -451,12 +457,22 @@ extension HostCore {
             case .time(let digit, let value):
                 logic.time[digit] = value
             }
+            // After the handshake (or the first message of a Logic already set up), never in the middle of it.
+            switch event {
+            case .deviceQuery, .versionRequest, .offline: break
+            default:
+                if logic.needsSetup { replies += logicSetup(now: now) }
+            }
         }
         return (before != logic, replies)
     }
 
-    /// Pan on the V-Pots, and bank 1: Logic stops at its first bank, so presses to the left find it.
-    func logicSetup() -> [OutputMessage] {
+    /// Pan on the V-Pots, and bank 1: Logic stops at its first bank, so presses to the left find it. At most once
+    /// in `setupInterval`, however often a local app writes "offline" to the port (security.md 5.13).
+    func logicSetup(now: Double) -> [OutputMessage] {
+        logic.needsSetup = false
+        if let last = lastLogicSetup, now - last < LogicState.setupInterval { return [] }
+        lastLogicSetup = now
         logic.bank = 0
         logic.groupsSeen = 1
         return MackieControl.press(MackieControl.assignPanNote)
@@ -589,7 +605,7 @@ extension HostCore {
         let current = logic.pan(strip, now: now)
         guard target != current else { return [] }
         logic.sentPan[strip] = target
-        logic.moved[strip] = now
+        logic.panMoved[strip] = now
         return MackieControl.turn(strip, by: target - current)
     }
 

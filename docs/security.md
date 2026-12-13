@@ -884,8 +884,10 @@ deckOS does not listen for OSC.
   pitch bend on channels 1-9 (fader positions), CC 48-55 (V-Pot rings) and 64-73 (time display digits) on channel 1,
   channel pressure on channel 1 (meters 0-12 of strips 0-7) and SysEx with the Mackie Control header (`00 00 66 14`)
   of at most 118 bytes: device query, host reply, version request, offline and display text (at most 112
-  characters, only printable ASCII shown). The only answers are the three fixed handshake replies. It changes only what
-  the page shows; it never runs an action. Received words wait for the main queue with the same limit as the "deckOS"
+  characters, only printable ASCII shown). The only answers are the three fixed handshake replies and, once Logic is
+  connected (after the handshake, or after "offline" and a next message), the fixed setup: Assign Pan and eight Bank
+  Left presses, at most once every 5 s, so a local app writing "offline" again and again cannot make deckOS press keys
+  in a loop. It changes only what the page shows; it never runs an action. Received words wait for the main queue with the same limit as the "deckOS"
   destination.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,

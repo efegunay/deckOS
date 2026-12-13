@@ -138,16 +138,19 @@ final class OutputSender {
 
     /// The "deckOS Logic" pair, while the config has the Logic Pro Mixer page (security.md 5.13).
     func openLogic() {
-        guard logicSource == 0, midiClient() else { return }
+        guard logicDestination == 0, midiClient() else { return }
         let name = LogicPro.portName as CFString
-        var status = MIDISourceCreateWithProtocol(client, name, ._1_0, &logicSource)
-        guard status == noErr else {
-            log.error("Logic MIDI source failed: \(status, privacy: .public)")
-            logicSource = 0
-            return
+        // A source made by an earlier try is kept; only what failed is made again.
+        if logicSource == 0 {
+            let status = MIDISourceCreateWithProtocol(client, name, ._1_0, &logicSource)
+            guard status == noErr else {
+                log.error("Logic MIDI source failed: \(status, privacy: .public)")
+                logicSource = 0
+                return
+            }
+            MIDIObjectSetIntegerProperty(logicSource, kMIDIPropertyUniqueID, Self.logicSourceID)
         }
-        MIDIObjectSetIntegerProperty(logicSource, kMIDIPropertyUniqueID, Self.logicSourceID)
-        status = MIDIDestinationCreateWithProtocol(client, name, ._1_0, &logicDestination) { [weak self] list, _ in
+        let status = MIDIDestinationCreateWithProtocol(client, name, ._1_0, &logicDestination) { [weak self] list, _ in
             // CoreMIDI's own thread; the list is only valid during the call.
             var words: [UInt32] = []
             for packet in list.unsafeSequence() { words += Array(packet.words()) }

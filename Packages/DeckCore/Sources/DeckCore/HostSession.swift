@@ -51,6 +51,8 @@ public final class HostCore {
     /// Logic Pro's mixer as its Mackie Control sees it, and the reader of what Logic sends (security.md 5.13).
     public internal(set) var logic = LogicState()
     var logicFeedback = LogicFeedback()
+    /// When the Mackie Control setup was last sent (`logicSetup`); kept across Logic going away.
+    var lastLogicSetup: Double?
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?

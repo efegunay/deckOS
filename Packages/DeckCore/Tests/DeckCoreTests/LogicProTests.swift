@@ -57,15 +57,16 @@ final class LogicProTests: XCTestCase {
         let core = try core()
         let (changed, replies) = core.receiveLogic(Self.words([Self.mcu([0x00])]), now: 1)
         XCTAssertTrue(changed)
-        let sent = bytes(replies)
-        // Set up once: pan on the V-Pots, then the first bank (eight presses to the left).
-        XCTAssertEqual(Array(sent.prefix(2)), [[0x90, 0x2A, 0x7F], [0x90, 0x2A, 0x00]])
-        XCTAssertEqual(sent.filter { $0 == [0x90, 0x2E, 0x7F] }.count, LogicPro.groups)
-        XCTAssertEqual(sent.last, Self.mcu([0x01] + Array("DECKOS1".utf8) + [1, 2, 3, 4]))
+        // Only the answer while the handshake runs.
+        XCTAssertEqual(bytes(replies), [Self.mcu([0x01] + Array("DECKOS1".utf8) + [1, 2, 3, 4])])
 
-        let confirm = bytes(core.receiveLogic(Self.words([Self.mcu([0x02] + Array("DECKOS1".utf8) + [9, 9, 9, 9])]),
-                                              now: 2).replies)
-        XCTAssertEqual(confirm, [Self.mcu([0x03] + Array("DECKOS1".utf8))])
+        let sent = bytes(core.receiveLogic(Self.words([Self.mcu([0x02] + Array("DECKOS1".utf8) + [9, 9, 9, 9])]),
+                                           now: 2).replies)
+        XCTAssertEqual(sent.first, Self.mcu([0x03] + Array("DECKOS1".utf8)))
+        // Then set up once: pan on the V-Pots, then the first bank (eight presses to the left).
+        XCTAssertEqual(Array(sent[1...2]), [[0x90, 0x2A, 0x7F], [0x90, 0x2A, 0x00]])
+        XCTAssertEqual(sent.filter { $0 == [0x90, 0x2E, 0x7F] }.count, LogicPro.groups)
+        XCTAssertEqual(sent.count, 1 + 2 + 2 * LogicPro.groups)
         XCTAssertEqual(bytes(core.receiveLogic(Self.words([Self.mcu([0x13, 0x00])]), now: 3).replies),
                        [Self.mcu([0x14] + Array("V1.02".utf8))])
 
@@ -73,7 +74,10 @@ final class LogicProTests: XCTestCase {
         _ = core.receiveLogic(Self.words([Self.mcu([0x0F, 0x7F])]), now: 4)
         XCTAssertFalse(core.logic.connected)
         XCTAssertEqual(core.logicControl(.logicMaster, view: shown).state.badge, DynamicText.logicSilent)
-        XCTAssertFalse(bytes(core.receiveLogic(Self.words([[0xD0, 0x05]]), now: 5).replies).isEmpty)
+        XCTAssertEqual(bytes(core.receiveLogic(Self.words([[0xD0, 0x05]]), now: 5).replies), [],
+                       "set up at most every 5 s, however often offline comes")
+        _ = core.receiveLogic(Self.words([Self.mcu([0x0F, 0x7F])]), now: 6)
+        XCTAssertFalse(bytes(core.receiveLogic(Self.words([[0xD0, 0x05]]), now: 8).replies).isEmpty)
     }
 
     func testNamesHideEmptyStripsAndOfferTheNextBank() throws {
@@ -169,7 +173,9 @@ final class LogicProTests: XCTestCase {
         XCTAssertEqual(core.logicControl(.logicTransport(.play), view: shown).state.active, true)
         XCTAssertEqual(core.logicControl(.logicTransport(.cycle), view: shown).state.active, true)
         XCTAssertNil(core.logicControl(.logicTransport(.record), view: shown).state.active)
-        XCTAssertEqual(bytes(core.logicTransportMessage(.start)).count, 4, "playing: stop, then Stop again")
+        XCTAssertEqual(bytes(core.logicTransportMessage(.start)),
+                       [[0x90, 0x5D, 0x7F], [0x90, 0x5D, 0x00], [0x90, 0x5D, 0x7F], [0x90, 0x5D, 0x00]],
+                       "playing: stop, then Stop again")
     }
 
     func testPanFromDisplayOrRingAndTurnsTheVPot() throws {
@@ -192,6 +198,13 @@ final class LogicProTests: XCTestCase {
         // From there, counter-clockwise.
         XCTAssertEqual(bytes(core.setLogicPan(0, Double(5 + 64) / 127, now: 3.1)), [[0xB0, 0x10, 0x45]])
         XCTAssertEqual(core.setLogicPan(0, .infinity, now: 3.2), [])
+        // A fader move does not keep the pan's sent value, nor the other way round.
+        _ = core.setLogicVolume(1, .begin, 0.5, now: 3)
+        _ = core.setLogicPan(1, 1, now: 3)
+        _ = core.receiveLogic(Self.words([[0xE1, 0x00, 0x00]]), now: 3.1)
+        XCTAssertEqual(core.logic.faders[1], 8192, "the fader's own move still settles")
+        _ = core.setLogicVolume(2, .begin, 0.5, now: 4)
+        XCTAssertEqual(core.logic.pan(2, now: 4.1), 38, "the ring, not a sent value")
     }
 
     func testMetersFallAndHoldAPeakAndPositionReads() throws {
