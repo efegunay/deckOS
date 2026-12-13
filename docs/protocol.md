@@ -517,6 +517,10 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   `play`, `stop`, `record`, `cycle`, `click`); `transport.play` carries the position from Logic's time display in
   `subtitle`. No tempo. Before Logic answers, `master` has the `badge` "No signal from Logic Pro". A fader drag
   touches the fader in Logic at `begin` and lets it go at `end`.
+- **Final Cut Pro** (`finalCut`): a jog wheel, edit keys and a transport bar shown in the App tab (7.3).
+  Its `deckos.finalCut.*` key slots carry ordinary `down`/`up` input. The jog wheel taps the same frame
+  keys in 1-frame or 10-frame steps. The keys are enabled only while Final Cut is in front and DeckHost
+  has Accessibility permission. No timecode or playback state is sent (security.md 5.21).
 - **Ableton Live Mixer** (`ableton`): like the FL Studio Mixer, with `deckos.ableton.` instead of `deckos.flStudio.`:
   `master` (Live's Main track; no switches), `master.select`, eight strips `N.volume` / `N.mute` / `N.solo` / `N.arm` /
   `N.select`, `selected`, and `group.G` for tracks 8G+1 to 8G+8 of up to 64 (the tracks Live's mixer shows; folded
@@ -1173,3 +1177,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
 | 2026-12-13 | 1 | Ableton Live detail window (7.5): `deckos.ableton.detail.volume`, `.pan`, `.send.N`, `.device.N`. No new messages or fields. |
 | 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
+| 2026-12-13 | 1 | Final Cut Pro (7.5): dynamic kind `finalCut`, controls `deckos.finalCut.*` in the App tab. No new messages or fields. |

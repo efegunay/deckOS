@@ -199,6 +199,11 @@ final class ActionRunner {
         switch run {
         case .output(let messages):
             completion(sendMessages?(messages) ?? false)
+        case .finalCut(let key):
+            guard let front = NSWorkspace.shared.frontmostApplication,
+                  let bundleID = front.bundleIdentifier, FinalCut.bundleIDs.contains(bundleID)
+            else { return completion(false) }
+            completion(Self.post(key.shortcut, to: front.processIdentifier))
         case .meeting(let key):
             guard let meeting else { return completion(false) }
             meeting(key, completion)
@@ -325,7 +330,7 @@ final class ActionRunner {
     }
 
     /// Posts key down and key up with the modifiers. Needs the Accessibility permission.
-    static func post(_ shortcut: KeyboardShortcut) -> Bool {
+    static func post(_ shortcut: KeyboardShortcut, to pid: pid_t? = nil) -> Bool {
         guard AXIsProcessTrusted(), (0...127).contains(shortcut.keyCode) else { return false }
         let source = CGEventSource(stateID: .hidSystemState)
         let key = CGKeyCode(shortcut.keyCode)
@@ -345,8 +350,13 @@ final class ActionRunner {
         }
         down.flags = flags
         up.flags = flags
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        if let pid {
+            down.postToPid(pid)
+            up.postToPid(pid)
+        } else {
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
         return true
     }
 

@@ -1093,12 +1093,14 @@ struct AppTabLook: Equatable {
     let pageID: String
     let name: String
     let icon: UIImage?
+    let isFinalCut: Bool
 
     init?(_ view: RemoteViewState, icons: [String: UIImage]) {
         guard let page = view.tabs.last, page.app == true else { return nil }
         let state = view.appTab(page)
         pageID = page.pageID
-        name = state?.title ?? AppTab.title
+        isFinalCut = FinalCutView.isFinalCut(page)
+        name = state?.title ?? (isFinalCut ? FinalCut.appName : AppTab.title)
         icon = state?.iconHash.flatMap { icons[$0] }
     }
 
@@ -1154,6 +1156,9 @@ struct PageTabBar: View, Equatable {
                             Image(uiImage: icon)
                                 .resizable()
                                 .scaledToFit()
+                                .frame(width: 26, height: 26)
+                        } else if isApp, app?.isFinalCut == true {
+                            Image(systemName: "clapperboard.fill")
                                 .frame(width: 26, height: 26)
                         } else {
                             Text(title(tab))
@@ -1335,6 +1340,8 @@ struct DeckGrid: View {
                     if let slots = MixerSlots.of(shown) {
                         // Channel strips instead of the grid (7.5).
                         withPhoneHeader { FLMixerView(controller: controller, view: view, slots: slots) }
+                    } else if FinalCutView.isFinalCut(shown) {
+                        withPhoneHeader { FinalCutView(controller: controller, view: view) }
                     } else if MeetingView.isMeeting(shown) {
                         // Five large meeting keys (security.md 5.20).
                         withPhoneHeader { MeetingView(controller: controller, view: view, page: shown) }

@@ -1436,6 +1436,15 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.
 
+### 5.21 Final Cut Pro
+
+Final Cut's editor keys are fixed Mac keyboard shortcuts (`FinalCutKey`), accepted only when the configured
+Final Cut page is on screen, the Mac has already granted Accessibility, and Final Cut is frontmost.
+DeckHost rechecks the frontmost bundle ID and posts both key events to that process ID. It never activates
+or launches an app for one of these keys. The iPad chooses a control ID, including for jog steps, and
+cannot choose the target, shortcut, or repeat count (K1, K3). Input uses the existing key down rate limit
+(K8). No project data, files, or UI state are read.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |

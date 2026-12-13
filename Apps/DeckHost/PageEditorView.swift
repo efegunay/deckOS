@@ -150,6 +150,7 @@ struct PageEditorView: View {
                     Button("Ableton Live Mixer…") { askAbleton = true }
                         .disabled(config?.hasAbletonPage == true)
                     Button("Logic Pro Mixer…") { askLogic = true }
+                    Button(FinalCut.appName) { addTemplate(.finalCut, installScript: false) }
                         .disabled(config?.hasLogicPage == true)
                     // Zoom, Teams and Meet: shown in the App tab during a call (security.md 5.20).
                     Button("Meeting Keys") { addTemplate(.meeting, installScript: false) }

@@ -924,6 +924,16 @@ Logic talks to it, the page shows "No signal from Logic Pro".
 | Bank keys | notes 46 / 47 (Bank Left / Right), as often as needed | Which eight strips are shown |
 | Transport | notes 91 rewind, 92 forward, 93 stop (go to start when stopped), 94 play, 95 record, 86 cycle, 89 click | |
 
+#### Final Cut Pro
+
+In **Edit Pages…**, use the grid button next to **+** and select **Final Cut Pro**. Open Final Cut on
+the Mac and the App tab shows its icon. Give DeckHost Accessibility permission on the Mac and focus the
+timeline. Use Final Cut's default command set for the labeled shortcuts.
+
+Turn the jog wheel slowly for one frame at a time or quickly for ten frames per step. The page has
+Blade, Undo, In/Out, markers, loop playback, previous/next edit and transport. Read the actual playhead
+position and playback state in Final Cut's viewer.
+
 ### OSC
 
 **Status: working.**

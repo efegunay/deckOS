@@ -142,6 +142,10 @@ extension HostConfig {
             let id = Self.newID("logic", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: LogicPro.pageTitle, controls: [], dynamic: .logic))
 
+        case .addTemplate(.finalCut):
+            let id = Self.newID("final-cut", prefix: "page", taken: Set(pages.map(\.pageID)))
+            pages.append(PageConfig(pageID: id, title: FinalCut.appName, controls: [], dynamic: .finalCut))
+
         case .addTemplate(.meeting):
             let id = Self.newID("meeting", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: MeetingText.page, controls: [], dynamic: .meeting))
