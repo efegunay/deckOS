@@ -440,6 +440,9 @@ private struct FLMixerStrip: View {
     @State private var sent: Double?
     /// False again also when the system takes the touch away, which skips `onEnded`.
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private static let accessibilityStep = 0.04  // 5%
     private var muted: Bool { switches.contains { $0.kind == .mute && $0.on } }
@@ -485,7 +488,8 @@ private struct FLMixerStrip: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == unity)
+        // Only under the finger: automation or the Mac's mouse passing 0 dB stays silent.
+        .sensoryFeedback(.selection, trigger: shown == unity) { _, new in new && drag != nil }
     }
 
     /// Percent, dB and the track's colour; a tap selects the track, like its name.
@@ -510,6 +514,7 @@ private struct FLMixerStrip: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
@@ -553,7 +558,8 @@ private struct FLMixerStrip: View {
                 .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { g in
                     // A sideways swipe turns the page; it does not move the fader.
-                    guard drag != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+                    if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                    guard drag != nil || vertical == true else { return }
                     let start = drag?.start ?? shown
                     let first = drag == nil
                     var v = min(1, max(0, start - g.translation.height / travel))

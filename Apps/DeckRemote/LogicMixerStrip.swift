@@ -27,6 +27,9 @@ struct LogicMixerStrip: View {
     @State private var drag: (start: Double, now: Double)?
     @State private var sent: Double?
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private static let accessibilityStep = 0.04
     private var muted: Bool { switches.contains { $0.kind == .mute && $0.on } }
@@ -70,7 +73,8 @@ struct LogicMixerStrip: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == unity)
+        // Only under the finger: automation or the Mac's mouse passing 0 dB stays silent.
+        .sensoryFeedback(.selection, trigger: shown == unity) { _, new in new && drag != nil }
     }
 
     /// Volume in dB and the peak, side by side like Logic's two boxes.
@@ -112,6 +116,7 @@ struct LogicMixerStrip: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
@@ -149,7 +154,8 @@ struct LogicMixerStrip: View {
             .gesture(DragGesture(minimumDistance: 4)
                 .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { g in
-                    guard drag != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+                    if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                    guard drag != nil || vertical == true else { return }
                     let start = drag?.start ?? shown
                     let first = drag == nil
                     var v = min(1, max(0, start - g.translation.height / travel))
@@ -189,6 +195,9 @@ struct LogicPanKnob: View {
     @State private var drag: (start: Double, now: Double)?
     @State private var sent: Double?
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private var shown: Double { drag?.now ?? sent ?? model.value }
     private var size: CGFloat { short ? 26 : 36 }
@@ -223,8 +232,8 @@ struct LogicPanKnob: View {
         .gesture(DragGesture(minimumDistance: 4)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged { g in
-                guard drag != nil || model.enabled && abs(g.translation.height) > abs(g.translation.width)
-                else { return }
+                if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                guard drag != nil || model.enabled && vertical == true else { return }
                 let start = drag?.start ?? shown
                 let first = drag == nil
                 var v = min(1, max(0, start - g.translation.height / 160))
@@ -235,6 +244,10 @@ struct LogicPanKnob: View {
         .onChange(of: touching) { if !touching { finish() } }
         .onDisappear(perform: finish)
         .onChange(of: model.value) { sent = nil }
+        .task(id: sent) {
+            guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            sent = nil
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.name) pan")
         .accessibilityValue(model.text)
@@ -248,6 +261,7 @@ struct LogicPanKnob: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
