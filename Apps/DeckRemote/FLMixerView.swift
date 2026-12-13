@@ -196,6 +196,7 @@ struct FLMixerView: View {
     private var panel: some View {
         let state = state(slots.selected)
         return FLPeakPanel(name: state?.title ?? "", levels: state?.levels ?? [],
+                           wrapsName: slots.app == .logic,
                            onDetails: hasDetail ? { showsDetail = true } : nil)
     }
 
@@ -671,17 +672,21 @@ struct FLPeakText: View {
 private struct FLPeakPanel: View {
     let name: String
     let levels: [Double]
+    let wrapsName: Bool
     /// Nil: the app has no detail window.
     let onDetails: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
             VStack(spacing: 2) {
-                Text(name).font(.footnote.weight(.semibold)).foregroundStyle(DeckStyle.text)
+                Text(name)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(DeckStyle.text)
+                    .lineLimit(wrapsName ? 2 : 1)
+                    .multilineTextAlignment(.center)
                 FLPeakText(levels: levels).font(.title2.weight(.semibold)).id(name)
                 Text("dB peak").font(.caption).foregroundStyle(DeckStyle.secondaryText)
             }
-            .lineLimit(1)
             .accessibilityElement(children: .combine)
             HStack(spacing: 8) {
                 FLScale().equatable()

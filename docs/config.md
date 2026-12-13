@@ -897,10 +897,14 @@ M and S, R, and the name at the bottom (layout B). A tap on a name selects the s
 the keys above the strips (1-8, 9-16...) change Logic's bank. The transport bar has go to start, rewind, forward, play,
 stop, record, cycle, metronome and the position. A double tap on a fader goes back to 0 dB, on a pan knob to the middle.
 
-deckOS is a Mackie Control to Logic, so the page shows what Mackie Control carries: names of up to 7 characters, no
-track colours, a coarse meter per strip and none for Stereo Out, no tempo. dB values are worked out from the fader
-position. Logic does not say which bank it shows: deckOS counts its own bank presses from the first bank, so after
-banking on another control surface the strips may be another bank's until the page's bank keys are used.
+With Accessibility enabled for DeckHost on the Mac, open Logic's Mixer to see the full names of matching tracks,
+the exact volume in dB (including Stereo Out), and tempo and time signature beside the metronome. If the Mixer is
+closed or Accessibility is unavailable, the page shows names of up to 7 characters and dB estimated from the fader
+position. The meters come from Mackie Control: a coarse meter per strip, none for Stereo Out.
+
+Logic does not say which bank it shows: deckOS counts its own bank presses from the first bank, so after banking on
+another control surface the strips may be another bank's until the page's bank keys are used. The Mixer's Single,
+Tracks and All views can order different strips. If a strip's name does not match, it uses the Mackie Control values.
 
 In **Edit Pages…**, the grid button → **Logic Pro Mixer…** → **Add Page**. Nothing is installed.
 

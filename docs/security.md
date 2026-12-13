@@ -891,6 +891,14 @@ deckOS does not listen for OSC.
   bank changes, when the page is removed (before the port closes), after 3 s without a move, and when the
   connection that holds it closes, unless another connection still holds the same fader (K7). Received words wait for the main queue with the same limit as the "deckOS"
   destination.
+- **Logic Pro window (Accessibility):** while an authenticated remote shows the Logic page, DeckHost reads only a
+  running Logic Pro process selected by its bundle ID. It uses already granted Accessibility permission. The
+  background scan has a time budget, a 0.5 s timeout per element and limits on AX calls, children and depth.
+  It reads at most 512 strips from an open Mixer and looks in its control bar for tempo and time signature.
+  The UI data is untrusted. Names are stripped of control and format characters and limited to 48 characters
+  and 192 bytes. Numeric displays are checked and dB is used only for matching strips and Stereo Out, unless
+  a deckOS fader move is newer. An unavailable or stale sample clears the AX display data. It can only fill existing
+  Logic display fields. It never sets AX values, presses controls, runs an action or starts a command (K1, K3).
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
   private IPv4 (`10/8`, `172.16/12`, `192.168/16`), IPv4 link-local (`169.254/16`) and IPv6 ULA

@@ -2,8 +2,8 @@ import DeckCore
 import SwiftUI
 
 /// The Logic Pro page's bottom bar (integrations-design.md "Transport bar", layout B): go to start, rewind, forward,
-/// play, stop, record, cycle, metronome and the position from Logic's time display. Mackie Control has no tempo, so
-/// none is shown. Display only: each key presses its own control ID (security.md K1).
+/// play, stop, record, cycle, metronome, position and the tempo and time signature when available.
+/// Each key presses its own control ID (security.md K1).
 struct LogicTransportBar: View {
     let view: RemoteViewState
     let connected: Bool
@@ -33,8 +33,9 @@ struct LogicTransportBar: View {
                 key(.rewind, "backward.fill")
                 key(.forward, "forward.fill")
                 main
-                options
                 Spacer(minLength: 0)
+                options
+                tempo
                 position
             }
         case .twoRows:
@@ -43,6 +44,7 @@ struct LogicTransportBar: View {
                     position
                     Spacer(minLength: 0)
                     options
+                    tempo
                 }
                 HStack(spacing: 8) {
                     key(.start, "backward.end.fill")
@@ -55,7 +57,10 @@ struct LogicTransportBar: View {
         case .compact:
             HStack(spacing: 8) {
                 main
-                position
+                VStack(alignment: .trailing, spacing: 1) {
+                    position
+                    tempo
+                }
                 more
             }
         }
@@ -77,6 +82,17 @@ struct LogicTransportBar: View {
                 .accessibilityAddTraits(isOn(.cycle) ? .isSelected : [])
             key(.click, "metronome", fill: isOn(.click) ? DeckStyle.accent : nil)
                 .accessibilityAddTraits(isOn(.click) ? .isSelected : [])
+        }
+    }
+
+    @ViewBuilder private var tempo: some View {
+        if let text = state(.click)?.subtitle {
+            Text(text)
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(DeckStyle.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 

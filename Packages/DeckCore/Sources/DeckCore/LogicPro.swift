@@ -425,6 +425,7 @@ extension HostCore {
     /// once Logic is connected, the setup of the surface (pan on the V-Pots, the first bank).
     public func receiveLogic(_ words: [UInt32], now: Double) -> (changed: Bool, replies: [OutputMessage]) {
         let before = logic
+        let beforeAX = logicAX
         var replies: [OutputMessage] = []
         logic.clock = max(logic.clock, now)
         for event in logicFeedback.receive(words) {
@@ -433,6 +434,8 @@ extension HostCore {
                 let clock = logic.clock
                 logic = LogicState()
                 logic.clock = clock
+                logicAX = nil
+                logicAXMoves = [:]
                 continue
             }
             if !logic.connected {
@@ -475,7 +478,7 @@ extension HostCore {
                 if logic.needsSetup { replies += logicSetup(now: now) }
             }
         }
-        return (before != logic, replies)
+        return (before != logic || beforeAX != logicAX, replies)
     }
 
     /// Pan on the V-Pots, and bank 1: Logic stops at its first bank, so presses to the left find it. At most once
@@ -494,13 +497,13 @@ extension HostCore {
     /// calls this a few times a second while Logic is connected. `changed`: the page now shows something else.
     public func advanceLogic(now: Double) -> (changed: Bool, messages: [OutputMessage]) {
         let stale = logic.touched.filter { now - $0.value >= LogicState.touchTimeout }.keys.sorted()
+        let before = logic.connected ? logicStates(view: DynamicView(showingLogic: true)) : [:]
         for strip in stale {
             logic.touched[strip] = nil
             logic.touchOwners[strip] = nil
         }
         let messages = stale.map { MackieControl.touch($0, false) }
         guard logic.connected, now > logic.clock else { return (false, messages) }
-        let before = logicStates(view: DynamicView(showingLogic: true))
         logic.clock = now
         return (logicStates(view: DynamicView(showingLogic: true)) != before, messages)
     }
@@ -535,10 +538,12 @@ extension HostCore {
 
     /// Logic quit (or never ran): nothing it showed stays. True if it just happened.
     public func expireLogic() -> Bool {
-        guard logic.connected,
+        guard logic.connected || logicAX != nil,
               !desktop.apps.contains(where: { LogicPro.bundleIDs.contains($0.bundleID ?? "") }),
               !desktop.apps.isEmpty else { return false }
         logic = LogicState()
+        logicAX = nil
+        logicAXMoves = [:]
         return true
     }
 
@@ -552,14 +557,14 @@ extension HostCore {
             let badge = logic.connected ? nil : DynamicText.logicSilent
             return DynamicControl(
                 state: ControlState(title: "Stereo Out", value: logic.position(LogicPro.master), badge: badge,
-                                    enabled: true, subtitle: logic.db(LogicPro.master)),
+                                    enabled: true, subtitle: shows ? logicDB(LogicPro.master) : logic.db(LogicPro.master)),
                 behavior: .logicVolume(LogicPro.master))
         case .logicVolume(let i):
             guard let i = strip(i) else { return hidden }
+            let name = shows ? logicName(i) : logic.name(i)
             return DynamicControl(
-                state: ControlState(title: logic.name(i).isEmpty ? "\(logic.bank * LogicPro.perGroup + i + 1)"
-                                        : logic.name(i),
-                                    value: logic.position(i), enabled: true, subtitle: logic.db(i),
+                state: ControlState(title: name.isEmpty ? "\(logic.bank * LogicPro.perGroup + i + 1)" : name,
+                                    value: logic.position(i), enabled: true, subtitle: shows ? logicDB(i) : logic.db(i),
                                     note: shows ? logic.peak(i) : nil, levels: shows ? logic.levels(i) : nil),
                 behavior: .logicVolume(i))
         case .logicPan(let i):
@@ -588,7 +593,7 @@ extension HostCore {
             guard let i = logic.selected else {
                 return DynamicControl(state: ControlState(title: "", enabled: false), behavior: .none)
             }
-            return DynamicControl(state: ControlState(title: logic.name(i), enabled: false,
+            return DynamicControl(state: ControlState(title: shows ? logicName(i) : logic.name(i), enabled: false,
                                                       note: shows ? logic.peak(i) : nil,
                                                       levels: shows ? logic.levels(i) : nil),
                                   behavior: .none)
@@ -597,6 +602,7 @@ extension HostCore {
                                      active: key != .start && logic.isLit(key.note) ? true : nil)
             // The position travels on the play key, like `levels` only while the page is shown.
             if key == .play, shows, !logic.positionText.isEmpty { state.subtitle = logic.positionText }
+            if key == .click, shows { state.subtitle = logicAX?.tempoText }
             return DynamicControl(state: state, behavior: .logicTransport(key))
         case .logicGroup(let g):
             guard g < logic.groupsSeen, logic.groupsSeen > 1 || logic.bank > 0 else { return hidden }
@@ -630,6 +636,7 @@ extension HostCore {
             messages.append(MackieControl.fader(strip, v))
         }
         logic.moved[strip] = now
+        logicAXMoves[logicAXMoveIndex(strip)] = now
         if phase == .end {
             logic.touchOwners[strip]?.remove(owner)
             // Another connection still drags it: Logic keeps the touch until that one ends.

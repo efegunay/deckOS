@@ -50,6 +50,10 @@ public final class HostCore {
     var abletonWantsWindow = false
     /// Logic Pro's mixer as its Mackie Control sees it, and the reader of what Logic sends (security.md 5.13).
     public internal(set) var logic = LogicState()
+    /// Display data from Logic's window, separate from the Mackie Control state.
+    var logicAX: LogicAXView?
+    /// Times of local fader moves, keyed across banks so a bank change cannot revive stale AX dB.
+    var logicAXMoves: [Int: Double] = [:]
     var logicFeedback = LogicFeedback()
     /// When the Mackie Control setup was last sent (`logicSetup`); kept across Logic going away.
     var lastLogicSetup: Double?
@@ -846,9 +850,12 @@ public final class HostConnection {
         return patch(core.abletonStates(view: shownView))
     }
 
+    /// The authenticated remote is currently showing the Logic Pro Mixer.
+    public var showsLogicMixer: Bool { isAuthenticated && shownView.showsLogicLevels }
+
     /// Logic Pro's mixer changed, like `flStudioChanged`.
     public func logicChanged() -> [HostOutput] {
-        guard isAuthenticated, shownView.showsLogicLevels else { return [] }
+        guard showsLogicMixer else { return [] }
         return patch(core.logicStates(view: shownView))
     }
 
