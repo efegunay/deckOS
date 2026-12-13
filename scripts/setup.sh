@@ -4,7 +4,7 @@
 # is needed.
 #
 #   git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/setup.sh
-#   ~/deckOS/scripts/setup.sh                     first setup, or redo the Dashboard pages
+#   ~/deckOS/scripts/setup.sh                     first setup (old configs: redo the Dashboard pages)
 #   ~/deckOS/scripts/setup.sh --update            later: pull main and update everything
 #   ~/deckOS/scripts/setup.sh --dry-run           show what would happen, change nothing
 #
@@ -256,6 +256,16 @@ if [ -n "$restore" ]; then
     run cp "$restore" "$CONFIG"
     run chmod 600 "$CONFIG"
     changed_config=1
+fi
+# pano-layout.py writes the old layout 3 pages. A config already on the five-tab layout (layoutVersion 4
+# or later: a new install, or Use New Layout) must not go back to it (docs/config.md "Use New Layout").
+if [ "$layout" -eq 1 ] && [ -f "$CONFIG" ] && python3 -c '
+import json, sys
+v = json.load(open(sys.argv[1], encoding="utf-8")).get("layoutVersion")
+sys.exit(0 if isinstance(v, int) and not isinstance(v, bool) and v >= 4 else 1)' "$CONFIG" 2>/dev/null; then
+    say "Dashboard pages: already on the five-tab layout, nothing to lay out"
+    echo "   (an edited config moves to it with Settings > General > Layout > Use New Layout...)"
+    layout=0
 fi
 if [ "$layout" -eq 1 ]; then
     say "Laying out the Dashboard pages (scripts/pano-layout.py)"
