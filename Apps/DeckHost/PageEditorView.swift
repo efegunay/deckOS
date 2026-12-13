@@ -143,6 +143,7 @@ struct PageEditorView: View {
             HStack(spacing: 4) {
                 Button { addPage() } label: { Self.toolbarIcon("plus") }
                     .help("Add a page")
+                    .accessibilityLabel("Add Page")
                 Menu {
                     Button("FL Studio Mixer…") { askFLStudio = true }
                         .disabled(config?.hasFLStudioPage == true)
@@ -158,16 +159,18 @@ struct PageEditorView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Add a ready-made page")
+                    .accessibilityLabel("Add Ready-Made Page")
                 Button { if let id = page?.pageID { controller.editPages(.removePage(pageID: id)) } } label: {
                     Self.toolbarIcon("minus")
                 }
                 .help("Remove this page")
+                .accessibilityLabel("Remove Page")
                 .disabled((config?.pages.count ?? 0) < 2)
                 Spacer()
                 Button { movePage(by: -1) } label: { Self.toolbarIcon("chevron.up") }
-                    .help("Move up").disabled(pageIndex == 0)
+                    .help("Move up").accessibilityLabel("Move Page Up").disabled(pageIndex == 0)
                 Button { movePage(by: 1) } label: { Self.toolbarIcon("chevron.down") }
-                    .help("Move down").disabled(pageIndex == (config?.pages.count ?? 1) - 1)
+                    .help("Move down").accessibilityLabel("Move Page Down").disabled(pageIndex == (config?.pages.count ?? 1) - 1)
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 10)
@@ -336,7 +339,7 @@ struct PageEditorView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(0 ..< grid.rows * grid.columns, id: \.self) { i in
                     let c = i % grid.columns, r = i / grid.columns
-                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r))) {
+                    EmptyCell(showsAdd: !taken.contains(GridCellKey(col: c, row: r)), col: c, row: r) {
                         addKey(at: GridSlot(col: c, row: r), page: page)
                     }
                     .frame(width: cell, height: cell)
@@ -436,6 +439,12 @@ struct PageEditorView: View {
             .zIndex(g == nil ? 0 : 1)
             .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
             .onTapGesture { selected = id }
+            .accessibilityAddTraits(selected == id ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { selected = id }
+            .accessibilityAction(named: "Move Left") { nudge(id, s, -1, 0, page, slots) }
+            .accessibilityAction(named: "Move Right") { nudge(id, s, 1, 0, page, slots) }
+            .accessibilityAction(named: "Move Up") { nudge(id, s, 0, -1, page, slots) }
+            .accessibilityAction(named: "Move Down") { nudge(id, s, 0, 1, page, slots) }
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged {
                     selected = id
@@ -483,6 +492,13 @@ struct PageEditorView: View {
         CGFloat(n) * cell + CGFloat(max(n - 1, 0)) * gap
     }
 
+    /// One cell over, for VoiceOver's Move actions; `move` keeps it inside the grid.
+    private func nudge(_ id: String, _ s: GridSlot, _ dc: Int, _ dr: Int, _ page: PageConfig,
+                       _ slots: [String: GridSlot]) {
+        guard s.col + dc >= 0, s.row + dr >= 0 else { return }
+        move(id, to: s.col + dc, s.row + dr, page: page, slots: slots)
+    }
+
     /// Drops keep the control's size in this layout, cut to fit.
     private func move(_ id: String, to col: Int, _ row: Int, page: PageConfig, slots: [String: GridSlot]) {
         guard let c = page.controls.first(where: { $0.controlID == id }) else { return }
@@ -509,6 +525,8 @@ struct PageEditorView: View {
                             .draggable(c.controlID)
                             // Simultaneous, so the tap does not keep the drag from starting.
                             .simultaneousGesture(TapGesture().onEnded { selected = c.controlID })
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { selected = c.controlID }
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
                 } }
@@ -655,6 +673,7 @@ extension GridSlot {
 
 private struct EmptyCell: View {
     let showsAdd: Bool
+    let col: Int, row: Int
     let add: () -> Void
     @State private var hovering = false
 
@@ -670,6 +689,7 @@ private struct EmptyCell: View {
                     }
                     .buttonStyle(.plain)
                     .help("Add a key here")
+                    .accessibilityLabel("Add Key, Column \(col + 1), Row \(row + 1)")
                 }
             }
             .onHover { hovering = $0 }
@@ -721,8 +741,7 @@ struct KeyTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .opacity(control.enabled ? 1 : 0.5)
         .contentShape(Rectangle())
-        .accessibilityLabel(control.title?.isEmpty == false || control.show != nil
-                            ? control.displayTitle : control.controlID)
+        .accessibilityLabel(control.displayTitle)
     }
 }
 

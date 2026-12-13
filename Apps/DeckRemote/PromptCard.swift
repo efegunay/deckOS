@@ -11,6 +11,7 @@ import SwiftUI
 struct PromptOverlay: View {
     @ObservedObject var controller: RemoteController
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// An iPhone held upright: a bottom sheet with stacked buttons.
     private var bottomSheet: Bool { DeckStyle.isPhone && heightClass != .compact }
@@ -23,6 +24,7 @@ struct PromptOverlay: View {
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {}
+                    .accessibilityHidden(true)
                 // Inactive (app switcher, Control Center): the text is not on screen (7.7).
                 if !controller.promptsCovered {
                     PromptCard(item: item, position: controller.prompts.position, queue: controller.prompts,
@@ -31,9 +33,12 @@ struct PromptOverlay: View {
                                onDeny: { controller.answerPrompt(allow: false) })
                         .padding(bottomSheet ? 0 : DeckStyle.isPhone ? 12 : 32)
                         .id(item.body.promptID)
-                        .transition(.move(edge: bottomSheet ? .bottom : .top).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity
+                                    : .move(edge: bottomSheet ? .bottom : .top).combined(with: .opacity))
                 }
             }
+            // VoiceOver stays on the card too: the keys below cannot be reached (security.md 5.5).
+            .accessibilityAddTraits(.isModal)
             .transition(.opacity)
         }
     }

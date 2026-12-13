@@ -152,6 +152,7 @@ struct FLTransportBar: View {
         // The bar does not move while the song plays.
         .frame(minWidth: width, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// Armed tracks, red while FL Studio's record button is on.
@@ -189,6 +190,8 @@ struct FLRoundKey: View, Equatable {
         Button(action: press) { FLRoundKeyLabel(symbol: symbol, fill: fill) }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
+            // Its Dynamic Type is capped: a long press shows it large instead (HIG).
+            .accessibilityShowsLargeContentViewer()
     }
 }
 

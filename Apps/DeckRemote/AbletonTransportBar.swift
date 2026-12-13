@@ -136,6 +136,7 @@ struct AbletonTransportBar: View {
         // The bar does not move while the song plays.
         .frame(minWidth: width, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// Armed tracks, red while Live records.

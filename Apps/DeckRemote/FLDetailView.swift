@@ -280,7 +280,7 @@ private struct FLEffectRow: View, Equatable {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(name)
+            .accessibilityLabel("\(name) Power")
             .accessibilityValue(on ? "On" : "Off")
             FLSlider(name: name, value: mix, normal: 1, enabled: enabled, text: { "\(Int(($0 * 100).rounded()))%" },
                      sliding: $sliding, onChange: onMix)

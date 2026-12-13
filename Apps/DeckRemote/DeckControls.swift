@@ -269,7 +269,7 @@ struct KeyView: View {
         .allowsHitTesting(enabled || isDown)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityTitle(t) + (badge.map { ", \($0)" } ?? ""))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(enabled ? .isButton : [])
         // VoiceOver double-tap: a full press, since the drag gesture above is not reachable.
         .accessibilityAction {
             guard enabled else { return }

@@ -50,7 +50,7 @@ struct ClockTileView: View {
                 HStack(spacing: 8) {
                     Text(Self.dateFormat.string(from: date))
                     ForEach(Array(clock.summary.prefix(count).enumerated()), id: \.offset) { _, item in
-                        Text("·").foregroundStyle(DeckStyle.secondaryText)
+                        Text("·").foregroundStyle(DeckStyle.secondaryText).accessibilityHidden(true)
                         summaryItem(item)
                     }
                 }

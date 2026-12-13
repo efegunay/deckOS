@@ -47,7 +47,7 @@ struct NightClockOverlay: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { lastTouch = Date() }
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits([.isButton, .isModal])
         .accessibilityHint("Tap to show the deck")
     }
 

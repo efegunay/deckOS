@@ -1205,7 +1205,11 @@ struct GroupSwitch: View {
                             .frame(maxWidth: .infinity, minHeight: 32)
                             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(selected ? Color(uiColor: .systemGray3) : .clear))
+                            // HIG: the touch area reaches 44 pt; the drawn segment stays 32 pt.
+                            .padding(.vertical, -6)
+                            .frame(minHeight: 44)
                             .contentShape(Rectangle())
+                            .padding(.vertical, -6)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1390,7 +1394,7 @@ struct DeckGrid: View {
                             .background(.regularMaterial, in: Capsule())
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
                             .keyframeAnimator(initialValue: 0.0,
-                                              trigger: controller.missedPresses) { label, x in
+                                              trigger: reduceMotion ? 0 : controller.missedPresses) { label, x in
                                 label.offset(x: x)
                             } keyframes: { _ in
                                 KeyframeTrack {
