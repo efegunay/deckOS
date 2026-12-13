@@ -231,18 +231,21 @@ public enum AntigravityHooks {
     }
 
     /// The hook script (security.md 5.21). Reads hook JSON from stdin, picks only the session id,
-    /// event name, workspace folder basename, model name and invocation token counts, posts them to
-    /// DeckHost with a 2 s limit, prints nothing and always exits 0, so it never blocks or steers
-    /// Antigravity. `--dry-run [EventName]` prints the JSON instead of sending it (tests only).
+    /// event name, workspace folder basename, model name and invocation token counts (falling back
+    /// on `PostInvocation` to the first 512 bytes of the latest `PLANNER_RESPONSE` line in
+    /// `transcriptPath` under `~/.gemini/`), posts them to DeckHost with a 2 s limit, prints `{}`
+    /// and always exits 0, so it never blocks or steers Antigravity. `--dry-run [EventName]` prints
+    /// the JSON instead of sending it (tests only).
     public static let script = #"""
     #!/bin/sh
-    # deckOS: Antigravity hook -> DeckHost Antigravity page (security.md 5.21). Prints nothing.
+    # deckOS: Antigravity hook -> DeckHost Antigravity page (security.md 5.21).
     t=$(/bin/date +%s)
     case "$t" in ''|*[!0-9]*) t=0 ;; esac
     dry=0; ev=""
     if [ "$1" = --dry-run ]; then dry=1; ev="$2"
     else ev="$1"
     fi
+    finish() { [ "$dry" = 1 ] || printf '{}\n'; exit 0; }
     body=$(head -c 1048576)
     cat >/dev/null  # drain anything past 1 MiB so Antigravity never sees a broken pipe
     get() {
@@ -250,14 +253,16 @@ public enum AntigravityHooks {
       v=$(printf '%s' "$body" | /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null) || return 0
       printf '%s' "$v"
     }
-    pick() { printf '%s' "$body" | sed -n "s/.*\"$1\" *: *\"\([A-Za-z0-9._-]\{1,64\}\)\".*/\1/p" | head -n 1; }
-    num() { printf '%s' "$body" | sed -n "s/.*\"$1\" *: *\([0-9]\{1,15\}\)[^0-9].*/\1/p" | head -n 1; }
+    pick_from() { printf '%s' "$1" | sed -n "s/.*\"$2\" *: *\"\([A-Za-z0-9._-]\{1,64\}\)\".*/\1/p" | head -n 1; }
+    num_from() { printf '%s ' "$1" | sed -n "s/.*\"$2\" *: *\([0-9]\{1,15\}\)[^0-9].*/\1/p" | head -n 1; }
+    pick() { pick_from "$body" "$1"; }
+    num() { num_from "$body" "$1"; }
     sid=$(get conversationId); [ -n "$sid" ] || sid=$(get session_id)
     [ -n "$sid" ] || sid=$(pick conversationId); [ -n "$sid" ] || sid=$(pick session_id)
     [ -n "$ev" ] || ev=$(get hookEventName); [ -n "$ev" ] || ev=$(get hook_event_name)
     [ -n "$ev" ] || ev=$(pick hookEventName); [ -n "$ev" ] || ev=$(pick hook_event_name)
-    case "$sid" in ''|*[!A-Za-z0-9-]*) exit 0 ;; esac
-    case "$ev" in ''|*[!A-Za-z]*) exit 0 ;; esac
+    case "$sid" in ''|*[!A-Za-z0-9-]*) finish ;; esac
+    case "$ev" in ''|*[!A-Za-z]*) finish ;; esac
     cwd=$(get workspacePaths.0); [ -n "$cwd" ] || cwd=$(get cwd)
     if [ -z "$cwd" ]; then
       cwd=$(printf '%s' "$body" | sed -n 's/.*"workspacePaths" *: *\[ *"\([^"\\]\{1,1024\}\)".*/\1/p' | head -n 1)
@@ -288,6 +293,38 @@ public enum AntigravityHooks {
       [ -n "$w" ] || w=$(get context_window); [ -n "$w" ] || w=$(num model_context_window)
       [ -n "$w" ] || w=$(num context_window); [ -n "$w" ] || w=$(num contextWindow)
       in=$(n "$i"); ca=$(n "$c"); out=$(n "$o"); win=$(n "$w")
+      if [ "$in" = null ] && [ "$out" = null ]; then
+        tp=$(get transcriptPath)
+        [ -n "$tp" ] || tp=$(printf '%s' "$body" | sed -n 's/.*"transcriptPath" *: *"\([^"\\]\{1,1024\}\)".*/\1/p' | head -n 1)
+        case "$tp" in "$HOME"/.gemini/*) ;; *) tp="" ;; esac
+        case "$tp" in *..*) tp="" ;; esac
+        if [ -n "$tp" ] && [ -f "$tp" ] && [ ! -L "$tp" ]; then
+          init_step=$(get initialNumSteps); [ -n "$init_step" ] || init_step=$(num initialNumSteps)
+          case "$init_step" in ''|*[!0-9]*) init_step="" ;; esac
+          line=$(tail -n 40 "$tp" 2>/dev/null | grep '"type" *: *"PLANNER_RESPONSE"' | tail -n 1)
+          head_line=$(printf '%s' "$line" | head -c 512)
+          sidx=$(num_from "$head_line" step_index)
+          case "$sidx" in ''|*[!0-9]*) sidx="" ;; esac
+          skip=0
+          if [ -n "$init_step" ] && [ -n "$sidx" ] && [ "$sidx" -lt "$init_step" ]; then skip=1; fi
+          if [ "$skip" = 0 ]; then
+            ti=$(num_from "$head_line" input_tokens)
+            tc=$(num_from "$head_line" cache_read_tokens)
+            to=$(num_from "$head_line" output_tokens)
+            tm=$(pick_from "$head_line" model)
+            if [ -n "$ti" ] || [ -n "$tc" ] || [ -n "$to" ]; then
+              case "$ti" in ''|*[!0-9]*) ti=0 ;; esac
+              case "$tc" in ''|*[!0-9]*) tc=0 ;; esac
+              case "$to" in ''|*[!0-9]*) to=0 ;; esac
+              total_in=$(( ti + tc ))
+              in=$(n "$total_in"); ca=$(n "$tc"); out=$(n "$to")
+              if [ -n "$tm" ]; then
+                model=$(printf '%s' "$tm" | tr -cd 'A-Za-z0-9._ -' | cut -c 1-32)
+              fi
+            fi
+          fi
+        fi
+      fi
     fi
     folder=$(basename -- "${cwd:-/}" | tr -d '\000-\037"\\')
     json=$(printf '{"session_id":"%s","hook_event_name":"%s","cwd":"%s","model":"%s","time":%s,"input_tokens":%s,"cached_input_tokens":%s,"output_tokens":%s,"context_window":%s}' \
@@ -295,7 +332,7 @@ public enum AntigravityHooks {
     if [ "$dry" = 1 ]; then printf '%s\n' "$json"; exit 0; fi
     /usr/bin/curl -s -m 2 -o /dev/null -H 'Content-Type: application/json' \
       --data-binary "$json" http://127.0.0.1:4318/v1/antigravity/hooks >/dev/null 2>&1
-    exit 0
+    finish
 
     """#
 }
