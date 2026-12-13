@@ -885,6 +885,7 @@ extension DashboardSource {
         case .codexSessionList: return "terminal"
         case .codexTokenRate: return "waveform.path.ecg"
         case .codexToday: return "sum"
+        case .antigravityRings: return "circle.circle"
         case .antigravitySessionList: return "terminal"
         case .antigravityTokenRate: return "waveform.path.ecg"
         case .antigravityToday: return "sum"
@@ -904,7 +905,7 @@ extension DashboardSource {
         case .clock: return .indigo
         case .codexFiveHour, .codexSevenDay, .codexRings, .codexSessionList, .codexTokenRate,
              .codexToday: return .teal
-        case .antigravitySessionList, .antigravityTokenRate, .antigravityToday: return .indigo
+        case .antigravityRings, .antigravitySessionList, .antigravityTokenRate, .antigravityToday: return .indigo
         case .deckosConnection, .push: return .blue
         case .homeNeedsYou: return .red
         }

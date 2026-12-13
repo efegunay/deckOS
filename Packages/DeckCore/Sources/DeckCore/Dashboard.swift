@@ -57,6 +57,9 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case codexTokenRate = "codex.tokenRate"
     /// Codex tokens and prompts since midnight, from Codex hooks (security.md 5.15).
     case codexToday = "codex.today"
+    /// Antigravity's usage limits as nested rings (5-hour and weekly), plus the newest request's
+    /// context or third-party quota as a third ring (security.md 5.21).
+    case antigravityRings = "antigravity.rings"
     /// Antigravity sessions from Antigravity hooks: which run or are idle (security.md 5.21).
     case antigravitySessionList = "antigravity.sessionList"
     /// Antigravity tokens per minute and the last 10 minutes, from Antigravity hooks (security.md 5.21).
@@ -102,6 +105,7 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexSessionList: return "Codex sessions"
         case .codexTokenRate: return "Codex tokens/min"
         case .codexToday: return "Codex today"
+        case .antigravityRings: return "Antigravity"
         case .antigravitySessionList: return "Antigravity sessions"
         case .antigravityTokenRate: return "Antigravity tokens/min"
         case .antigravityToday: return "Antigravity today"
@@ -317,6 +321,8 @@ public struct DashboardState: Equatable, Sendable {
     /// Codex sessions and tokens from Codex hooks; nil until DeckHost publishes the first
     /// snapshot (security.md 5.15).
     public var codexActivity: CodexActivitySnapshot?
+    /// Nil until DeckHost has asked Antigravity (security.md 5.21).
+    public var antigravity: AntigravityStatus?
     /// Antigravity sessions and tokens from Antigravity hooks; nil until DeckHost publishes the
     /// first snapshot (security.md 5.21).
     public var antigravityActivity: AntigravityActivitySnapshot?
@@ -426,6 +432,10 @@ public struct DashboardState: Equatable, Sendable {
             return state
         case .codexSessionList, .codexTokenRate, .codexToday:
             return codexActivityState(for: source, title: title, rowInfo: rowInfo)
+        case .antigravityRings:
+            var state = antigravityRingsState(title: title)
+            state.theme = PageTheme.antigravity.rawValue
+            return state
         case .antigravitySessionList, .antigravityTokenRate, .antigravityToday:
             return antigravityActivityState(for: source, title: title, rowInfo: rowInfo)
         case .homeNeedsYou:

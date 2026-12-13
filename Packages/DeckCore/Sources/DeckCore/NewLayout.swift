@@ -42,7 +42,8 @@ extension HostConfig {
         let defaultActions = defaultControls.compactMap(\.action)
         // Controls of today's or earlier defaults (tiles, Music's old volume fader): not the user's.
         let oldDefaults = Self.layoutV3Config.pages.flatMap(\.controls) + defaultControls
-            + CodexPage.pageV3.controls + CodexPage.page.controls + AntigravityPage.page.controls
+            + CodexPage.pageV3.controls + CodexPage.page.controls + AntigravityPage.pageV1.controls
+            + AntigravityPage.page.controls
         var usedIDs = Set(defaultControls.map(\.controlID) + kept.flatMap(\.controls).map(\.controlID))
 
         // The user's own keys on replaced pages, in page order: a key with an action that is not a

@@ -351,4 +351,124 @@ final class AntigravityPageTests: XCTestCase {
         let solo = PageTabs.tabs(for: [PageLayout(pageID: AntigravityPage.pageID, title: "Antigravity", controls: [])])
         XCTAssertEqual(solo.map(PageTabSymbols.symbol(for:)), ["atom"])
     }
+
+    // MARK: Usage rings & agy usage --json
+
+    func testUsageCommandParsesAgyUsageJSON() throws {
+        let now = 1_797_200_000.0
+        let sample = """
+        {"conversation_id":"","status":"SUCCESS","response":"SECRET","usage":{"total_tokens":0},"command":{"name":"usage","data":{"description":"desc","groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.86,"reset_time":"2026-12-20T17:43:25Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":0.47,"reset_time":"2026-12-13T22:43:25Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":1},{"id":"3p-5h","window":"5h","remaining_fraction":0.75,"reset_time":""}]}]}}}
+        """
+        let limits = try XCTUnwrap(AntigravityUsageCommand.parse(Data(sample.utf8), now: now))
+        XCTAssertEqual(limits.updatedAt, now)
+        XCTAssertEqual(limits.primary.short?.usedPercent ?? -1, 53, accuracy: 1e-6)
+        XCTAssertEqual(limits.primary.short?.windowMinutes, 300)
+        XCTAssertNotNil(limits.primary.short?.resetsAt)
+        XCTAssertEqual(limits.primary.long?.usedPercent ?? -1, 14, accuracy: 1e-6)
+        XCTAssertEqual(limits.primary.long?.windowMinutes, 10080)
+        XCTAssertNotNil(limits.primary.long?.resetsAt)
+        XCTAssertEqual(limits.thirdParty?.short?.usedPercent ?? -1, 25, accuracy: 1e-6)
+        XCTAssertNil(limits.thirdParty?.short?.resetsAt)
+        XCTAssertEqual(limits.thirdParty?.long?.usedPercent ?? -1, 0, accuracy: 1e-6)
+        XCTAssertNil(limits.thirdParty?.long?.resetsAt)
+
+        // Log lines before the JSON line are ignored via line fallback.
+        let withLog = "I1213 server starting\n" + sample + "\n"
+        let fromLog = try XCTUnwrap(AntigravityUsageCommand.parse(Data(withLog.utf8), now: now))
+        XCTAssertEqual(fromLog, limits)
+    }
+
+    func testUsageCommandRejectsMalformedAndOversizedOutput() {
+        let now = 1_797_200_000.0
+        XCTAssertNil(AntigravityUsageCommand.parse(Data("not json".utf8), now: now))
+        XCTAssertNil(AntigravityUsageCommand.parse(Data(
+            #"{"status":"ERROR","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.5}]}]}}}"#.utf8),
+            now: now))
+        XCTAssertNil(AntigravityUsageCommand.parse(Data(
+            #"{"status":"SUCCESS","command":{"name":"other","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.5}]}]}}}"#.utf8),
+            now: now))
+        XCTAssertNil(AntigravityUsageCommand.parse(Data(
+            #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":1.5}]}]}}}"#.utf8),
+            now: now))
+        XCTAssertNil(AntigravityUsageCommand.parse(
+            Data(repeating: 0x20, count: AntigravityUsageCommand.maxOutputBytes + 1), now: now))
+    }
+
+    func testAntigravityRingsStateAndTheme() throws {
+        XCTAssertFalse(DashboardSource.antigravityRings.isAntigravityHookTile)
+        XCTAssertEqual(DashboardSource.antigravityRings.defaultTitle, "Antigravity")
+
+        let now = 1_797_200_000.0
+        var state = DashboardState(timeZone: utc, now: now)
+        let waiting = state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1)
+        XCTAssertEqual(waiting.subtitle, "Waiting for data")
+        XCTAssertEqual(waiting.theme, "antigravity")
+
+        state.antigravity = .notInstalled
+        XCTAssertEqual(state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1).subtitle,
+                       "Antigravity CLI not found\nInstall agy CLI on the Mac")
+        state.antigravity = .unavailable
+        XCTAssertEqual(state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1).subtitle,
+                       "Can't read limit\nSign in with agy login")
+        state.antigravity = .failed
+        XCTAssertEqual(state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1).subtitle,
+                       "Antigravity CLI failed\nUpdate agy CLI")
+
+        // Limits with Gemini 5-hour + Weekly + Claude/GPT 3rd ring (and missing short window variant).
+        state.antigravity = .limits(AntigravityLimits(
+            updatedAt: now,
+            primary: AntigravityQuotaGroup(
+                short: AntigravityRateWindow(usedPercent: 80, resetsAt: now + 4 * 3600, windowMinutes: 300),
+                long: AntigravityRateWindow(usedPercent: 14, resetsAt: now - 10, windowMinutes: 10080)),
+            thirdParty: AntigravityQuotaGroup(
+                short: AntigravityRateWindow(usedPercent: 10, resetsAt: nil, windowMinutes: 300))))
+        var s = state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1)
+        var rings = try XCTUnwrap(s.rings)
+        XCTAssertEqual(rings.map(\.label), ["5-hour", "Weekly", "Claude/GPT"])
+        XCTAssertEqual(rings.map(\.text), ["80%", "0%", "10%"])
+        XCTAssertEqual(rings[0].ahead, true)
+        XCTAssertEqual(rings[0].mark, 0.2)
+        XCTAssertEqual(rings[1].detail, "Reset")
+        XCTAssertNil(rings[2].detail)
+        XCTAssertEqual(s.subtitle, "5-hour 80% · Weekly 0% · Claude/GPT 10%")
+        XCTAssertEqual(s.theme, "antigravity")
+
+        // Active context from hooks takes the 3rd ring; missing short window reports "Not on this account".
+        state.antigravity = .limits(AntigravityLimits(
+            updatedAt: now,
+            primary: AntigravityQuotaGroup(
+                short: nil,
+                long: AntigravityRateWindow(usedPercent: 25, resetsAt: now + 3 * 86400, windowMinutes: 10080)),
+            thirdParty: AntigravityQuotaGroup(
+                short: AntigravityRateWindow(usedPercent: 0, resetsAt: nil, windowMinutes: 300))))
+        state.antigravityActivity = AntigravityActivitySnapshot(latestModel: "gemini-4-neon", latestContext: 0.42)
+        s = state.state(for: .antigravityRings, title: nil, overVPN: false, pairedDevices: 1)
+        rings = try XCTUnwrap(s.rings)
+        XCTAssertEqual(rings.map(\.label), ["5-hour", "Weekly", "Context"])
+        XCTAssertEqual(rings[0].text, "—")
+        XCTAssertEqual(rings[0].detail, "Not on this account")
+        XCTAssertEqual(rings[2].text, "42%")
+        XCTAssertEqual(rings[2].detail, "gemini-4-neon")
+    }
+
+    func testAntigravityPageUsesRingsAndUpgradesUntouchedV1() throws {
+        let grid = Grid(columns: 5, rows: 3)
+        let page = AntigravityPage.page
+        XCTAssertEqual(page.controls.map(\.show), [.antigravityRings, .antigravitySessionList, .antigravityToday])
+        XCTAssertEqual(page.controls.first?.controlID, "antigravityRings")
+        XCTAssertNoThrow(try page.validateLayouts())
+
+        // Untouched pageV1 upgrades cleanly to page (with antigravity.rings).
+        var withV1 = HostConfig.defaultConfig
+        withV1.pages.insert(AntigravityPage.pageV1, at: 2)
+        let upgraded = try XCTUnwrap(withV1.upgradingAntigravityPage(grid: grid))
+        XCTAssertEqual(upgraded.pages[2], AntigravityPage.page)
+        XCTAssertNoThrow(try upgraded.validate(grid: grid))
+        XCTAssertNil(upgraded.upgradingAntigravityPage(grid: grid))
+
+        // Edited pageV1 is left alone.
+        var edited = withV1
+        edited.pages[2].title = "My Antigravity"
+        XCTAssertNil(edited.upgradingAntigravityPage(grid: grid))
+    }
 }

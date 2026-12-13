@@ -1438,10 +1438,25 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
 
 ### 5.21 Antigravity page
 
-The `antigravity.sessionList`, `antigravity.tokenRate` and `antigravity.today` tiles (protocol.md
-7.6) come from Antigravity's documented command hooks (`~/.gemini/config/hooks.json`), following
-the same display-only model as the Codex page (5.15, K1):
+The Antigravity page shows `antigravity.rings` (from `agy usage --json`) alongside
+`antigravity.sessionList`, `antigravity.today` and optional `antigravity.tokenRate` (protocol.md
+7.6) from Antigravity's documented command hooks (`~/.gemini/config/hooks.json`), following the
+same display-only model as the Codex page (5.15, K1):
 
+- Usage limits for `antigravity.rings` come from the user's own `agy` CLI run as `agy usage --json`
+  every 5 minutes (doubling on failure up to 1 hour), only while the configuration has an
+  `antigravity.rings` tile. No credentials or auth files are read by DeckHost; `agy` handles its
+  own session.
+- The executable is searched for only in fixed paths (`AntigravityUsageCommand.executableCandidates`:
+  `~/.local/bin/agy`, Homebrew, `/usr/local/bin/agy`, `~/.npm-global/bin/agy`, `~/.bun/bin/agy`);
+  no shell, no PATH search, fixed arguments `["usage", "--json"]` (K3). The working folder is
+  DeckHost's Application Support folder; a run is capped at 60 s (SIGTERM, 3 s later SIGKILL) and
+  1 MiB of stdout, and stderr is not read.
+- Output is untrusted input: `AntigravityUsageCommand.parse` decodes only `status`, `command.name`,
+  `command.data.groups[].name`, and each bucket's `id`, `window`, `remaining_fraction` (clamped to
+  `0...1` and converted to used percent) and `reset_time` (ISO 8601, 2000-2100); capped at 8 groups
+  and 16 buckets per group. Response text, descriptions, conversation IDs and token totals are
+  never decoded. Only percentages, reset times and pace go to the iPad, display only (K1).
 - Antigravity runs `~/Library/Application Support/deckOS/bin/deckos-antigravity-hook` (0700, text
   fixed in DeckCore `AntigravityHooks.script`) on `SessionStart`, `PreInvocation`, `PostToolUse`,
   `PostInvocation` and `Stop`. The script reads the hook input (at most 1 MiB), keeps only
@@ -1469,7 +1484,8 @@ the same display-only model as the Codex page (5.15, K1):
   install paths (`AntigravitySetup.installCandidates`: `/Applications/Antigravity.app`,
   `/Applications/Antigravity IDE.app`, `~/.gemini/antigravity`, Homebrew/local `agy`; no shell,
   no PATH search, K3), with a backup first (config.md "Antigravity page"); it adds display tiles
-  only, no action.
+  only, no action. An untouched earlier Antigravity page (`antigravity.tokenRate`) is upgraded
+  once to `antigravity.rings` with a backup first.
 
 ## 6. Key and data storage
 

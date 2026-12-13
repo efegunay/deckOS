@@ -425,16 +425,16 @@ hooks (Codex skips new hooks until you do).
 
 When DeckHost starts and finds Antigravity (`Antigravity.app`, `Antigravity IDE.app`,
 `~/.gemini/antigravity` or `agy`) at one of its fixed paths (security.md 5.21), it adds an
-**Antigravity** page once, right after the Codex page (or Claude): `antigravity.tokenRate` (2 × 2),
+**Antigravity** page once, right after the Codex page (or Claude): `antigravity.rings` (2 × 2),
 `antigravity.sessionList` (3 × 2) and `antigravity.today` (5 × 1), with iPad portrait and iPhone
 portrait layouts matching the Codex page (DeckCore `AntigravityPage.swift`). It backs up
 `config.json` first and changes nothing else. Like the Codex page, it is offered only once: if you
 delete the page, or any page already has an `antigravity.*` tile, or the page ID `antigravity` or
 one of its control IDs is taken, nothing is added and it is not offered again.
 
-Sessions, tokens and today's total come from Antigravity hooks: deckOS Settings → **Integrations** →
-Antigravity → **Set Up…** shows the change to `~/.gemini/config/hooks.json` and writes it with a
-backup.
+Usage limits need no setup (read from the `agy` CLI). Sessions and today's total come from
+Antigravity hooks: deckOS Settings → **Integrations** → Antigravity → **Set Up…** shows the change
+to `~/.gemini/config/hooks.json` and writes it with a backup.
 
 ### Phonebox layout
 

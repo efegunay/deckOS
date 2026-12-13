@@ -138,9 +138,10 @@ public struct ControlState: Codable, Equatable, Sendable {
     public var levels: [Double]?
     /// The strip's colour in FL Studio, `0xRRGGBB` (protocol.md 7.5).
     public var color: UInt32?
-    /// The AI whose colours the tile is drawn in, a `PageTheme` raw value ("claude", "codex"), on
-    /// any page (protocol.md 7.6 "Page themes"). Set by the host on `claude.rings` and
-    /// `codex.rings`; a remote ignores a value it does not know. Display only.
+    /// The AI whose colours the tile is drawn in, a `PageTheme` raw value ("claude", "codex",
+    /// "antigravity"), on any page (protocol.md 7.6 "Page themes"). Set by the host on
+    /// `claude.rings`, `codex.rings` and `antigravity.rings`; a remote ignores a value it does
+    /// not know. Display only.
     public var theme: String?
 
     public static let maxRows = 6

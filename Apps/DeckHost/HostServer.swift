@@ -82,6 +82,8 @@ final class HostServer {
     private let calendar = CalendarMonitor()
     /// Codex usage limits from `codex app-server` (security.md 5.15).
     private let codex = CodexUsageMonitor()
+    /// Antigravity quota limits from `agy usage --json` (security.md 5.21).
+    private let antigravity = AntigravityUsageMonitor()
     /// Claude Code channel helpers for fixed replies from the iPad (security.md 5.16).
     private let channels = ClaudeChannelServer()
     /// Zoom, Teams and Meet calls for the meeting page (security.md 5.20).
@@ -361,6 +363,12 @@ final class HostServer {
             self.refreshDashboardClock()
         }
         codex.enabled = Self.hasCodexTile(core.config)
+        antigravity.onChange = { [weak self] status in
+            guard let self else { return }
+            self.core.dashboard.antigravity = status
+            self.refreshDashboardClock()
+        }
+        antigravity.enabled = Self.hasAntigravityLimitTile(core.config)
         loadIcons()
     }
 
@@ -374,6 +382,10 @@ final class HostServer {
         // Tiles that read the app-server's limits; the hook tiles need no process (5.15).
         let codexTiles: Set<DashboardSource> = [.codexFiveHour, .codexSevenDay, .codexRings]
         return config.pages.contains { $0.controls.contains { $0.show.map(codexTiles.contains) == true } }
+    }
+
+    static func hasAntigravityLimitTile(_ config: HostConfig) -> Bool {
+        config.pages.contains { $0.controls.contains { $0.show == .antigravityRings } }
     }
 
     static func hasCalendarTile(_ config: HostConfig) -> Bool {
@@ -539,6 +551,7 @@ final class HostServer {
         topApps.enabled = Self.hasTopAppsTile(config)
         calendar.enabled = Self.hasCalendarTile(config)
         codex.enabled = Self.hasCodexTile(config)
+        antigravity.enabled = Self.hasAntigravityLimitTile(config)
         plan.enabled = Self.hasClaudeLimitTile(config)
         loadIcons()
         broadcastChange(previous: previous)
@@ -1067,7 +1080,7 @@ final class HostServer {
         if ticks % 60 == 0,
            core.dashboard.claude != nil || core.dashboard.sessions != nil || core.dashboard.calendarEvents != nil
             || core.dashboard.codex != nil || core.dashboard.codexActivity != nil
-            || core.dashboard.antigravityActivity != nil {
+            || core.dashboard.antigravity != nil || core.dashboard.antigravityActivity != nil {
             core.dashboard.now = Date().timeIntervalSince1970  // wall clock, not uptime `now`
             broadcastStates()
         }
