@@ -112,8 +112,9 @@ struct FLMixerView: View {
                             .padding(.vertical, 24)
                             .padding(.horizontal, (metrics.divider - 2) / 2)
                             .accessibilityHidden(true)
+                        let shownGroup = group
                         ForEach(strips, id: \.self) { i in
-                            strip(slots.volume(i), slots.select(i), group * slots.perGroup + i + 1, metrics) {
+                            strip(slots.volume(i), slots.select(i), shownGroup * slots.perGroup + i + 1, metrics) {
                                 slots.trackSwitch($0, i)
                             }
                         }

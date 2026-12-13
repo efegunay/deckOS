@@ -437,7 +437,7 @@ struct PageEditorView: View {
             .offset(x: CGFloat(s.col) * (cell + gap) + moving.width,
                     y: CGFloat(s.row) * (cell + gap) + moving.height)
             .zIndex(g == nil ? 0 : 1)
-            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: 10)
+            .shadow(color: .black.opacity(g?.kind == .move ? 0.5 : 0), radius: g?.kind == .move ? 10 : 0)
             .onTapGesture { selected = id }
             .accessibilityAddTraits(selected == id ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { selected = id }
