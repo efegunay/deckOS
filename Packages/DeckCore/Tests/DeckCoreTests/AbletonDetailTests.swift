@@ -81,6 +81,21 @@ final class AbletonDetailTests: XCTestCase {
         XCTAssertEqual(s("pan")?.hidden, true)
     }
 
+    func testDetailOfAnotherTrackIsDropped() throws {
+        let core = try core()
+        selected(core)
+        _ = core.receiveAbleton(Self.sysEx([12, 3, 64, 2, 1] + Array("C".utf8)), now: 1)
+        _ = core.receiveAbleton(Self.sysEx([13, 3, 0, 100]), now: 1)
+        _ = core.receiveAbleton(Self.sysEx([15, 3, 0, 1] + Self.hex("EQ Eight")), now: 1)
+        // A header for a track that is not selected leaves the selected track's detail as it was.
+        XCTAssertFalse(core.receiveAbleton(Self.sysEx([12, 4, 64, 0, 0]), now: 1))
+        let detail = try XCTUnwrap(core.abletonSelectedDetail)
+        XCTAssertEqual(detail.track, 3)
+        XCTAssertEqual(detail.sendCount, 2)
+        XCTAssertEqual(detail.sendSteps[0], 100)
+        XCTAssertEqual(detail.deviceNames[0], "EQ Eight")
+    }
+
     func testMovesAndPresses() throws {
         let core = try core()
         selected(core)

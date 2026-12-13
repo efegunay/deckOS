@@ -144,6 +144,9 @@ extension HostCore {
         }
         switch event {
         case .detail(let track, let pan, let sends, let devices, let panText):
+            // Only the selected track's report replaces the detail (security.md 5.13); Live sends the
+            // transport with the new selection before the detail in the same update.
+            guard track == state.selected else { return }
             var d = state.detail?.track == track ? state.detail! : AbletonDetail(track: track, pan: pan)
             if settled(.pan) || d.track != state.detail?.track {
                 d.pan = pan
