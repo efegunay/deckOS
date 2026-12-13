@@ -516,7 +516,7 @@ struct PageEditorView: View {
         if let variant = layout.variant, let given = page.resolvedLayout(variant) {
             let hidden = page.controls.filter { given[$0.controlID] == .hidden }
             if !hidden.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
+                ScrollView(.horizontal) { HStack(spacing: 8) {
                     Text("Hidden on \(layout.title):").font(.caption).foregroundStyle(.secondary)
                     ForEach(hidden, id: \.controlID) { c in
                         Text(c.displayTitle)
@@ -531,6 +531,7 @@ struct PageEditorView: View {
                     }
                     Text("Drag one onto the grid to show it.").font(.caption).foregroundStyle(.tertiary)
                 } }
+                .scrollIndicators(.hidden)
             }
         }
     }

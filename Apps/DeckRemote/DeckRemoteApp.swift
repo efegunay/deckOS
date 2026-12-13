@@ -2154,10 +2154,16 @@ struct SettingsView: View {
 /// Address for remote access over the user's own VPN, e.g. Tailscale (security.md 9). The
 /// iPad tries it when Bonjour finds nothing; the Mac must have "Allow access over VPN" on.
 struct RemoteAddressView: View {
-    @State var address: String
+    /// Seeded once from the saved address; edits stay here until Save.
+    @State private var address: String
     let onSave: (String) -> Bool
     @State private var invalid = false
     @Environment(\.dismiss) private var dismiss
+
+    init(address: String, onSave: @escaping (String) -> Bool) {
+        _address = State(initialValue: address)
+        self.onSave = onSave
+    }
 
     var body: some View {
         Form {

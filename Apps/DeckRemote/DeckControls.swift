@@ -34,15 +34,8 @@ enum DeckStyle {
 
 /// The Claude or Codex theme of the page being drawn (protocol.md 7.6 "Page themes"), nil on
 /// every other page. Set by `DeckGrid` from the shown page's ID; only colours and fonts change.
-private struct PageThemeKey: EnvironmentKey {
-    static let defaultValue: PageTheme? = nil
-}
-
 extension EnvironmentValues {
-    var pageTheme: PageTheme? {
-        get { self[PageThemeKey.self] }
-        set { self[PageThemeKey.self] = newValue }
-    }
+    @Entry var pageTheme: PageTheme? = nil
 }
 
 /// A tile the host marks with an AI's theme (`ControlState.theme`, protocol.md 7.6 "Page themes"),
@@ -240,8 +233,8 @@ struct KeyView: View {
                         // Page keys keep a small chevron after the title so they read as navigation.
                         let chevron = Text(Image(systemName: "chevron.forward"))
                             .font(.footnote.weight(.semibold))
-                            .foregroundColor(.secondary)
-                        (t.arrow == .forward ? Text(t.text) + Text(" ") + chevron : Text(t.text))
+                            .foregroundStyle(.secondary)
+                        (t.arrow == .forward ? Text("\(t.text) \(chevron)") : Text(t.text))
                             .font(compact ? .caption.weight(.medium) : .headline)
                             .foregroundStyle(DeckStyle.text)
                             .multilineTextAlignment(.center)
@@ -574,7 +567,7 @@ struct FaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
             .fill(DeckStyle.surface))
-        .coordinateSpace(name: Self.rowSpace)
+        .coordinateSpace(.named(Self.rowSpace))
         .contentShape(Rectangle())
         .gesture(drag {
             across($0.x - track.minX - Self.knob / 2, width: max(track.width, Self.knob) - Self.knob)
