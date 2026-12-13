@@ -50,6 +50,8 @@ public final class HostCore {
     var abletonWantsWindow = false
     /// Logic Pro's mixer as its Mackie Control sees it, and the reader of what Logic sends (security.md 5.13).
     public internal(set) var logic = LogicState()
+    /// The last reading of Logic Pro's window (LogicAccessibility.swift), nil when there is none.
+    var logicAX: LogicAXView?
     var logicFeedback = LogicFeedback()
     /// When the Mackie Control setup was last sent (`logicSetup`); kept across Logic going away.
     var lastLogicSetup: Double?
