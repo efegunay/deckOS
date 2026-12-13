@@ -28,7 +28,7 @@ struct SmartStackView<Content: View>: View {
     /// A classified tap on a session row with `info` (protocol.md 7.6); nothing goes to the Mac.
     let onRowInfo: (TileRow) -> Void
     @ViewBuilder let content: (String) -> Content
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let key: SmartStacks.StackKey
 
     @State private var touch: StackTouch?

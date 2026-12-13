@@ -34,7 +34,7 @@ enum DeckAppearance: String, CaseIterable, Identifiable {
 /// same `page.request { pageID }` as a page dot (protocol.md 7.3): a request, not an action
 /// (K1). Menu pages (`PageLayout.hidden`) are left out, as they have no dot.
 struct PageOverview: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let onClose: () -> Void
 
     var body: some View {

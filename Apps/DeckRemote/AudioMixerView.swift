@@ -7,7 +7,7 @@ import SwiftUI
 /// and "More ›" come last. Display only: every part presses the page's own controls by their
 /// controlID, the same `down`/`up` and fader phases as the grid (K1).
 struct AudioMixerView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let view: RemoteViewState
     let page: PageLayout
 
@@ -41,7 +41,7 @@ struct AudioMixerView: View {
     private let byID: [String: ControlLayout]
 
     init(controller: RemoteController, view: RemoteViewState, page: PageLayout) {
-        _controller = ObservedObject(wrappedValue: controller)
+        self.controller = controller
         self.view = view
         self.page = page
         byID = Dictionary(page.controls.map { ($0.controlID, $0) }, uniquingKeysWith: { a, _ in a })

@@ -6,7 +6,7 @@ import SwiftUI
 /// black, monospaced, a framed "> " input. The target is the one the key shows, or the session
 /// the Mac made the target; the text goes only after Face ID or the passcode.
 struct ComposeSheet: View {
-    @ObservedObject var controller: RemoteController
+    @Bindable var controller: RemoteController
     @FocusState private var focused: Bool
 
     private static let accent = Color(rgb: PageTheme.claude.palette(.dark).chart)

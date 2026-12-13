@@ -10,7 +10,7 @@ import SwiftUI
 /// - Leave: held for `leaveHold` with a filling ring, so a stray tap never ends a call.
 /// - Stop Sharing: live only while a share runs; there is no key that starts one.
 struct MeetingView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let view: RemoteViewState
     let page: PageLayout
     @Environment(\.verticalSizeClass) private var heightClass
