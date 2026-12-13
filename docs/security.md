@@ -1447,10 +1447,14 @@ the same display-only model as the Codex page (5.15, K1):
   `PostInvocation` and `Stop`. The script reads the hook input (at most 1 MiB), keeps only
   `conversationId` (or `session_id`, `[A-Za-z0-9-]`, 1–64), the event name, the last path
   component of the first `workspacePaths` entry (or `cwd`), `modelName` (or `model`,
-  `[A-Za-z0-9._ -]`, 32 characters) and, for `PostInvocation`, numeric token counts and context
-  window, and posts them with the time it ran to `http://127.0.0.1:4318/v1/antigravity/hooks`
-  (curl, 2 s limit). It never reads prompts, tool arguments, assistant messages or
-  `transcriptPath`, prints nothing and always exits 0, so it never blocks or steers a turn.
+  `[A-Za-z0-9._ -]`, 32 characters) and, on `PostInvocation`, numeric token counts. When
+  `PostInvocation` stdin carries no token fields, it reads only the first 512 bytes of the latest
+  `PLANNER_RESPONSE` line from `transcriptPath` (only when it is a regular non-symlink file under
+  `~/.gemini/` with no `..` segment and `step_index >= initialNumSteps`), extracting only `model`,
+  `input_tokens`, `cache_read_tokens` and `output_tokens`. It posts those fields with the time it
+  ran to `http://127.0.0.1:4318/v1/antigravity/hooks` (curl, 2 s limit). It never reads prompts,
+  tool arguments, `content`, `thinking`, `tool_calls`, `lastUserInput` or `transcriptPath` itself
+  into the output, prints `{}` and always exits 0, so it never blocks or steers a turn.
 - DeckHost's listener applies the same Host, method and content type checks as the Claude and
   Codex hooks routes (5.3, 5.15). `AntigravityHook.parse` decodes only those fields; anything of
   the wrong type or out of range is dropped. Any local process can post, so a fake post only

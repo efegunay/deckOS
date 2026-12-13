@@ -198,10 +198,12 @@ final class AntigravityPageTests: XCTestCase {
 
     // MARK: Script
 
-    func runScript(_ input: String, arguments: [String] = ["--dry-run"]) throws -> (status: Int32, out: String) {
+    func runScript(_ input: String, arguments: [String] = ["--dry-run"],
+                   setup: ((URL) throws -> Void)? = nil) throws -> (status: Int32, out: String) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("aghook-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        try setup?(dir)
         let script = dir.appendingPathComponent(AntigravityHooks.scriptName)
         try Data(AntigravityHooks.script.utf8).write(to: script)
         let p = Process()
@@ -236,12 +238,69 @@ final class AntigravityPageTests: XCTestCase {
         if let folder = hook.event.folder { XCTAssertTrue(folder.hasPrefix("my app"), folder) }
     }
 
-    func testScriptDropsBadInputAndPrintsNothingNormally() throws {
+    func testScriptReadsTokensFromTranscriptOnPostInvocation() throws {
+        let line = #"{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-13T19:22:30Z","model":"gemini-4-neon-medium","input_tokens":2000,"cache_read_tokens":10000,"output_tokens":300,"thinking":"SECRET THINKING","content":"SECRET CONTENT"}"#
+        let writeTranscript: (URL) throws -> Void = { home in
+            let geminiDir = home.appendingPathComponent(".gemini/antigravity/logs")
+            try FileManager.default.createDirectory(at: geminiDir, withIntermediateDirectories: true)
+            let transcript = geminiDir.appendingPathComponent("transcript.jsonl")
+            try Data((line + "\n").utf8).write(to: transcript)
+            let outside = home.appendingPathComponent("outside.jsonl")
+            try Data((line + "\n").utf8).write(to: outside)
+        }
+        // Run with step_index (5) >= initialNumSteps (4): reads tokens and prefers model from transcript.
+        let r = try runScript("", arguments: ["--dry-run", "PostInvocation"], setup: { _ in })
+        XCTAssertEqual(r.out, "")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agtx-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try writeTranscript(dir)
+        let tp = dir.appendingPathComponent(".gemini/antigravity/logs/transcript.jsonl").path
+        let outsidePath = dir.appendingPathComponent("outside.jsonl").path
+
+        let script = dir.appendingPathComponent(AntigravityHooks.scriptName)
+        try Data(AntigravityHooks.script.utf8).write(to: script)
+        func invoke(_ input: String) throws -> (Int32, String) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = [script.path, "--dry-run", "PostInvocation"]
+            p.environment = ["PATH": "/usr/bin:/bin", "HOME": dir.path]
+            let inPipe = Pipe(), outPipe = Pipe()
+            p.standardInput = inPipe
+            p.standardOutput = outPipe
+            try p.run()
+            inPipe.fileHandleForWriting.write(Data(input.utf8))
+            try? inPipe.fileHandleForWriting.close()
+            let out = outPipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return (p.terminationStatus, String(decoding: out, as: UTF8.self))
+        }
+
+        let valid = try invoke(#"{"conversationId":"c1","workspacePaths":["/a/deckOS"],"modelName":"auto","initialNumSteps":4,"transcriptPath":"\#(tp)"}"#)
+        XCTAssertEqual(valid.0, 0)
+        XCTAssertFalse(valid.1.contains("SECRET"))
+        XCTAssertFalse(valid.1.contains("transcript"))
+        let hook = try XCTUnwrap(AntigravityHook.parse(Data(valid.1.utf8)), valid.1)
+        XCTAssertEqual(hook.model, "gemini-4-neon-medium")
+        XCTAssertEqual(hook.usage, AntigravityTokenUsage(input: 12000, cached: 10000, output: 300))
+
+        // Older step_index (5 < initialNumSteps 6) is skipped to avoid double-counting.
+        let stale = try invoke(#"{"conversationId":"c1","workspacePaths":["/a/deckOS"],"modelName":"auto","initialNumSteps":6,"transcriptPath":"\#(tp)"}"#)
+        let staleHook = try XCTUnwrap(AntigravityHook.parse(Data(stale.1.utf8)), stale.1)
+        XCTAssertNil(staleHook.usage)
+
+        // Path outside $HOME/.gemini/ is rejected.
+        let outside = try invoke(#"{"conversationId":"c1","workspacePaths":["/a/deckOS"],"modelName":"auto","initialNumSteps":4,"transcriptPath":"\#(outsidePath)"}"#)
+        let outsideHook = try XCTUnwrap(AntigravityHook.parse(Data(outside.1.utf8)), outside.1)
+        XCTAssertNil(outsideHook.usage)
+    }
+
+    func testScriptDropsBadInputAndPrintsEmptyJSONNormally() throws {
         XCTAssertEqual(try runScript(#"{"conversationId":"a b"}"#, arguments: ["--dry-run", "Stop"]).out, "")
         XCTAssertEqual(try runScript("not json", arguments: ["--dry-run", "Stop"]).out, "")
         let r = try runScript(#"{"conversationId":"s1","workspacePaths":["/a/b"]}"#, arguments: ["Stop"])
         XCTAssertEqual(r.status, 0)
-        XCTAssertEqual(r.out, "")
+        XCTAssertEqual(r.out, "{}\n")
         let stop = try runScript(#"{"conversationId":"s1","workspacePaths":["/a/b"]}"#,
                                arguments: ["--dry-run", "Stop"])
         let hook = try XCTUnwrap(AntigravityHook.parse(Data(stop.out.utf8)), stop.out)
@@ -254,10 +313,13 @@ final class AntigravityPageTests: XCTestCase {
         XCTAssertTrue(s.hasPrefix("#!/bin/sh\n"))
         XCTAssertTrue(s.contains("http://127.0.0.1:4318" + AntigravityHooks.path))
         XCTAssertTrue(s.contains("-m 2 "))
+        XCTAssertTrue(s.contains("\"$HOME\"/.gemini/*"))
         XCTAssertFalse(s.contains("exit 1"))
         XCTAssertFalse(s.contains("exit 2"))
-        XCTAssertFalse(s.contains("transcriptPath"))
+        XCTAssertFalse(s.contains("lastUserInput"))
         XCTAssertFalse(s.contains("get prompt"))
+        XCTAssertFalse(s.contains("get content"))
+        XCTAssertFalse(s.contains("get thinking"))
     }
 
     // MARK: Adding the page, tabs, and theme
