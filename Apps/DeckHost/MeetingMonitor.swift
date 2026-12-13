@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import DeckCore
 
-/// Finds a call in Zoom, Teams or Meet and presses its keys through Accessibility (security.md 5.20).
+/// Finds a call in Zoom, Teams, Meet or a Discord voice channel and presses its keys through Accessibility (security.md 5.20).
 ///
 /// Labels and window titles are untrusted: they only go through DeckCore's `Meeting` tables, and only
 /// `MeetingCall` (the app id and booleans) leaves this file. Like `WindowMover`, every Accessibility call
@@ -120,7 +120,8 @@ final class MeetingMonitor {
             }
             let app = found.call.state.app
             var pressed = false
-            if let i = Meeting.pressIndex(key, app: app, labels: found.labels.map(\.text)) {
+            if let i = Meeting.pressIndex(key, app: app, labels: found.labels.map(\.text),
+                                          checked: found.labels.map(\.checked)) {
                 pressed = AXUIElementPerformAction(found.labels[i].element, kAXPressAction as CFString) == .success
             }
             let shortcut = pressed || key == .share ? nil
@@ -140,6 +141,8 @@ final class MeetingMonitor {
     private struct Label {
         let text: String
         let element: AXUIElement
+        /// A switch's on/off value (`AXValue` of a checkbox); nil for other buttons.
+        var checked: Bool? = nil
     }
 
     private struct Found {
@@ -152,9 +155,10 @@ final class MeetingMonitor {
         let bundleID: String
     }
 
-    /// Running meeting apps and browsers: Zoom first, then Teams, then browsers.
+    /// Running meeting apps and browsers: Zoom first, then Teams, Discord, then browsers.
     private static func candidates() -> [Candidate] {
-        let ids = [Meeting.zoomBundleID] + Meeting.teamsBundleIDs + Meeting.browserBundleIDs.sorted()
+        let ids = [Meeting.zoomBundleID] + Meeting.teamsBundleIDs + Meeting.discordBundleIDs
+            + Meeting.browserBundleIDs.sorted()
         return ids.flatMap { id in
             NSRunningApplication.runningApplications(withBundleIdentifier: id)
                 .filter { !$0.isTerminated }
@@ -178,14 +182,16 @@ final class MeetingMonitor {
                 guard Date() < deadline else { break }
                 let title = Self.string(window, kAXTitleAttribute)
                 guard let kind = Meeting.app(bundleID: candidate.bundleID, windowTitle: title) else { continue }
-                // Chromium (Chrome, Edge, Brave, Arc, Teams) shows its web content to Accessibility only
+                // Chromium (Chrome, Edge, Brave, Arc, Teams, Discord) shows its web content to Accessibility only
                 // when asked; asked once per process, only after a meeting window was seen.
                 if !opened.contains(candidate.pid) {
                     opened.insert(candidate.pid)
                     AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
                 }
-                let labels = Self.buttonLabels(window, until: deadline)
-                if let state = Meeting.callWindowState(app: kind, labels: labels.map(\.text)) {
+                // Discord's member menus have "Mute" items for other people: buttons only there.
+                let labels = Self.buttonLabels(window, until: deadline, menuItems: kind != .discord)
+                if let state = Meeting.callWindowState(app: kind, labels: labels.map(\.text),
+                                                       checked: labels.map(\.checked)) {
                     return Found(call: MeetingCall(bundleID: candidate.bundleID, state: state), labels: labels)
                 }
             }
@@ -209,18 +215,22 @@ final class MeetingMonitor {
         return labels
     }
 
-    /// A window's buttons: title and description of each, depth first, bounded.
-    private static func buttonLabels(_ window: AXUIElement, until deadline: Date) -> [Label] {
+    /// A window's buttons: title and description of each, depth first, bounded. A checkbox also gives
+    /// its on/off value (Discord's Mute and Deafen switches, security.md 5.20).
+    private static func buttonLabels(_ window: AXUIElement, until deadline: Date,
+                                     menuItems: Bool = true) -> [Label] {
         var labels: [Label] = []
         var stack: [(AXUIElement, Int)] = [(window, 0)]
         var visited = 0
         while let (node, depth) = stack.popLast(), visited < maxNodes, labels.count < Meeting.maxLabels,
               Date() < deadline {
             visited += 1
-            if let role = string(node, kAXRoleAttribute), roles.contains(role) {
+            if let role = string(node, kAXRoleAttribute), roles.contains(role),
+               menuItems || role != kAXMenuItemRole {
+                let checked = role == kAXCheckBoxRole ? bool(node, kAXValueAttribute) : nil
                 for attribute in [kAXDescriptionAttribute, kAXTitleAttribute] {
                     if let text = string(node, attribute), !text.isEmpty {
-                        labels.append(Label(text: text, element: node))
+                        labels.append(Label(text: text, element: node, checked: checked))
                     }
                 }
             }
@@ -255,6 +265,18 @@ final class MeetingMonitor {
     private static func element(_ element: AXUIElement) -> AXUIElement {
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         return element
+    }
+
+    /// A checkbox value: 0 off, 1 on; anything else (2 = mixed, not a number) is nil.
+    private static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+              let number = value as? NSNumber else { return nil }
+        switch number.intValue {
+        case 0: return false
+        case 1: return true
+        default: return nil
+        }
     }
 
     private static func string(_ element: AXUIElement, _ attribute: String) -> String? {

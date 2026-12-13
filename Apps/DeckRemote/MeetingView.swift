@@ -1,8 +1,8 @@
 import DeckCore
 import SwiftUI
 
-/// The meeting page (security.md 5.20, direction B): five equal keys for the call in Zoom, Teams or
-/// Meet, with the app's live state. Display only: each key presses its own control ID with `down` and
+/// The meeting page (security.md 5.20, direction B): five equal keys for the call in Zoom, Teams,
+/// Meet or a Discord voice channel (there the third key deafens and Leave disconnects), with the app's live state. Display only: each key presses its own control ID with `down` and
 /// `up` (K1); the Mac decides what that does in the app.
 ///
 /// - Mic: a tap toggles. No hold-to-talk yet: a hold the host does not track could leave the mic
@@ -55,7 +55,7 @@ struct MeetingView: View {
             if !DeckStyle.isPhone {
                 Text(page.title).font(.title2.weight(.bold))
             }
-            Text(noCall ? "No call right now. Start one in Zoom, Teams or Meet on the Mac."
+            Text(noCall ? "No call right now. Start one in Zoom, Teams, Meet or Discord on the Mac."
                  : view.appTab(page)?.title ?? MeetingText.page)
                 .font(.subheadline)
                 .foregroundStyle(DeckStyle.secondaryText)
@@ -88,7 +88,7 @@ private struct MeetingKeyView: View {
     private var on: Bool? { state?.active }
 
     var body: some View {
-        let look = Look(key: key, on: on, enabled: enabled)
+        let look = Look(key: key, on: on, enabled: enabled, deafen: state?.title == MeetingText.deafen)
         RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
             .fill(look.fill)
             .overlay {
@@ -187,13 +187,17 @@ private struct Look {
     let on: Bool?
     let enabled: Bool
 
-    /// Mic or camera off: red, so a muted mic is seen from across the desk.
-    private var off: Bool { (key == .mic || key == .camera) && on == false }
+    /// Discord: the host titles the `hand` key "Deafen"; `on` is then "deafened".
+    var deafen = false
+
+    /// Mic or camera off, or Discord deafened: red, so a muted mic is seen from across the desk.
+    private var off: Bool { (key == .mic || key == .camera) && on == false || deafen && on == true }
 
     var symbol: String {
         switch key {
         case .mic: return on == false ? "mic.slash.fill" : "mic.fill"
         case .camera: return on == false ? "video.slash.fill" : "video.fill"
+        case .hand where deafen: return on == true ? "speaker.slash.fill" : "headphones"
         case .hand: return "hand.raised.fill"
         case .share: return "rectangle.on.rectangle.slash"
         case .leave: return "phone.down.fill"
@@ -203,7 +207,7 @@ private struct Look {
     var tint: Color {
         switch key {
         case .leave: return DeckStyle.danger
-        case .hand: return .yellow
+        case .hand where !deafen: return .yellow
         case .share: return on == true ? DeckStyle.accent : DeckStyle.secondaryText
         default: return off ? DeckStyle.danger : DeckStyle.text
         }
@@ -212,13 +216,13 @@ private struct Look {
     var fill: Color {
         if key == .leave { return DeckStyle.danger.opacity(0.18) }
         if off { return DeckStyle.danger.opacity(0.16) }
-        if key == .hand && on == true { return Color.yellow.opacity(0.18) }
+        if key == .hand && !deafen && on == true { return Color.yellow.opacity(0.18) }
         return on == true ? Color(uiColor: .tertiarySystemFill) : DeckStyle.surface
     }
 
     var stroke: Color? {
         if off { return DeckStyle.danger.opacity(0.6) }
-        if key == .hand && on == true { return Color.yellow.opacity(0.6) }
+        if key == .hand && !deafen && on == true { return Color.yellow.opacity(0.6) }
         return nil
     }
 
@@ -228,6 +232,7 @@ private struct Look {
         switch key {
         case .mic: return on.map { $0 ? "Mic On" : "Muted" } ?? MeetingText.mic
         case .camera: return on.map { $0 ? "Camera On" : "Camera Off" } ?? MeetingText.camera
+        case .hand where deafen: return on.map { $0 ? "Deafened" : "Sound On" } ?? MeetingText.deafen
         case .hand: return on == true ? "Lower Hand" : "Raise Hand"
         case .share: return on == true ? "Stop Sharing" : "Not Sharing"
         case .leave: return host ?? MeetingText.leave

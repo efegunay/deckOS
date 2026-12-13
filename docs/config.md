@@ -936,7 +936,7 @@ and scene names are written the same as in the Home app.
 - If DeckHome is off the keys say "Home off". If you only want to run scenes, Shortcuts
   (`shortcuts.run`) also works, but it does not show state.
 
-### Meetings (Zoom, Teams, Meet)
+### Meetings (Zoom, Teams, Meet, Discord)
 
 Page editor → ready-made pages → "Meeting Keys" adds the page (`"dynamic": "meeting"`, one at most). It has
 no tab of its own: while a call runs, the App tab shows it, even when another app is in front. When a call runs in Zoom
@@ -945,6 +945,12 @@ Chrome, Safari, Edge, Brave, Arc or Firefox for Google Meet, the Zoom web client
 tab) or Teams on the web ("… | Microsoft Teams" tab, shown tab only), the App tab shows five equal keys: Mic (tap
 toggles), Camera, Raise Hand, Stop Sharing (only live while sharing; there is no start key)
 and Leave (hold). Each key shows the app's live state, or grey when it cannot be read.
+
+A Discord voice channel (`com.hnc.Discord`, PTB, Canary, or discord.com in one of those browsers) counts as a
+call too: the tab is named "Discord", the third key is **Deafen** (Discord has no raised hand) and Leave is
+**Disconnect**. Camera, Stop Streaming and Disconnect press Discord's own buttons; Mic (⌘⇧M) and Deafen
+(⌘⇧D) fall back to Discord's shortcuts. No channel, server or member name is shown. Labels are read in
+English and Turkish.
 
 | Key | Zoom | Teams | Meet |
 |---|---|---|---|
