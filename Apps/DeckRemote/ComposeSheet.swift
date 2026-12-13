@@ -149,7 +149,7 @@ struct ComposeSheet: View {
     }
 
     private func chipRow(_ ids: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(ids, id: \.self) { id in
                     let chip = controller.view?.states[id]
@@ -168,6 +168,7 @@ struct ComposeSheet: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
     }
 
     private var input: some View {
