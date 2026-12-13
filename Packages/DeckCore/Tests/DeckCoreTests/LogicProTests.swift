@@ -140,6 +140,15 @@ final class LogicProTests: XCTestCase {
         _ = core.receiveLogic(Self.words([[0xE0, 0x00, 0x10]]), now: 10.1)
         XCTAssertEqual(core.logic.faders[0], 0x800)
         XCTAssertEqual(core.releaseLogicTouches(), [])
+
+        // Two connections on one fader: the first to close keeps the touch for the other (K7).
+        _ = core.setLogicVolume(3, .begin, 0.5, now: 20, owner: 1)
+        _ = core.setLogicVolume(3, .begin, 0.6, now: 20, owner: 2)
+        core.releaseLogicTouches(owner: 1)
+        XCTAssertEqual(core.takeLogicOutput(), [])
+        core.releaseLogicTouches(owner: 2)
+        XCTAssertEqual(bytes(core.takeLogicOutput()), [[0x90, 0x6B, 0x00]])
+        XCTAssertEqual(core.takeLogicOutput(), [])
     }
 
     func testCurve() {

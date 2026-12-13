@@ -887,7 +887,9 @@ deckOS does not listen for OSC.
   characters, only printable ASCII shown). The only answers are the three fixed handshake replies and, once Logic is
   connected (after the handshake, or after "offline" and a next message), the fixed setup: Assign Pan and eight Bank
   Left presses, at most once every 5 s, so a local app writing "offline" again and again cannot make deckOS press keys
-  in a loop. It changes only what the page shows; it never runs an action. Received words wait for the main queue with the same limit as the "deckOS"
+  in a loop. It changes only what the page shows; it never runs an action. A fader touch is let go when the drag ends, when the
+  bank changes, when the page is removed (before the port closes), after 3 s without a move, and when the
+  connection that holds it closes, unless another connection still holds the same fader (K7). Received words wait for the main queue with the same limit as the "deckOS"
   destination.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,

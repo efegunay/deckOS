@@ -320,6 +320,8 @@ public struct LogicState: Equatable, Sendable {
     var panMoved: [Int: Double] = [:]
     /// Faders touched from here, with their last move: released at `end`, or after a quiet while.
     var touched: [Int: Double] = [:]
+    /// The connections dragging each touched fader: one that closes lets go only of what no other holds.
+    var touchOwners: [Int: Set<Int>] = [:]
     /// Pan last sent from here, -64...63, while it settles.
     var sentPan: [Int: Int] = [:]
     /// The time meters were last worked out for.
@@ -489,7 +491,10 @@ extension HostCore {
     /// calls this a few times a second while Logic is connected. `changed`: the page now shows something else.
     public func advanceLogic(now: Double) -> (changed: Bool, messages: [OutputMessage]) {
         let stale = logic.touched.filter { now - $0.value >= LogicState.touchTimeout }.keys.sorted()
-        for strip in stale { logic.touched[strip] = nil }
+        for strip in stale {
+            logic.touched[strip] = nil
+            logic.touchOwners[strip] = nil
+        }
         let messages = stale.map { MackieControl.touch($0, false) }
         guard logic.connected, now > logic.clock else { return (false, messages) }
         let before = logicStates(view: DynamicView(showingLogic: true))
@@ -500,8 +505,29 @@ extension HostCore {
     /// Faders still touched from here, released: before the bank changes under them, and before DeckHost closes
     /// the "deckOS Logic" port (security.md K7).
     public func releaseLogicTouches() -> [OutputMessage] {
-        defer { logic.touched = [:] }
+        defer {
+            logic.touched = [:]
+            logic.touchOwners = [:]
+        }
         return logic.touched.keys.sorted().map { MackieControl.touch($0, false) }
+    }
+
+    /// A connection closed mid-drag (security.md K7): its touches are let go, unless another connection holds the
+    /// same fader. The messages wait in `takeLogicOutput` for DeckHost, which sends them as the connection ends.
+    func releaseLogicTouches(owner: Int) {
+        for strip in logic.touchOwners.keys.sorted() where logic.touchOwners[strip]?.contains(owner) == true {
+            logic.touchOwners[strip]?.remove(owner)
+            guard logic.touchOwners[strip]?.isEmpty == true else { continue }
+            logic.touchOwners[strip] = nil
+            logic.touched[strip] = nil
+            logicOutput.append(MackieControl.touch(strip, false))
+        }
+    }
+
+    /// Messages for Logic made outside an input (a connection that closed); DeckHost sends them.
+    public func takeLogicOutput() -> [OutputMessage] {
+        defer { logicOutput = [] }
+        return logicOutput
     }
 
     /// Logic quit (or never ran): nothing it showed stays. True if it just happened.
@@ -588,19 +614,26 @@ extension HostCore {
     }
 
     /// A fader input: touched at `begin`, released at `end` (Logic then takes the fader back), moved in between.
-    func setLogicVolume(_ strip: Int, _ phase: FaderPhase, _ value: Double, now: Double) -> [OutputMessage] {
+    func setLogicVolume(_ strip: Int, _ phase: FaderPhase, _ value: Double, now: Double, owner: Int = 0)
+        -> [OutputMessage] {
         let v = value.isFinite ? Int((min(max(value, 0), 1) * 16383).rounded()) : 0
         var messages: [OutputMessage] = []
         if phase == .begin || logic.touched[strip] == nil { messages.append(MackieControl.touch(strip, true)) }
         logic.touched[strip] = now
+        logic.touchOwners[strip, default: []].insert(owner)
         if logic.faders[strip] != v || phase != .change {
             logic.faders[strip] = v
             messages.append(MackieControl.fader(strip, v))
         }
         logic.moved[strip] = now
         if phase == .end {
-            logic.touched[strip] = nil
-            messages.append(MackieControl.touch(strip, false))
+            logic.touchOwners[strip]?.remove(owner)
+            // Another connection still drags it: Logic keeps the touch until that one ends.
+            if logic.touchOwners[strip]?.isEmpty ?? true {
+                logic.touched[strip] = nil
+                logic.touchOwners[strip] = nil
+                messages.append(MackieControl.touch(strip, false))
+            }
         }
         return messages
     }

@@ -1348,6 +1348,9 @@ final class ConnectionDriver {
             // A held MIDI note ends too (security.md 5.13).
             for controlID in session.transportClosed().sorted() { runner.release(controlID: controlID) }
         }
+        // A Logic fader this connection still touched is let go (security.md K7).
+        let logic = core.takeLogicOutput()
+        if !logic.isEmpty { _ = runner.sendMessages?(logic) }
         onClose()
     }
 }

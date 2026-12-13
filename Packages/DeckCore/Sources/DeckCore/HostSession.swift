@@ -53,6 +53,8 @@ public final class HostCore {
     var logicFeedback = LogicFeedback()
     /// When the Mackie Control setup was last sent (`logicSetup`); kept across Logic going away.
     var lastLogicSetup: Double?
+    /// Touch releases of connections that closed, until DeckHost takes them (`takeLogicOutput`).
+    var logicOutput: [OutputMessage] = []
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -578,6 +580,8 @@ public final class HostConnection {
     public private(set) var view = DynamicView()
     /// What a dragged dynamic fader was bound to at `begin` (Mixr app ID or "output").
     private var dragBinding: [String: String] = [:]
+    /// This connection as the owner of a Logic fader touch.
+    private lazy var logicOwner = ObjectIdentifier(self).hashValue
     /// Capabilities the remote declared in `hello` (protocol.md 5.1, 7.7).
     public private(set) var remoteCapabilities: Set<String> = []
     /// Prompts this connection was sent `prompt.show` for and that are not cleared: the only
@@ -1277,7 +1281,8 @@ public final class HostConnection {
             binding = "logic.\(core.logic.bank).\(strip)"
             run = {
                 guard case .fader(let phase, let value) = body.event else { return .output([]) }
-                return .output(self.core.setLogicVolume(strip, phase, value, now: self.lastTouch))
+                return .output(self.core.setLogicVolume(strip, phase, value, now: self.lastTouch,
+                                                        owner: self.logicOwner))
             }
         case .logicPan(let strip) where control.isRunnable:
             binding = "logic.\(core.logic.bank).\(strip).pan"
@@ -1578,6 +1583,8 @@ public final class HostConnection {
         pressed.removeAll()
         dragging.removeAll()
         dragBinding.removeAll()
+        // A Logic fader still touched from here is let go (K7).
+        core.releaseLogicTouches(owner: logicOwner)
         return out + [.close]
     }
 }
