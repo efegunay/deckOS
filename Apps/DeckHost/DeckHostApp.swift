@@ -136,6 +136,8 @@ final class HostController {
                     config = try HostStore.addCodexPageIfFound(to: config)
                     // The Antigravity page, once, when Antigravity is on this Mac (security.md 5.21).
                     config = try HostStore.addAntigravityPageIfFound(to: config)
+                    // Upgrade an untouched earlier Antigravity page once to usage rings.
+                    config = try HostStore.upgradeAntigravityPageIfUntouched(in: config)
                 } catch {
                     layoutUpdateError = Self.layoutUpdateFailure(error)
                 }
@@ -252,6 +254,7 @@ final class HostController {
         layoutUpdateError = nil
         do {
             running = try HostStore.addMissingLayouts(to: config).config
+            running = try HostStore.upgradeAntigravityPageIfUntouched(in: running)
         } catch {
             layoutUpdateError = Self.layoutUpdateFailure(error)
         }
