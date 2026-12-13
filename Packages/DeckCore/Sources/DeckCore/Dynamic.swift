@@ -14,18 +14,21 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     case meeting
     /// Ableton Live's mixer (AbletonLive.swift): Master and eight tracks at a time.
     case ableton
+    /// Logic Pro's mixer through Mackie Control (LogicPro.swift): Stereo Out and eight strips at a time.
+    case logic
 
     /// Pressing a slot opens a menu page.
     public var hasMenu: Bool { self == .apps || self == .audio }
 
     /// A page shown in the "App" tab (protocol.md 7.3), not as its own.
-    public var isAppPage: Bool { self == .flStudio || self == .meeting || self == .ableton }
+    public var isAppPage: Bool { self == .flStudio || self == .meeting || self == .ableton || self == .logic }
 
     /// The Mac app the page is for: shown in the "App" tab (protocol.md 7.3), not as its own.
     public var appBundleID: String? {
         switch self {
         case .flStudio: return FLStudioMixer.bundleID
         case .ableton: return AbletonLive.bundleID
+        case .logic: return LogicPro.bundleID
         default: return nil
         }
     }
@@ -35,6 +38,7 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
         switch self {
         case .flStudio: return "FL Studio"
         case .ableton: return AbletonLive.appName
+        case .logic: return LogicPro.appName
         default: return nil
         }
     }
@@ -203,6 +207,8 @@ public enum DynamicSlot: Hashable, Sendable {
     /// Clips area: strip 0-7 by row 0-4 of the scenes shown, the scene keys, stop keys, scene paging.
     case abletonClip(Int, Int), abletonScene(Int), abletonStopTrack(Int), abletonStopAll, abletonScenes(up: Bool)
     case abletonDetail(AbletonDetailSlot)
+    case logicMaster, logicVolume(Int), logicPan(Int), logicSwitch(FLStudioSwitch, Int), logicSelect(Int)
+    case logicSelected, logicTransport(LogicTransport), logicGroup(Int)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -249,6 +255,14 @@ public enum DynamicSlot: Hashable, Sendable {
         case .abletonStopAll: return "\(p)ableton.stopAll"
         case .abletonScenes(let up): return "\(p)ableton.scenes.\(up ? "up" : "down")"
         case .abletonDetail(let d): return "\(p)ableton.detail.\(d.id)"
+        case .logicMaster: return "\(p)logic.master"
+        case .logicVolume(let i): return "\(p)logic.\(i).volume"
+        case .logicPan(let i): return "\(p)logic.\(i).pan"
+        case .logicSwitch(let f, let i): return "\(p)logic.\(i).\(f)"
+        case .logicSelect(let i): return "\(p)logic.\(i).select"
+        case .logicSelected: return "\(p)logic.selected"
+        case .logicTransport(let k): return "\(p)logic.transport.\(k)"
+        case .logicGroup(let i): return "\(p)logic.group.\(i)"
         }
     }
 }
@@ -356,7 +370,23 @@ public enum DynamicLayout {
                     : fader(.abletonDetail(d), col: cols - 1, rows: grid.rows - 1))
             }
             return slots
-        case (.flStudio, true), (.meeting, true), (.ableton, true):
+        case (.logic, false):
+            // Drawn as a mixer in layout B; Stereo Out has a fader only (MCU has no master keys).
+            let strips = cols - 1
+            let bottom = last - strips
+            var slots = [fader(.logicMaster, col: cols - 1, rows: grid.rows - 1), key(.logicSelected, cell: last)]
+            for i in 0..<LogicPro.perGroup {
+                slots.append(fader(.logicVolume(i), col: i % strips, rows: grid.rows - 1))
+                slots.append(fader(.logicPan(i), col: i % strips))
+                for s in FLStudioSwitch.allCases {
+                    slots.append(key(.logicSwitch(s, i), cell: bottom + i % strips))
+                }
+                slots.append(key(.logicSelect(i), cell: bottom + i % strips))
+            }
+            for t in LogicTransport.allCases { slots.append(key(.logicTransport(t), cell: t.rawValue % cols)) }
+            for g in 0..<LogicPro.groups { slots.append(key(.logicGroup(g), cell: g % cols)) }
+            return slots
+        case (.flStudio, true), (.meeting, true), (.ableton, true), (.logic, true):
             return []
         case (.meeting, false):
             // Remotes draw this page as five large keys (direction B); the cells are a plain fallback.

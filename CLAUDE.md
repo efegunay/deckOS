@@ -56,7 +56,8 @@ App integrations (FL Studio, Logic…) follow `docs/integrations-design.md`.
   runner, confirm prompt, permissions, Mixr socket client); `DeckCore/Mixr.swift` (Mixr API, security.md 8); `DeckCore/OBS.swift` and `OBSClient.swift`
   (obs-websocket on 127.0.0.1, OBS password in the Keychain, security.md 5.12); `DeckCore/MIDIOSC.swift`, `FLStudioMixer.swift`, `FLStudioFeedback.swift`, `FLStudioDetail.swift`,
   `Apps/DeckHost/FLStudioScript.swift` (FL Studio script, its untrusted answers), `DeckCore/AbletonLive.swift`,
-  `Apps/DeckHost/AbletonScript.swift` (Ableton Live Remote Script, its untrusted SysEx),
+  `Apps/DeckHost/AbletonScript.swift` (Ableton Live Remote Script, its untrusted SysEx), `DeckCore/LogicPro.swift`
+  and the "deckOS Logic" port in `OutputSender.swift` (Mackie Control to Logic, its untrusted input),
   `Apps/DeckHost/OutputSender.swift` (CoreMIDI source, OSC UDP only to local addresses, held notes, security.md 5.13); `Apps/DeckRemote/RemoteConnection.swift`, `RemoteKeychain.swift`
   (pinning, device key).
 - `DeckCore/LayoutVariants.swift` (per-screen page layouts sent to remotes; display only, protocol.md 7.1, K1);

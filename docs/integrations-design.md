@@ -5,7 +5,8 @@ this page, so a new one is a list of blocks and commands, not a new design. The 
 **is it faster or better here than with the mouse?** If not, it does not go on the screen.
 
 Status: FL Studio's mixer is the first integration; Ableton Live's mixer the second, on the same strips
-(`MixerSlots` in the remote). "In use" below means it is built there; "planned"
+(`MixerSlots` in the remote); Logic Pro's the third, through Mackie Control, with the strip in Logic's own order
+(`LogicMixerStrip`). "In use" below means it is built there; "planned"
 means agreed but not built or tried yet. Change this page when trying it shows something else.
 
 ## Principles

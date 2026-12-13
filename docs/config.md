@@ -29,9 +29,9 @@ the middle and the selected key on the right.
 
 - **Pages:** **+** adds a page, **−** removes it (refused while a key of another page goes to it; its
   automatic page rules go with it), the arrows change the order, the title field renames it (Return).
-  Apps, Audio, FL Mixer and Ableton Live pages are made by deckOS and cannot be edited.
-- **Ready-made pages:** the grid button next to **+** adds the "FL Studio Mixer" or "Ableton Live Mixer" page (see
-  "FL Studio Mixer" and "Ableton Live Mixer" below).
+  Apps, Audio, FL Mixer, Ableton Live and Logic Pro pages are made by deckOS and cannot be edited.
+- **Ready-made pages:** the grid button next to **+** adds the "FL Studio Mixer", "Ableton Live Mixer" or "Logic Pro
+  Mixer" page (see those sections below).
 - **Layout:** iPad Landscape (the base, `col`/`row`), iPad Portrait, iPhone Portrait, iPhone Landscape
   (`layouts`, see "Layouts" below). Another layout is "Automatic" until you drag a key in it or press
   **Customize**; **Reset to Automatic** removes it.
@@ -889,6 +889,39 @@ column with arrows for other scenes, and a row of stop keys.
 The selected strip's name (or **Details** under the large meter) opens its details: volume, pan, sends to Live's
 return tracks and its devices, each turned on or off with a tap. Other device settings and the return tracks' own
 strips are not on the page.
+
+#### Logic Pro Mixer
+
+Stereo Out and eight channel strips at a time, in Logic's own order: pan knob, volume and peak in dB, fader with meter,
+M and S, R, and the name at the bottom (layout B). A tap on a name selects the strip in Logic and the other way round;
+the keys above the strips (1-8, 9-16...) change Logic's bank. The transport bar has go to start, rewind, forward, play,
+stop, record, cycle, metronome and the position. A double tap on a fader goes back to 0 dB, on a pan knob to the middle.
+
+deckOS is a Mackie Control to Logic, so the page shows what Mackie Control carries: names of up to 7 characters, no
+track colours, a coarse meter per strip and none for Stereo Out, no tempo. dB values are worked out from the fader
+position. Logic does not say which bank it shows: deckOS counts its own bank presses from the first bank, so after
+banking on another control surface the strips may be another bank's until the page's bank keys are used.
+
+In **Edit Pages…**, the grid button → **Logic Pro Mixer…** → **Add Page**. Nothing is installed.
+
+```json
+{ "pageID": "logic", "title": "Logic Pro", "dynamic": "logic" }
+```
+
+It is shown in the App tab, with Logic's icon, while Logic is in front (`com.apple.logic10`).
+
+Then, once, in Logic: **Logic Pro → Control Surfaces → Setup…**, **New → Install…**, choose **Mackie Designs / Mackie
+Control** and set its **Output Port** and **Input Port** to "deckOS Logic" (Logic may also find it by itself). Until
+Logic talks to it, the page shows "No signal from Logic Pro".
+
+| Control | Message (Mackie Control, channel 1) | Logic Pro |
+|---|---|---|
+| Fader, strip 1-8, Stereo Out | pitch bend channel 1-8, 9; touch note 104-112 | Volume of the strip; 0 dB (0.75) has a notch |
+| Pan | CC 16-23, relative | Pan of the strip (Assign Pan is pressed when Logic connects) |
+| M / S / R | notes 16-23 / 8-15 / 0-7 | Mute / solo / record arm |
+| Name | notes 24-31 | Selects the strip |
+| Bank keys | notes 46 / 47 (Bank Left / Right), as often as needed | Which eight strips are shown |
+| Transport | notes 91 rewind, 92 forward, 93 stop (go to start when stopped), 94 play, 95 record, 86 cycle, 89 click | |
 
 ### OSC
 

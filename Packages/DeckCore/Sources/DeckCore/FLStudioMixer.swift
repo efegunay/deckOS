@@ -11,12 +11,15 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     case meeting
     /// Ableton Live's mixer (AbletonLive.swift, security.md 5.13).
     case abletonMixer
+    /// Logic Pro's mixer through Mackie Control (LogicPro.swift, security.md 5.13).
+    case logicMixer
 
     public var title: String {
         switch self {
         case .flStudioMixer: return "FL Studio Mixer"
         case .meeting: return "Meeting Keys"
         case .abletonMixer: return "Ableton Live Mixer"
+        case .logicMixer: return "Logic Pro Mixer"
         }
     }
 }

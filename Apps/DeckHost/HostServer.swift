@@ -113,6 +113,7 @@ final class HostServer {
             let ok = self.outputs.send(messages)
             self.broadcastFLStudio()
             self.broadcastAbleton()
+            self.broadcastLogic()
             return ok
         }
         runner.meeting = { [weak self] key, completion in
@@ -188,6 +189,22 @@ final class HostServer {
                 self.flStudioSentAt = Self.now
                 self.broadcastFLStudio()
                 self.broadcastAbleton()
+            }
+        }
+        // Logic's Mackie Control: handshake answers go straight back; the page updates like FL Studio's.
+        outputs.onLogicReceive = { [weak self] words in
+            guard let self else { return }
+            let (changed, replies) = self.core.receiveLogic(words, now: Self.now)
+            if !replies.isEmpty { _ = self.outputs.send(replies) }
+            if self.core.logic.connected { self.startLogicMeters() }
+            guard changed, !self.logicPending else { return }
+            self.logicPending = true
+            let wait = max(0.008, self.logicSentAt + 0.045 - Self.now)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self else { return }
+                self.logicPending = false
+                self.logicSentAt = Self.now
+                self.broadcastLogic()
             }
         }
         openMIDI(core.config)
@@ -568,6 +585,13 @@ final class HostServer {
     private func openMIDI(_ config: HostConfig) {
         if config.usesMIDI { outputs.openMIDI() }
         if config.hasFLStudioPage || config.hasAbletonPage { outputs.openFeedback() } else { outputs.closeFeedback() }
+        if config.hasLogicPage {
+            outputs.openLogic()
+        } else {
+            // A drag in progress lets go of Logic's fader while the source is still there (security.md K7).
+            _ = outputs.send(core.releaseLogicTouches())
+            outputs.closeLogic()
+        }
     }
 
     /// `host|port` of every `osc.send` key in the config.
@@ -775,6 +799,35 @@ final class HostServer {
         for driver in Array(connections.values) {
             driver.perform(driver.session?.abletonChanged() ?? [])
         }
+    }
+
+    /// A broadcast of Logic's mixer is on its way.
+    private var logicPending = false
+    private var logicSentAt: Double = 0
+    /// Lowers Logic's meters between its messages, and releases a fader touch left by a lost drag.
+    private var logicMeterTimer: Timer?
+
+    /// Logic Pro's mixer moved, like `broadcastFLStudio`.
+    private func broadcastLogic() {
+        for driver in Array(connections.values) {
+            driver.perform(driver.session?.logicChanged() ?? [])
+        }
+    }
+
+    private func startLogicMeters() {
+        guard logicMeterTimer == nil else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let (changed, messages) = self.core.advanceLogic(now: Self.now)
+            if !messages.isEmpty { _ = self.outputs.send(messages) }
+            if changed { self.broadcastLogic() }
+            if !self.core.logic.connected, !self.core.logic.hasTouches {
+                self.logicMeterTimer?.invalidate()
+                self.logicMeterTimer = nil
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        logicMeterTimer = timer
     }
 
     /// Every connection that may see the chat gets the target's new chat (protocol.md 7.9).
@@ -1001,6 +1054,7 @@ final class HostServer {
         }
         if core.expireFLStudio(now: now) { broadcastFLStudio() }
         if core.expireAbleton(now: now) { broadcastAbleton() }
+        if core.expireLogic() { broadcastLogic() }
         if core.expirePairing(now: now) {
             onEvent(.pairingClosed)
             updateListening()
@@ -1294,6 +1348,9 @@ final class ConnectionDriver {
             // A held MIDI note ends too (security.md 5.13).
             for controlID in session.transportClosed().sorted() { runner.release(controlID: controlID) }
         }
+        // A Logic fader this connection still touched is let go (security.md K7).
+        let logic = core.takeLogicOutput()
+        if !logic.isEmpty { _ = runner.sendMessages?(logic) }
         onClose()
     }
 }

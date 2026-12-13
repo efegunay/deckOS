@@ -16,6 +16,7 @@ struct PageEditorView: View {
     @State private var showRules = false
     @State private var askFLStudio = false
     @State private var askAbleton = false
+    @State private var askLogic = false
     /// The app whose script was just installed: the title of the result.
     @State private var scriptApp = "FL Studio"
     /// What installing the FL Studio script did, shown once.
@@ -75,6 +76,15 @@ struct PageEditorView: View {
             Text("Adds a mixer page with Master and up to 64 tracks. The iPad shows it in the App tab while "
                 + "Ableton Live is in front. The script goes to Live's User Library (Remote Scripts); in Live, "
                 + "choose \u{201C}deckOS\u{201D} as a Control Surface in Settings \u{2192} Link, Tempo & MIDI.")
+        }
+        .alert("Add Logic Pro Mixer?", isPresented: $askLogic) {
+            Button("Add Page") { addTemplate(.logicMixer, installScript: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Adds a mixer page with Stereo Out and eight channel strips at a time. The iPad shows it in the "
+                + "App tab while Logic Pro is in front. deckOS is a Mackie Control to Logic: in Logic, choose "
+                + "Control Surfaces \u{2192} Setup, then New \u{2192} Install \u{2192} Mackie Control, with "
+                + "\u{201C}deckOS Logic\u{201D} as its input and output (Logic may find it by itself).")
         }
         .alert(scriptApp, isPresented: Binding(get: { flStudioResult != nil },
                                                  set: { if !$0 { flStudioResult = nil } })) {
@@ -139,6 +149,8 @@ struct PageEditorView: View {
                         .disabled(config?.hasFLStudioPage == true)
                     Button("Ableton Live Mixer…") { askAbleton = true }
                         .disabled(config?.hasAbletonPage == true)
+                    Button("Logic Pro Mixer…") { askLogic = true }
+                        .disabled(config?.hasLogicPage == true)
                     // Zoom, Teams and Meet: shown in the App tab during a call (security.md 5.20).
                     Button("Meeting Keys") { addTemplate(.meeting, installScript: false) }
                         .disabled(config?.hasMeetingPage == true)

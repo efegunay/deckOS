@@ -1,14 +1,15 @@
 import DeckCore
 import SwiftUI
 
-/// The slots of a mixer page, FL Studio's or Ableton Live's (integrations-design.md "Channel strip"): the
-/// same strips draw both.
+/// The slots of a mixer page, FL Studio's, Ableton Live's or Logic Pro's (integrations-design.md "Channel strip"):
+/// the same view draws them; Logic's strips are in its own order (`LogicMixerStrip`).
 struct MixerSlots {
-    enum App { case flStudio, ableton }
+    enum App { case flStudio, ableton, logic }
 
     let app: App
     let master: DynamicSlot
-    let masterSelect: DynamicSlot
+    /// Nil: the master strip cannot be selected (Logic's Stereo Out over Mackie Control).
+    let masterSelect: DynamicSlot?
     let masterSwitch: (FLStudioSwitch) -> DynamicSlot?
     let volume: (Int) -> DynamicSlot
     let trackSwitch: (FLStudioSwitch, Int) -> DynamicSlot
@@ -19,6 +20,8 @@ struct MixerSlots {
     let perGroup: Int
     /// The app's 0 dB on its 0...1 fader.
     let unity: Double
+    /// A pan knob on each strip (Logic).
+    var pan: ((Int) -> DynamicSlot)? = nil
 
     // Master has no solo in FL Studio: there is nothing else to silence. Live's Master has no switches.
     static let flStudio = MixerSlots(
@@ -35,8 +38,14 @@ struct MixerSlots {
         group: { .abletonGroup($0) }, groups: AbletonLive.groups, perGroup: AbletonLive.perGroup,
         unity: AbletonLive.unity)
 
+    static let logic = MixerSlots(
+        app: .logic, master: .logicMaster, masterSelect: nil, masterSwitch: { _ in nil }, volume: { .logicVolume($0) },
+        trackSwitch: { .logicSwitch($0, $1) }, select: { .logicSelect($0) }, selected: .logicSelected,
+        group: { .logicGroup($0) }, groups: LogicPro.groups, perGroup: LogicPro.perGroup, unity: LogicPro.unity,
+        pan: { .logicPan($0) })
+
     static func of(_ page: PageLayout) -> MixerSlots? {
-        for slots in [flStudio, ableton] where page.controls.contains(where: { $0.controlID == slots.master.controlID }) {
+        for slots in [flStudio, ableton, logic] where page.controls.contains(where: { $0.controlID == slots.master.controlID }) {
             return slots
         }
         return nil
@@ -159,6 +168,9 @@ struct FLMixerView: View {
             AbletonDetailView(view: view, selected: selectedID, connected: controller.connected, available: size,
                               onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
                               onClose: { showsDetail = false })
+        case .logic:
+            // Sends and inserts come in a later version; the page offers no details yet.
+            EmptyView()
         }
     }
 
@@ -171,13 +183,14 @@ struct FLMixerView: View {
         switch slots.app {
         case .flStudio: FLTransportBar(view: view, connected: controller.connected, style: style, press: tap)
         case .ableton: AbletonTransportBar(view: view, connected: controller.connected, style: style, press: tap)
+        case .logic: LogicTransportBar(view: view, connected: controller.connected, style: style, press: tap)
         }
     }
 
     private var clips: Bool { slots.app == .ableton && showsClips }
 
     /// The strips' detail window; not over Live's clip grid.
-    private var hasDetail: Bool { !clips }
+    private var hasDetail: Bool { !clips && slots.app != .logic }
 
     /// The app's selected track, like the large meter at the left of FL Studio's own mixer.
     private var panel: some View {
@@ -187,8 +200,45 @@ struct FLMixerView: View {
     }
 
     /// `number`: Live's track activator shows the track's number.
-    private func strip(_ volume: DynamicSlot, _ select: DynamicSlot, _ number: Int?, _ metrics: FLStripMetrics,
-                       _ slot: (FLStudioSwitch) -> DynamicSlot?) -> some View {
+    @ViewBuilder private func strip(_ volume: DynamicSlot, _ select: DynamicSlot?, _ number: Int?,
+                                    _ metrics: FLStripMetrics, _ slot: (FLStudioSwitch) -> DynamicSlot?) -> some View {
+        if slots.app == .logic {
+            logicStrip(volume, select, number, metrics, slot)
+        } else if let select {
+            mixerStrip(volume, select, number, metrics, slot)
+        }
+    }
+
+    /// Layout B: Logic's own order. `number`: the track's place, nil for Stereo Out.
+    private func logicStrip(_ volume: DynamicSlot, _ select: DynamicSlot?, _ number: Int?, _ metrics: FLStripMetrics,
+                            _ slot: (FLStudioSwitch) -> DynamicSlot?) -> some View {
+        let state = state(volume)
+        let selected = select.flatMap(self.state)?.active == true
+        let name = state?.title ?? ""
+        let index = number.map { ($0 - 1) % slots.perGroup }
+        let pan = index.flatMap { i in slots.pan.map { $0(i) } }.flatMap { slot -> LogicPanKnob.Model? in
+            guard let s = self.state(slot), s.hidden != true else { return nil }
+            return LogicPanKnob.Model(value: s.value ?? LogicPanKnob.centre, text: s.subtitle ?? "", name: name,
+                                      onChange: { controller.fader(slot.controlID, $0, $1) })
+        }
+        return LogicMixerStrip(
+            metrics: metrics, name: name, volume: state?.value ?? slots.unity, unity: slots.unity,
+            valueText: state?.subtitle ?? "", peakText: state?.note, levels: state?.levels ?? [], selected: selected,
+            pan: pan,
+            switches: number == nil ? [] : FLStudioSwitch.allCases.map { s in
+                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
+                return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
+                                     press: slot.map { slot in { tap(slot) } })
+            },
+            enabled: controller.connected && state?.enabled == true,
+            onVolume: { controller.fader(volume.controlID, $0, $1) },
+            onSelect: select.map { select in { if !selected { tap(select) } } })
+            // Another bank's strip is another channel: a drag never carries over.
+            .id("\(volume.controlID).\(group)")
+    }
+
+    private func mixerStrip(_ volume: DynamicSlot, _ select: DynamicSlot, _ number: Int?, _ metrics: FLStripMetrics,
+                            _ slot: (FLStudioSwitch) -> DynamicSlot?) -> some View {
         let state = state(volume)
         let selected = self.state(select)?.active == true
         return FLMixerStrip(
@@ -554,7 +604,7 @@ private struct FLStripName: View, Equatable {
 }
 
 /// Left and right level; 0 dB is at 0.91 of -60...+6 dB.
-private struct FLMeter: View {
+struct FLMeter: View {
     let levels: [Double]
     let barWidth: CGFloat
     let spacing: CGFloat
