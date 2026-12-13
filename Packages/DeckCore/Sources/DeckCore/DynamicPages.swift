@@ -14,6 +14,8 @@ public struct DynamicView: Equatable, Sendable {
     public var audioGroup = 0
     public var flStudioGroup = 0
     public var abletonGroup = 0
+    /// First scene of the Ableton page's clips (a multiple of `AbletonClips.perPage`).
+    public var abletonScene = 0
     /// The connection shows the FL Studio Mixer: only then are its levels sent.
     var showsLevels = false
     /// The same for the Ableton Live Mixer.
@@ -57,6 +59,16 @@ public enum DynamicBehavior: Equatable, Sendable {
     case abletonTransport(AbletonTransport)
     case abletonSelect(Int)
     case abletonGroup(Int)
+    /// A clip slot (track 1-64, scene 0-63): fires the clip, or records or stops in an empty one.
+    case abletonClip(track: Int, scene: Int)
+    case abletonScene(Int)
+    case abletonStopTrack(Int)
+    case abletonStopAll
+    /// The previous or next five scenes.
+    case abletonScenes(up: Bool)
+    /// A clip or scene of a window Live does not report now (another remote asked for another): asks for this
+    /// connection's window again; nothing is launched.
+    case abletonRefresh
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -271,7 +283,8 @@ extension HostCore {
         case .meeting(let k):
             return meetingControl(k)
         case .abletonMaster, .abletonMasterSelect, .abletonVolume, .abletonSwitch, .abletonSelect,
-             .abletonSelected, .abletonTransport, .abletonGroup:
+             .abletonSelected, .abletonTransport, .abletonGroup, .abletonClip, .abletonScene, .abletonStopTrack,
+             .abletonStopAll, .abletonScenes:
             return abletonControl(slot, view: view)
         }
     }

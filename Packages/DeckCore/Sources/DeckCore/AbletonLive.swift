@@ -90,6 +90,17 @@ public enum AbletonLive {
     TRANSPORT_CHANNEL = \(AbletonTransport.channel - 1)
     TRANSPORT_CC = \(AbletonTransport.firstCC)
     SELECT_CC = \(AbletonTransport.selectCC)
+    CLIP_TRACK_CC = \(AbletonClips.trackCC)  # then FIRE_CC with the scene
+    FIRE_CC = \(AbletonClips.fireCC)
+    SCENE_CC = \(AbletonClips.sceneCC)
+    STOP_TRACK_CC = \(AbletonClips.stopTrackCC)
+    STOP_ALL_CC = \(AbletonClips.stopAllCC)
+    WINDOW_GROUP_CC = \(AbletonClips.windowGroupCC)
+    WINDOW_SCENE_CC = \(AbletonClips.windowSceneCC)
+    LAST_CC = \(AbletonClips.lastCC)
+    PER_GROUP = \(perGroup)
+    SCENES_SHOWN = \(AbletonClips.perPage)
+    SCENES = \(AbletonClips.scenes)
     FIRST_CC = \(firstCC)  # track 0 is Master
     TRACKS = \(tracks)
     UNITY_STEP = \(unityStep)
@@ -162,6 +173,9 @@ public enum AbletonLive {
             self._sent = {}
             self._resend = 0
             self._turn = 0
+            self._clip_track = 0
+            self._group = 0  # the window of clips deckOS shows: a group of eight tracks
+            self._scene = 0  # and its first scene
 
         def disconnect(self):
             self._sent = {}
@@ -177,7 +191,7 @@ public enum AbletonLive {
             for channel in (VOLUME_CHANNEL, MUTE_CHANNEL, SOLO_CHANNEL, ARM_CHANNEL):
                 for control in range(FIRST_CC, FIRST_CC + TRACKS + 1):
                     Live.MidiMap.forward_midi_cc(handle, midi_map_handle, channel, control)
-            for control in range(TRANSPORT_CC, SELECT_CC + 1):
+            for control in range(TRANSPORT_CC, LAST_CC + 1):
                 Live.MidiMap.forward_midi_cc(handle, midi_map_handle, TRANSPORT_CHANNEL, control)
 
         def receive_midi(self, midi_bytes):
@@ -200,6 +214,9 @@ public enum AbletonLive {
                 if value < len(tracks):
                     song.view.selected_track = tracks[value]
                 return
+            if channel == TRANSPORT_CHANNEL and control > SELECT_CC:
+                self._session(song, tracks, control, value)
+                return
             track = control - FIRST_CC
             if not 0 <= track < len(tracks):
                 return
@@ -214,6 +231,31 @@ public enum AbletonLive {
                 target.solo = value >= 64
             elif channel == ARM_CHANNEL and target.can_be_armed:
                 target.arm = value >= 64
+
+        def _session(self, song, tracks, control, value):
+            # Only clips and scenes already in Live: fire, stop, or what Live does in an empty slot.
+            scenes = list(song.scenes)[:SCENES]
+            if control == CLIP_TRACK_CC:
+                self._clip_track = value
+            elif control == FIRE_CC:
+                if 0 < self._clip_track < len(tracks) and value < len(scenes):
+                    tracks[self._clip_track].clip_slots[value].fire()
+            elif control == SCENE_CC:
+                if value < len(scenes):
+                    scenes[value].fire()
+            elif control == STOP_TRACK_CC:
+                if 0 < value < len(tracks):
+                    tracks[value].stop_all_clips()
+            elif control == STOP_ALL_CC:
+                song.stop_all_clips()
+            elif control in (WINDOW_GROUP_CC, WINDOW_SCENE_CC):
+                if control == WINDOW_GROUP_CC:
+                    self._group = value
+                else:
+                    self._scene = value
+                for key in [k for k in self._sent if isinstance(k, tuple) and k[0] in ("clip", "scene")]:
+                    del self._sent[key]
+                self._sent.pop("scenes", None)  # it carries the window
 
         def _send(self, key, data):
             if self._sent.get(key) != data:
@@ -235,9 +277,14 @@ public enum AbletonLive {
             self._resend = self._resend + 1 if self._resend < len(tracks) - 1 else 0
             self._sent.pop(("state", self._resend), None)
             self._sent.pop(("name", self._resend), None)
+            # The same for the shown clips of that track and one shown scene (a lost message heals).
+            for s in range(self._scene, self._scene + SCENES_SHOWN):
+                self._sent.pop(("clip", self._resend, s), None)
+            self._sent.pop(("scene", self._scene + self._resend % SCENES_SHOWN), None)
             if self._resend == 0:
                 self._sent.pop("transport", None)
                 self._sent.pop("levels", None)
+                self._sent.pop("scenes", None)
             levels = [4]
             for i, track in enumerate(tracks):
                 # One track Live cannot read (another kind, another version) leaves the others working.
@@ -253,6 +300,35 @@ public enum AbletonLive {
                 levels += parts
             self._send("transport", self._transport(song, tracks))
             self._send("levels", levels)
+            self._send_session(song, tracks)
+
+        def _send_session(self, song, tracks):
+            scenes = list(song.scenes)[:SCENES]
+            # With the window Live reports: after a restart Live is back at the first one.
+            self._send("scenes", [7, len(scenes), self._group, self._scene])
+            shown = range(self._scene, min(len(scenes), self._scene + SCENES_SHOWN))
+            for s in shown:
+                try:
+                    scene = scenes[s]
+                    data = "%06x" % (scene.color & 0xFFFFFF) + scene.name.encode("utf-8")[:NAME_BYTES].hex()
+                    self._send(("scene", s), [6, s, 1 if scene.is_triggered else 0] + list(data.encode("ascii")))
+                except Exception:
+                    pass
+            first = self._group * PER_GROUP + 1
+            for t in range(first, min(len(tracks), first + PER_GROUP)):
+                for s in shown:
+                    try:
+                        slot = tracks[t].clip_slots[s]
+                        if not slot.has_clip:
+                            self._send(("clip", t, s), [5, t, s, 0])
+                            continue
+                        clip = slot.clip
+                        flags = (1 | (2 if clip.is_playing else 0) | (4 if clip.is_triggered else 0)
+                                 | (8 if clip.is_recording else 0))
+                        data = "%06x" % (clip.color & 0xFFFFFF) + clip.name.encode("utf-8")[:NAME_BYTES].hex()
+                        self._send(("clip", t, s), [5, t, s, flags] + list(data.encode("ascii")))
+                    except Exception:
+                        pass
 
         def _send_state(self, i, track):
             parameter = track.mixer_device.volume
@@ -300,6 +376,10 @@ public struct AbletonFeedback: Equatable, Sendable {
         case transport(AbletonTransportState)
         /// Left and right, 0-660, of Master and every track Live has (at most 64).
         case levels([Int])
+        /// A clip slot of the window Live reports; nil when it is empty (AbletonClips.swift).
+        case clip(AbletonSession.Slot, AbletonClip?)
+        case scene(Int, name: String, color: UInt32, queued: Bool)
+        case sceneCount(Int, window: AbletonWindow)
     }
 
     static let sysExHeader: [UInt8] = [0x7D, 0x64, 0x41]
@@ -378,7 +458,7 @@ public struct AbletonFeedback: Equatable, Sendable {
             guard parts.count % 4 == 0, !parts.isEmpty, parts.count <= 4 * (AbletonLive.tracks + 1) else { return nil }
             return .levels(stride(from: 0, to: parts.count, by: 2).map { min(maxLevel, parts[$0] << 7 | parts[$0 + 1]) })
         default:
-            return nil
+            return sessionMessage(data[3], body)
         }
     }
 
@@ -388,13 +468,13 @@ public struct AbletonFeedback: Equatable, Sendable {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    private static func hex(_ data: ArraySlice<UInt8>) -> [UInt8]? {
+    static func hex(_ data: ArraySlice<UInt8>) -> [UInt8]? {
         let digits = data.map { Character(UnicodeScalar($0)).hexDigitValue }
         guard digits.count % 2 == 0, !digits.contains(nil) else { return nil }
         return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0]! << 4 | digits[$0 + 1]!) }
     }
 
-    private static func name(_ bytes: ArraySlice<UInt8>) -> String {
+    static func name(_ bytes: ArraySlice<UInt8>) -> String {
         // A name cut in the middle of a character ends with a replacement character: drop it.
         var text = String(decoding: bytes.prefix(maxNameBytes), as: UTF8.self)
         while text.last == "\u{FFFD}" { text.removeLast() }
@@ -488,9 +568,13 @@ extension HostCore {
     /// Applies what Live sent; true if the page now shows something else.
     public func receiveAbleton(_ words: [UInt32], now: Double) -> Bool {
         var new = ableton
+        var session = abletonSession
+        let wasConnected = ableton.connected
         func settled(_ track: Int) -> Bool { new.moved[track].map { now - $0 >= AbletonState.settle } ?? true }
+        var lastSceneCount: AbletonFeedback.Event?
         for event in abletonFeedback.receive(words) {
             new.lastHeard = now
+            if case .sceneCount = event { lastSceneCount = event }
             switch event {
             case .track(let track, let name, let color):
                 new.names[track] = name
@@ -507,18 +591,34 @@ extension HostCore {
                 new.transport = state
             case .levels(let levels):
                 new.levels = levels
+            case .clip, .scene, .sceneCount:
+                applyAbleton(event, to: &session)
             }
         }
         var before = ableton
         before.lastHeard = before.lastHeard == nil ? nil : new.lastHeard
         ableton = new
-        return before != new
+        // Live (again) after a silence: it reports its first window until asked for this one.
+        if !wasConnected, new.connected { abletonWantsWindow = true }
+        // Live restarted its script (a set loaded) without a silence, or is still on a window from before:
+        // ask again for this one.
+        if case .sceneCount(_, let window)? = lastSceneCount, window != abletonWindow { abletonWantsWindow = true }
+        // Fewer tracks: the group asked for may be gone. Ask for the one the remotes now show instead.
+        if abletonWindow.group >= new.groupCount {
+            abletonWindow.group %= new.groupCount
+            abletonWantsWindow = true
+            session.clearWindow()
+        }
+        let sessionChanged = session != abletonSession
+        abletonSession = session
+        return before != new || sessionChanged
     }
 
     /// Live was closed, or its script or output turned off: no levels, no names. True if it just happened.
     public func expireAbleton(now: Double) -> Bool {
         guard let heard = ableton.lastHeard, now - heard >= AbletonState.timeout else { return false }
         ableton = AbletonState()
+        abletonSession = AbletonSession()
         return true
     }
 
@@ -589,7 +689,7 @@ extension HostCore {
             return DynamicControl(state: ControlState(title: "\(first)-\(first + AbletonLive.perGroup - 1)",
                                                       enabled: true, active: shown ? true : nil),
                                   behavior: .abletonGroup(g))
-        default: return hidden
+        default: return abletonSessionControl(slot, view: view)
         }
     }
 
@@ -624,6 +724,13 @@ extension HostCore {
         ableton.transport?.selected = track
         ableton.selectedHere = now
         return [.midi([0xB0 | UInt8(AbletonTransport.channel - 1), UInt8(AbletonTransport.selectCC), UInt8(track)])]
+    }
+
+    /// True once after Live starts answering, or reports another window: DeckHost then sends
+    /// `abletonWindowMessages`.
+    public func takeAbletonWindowRequest() -> Bool {
+        defer { abletonWantsWindow = false }
+        return abletonWantsWindow
     }
 
     /// One press; what it did comes back from Live.

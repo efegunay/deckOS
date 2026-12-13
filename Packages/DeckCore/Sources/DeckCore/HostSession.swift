@@ -44,6 +44,10 @@ public final class HostCore {
     /// Ableton Live's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var ableton = AbletonState()
     var abletonFeedback = AbletonFeedback()
+    /// Live's clips and scenes in the window it reports, and that window (AbletonClips.swift).
+    public internal(set) var abletonSession = AbletonSession()
+    public internal(set) var abletonWindow = AbletonWindow()
+    var abletonWantsWindow = false
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -1190,7 +1194,23 @@ public final class HostConnection {
             return []
         case .abletonGroup(let group):
             view.abletonGroup = group
-            return abletonChanged()
+            return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
+        case .abletonScenes(let up):
+            view.abletonScene = core.abletonSceneOffset(view) + (up ? -1 : 1) * AbletonClips.perPage
+            view.abletonScene = core.abletonSceneOffset(view)
+            return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
+        case .abletonRefresh:
+            return [.runDynamic(.output(core.showAbletonWindow(view)), inputID: id)] + abletonChanged()
+        case .abletonClip(let track, let scene):
+            return [.runDynamic(.output(core.showAbletonWindow(view) + core.fireAbletonClip(track: track, scene: scene)),
+                                inputID: id)]
+        case .abletonScene(let scene):
+            return [.runDynamic(.output(core.showAbletonWindow(view)
+                + core.abletonSessionMessage(AbletonClips.sceneCC, scene)), inputID: id)]
+        case .abletonStopTrack(let track):
+            return [.runDynamic(.output(core.abletonSessionMessage(AbletonClips.stopTrackCC, track)), inputID: id)]
+        case .abletonStopAll:
+            return [.runDynamic(.output(core.abletonSessionMessage(AbletonClips.stopAllCC, 127)), inputID: id)]
         case .abletonSwitch(let flag, let track):
             return [.runDynamic(.output(core.toggleAbleton(flag, track, now: lastTouch)), inputID: id)]
         case .abletonSelect(let track):

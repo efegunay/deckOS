@@ -57,6 +57,8 @@ struct FLMixerView: View {
     @State private var secondHalf = false
     /// The selected track's effects, sends and pan (`FLDetailView`) are open.
     @State private var showsDetail = false
+    /// Ableton Live: the clip grid instead of the strips (remote only, the page has both).
+    @State private var showsClips = false
     @Environment(\.verticalSizeClass) private var heightClass
 
     static func isMixer(_ page: PageLayout) -> Bool { MixerSlots.of(page) != nil }
@@ -86,27 +88,33 @@ struct FLMixerView: View {
                 } else {
                     header(geo.size.width)
                 }
-                HStack(spacing: metrics.spacing) {
-                    if metrics.panel { panel }
-                    strip(slots.master, slots.masterSelect, nil, metrics, slots.masterSwitch)
-                    // Master stands apart from the tracks.
-                    Capsule()
-                        .fill(Color(uiColor: .separator))
-                        .frame(width: 2)
-                        .padding(.vertical, 24)
-                        .padding(.horizontal, (metrics.divider - 2) / 2)
-                        .accessibilityHidden(true)
-                    ForEach(strips, id: \.self) { i in
-                        strip(slots.volume(i), slots.select(i), group * slots.perGroup + i + 1, metrics) {
-                            slots.trackSwitch($0, i)
+                if clips {
+                    AbletonClipsView(view: view, strips: strips, places: places, connected: controller.connected,
+                                     press: tap)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    HStack(spacing: metrics.spacing) {
+                        if metrics.panel { panel }
+                        strip(slots.master, slots.masterSelect, nil, metrics, slots.masterSwitch)
+                        // Master stands apart from the tracks.
+                        Capsule()
+                            .fill(Color(uiColor: .separator))
+                            .frame(width: 2)
+                            .padding(.vertical, 24)
+                            .padding(.horizontal, (metrics.divider - 2) / 2)
+                            .accessibilityHidden(true)
+                        ForEach(strips, id: \.self) { i in
+                            strip(slots.volume(i), slots.select(i), group * slots.perGroup + i + 1, metrics) {
+                                slots.trackSwitch($0, i)
+                            }
+                        }
+                        // Strips keep their width when FL Studio has fewer tracks.
+                        ForEach(strips.count..<max(strips.count, places), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity)
                         }
                     }
-                    // Strips keep their width when FL Studio has fewer tracks.
-                    ForEach(strips.count..<max(strips.count, places), id: \.self) { _ in
-                        Color.clear.frame(maxWidth: .infinity)
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if !short { transport(FLTransportBar.Style(width: geo.size.width)) }
             }
             .accessibilityHidden(showsDetail)
@@ -158,6 +166,8 @@ struct FLMixerView: View {
         case .ableton: AbletonTransportBar(view: view, connected: controller.connected, style: style, press: tap)
         }
     }
+
+    private var clips: Bool { slots.app == .ableton && showsClips }
 
     /// FL Studio's tracks have a detail window; Live's not yet.
     private var hasDetail: Bool { slots.app == .flStudio }
@@ -230,12 +240,19 @@ struct FLMixerView: View {
     @ViewBuilder private func header(_ width: CGFloat) -> some View {
         if halves || width < 560 {
             VStack(spacing: 6) {
-                ScrollView(.horizontal) { rangeButtons }.scrollIndicators(.hidden)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        areaSwitch
+                        rangeButtons
+                    }
+                }
+                .scrollIndicators(.hidden)
                 silentNote
             }
             .frame(maxWidth: .infinity)
         } else {
             HStack(spacing: 14) {
+                areaSwitch
                 rangeButtons
                 silentNote
             }
@@ -267,6 +284,30 @@ struct FLMixerView: View {
         }
         .padding(.horizontal, 4)
         .background(Capsule().fill(DeckStyle.surface))
+    }
+
+    /// Ableton Live: Mixer or Clips, like the two views of Live itself.
+    @ViewBuilder private var areaSwitch: some View {
+        if slots.app == .ableton {
+            HStack(spacing: 2) {
+                ForEach([false, true], id: \.self) { clips in
+                    let selected = showsClips == clips
+                    Button { showsClips = clips } label: {
+                        Text(clips ? "Clips" : "Mixer")
+                            .font(.subheadline.weight(selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .background(Capsule().fill(selected ? DeckStyle.well : .clear).padding(.vertical, 4))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .background(Capsule().fill(DeckStyle.surface))
+        }
     }
 
     /// The app sends nothing back: closed, or its "deckOS" output is not set up.

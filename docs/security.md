@@ -851,17 +851,20 @@ FL Studio's and Ableton Live's mixer state ("From FL Studio" and "From Ableton L
   one fixed file (`AbletonLive.script`), `__init__.py`, to `~/Music/Ableton/User Library/Remote Scripts/deckOS/`
   (a different file already there is kept as `__init__.py.bak`, `.bak2`...). Live runs it in its own Python as a control
   surface the user picks in Live's settings. It has no text from the network or the configuration, takes only CC 20-84
-  on channels 5 to 8 and CC 102-111 on channel 5 (Live's MIDI mapping keeps every other message), and can only select a
+  on channels 5 to 8 and CC 102-118 on channel 5 (Live's MIDI mapping keeps every other message), and can only select a
   track, set the volume, mute (track activator), solo and record arm of the Main track and the first 64 tracks Live's mixer
   shows, and press nine transport keys (play/stop, stop, arrangement record, session record, loop, metronome, tap tempo,
-  tempo -1 and +1). It cannot add, delete or rename anything, launch clips or change devices. As with FL Studio, an iPad can
-  start a recording of the tracks armed in Live. Channels 5-8 are apart from FL Studio's 12-16 (12 is its detail window), so one app's script never
+  tempo -1 and +1), launch or stop a clip or scene of the first 64 scenes, and stop all clips. It cannot add, delete,
+  rename or move anything, or change devices. As with FL Studio, an iPad can start a recording of the tracks armed in
+  Live (an empty slot of an armed track records into it, as in Live). Channels 5-8 are apart from FL Studio's 12-16 (12 is its detail window), so one app's script never
   acts on the other's messages.
 - **From Ableton Live:** if the configuration has the Ableton Live Mixer page, DeckHost opens the same "deckOS"
   destination. Only SysEx with Live's own header (`7D 64 41`, FL Studio's is `7D 64 4F`) and a fixed size limit is read:
   a track's colour and name (at most 48 bytes, control and format characters removed), its volume step, four flags and at
   most 16 printable ASCII characters of Live's volume text, transport flags, tempo, selected track and at most 16 printable
-  ASCII characters of position, and the levels of at most 65 tracks. Anything else, including CCs, is dropped. Like FL
+  ASCII characters of position, the levels of at most 65 tracks, and for the reported window of at most 8 tracks by 5
+  scenes a clip's or scene's colour, name (same limit) and play/queued/record flags, plus the scene count and the
+  window Live reports (a clip or scene outside the window asked for is dropped). Anything else, including CCs, is dropped. Like FL
   Studio's, it changes only what the page shows; it never runs an action.
 - **OSC:** over UDP, a single message in OSC 1.0 format. The target is in the configuration and is
   written only as an IP address (names are not resolved, no IPv6 zone `%en0`); only loopback,
