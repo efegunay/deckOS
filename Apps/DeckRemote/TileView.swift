@@ -42,6 +42,8 @@ struct TileView: View {
     /// A tap on a row with `info` (protocol.md 7.6). Rows without `info` are not tappable.
     var onRowInfo: ((TileRow) -> Void)? = nil
     @State private var isDown = false
+    /// A list row's height, about 50 pt at the default text size.
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 50
     /// The Claude or Codex page theme (protocol.md 7.6 "Page themes").
     @Environment(\.pageTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -428,9 +430,9 @@ struct TileView: View {
 
     /// Like a Reminders list widget: a header, then rows with a status dot, label and detail.
     private func list(_ rows: [TileRow], height: CGFloat) -> some View {
-        // The header takes about 44 pt, each row about 50 pt.
+        // The header takes about 44 pt, each row `rowHeight`.
         let extra: CGFloat = (lines.detail == nil ? 0 : 20) + (note == nil ? 0 : 20)
-        let fit = max(1, Int((height - 80 - extra) / 50))
+        let fit = max(1, Int((height - 80 - extra) / rowHeight))
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)

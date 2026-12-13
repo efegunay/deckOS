@@ -274,9 +274,11 @@ struct AudioMixerView: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(DeckStyle.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
-            .frame(height: Self.button)
+            .frame(minHeight: Self.button)
             .background(Capsule().fill(DeckStyle.well))
         }
         .buttonStyle(.plain)

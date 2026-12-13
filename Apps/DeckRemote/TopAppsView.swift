@@ -15,8 +15,11 @@ struct TopAppsList: View {
     /// The tile's height, to draw only the rows that fit.
     let height: CGFloat
 
-    /// The header takes about 34 pt, each row about 46 pt.
-    private var fit: Int { max(1, Int((height - 36 - 34) / 46)) }
+    /// A row's height, about 46 pt at the default text size.
+    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 46
+
+    /// The header takes about 34 pt, each row `rowHeight`.
+    private var fit: Int { max(1, Int((height - 36 - 34) / rowHeight)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
