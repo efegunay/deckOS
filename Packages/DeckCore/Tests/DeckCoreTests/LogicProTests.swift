@@ -78,6 +78,10 @@ final class LogicProTests: XCTestCase {
                        "set up at most every 5 s, however often offline comes")
         _ = core.receiveLogic(Self.words([Self.mcu([0x0F, 0x7F])]), now: 6)
         XCTAssertFalse(bytes(core.receiveLogic(Self.words([[0xD0, 0x05]]), now: 8).replies).isEmpty)
+        // Offline and a meter in one batch: the meter is measured from the right time (Codex P1: it crashed).
+        _ = core.receiveLogic(Self.words([Self.mcu([0x0F, 0x7F]), [0xD0, 0x0C]]), now: 100)
+        XCTAssertEqual(core.logicControl(.logicVolume(0), view: shown).state.levels, [0.909, 0.909])
+        XCTAssertFalse(core.advanceLogic(now: 99).changed)
     }
 
     func testNamesHideEmptyStripsAndOfferTheNextBank() throws {

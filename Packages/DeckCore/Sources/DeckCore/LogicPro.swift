@@ -371,7 +371,8 @@ public struct LogicState: Equatable, Sendable {
     /// The meter step now: Logic's last one, falling like the hardware's.
     func step(_ strip: Int) -> Int {
         guard let m = meters[strip] else { return 0 }
-        return max(0, m.level - Int((clock - m.at) / Self.meterFall))
+        // Kept in the table whatever the times say (security.md 5.13: input never crashes the host).
+        return min(12, max(0, m.level - Int(max(0, clock - m.at) / Self.meterFall)))
     }
 
     /// Both sides of the meter on the 0...1 scale of the other mixers (-60...+6 dB); MCU has one per strip.
@@ -384,7 +385,9 @@ public struct LogicState: Equatable, Sendable {
 
     /// The highest step of the last seconds, in dB.
     func peak(_ strip: Int) -> String? {
-        guard connected, let p = peaks[strip], clock - p.at < Self.peakHold, p.level > 0 else { return nil }
+        guard connected, let p = peaks[strip], clock - p.at < Self.peakHold, (1...12).contains(p.level) else {
+            return nil
+        }
         return MackieControl.dbText(MackieControl.meterDB[p.level - 1])
     }
 
@@ -421,7 +424,10 @@ extension HostCore {
         logic.clock = max(logic.clock, now)
         for event in logicFeedback.receive(words) {
             if case .offline = event {
+                // Nothing stays but the time: a meter later in the same batch is measured from it.
+                let clock = logic.clock
                 logic = LogicState()
+                logic.clock = clock
                 continue
             }
             if !logic.connected {
