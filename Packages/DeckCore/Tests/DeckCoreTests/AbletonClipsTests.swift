@@ -126,6 +126,16 @@ final class AbletonClipsTests: XCTestCase {
         _ = core.receiveAbleton(Self.sysEx([7, 7, 0, 5]), now: 3)
         XCTAssertFalse(core.takeAbletonWindowRequest(), "Live reports it now")
         XCTAssertTrue(core.receiveAbleton(Self.sysEx([5, 1, 6, 1] + Self.hex("30d158", "Six")), now: 3))
+        // Fewer tracks (four): the second group is gone, so the first is asked for.
+        _ = core.receiveAbleton(Self.sysEx([4] + [UInt8](repeating: 0, count: 44)), now: 3)
+        view.abletonGroup = 1
+        _ = core.showAbletonWindow(view)
+        XCTAssertEqual(core.abletonWindow.group, 1)
+        _ = core.takeAbletonWindowRequest()
+        _ = core.receiveAbleton(Self.sysEx([4] + [UInt8](repeating: 0, count: 20)), now: 3)
+        XCTAssertEqual(core.abletonWindow.group, 0)
+        XCTAssertTrue(core.takeAbletonWindowRequest())
+        view.abletonGroup = 0
         // No scenes at all.
         _ = core.receiveAbleton(Self.sysEx([7, 0, 0, 5]), now: 4)
         XCTAssertEqual(s("scenes.up")?.title, "-")

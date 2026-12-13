@@ -599,6 +599,12 @@ extension HostCore {
         // Live restarted its script (a set loaded) without a silence, or is still on a window from before:
         // ask again for this one.
         if case .sceneCount(_, let window)? = lastSceneCount, window != abletonWindow { abletonWantsWindow = true }
+        // Fewer tracks: the group asked for may be gone. Ask for the one the remotes now show instead.
+        if abletonWindow.group >= new.groupCount {
+            abletonWindow.group %= new.groupCount
+            abletonWantsWindow = true
+            session.clearWindow()
+        }
         let sessionChanged = session != abletonSession
         abletonSession = session
         return before != new || sessionChanged
