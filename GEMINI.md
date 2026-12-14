@@ -39,4 +39,11 @@ Specs: `docs/security.md`, `docs/protocol.md`, `docs/config.md`, `docs/integrati
 ## Git
 
 - Work on a branch (`type/short-description`: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`). Never force-push or rewrite `main`.
+- If the main working tree holds unrelated uncommitted edits or another active branch from a parallel session, do not switch branches or mix commits there — isolate the PR in a temporary `git worktree` and remove it after merging.
 - Commit subjects: Conventional Commits in English, imperative, <= 70 chars (`type(scope): summary`). One logical change per commit.
+
+## Conversation Titles
+
+- Once the goal of a conversation is clear, rename the current conversation using the `conversations` skill (`UpdateConversation`) to a short, descriptive title (3–6 words).
+- When working on or opening a PR, include its number in the title (e.g. `Logic mixer AX support (#126)`).
+- When the user asks to archive the conversation after finishing, set `annotations.archived = true` via the `conversations` skill (`UpdateConversation`) only after all edits, merges, and final responses are complete.

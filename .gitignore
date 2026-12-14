@@ -10,3 +10,4 @@ xcuserdata/
 Apps/*/*.entitlements
 build/
 __pycache__/
+.agents/handoff.md
