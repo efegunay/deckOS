@@ -519,8 +519,16 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   touches the fader in Logic at `begin` and lets it go at `end`.
 - **Final Cut Pro** (`finalCut`): a jog wheel, edit keys and a transport bar shown in the App tab (7.3).
   Its `deckos.finalCut.*` key slots carry ordinary `down`/`up` input. The jog wheel taps the same frame
-  keys in 1-frame or 10-frame steps. The keys are enabled only while Final Cut is in front and DeckHost
-  has Accessibility permission. No timecode or playback state is sent (security.md 5.21).
+  keys in 1-frame or 10-frame steps. To slow down during a shuttle, DeckRemote uses the optional
+  `deckos.finalCut.forwardHalfSpeed` or `deckos.finalCut.reverseHalfSpeed` slot followed by taps in
+  the same direction. Without the corresponding slot it keeps the current speed. Releasing the
+  shuttle sends `deckos.finalCut.stop`. The keys are enabled only while Final Cut is in front and DeckHost
+  has Accessibility permission. No timecode or playback state is sent (security.md 5.22).
+  Browser and Timeline controls use the same fixed slots for focus (`focusBrowser`, `focusTimeline`),
+  browser navigation (`previousBrowserClip`, `nextBrowserClip`, `goToBeginning`), source editing
+  (`selectClipRange`, `clearRange`, `append`, `playSelection`, `skimming`), and edit-point adjustments
+  (`selectLeftEdge`, `selectRightEdge`, `selectBothEdges`, `nudgeLeft`, `nudgeRight`). Remotes show the
+  workspace switcher when the host advertises both focus slots. Workspace selection is local to the remote.
 - **Ableton Live Mixer** (`ableton`): like the FL Studio Mixer, with `deckos.ableton.` instead of `deckos.flStudio.`:
   `master` (Live's Main track; no switches), `master.select`, eight strips `N.volume` / `N.mute` / `N.solo` / `N.arm` /
   `N.select`, `selected`, and `group.G` for tracks 8G+1 to 8G+8 of up to 64 (the tracks Live's mixer shows; folded

@@ -299,8 +299,14 @@ final class RemoteController {
             || Self.uptime - lastControlAt < 0.5
     }
 
-    /// A window with sliders of its own is open on the page (`FLDetailView`).
-    var pageSwipeBlocked = false
+    /// A window or drag surface with its own horizontal gestures is active (`FLDetailView`, `FinalCutView`).
+    var pageSwipeBlocked = false {
+        didSet {
+            if pageSwipeBlocked || oldValue {
+                lastControlAt = Self.uptime
+            }
+        }
+    }
 
     // MARK: Page pin (protocol.md 7.3 "Pinning")
 
@@ -915,11 +921,14 @@ struct ContentView: View {
             .onChanged { value in
                 if swipe?.start != value.startLocation {
                     swipe = (value.startLocation, !controller.isTouchingControl)
+                } else if controller.isTouchingControl, swipe?.allowed == true {
+                    swipe = (value.startLocation, false)
                 }
             }
             .onEnded { value in
                 defer { swipe = nil }
-                guard let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
+                guard !controller.isTouchingControl,
+                      let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
                 let dx = value.translation.width, dy = value.translation.height
                 guard abs(dx) > 80, abs(dx) > 2 * abs(dy) else { return }
                 controller.requestPage(PageRequestBody(direction: dx < 0 ? .next : .previous))
