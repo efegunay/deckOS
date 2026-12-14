@@ -388,9 +388,10 @@ Settings → **General** → Layout → **Use New Layout…** moves an edited fi
 pages (DeckCore `NewLayout.swift`). After you confirm, DeckHost reads `config.json` as it is on
 disk, copies it to `backups/` and then:
 
-- replaces the pages `ana` (Home), `claude`, `codex`, `audio`, `muzik`, `main` (Deck) and `apps`
-  with today's defaults and removes the old Mac page (`durum`); the Codex page is kept (as today's)
-  when the file had one or a `codex.*` tile,
+- replaces the pages `ana` (Home), `claude`, `codex`, `antigravity`, `audio`, `muzik`, `main` (Deck)
+  and `apps` with today's defaults and removes the old Mac page (`durum`); the Codex and
+  Antigravity pages are kept (or added if the tool is found on this Mac and the page was not
+  explicitly removed in the Page Editor) when the file had them or a matching tile,
 - moves the keys you added to those pages (a key with an action that is not a page key and not
   already on a default page) to free cells on Deck, in page order; keys that do not fit, and the
   faders, tiles and page keys you added there, are removed and listed in Settings,
@@ -405,21 +406,40 @@ copy the backup back as `config.json` and choose **Reload**.
 
 ### Codex page
 
-When DeckHost starts and finds the Codex CLI (or the Codex app) at one of its known paths
-(security.md 5.15), it adds a **Codex** page once, right after the Claude page: `codex.rings`
-(2 × 2), `codex.sessionList` (3 × 2) and `codex.today` (5 × 1; before layout version 4 also
-`codex.tokenRate`), with
-the Claude page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs
-up `config.json` first (`backups/`, like a layout update) and changes nothing else. It is offered
-only once: if you delete the page, it is not added again; if any page already has a `codex.*` tile,
-or the page ID `codex` or one of its control IDs is taken (or the file would not validate with it),
-nothing is added and it is not offered again. Without Codex nothing
-is written and the next launch looks again.
+When DeckHost starts or reloads `config.json` and finds the Codex CLI at one of its known paths,
+`~/.codex`, or `/Applications/Codex.app` (security.md 5.15), it adds a **Codex** page once for the
+current offer version, right after the Claude page: `codex.rings` (2 × 2), `codex.sessionList`
+(3 × 2) and `codex.today` (5 × 1; before layout version 4 also `codex.tokenRate`), with the Claude
+page's iPad portrait and iPhone portrait layouts (DeckCore `CodexPage.swift`). It backs up
+`config.json` first (`backups/`, like a layout update) and changes nothing else. Summary Codex tiles
+on Home (`ana`) do not block adding the dedicated page, and colliding control IDs are deduplicated.
+If you delete the page in the Page Editor, it is marked dismissed and is not added automatically
+again (you can restore it anytime from Setup Assistant or Page Editor → Add Ready-Made Page → Codex);
+if any non-Home page already has a `codex.*` tile, nothing is added. Without Codex nothing is
+written and the next launch or Reload looks again.
 
 The limits need no setup (Codex signed in with ChatGPT). Sessions, tokens and today's total come
 from Codex hooks: deckOS Settings → **Integrations** → Codex → **Set Up…** shows the change to
-`~/.codex/hooks.json` and writes it with a backup; then type `/hooks` in Codex and trust the deckOS
-hooks (Codex skips new hooks until you do).
+`~/.codex/hooks.json` and writes it with a backup (and adds the Codex page if missing); then type
+`/hooks` in Codex and trust the deckOS hooks (Codex skips new hooks until you do).
+
+### Antigravity page
+
+When DeckHost starts or reloads `config.json` and finds Antigravity (`Antigravity.app`,
+`Antigravity IDE.app`, `~/.gemini/antigravity` or `agy`) at one of its fixed paths
+(security.md 5.21), it adds an **Antigravity** page once for the current offer version, right after
+the Codex page (or Claude): `antigravity.rings` (2 × 2), `antigravity.sessionList` (3 × 2) and
+`antigravity.today` (5 × 1), with iPad portrait and iPhone portrait layouts matching the Codex page
+(DeckCore `AntigravityPage.swift`). It backs up `config.json` first and changes nothing else. Like
+the Codex page, summary tiles on Home (`ana`) do not block adding the page, colliding control IDs
+are deduplicated, and deleting the page in the Page Editor marks it dismissed so it is not added
+automatically again (it can be restored anytime from Setup Assistant or Page Editor → Add Ready-Made
+Page → Antigravity).
+
+Usage limits need no setup (read from the `agy` CLI). Sessions and today's total come from
+Antigravity hooks: deckOS Settings → **Integrations** → Antigravity → **Set Up…** shows the change
+to `~/.gemini/config/hooks.json` and writes it with a backup (and adds the Antigravity page if
+missing).
 
 ### Phonebox layout
 

@@ -104,32 +104,19 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case 5: return detail(data.dropFirst(4))
         case 6:
             guard data.count >= 6, Int(data[4]) <= FLStudioMixer.tracks, Int(data[5]) < FLStudioParameter.slots,
-                  let name = hex(data.dropFirst(6)) else { return nil }
+                  let name = hexDecoded(data.dropFirst(6)) else { return nil }
             return .effect(track: Int(data[4]), slot: Int(data[5]), name: Self.name(name[...]))
         case 7: return sends(data.dropFirst(4))
         // Tracks above 32 only as the target of a send.
         case 1:
-            guard let bytes = hex(data.dropFirst(5)), bytes.count >= 3 else { return nil }
+            guard let bytes = hexDecoded(data.dropFirst(5)), bytes.count >= 3 else { return nil }
             return .track(Int(data[4]), name: name(bytes.dropFirst(3)),
                           color: bytes.prefix(3).reduce(0) { $0 << 8 | UInt32($1) })
         default: return nil
         }
     }
 
-    private static func hex(_ data: ArraySlice<UInt8>) -> [UInt8]? {
-        let digits = data.map { Character(UnicodeScalar($0)).hexDigitValue }
-        guard digits.count % 2 == 0, !digits.contains(nil) else { return nil }
-        return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0]! << 4 | digits[$0 + 1]!) }
-    }
-
-    private static func name(_ bytes: ArraySlice<UInt8>) -> String {
-        // A name cut in the middle of a character ends with a replacement character: drop it.
-        var text = String(decoding: bytes.prefix(maxNameBytes), as: UTF8.self)
-        while text.last == "\u{FFFD}" { text.removeLast() }
-        return String(String.UnicodeScalarView(text.unicodeScalars.filter {
-            ![.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory)
-        })).trimmingCharacters(in: .whitespaces)
-    }
+    private static func name(_ bytes: ArraySlice<UInt8>) -> String { midiName(bytes, maxBytes: maxNameBytes) }
 }
 
 /// What FL Studio's transport does now.
@@ -268,7 +255,7 @@ extension HostCore {
 
     /// State and behavior of one control of the FL Studio Mixer page (protocol.md 7.5).
     func flStudioControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         let enabled = supportedActions.contains(.midiCC)
         func volume(_ track: Int) -> DynamicControl {
             let badge = track == 0 && !flStudio.connected ? DynamicText.flStudioSilent : nil
@@ -280,12 +267,7 @@ extension HostCore {
         }
         func flag(_ flag: FLStudioSwitch, _ track: Int) -> DynamicControl {
             let on = flStudio.isOn(flag, track)
-            let title: String
-            switch flag {
-            case .mute: title = on ? DynamicText.unmute : DynamicText.mute
-            case .solo: title = DynamicText.solo
-            case .arm: title = DynamicText.arm
-            }
+            let title = flag.title(on: on)
             return DynamicControl(state: ControlState(title: title, enabled: enabled, active: on ? true : nil),
                                   behavior: .flStudioSwitch(flag, track))
         }
@@ -331,7 +313,7 @@ extension HostCore {
 
     /// A fader input: the new volume is shown at once and sent if it is another step.
     func setFLStudioVolume(_ track: Int, _ value: Double, now: Double) -> [OutputMessage] {
-        let step = FLStudioMixer.step(value)
+        let step = midiStep(value)
         guard flStudio.steps[track] != step else { return [] }
         flStudio.steps[track] = step
         flStudio.moved[track] = now
@@ -349,15 +331,15 @@ extension HostCore {
     func selectFLStudioTrack(_ track: Int, now: Double) -> [OutputMessage] {
         flStudio.transport?.selected = track
         flStudio.selectedHere = now
-        return [.midi([0xB0 | UInt8(FLStudioTransport.channel - 1), UInt8(FLStudioTransport.selectCC), UInt8(track)])]
+        return [midiControlChange(channel: FLStudioTransport.channel, FLStudioTransport.selectCC, track)]
     }
 
     /// One press; what it did comes back from FL Studio.
     func flStudioTransportMessage(_ key: FLStudioTransport) -> [OutputMessage] {
-        [.midi([0xB0 | UInt8(FLStudioTransport.channel - 1), UInt8(FLStudioTransport.firstCC + key.rawValue), 127])]
+        [midiControlChange(channel: FLStudioTransport.channel, FLStudioTransport.firstCC + key.rawValue, 127)]
     }
 
     private static func flStudioMessage(_ channel: Int, _ track: Int, _ value: Int) -> [OutputMessage] {
-        [.midi([0xB0 | UInt8(channel - 1), UInt8(FLStudioMixer.firstCC + track), UInt8(value)])]
+        [midiControlChange(channel: channel, FLStudioMixer.firstCC + track, value)]
     }
 }

@@ -8,7 +8,7 @@ import SwiftUI
 /// that holds wins), and the idle return to the first page. Every change is written to
 /// `config.json` at once through `HostController.editAutoPages`; the rules stay on the Mac (K2).
 struct AutoPagesSections: View {
-    @ObservedObject var controller: HostController
+    let controller: HostController
 
     @State private var when = AutoPageTrigger.claudeWaiting
     @State private var page = ""
@@ -19,6 +19,15 @@ struct AutoPagesSections: View {
     struct AppChoice: Hashable {
         let name: String
         let bundleID: String
+    }
+
+    private var canAdd: Bool {
+        !page.isEmpty && !(when == .appFront && app.isEmpty) && controller.autoPageRules.count < AutoPages.maxRules
+    }
+
+    private func addRule() {
+        controller.editAutoPages(.add(AutoPageRule(when: when, app: when == .appFront ? app : nil, page: page)))
+        if controller.autoPageError == nil { app = "" }
     }
 
     var body: some View {
@@ -55,6 +64,7 @@ struct AutoPagesSections: View {
                     TextField("Bundle ID", text: $app, prompt: Text("e.g. us.zoom.xos"))
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
+                        .onSubmit { if canAdd { addRule() } }
                 }
                 Picker("Page", selection: $page) {
                     Text("Choose…").tag("")
@@ -65,15 +75,9 @@ struct AutoPagesSections: View {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
                     Spacer()
-                    Button("Add") {
-                        controller.editAutoPages(.add(AutoPageRule(when: when,
-                                                                   app: when == .appFront ? app : nil,
-                                                                   page: page)))
-                        if controller.autoPageError == nil { app = "" }
-                    }
-                    .disabled(page.isEmpty || (when == .appFront && app.isEmpty)
-                              || controller.autoPageRules.count >= AutoPages.maxRules)
-                    .keyboardShortcut(.defaultAction)
+                    // Not the default button: the sheet's Done is, so Return never does both.
+                    Button("Add", action: addRule)
+                        .disabled(!canAdd)
                 }
             }
 
@@ -151,13 +155,6 @@ struct AutoPagesSections: View {
 
     /// Apps with a Dock icon, by name; only their bundle IDs are stored.
     private static func regularApps() -> [AppChoice] {
-        var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular }
-            .compactMap { app -> AppChoice? in
-                guard let id = app.bundleIdentifier, seen.insert(id).inserted else { return nil }
-                return AppChoice(name: app.localizedName ?? id, bundleID: id)
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        AppField.runningApps.map { AppChoice(name: $0.0, bundleID: $0.1) }
     }
 }

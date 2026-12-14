@@ -43,7 +43,7 @@ def tracked(root):
 
 def files(root):
     for path in tracked(root):
-        if "/Tests/" in path or path.startswith(".claude/") or path == "scripts/check-english.py":
+        if "/Tests/" in path or path.startswith((".claude/", ".agents/")) or path == "scripts/check-english.py":
             continue
         if path.endswith(CODE_EXT + TEXT_EXT):
             yield path

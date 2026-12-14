@@ -21,13 +21,7 @@ struct FLTransportBar: View {
     private func isOn(_ key: FLStudioTransport) -> Bool { state(key)?.active == true }
 
     var body: some View {
-        content
-        .padding(.horizontal, DeckStyle.isPhone ? 10 : 14)
-        .padding(.vertical, style == .compact ? 4 : 10)
-        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
-            .fill(DeckStyle.surface))
-        .opacity(connected && state(.play)?.enabled == true ? 1 : 0.5)
-        .disabled(!connected || state(.play)?.enabled != true)
+        content.transportBarChrome(compact: style == .compact, enabled: connected && state(.play)?.enabled == true)
     }
 
     @ViewBuilder private var content: some View {
@@ -145,40 +139,12 @@ struct FLTransportBar: View {
     private var tempo: some View { readout(state(.play)?.note, "BPM", width: 44) }
 
     private func readout(_ value: String?, _ title: String, width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value ?? "\u{2013}")
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(DeckStyle.secondaryText)
-        }
-        .lineLimit(1)
-        .fixedSize()
-        // The bar does not move while the song plays.
-        .frame(minWidth: width, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        TransportReadout(value: value, title: title, width: width)
     }
 
     /// Armed tracks, red while FL Studio's record button is on.
-    @ViewBuilder private var recording: some View {
-        let on = isOn(.record)
-        let names = state(.record)?.subtitle
-        if on || names != nil {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Circle().fill(on ? DeckStyle.danger : DeckStyle.secondaryText).frame(width: 9, height: 9)
-                    Text(!on ? "Armed" : isOn(.play) ? "Recording" : "Record Ready")
-                        .font(.subheadline.weight(.semibold))
-                }
-                Text(names ?? "No tracks armed")
-                    .font(.footnote)
-                    .foregroundStyle(DeckStyle.secondaryText)
-            }
-            .lineLimit(1)
-            .frame(maxWidth: 150, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
+    private var recording: some View {
+        TransportRecording(on: isOn(.record), playing: isOn(.play), names: state(.record)?.subtitle)
     }
 }
 
@@ -195,6 +161,8 @@ struct FLRoundKey: View, Equatable {
         Button(action: press) { FLRoundKeyLabel(symbol: symbol, fill: fill) }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
+            // Its Dynamic Type is capped: a long press shows it large instead (HIG).
+            .accessibilityShowsLargeContentViewer()
     }
 }
 
@@ -228,5 +196,66 @@ private struct FLMoreMenu: View, Equatable {
             FLRoundKeyLabel(symbol: "ellipsis")
         }
         .accessibilityLabel("More")
+    }
+}
+
+extension View {
+    /// The look the FL Studio, Ableton Live and Logic bars share: dim and off while the app is away.
+    func transportBarChrome(compact: Bool, enabled: Bool) -> some View {
+        padding(.horizontal, DeckStyle.isPhone ? 10 : 14)
+            .padding(.vertical, compact ? 4 : 10)
+            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous)
+                .fill(DeckStyle.surface))
+            .opacity(enabled ? 1 : 0.5)
+            .disabled(!enabled)
+    }
+}
+
+/// A transport readout: the value large, what it is small under it (FL Studio and Ableton Live).
+struct TransportReadout: View {
+    let value: String?
+    let title: String
+    /// The bar does not move while the song plays.
+    let width: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value ?? "\u{2013}")
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(DeckStyle.secondaryText)
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: width, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// Armed tracks, red while the app records; nothing when no track is armed and nothing records.
+struct TransportRecording: View {
+    let on: Bool
+    let playing: Bool
+    let names: String?
+
+    var body: some View {
+        if on || names != nil {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Circle().fill(on ? DeckStyle.danger : DeckStyle.secondaryText).frame(width: 9, height: 9)
+                    Text(!on ? "Armed" : playing ? "Recording" : "Record Ready")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Text(names ?? "No tracks armed")
+                    .font(.footnote)
+                    .foregroundStyle(DeckStyle.secondaryText)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: 150, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
     }
 }

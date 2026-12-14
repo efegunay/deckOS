@@ -28,7 +28,7 @@ struct SmartStackView<Content: View>: View {
     /// A classified tap on a session row with `info` (protocol.md 7.6); nothing goes to the Mac.
     let onRowInfo: (TileRow) -> Void
     @ViewBuilder let content: (String) -> Content
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let key: SmartStacks.StackKey
 
     @State private var touch: StackTouch?
@@ -44,6 +44,7 @@ struct SmartStackView<Content: View>: View {
     @State private var translation = CGSize.zero
     /// Where the current touch began, to tell a new touch from one SwiftUI dropped without `onEnded`.
     @State private var startLocation: CGPoint?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static var uptime: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -52,8 +53,9 @@ struct SmartStackView<Content: View>: View {
             ZStack {
                 content(stack.front)
                     .id(stack.front)
-                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
-                                            removal: .opacity))
+                    .transition(reduceMotion ? .opacity
+                                : .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                              removal: .opacity))
             }
             .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius, style: .continuous))
             .allowsHitTesting(false)

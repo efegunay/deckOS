@@ -15,7 +15,8 @@ struct NightClockOverlay: View {
     static let nightEndHour = 7
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
+        // A fixed start: `.now` would move the schedule on every redraw of the deck.
+        TimelineView(.periodic(from: .distantPast, by: 15)) { context in
             if allowed, Self.isNight(context.date), context.date.timeIntervalSince(lastTouch) >= Self.idleSeconds {
                 clock(context.date)
                     .transition(.opacity)
@@ -47,7 +48,7 @@ struct NightClockOverlay: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { lastTouch = Date() }
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits([.isButton, .isModal])
         .accessibilityHint("Tap to show the deck")
     }
 

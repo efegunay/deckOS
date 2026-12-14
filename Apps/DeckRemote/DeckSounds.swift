@@ -3,7 +3,7 @@ import Foundation
 
 /// Short system sounds in place of haptics: iPads have no Taptic Engine, so `sensoryFeedback`
 /// plays nothing there. Sounds are local only; nothing is sent to the Mac (K1). They follow the
-/// iPad's mute and volume, and can be turned off in Settings ("Sesler").
+/// iPad's mute and volume, and can be turned off in Settings ("Sounds").
 enum DeckSounds {
     static let enabledKey = "deckSoundsEnabled"
 

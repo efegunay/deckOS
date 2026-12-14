@@ -3,7 +3,7 @@ import DeckCore
 import SwiftUI
 
 /// The Settings window's tabs. `HostController.settingsTab` picks one before the window opens.
-enum SettingsTab: String, Hashable {
+enum SettingsTab: Hashable {
     case general, devices, pages, claude, integrations
 }
 
@@ -11,16 +11,16 @@ enum SettingsTab: String, Hashable {
 /// switch writes `config.json` or `devices.json` through `HostController`, the same calls the
 /// panel used, so the file rules stay as they were (docs/config.md, security.md 5.5, 5.16, 9).
 struct SettingsView: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         TabView(selection: $controller.settingsTab) {
             GeneralSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             DevicesSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
                 .tag(SettingsTab.devices)
             PageEditorView(controller: controller)
@@ -29,11 +29,11 @@ struct SettingsView: View {
                 .tabItem { Label("Pages", systemImage: "square.grid.2x2") }
                 .tag(SettingsTab.pages)
             ClaudeSettingsTab(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Claude", systemImage: "text.bubble") }
                 .tag(SettingsTab.claude)
             IntegrationsSettings(controller: controller)
-                .frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+                .modifier(SettingsPane())
                 .tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
                 .tag(SettingsTab.integrations)
         }
@@ -92,7 +92,7 @@ func showSettings(_ controller: HostController, tab: SettingsTab? = nil,
 // MARK: General
 
 private struct GeneralSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {
@@ -168,7 +168,7 @@ private struct GeneralSettings: View {
             if missing {
                 Button(button, action: action)
             } else {
-                Label("Not needed or allowed", systemImage: "checkmark.circle.fill")
+                Label("No action needed", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.secondary)
             }
         } label: {
@@ -183,7 +183,7 @@ private struct GeneralSettings: View {
         case .on: return "deckOS opens by itself at login and after a crash."
         case .off: return nil
         case .needsApproval: return "Turn on DeckHost in System Settings → General → Login Items."
-        case .notInstalled: return "Installed copy only: install with scripts/install-host.sh."
+        case .notInstalled: return "Installed copy only: install with scripts/setup.sh."
         }
     }
 }
@@ -191,7 +191,7 @@ private struct GeneralSettings: View {
 // MARK: Devices
 
 private struct DevicesSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
     @Environment(\.openWindow) private var openWindow
     /// The device whose remove button was pressed: asks before removing (security.md 4.4).
     @State private var confirmRemove: PairedDevice?
@@ -277,21 +277,32 @@ private struct DevicesSettings: View {
     }
 }
 
+/// The size of every preference tab except the page editor, which needs more room.
+private struct SettingsPane: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(minWidth: 560, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
+    }
+}
+
 extension PairedDevice {
     /// "Never connected" or how long ago the device was last seen, in English.
     var lastSeenText: String {
         guard let date = lastSeen else { return "Never connected" }
+        return Self.relative.localizedString(for: date, relativeTo: Date())
+    }
+
+    private static let relative: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "en_US")
         f.unitsStyle = .short
-        return f.localizedString(for: date, relativeTo: Date())
-    }
+        return f
+    }()
 }
 
 // MARK: Claude
 
 private struct ClaudeSettingsTab: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {
@@ -407,7 +418,7 @@ private struct ClaudeSettingsTab: View {
 // MARK: Integrations
 
 private struct IntegrationsSettings: View {
-    @ObservedObject var controller: HostController
+    @Bindable var controller: HostController
 
     var body: some View {
         Form {
@@ -432,6 +443,17 @@ private struct IntegrationsSettings: View {
                 }
             } header: {
                 Text("Codex")
+            }
+            // security.md 5.21: Antigravity hooks for the Antigravity page, added from the setup window.
+            Section {
+                LabeledContent {
+                    Button("Set Up…") { controller.openSetupAssistant(step: .antigravity) }
+                } label: {
+                    Text("Antigravity Hooks")
+                    Text("Sessions and tokens on the Antigravity page")
+                }
+            } header: {
+                Text("Antigravity")
             }
             // security.md 5.12: typed here, kept in the Keychain only.
             Section {

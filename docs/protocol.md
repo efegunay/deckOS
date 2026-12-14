@@ -30,7 +30,7 @@ Basic rules:
 - Discovery: Bonjour, service type `_deckos._tcp`. TXT records: `hid` (host ID, section 4),
   `pv` (supported protocol major versions, e.g. `1`). No user name or other personal data
   is put in the TXT.
-- Connection: TLS 1.3 over TCP, WebSocket on top of it (`wss`, path `/v1`). Both sides use
+- Connection: TLS 1.3 over TCP, WebSocket on top of it (`wss`). Both sides use
   Apple Network.framework (`NWProtocolTLS` + `NWProtocolWebSocket`).
 - Server identity: the host's self-signed certificate; verification is done not by chain or
   hostname but by the SPKI fingerprint obtained during pairing (certificate pinning).
@@ -387,9 +387,9 @@ answers with `page.show { "pageID": "…", "revision": n }`. `page.show` only in
   (its body would be `bad_message` to it).
 - **Tabs** (remote only): the iPad tab bar and the iPhone tab bar show one tab per page that is not
   hidden, except pages of a group, which share one tab when two or more of them are in the layout: "AI"
-  (the Claude page `claude`, the Codex page `codex`), "Audio" (the Mixr page `audio`, the Music page
+  (the Claude page `claude`, the Codex page `codex`, the Antigravity page `antigravity`), "Audio" (the Mixr page `audio`, the Music page
   `muzik`) and "Deck" (`main`, the Apps page `apps`), in that switch order. The tab sits at the place of the
-  first of its pages and has a switch at the top of the page ("Claude | Codex"); a group page alone is a
+  first of its pages and has a switch at the top of the page (e.g. "Claude | Codex | Antigravity"); a group page alone is a
   normal tab under its own title (DeckCore `PageTabs`). Tapping a group tab asks for the page of it this
   device showed last. While pages share a tab, a swipe moves by tab: the remote sends
   `page.request { "pageID" }` for the neighbouring tab's page instead of `direction`, and nothing at the
@@ -559,7 +559,7 @@ New optional fields (an old remote ignores them, the major version does not chan
 | `ControlState.hidden` | `true`: the slot is empty (or a `mixr.*` control without Mixr); the remote does not draw the control and it cannot be pressed. The host also sends a hidden control as `enabled: false`. |
 | `ControlState.levels` | Left and right level, 0...1 (FL Studio and Ableton Live Mixer volumes only). |
 | `ControlState.color` | The track's colour, `0xRRGGBB` as a number (FL Studio and Ableton Live Mixer volumes, Ableton clips and scenes). |
-| `ControlState.theme` | `"claude"` or `"codex"`: draw the tile in that AI's colours on any page (7.6 "Page themes"; `claude.rings`, `codex.rings`). |
+| `ControlState.theme` | `"claude"`, `"codex"` or `"antigravity"`: draw the tile in that AI's colours on any page (7.6 "Page themes"; `claude.rings`, `codex.rings`, `antigravity.rings`). |
 | `PageLayout.app` | `true`: a page for one Mac app, shown in the App tab (7.3). |
 | `PageLayout.hidden` | `true`: menu page; it gets no dot in the page indicator and is not reached with `next`/`previous`. |
 
@@ -714,8 +714,12 @@ press), the remote turns when the 15 s are up, if `raise` is still
 | `codex.rings` | Codex | `5-hour 22% · Weekly 48%` (`· Context 31%` when Codex gives the context window); without limits the text of `codex.fiveHour` | short window's share used, its `mark`; `rings`: short window, long window (`—` / `Not on this account` if missing), the newest request's context in the last 10 minutes when known |
 | `codex.sessionList` | Codex sessions | format of `claude.sessionList`, from Codex hooks; before the first hook `Waiting for data` / `Set up Codex in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `claude.sessionList` |
 | `codex.tokenRate` | Codex tokens/min | format of `claude.tokenRate`; tokens of Codex model requests (cache = cached input) | none; `series` |
-| `home.needsYou` | Needs You | `2 waiting` / `1 finished`; with nothing `Nothing waiting` and no rows | none; `rows`: Claude and Codex sessions waiting (longest first, `Waiting · 3 min`), then turns ended (`Stop`; Codex also `Interrupt`) in the last 15 min (newest first, status `done`, `Done · 2 min`); each with `tool`; no `info` |
+| `home.needsYou` | Needs You | `2 waiting` / `1 finished`; with nothing `Nothing waiting` and no rows | none; `rows`: Claude, Codex and Antigravity sessions waiting (longest first, `Waiting · 3 min`), then turns ended (`Stop`; Codex also `Interrupt`) in the last 15 min (newest first, status `done`, `Done · 2 min`); each with `tool`; no `info` |
 | `codex.today` | Codex today | `412.0K` / `tokens · 23 prompts` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
+| `antigravity.rings` | Antigravity | `5-hour 53% · Weekly 14%` (`· Context 31%` when hooks report context, otherwise `· Claude/GPT 0%` when reported); without limits the text of Antigravity CLI status | 5-hour window's share used, its `mark`; `rings`: 5-hour window, weekly window (`—` / `Not on this account` if missing), newest request's context in the last 10 minutes or Claude/GPT quota window |
+| `antigravity.sessionList` | Antigravity sessions | format of `claude.sessionList`, from Antigravity hooks; before the first hook `Waiting for data` / `Set up Antigravity in deckOS on the Mac` | none; `rows` and `TileRow.info` (model, context, tokens; no cost) as `codex.sessionList` |
+| `antigravity.tokenRate` | Antigravity tokens/min | format of `claude.tokenRate`; tokens of Antigravity model invocations (cache = cached input) | none; `series` |
+| `antigravity.today` | Antigravity today | `412.0K` / `tokens · 23 turns` since midnight (Mac's time zone; DeckHost keeps it in memory, a restart counts from zero) | none |
 | `claude.sessions` | Claude Code | `2 active · Opus 5.5` / `Context 38% · $3.12` | context fullness |
 | `deckos.connection` | deckOS | `Local network` or `VPN` / `1 paired device` | none |
 | `claude.sessionList` | Claude sessions | `1 waiting` / `2 running · 1 idle` (the first line is the first non-empty state) | none; `rows`: waiting, running, idle in that order, `deckOS · waiting · 3 min` |
@@ -741,20 +745,22 @@ is meaningless: `mark` and the forecast are not sent (at `100%` it still says `F
 Codex tiles also say `Codex not found` / `Install Codex CLI on the Mac` if Codex is not found, `Could not read limit` / `Sign in to Codex with ChatGPT` if reading
 fails, `Codex did not start` / `Update Codex CLI` if the app-server exits without answering, and `Not on this account` if the account does not have that window; if Codex
 gives no reset time, only the percentage is written and there is no pace (security.md 5.15).
+Antigravity `antigravity.rings` similarly says `Antigravity CLI not found` / `Install agy CLI on the Mac`, `Can't read limit` / `Sign in with agy login`, or `Antigravity CLI failed` / `Update agy CLI` when `agy usage --json` is missing or fails (security.md 5.21).
 
 When there is no data, limit tiles say "Waiting for data", a reset window says "0% · reset",
 the session tile says "No active sessions", the session list says "Waiting for data" until the first hook, then "No sessions"
 if there are no sessions, and the token tile says "Waiting for data" until the first data.
 The source of Claude Code data is in security.md 5.2 and 5.3.
 
-Page themes (remote only): a remote draws the page whose `pageID` is `claude` or `codex` in that AI's
-own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`): the rings and their labels, the
-`series` chart, the dot of a `running` row and the round button of a key without an icon; the page title
-and a tile's large value are serif on the Claude page and monospaced on the Codex page. The page
+Page themes (remote only): a remote draws the page whose `pageID` is `claude`, `codex` or
+`antigravity` in that AI's own colours instead of the Fitness colours (`DeckCore/PageTheme.swift`):
+the rings and their labels, the `series` chart, the dot of a `running` row and the round button of
+a key without an icon; the page title and a tile's large value are serif on the Claude page,
+monospaced on the Codex page and rounded on the Antigravity page. The page
 background and cards stay the system ones, light and dark mode both; text keeps 4.5:1 and graphics
 3:1 against the card (WCAG AA). On other pages a tile is drawn in an AI's colours only when its
-`ControlState.theme` names that AI: the host sets `"claude"` on `claude.rings` and `"codex"` on
-`codex.rings` tiles, wherever they are (Home's rings). A remote ignores a value it does not know and an
+`ControlState.theme` names that AI: the host sets `"claude"` on `claude.rings`, `"codex"` on
+`codex.rings` and `"antigravity"` on `antigravity.rings` tiles, wherever they are (Home's rings). A remote ignores a value it does not know and an
 older remote ignores the field. Other tiles on other pages are unchanged.
 
 ### 7.7 Claude Code permission prompts
@@ -1177,4 +1183,5 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-12 | 1 | Ableton Live session view (7.5): `deckos.ableton.clip.N.R`, `scene.R`, `N.stop`, `stopAll`, `scenes.up/down`. No new messages or fields; an old remote leaves them out. |
 | 2026-12-13 | 1 | Ableton Live detail window (7.5): `deckos.ableton.detail.volume`, `.pan`, `.send.N`, `.device.N`. No new messages or fields. |
 | 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
+| 2026-12-13 | 1 | Dashboard: `antigravity.rings` tile (7.6, security.md 5.21) and `ControlState.theme` `"antigravity"`. No new messages or fields; older remotes ignore `theme` and draw `subtitle`/`value`. |
 | 2026-12-13 | 1 | Final Cut Pro (7.5): dynamic kind `finalCut`, controls `deckos.finalCut.*` in the App tab. No new messages or fields. |

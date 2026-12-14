@@ -30,9 +30,12 @@ struct NowPlayingCard: View {
             ZStack {
                 // Sized to the card: an aspect-fill cover is larger than the card and would
                 // otherwise grow the stack past its cell (seen on the page-sized card).
+                // `.clipped()` only clips rendering, so disable hit-testing on the overflow or
+                // a wide card's tall artwork steals taps from `DeckTopBar` above it.
                 background
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                    .allowsHitTesting(false)
                 if full {
                     fullPlayer(size: geo.size)
                         .padding(36)
@@ -99,13 +102,18 @@ struct NowPlayingCard: View {
         }
         .overlay(alignment: .topTrailing) {
             if let appIcon {
-                Image(uiImage: appIcon)
-                    .resizable()
-                    .frame(width: large ? 32 : 24, height: large ? 32 : 24)
-                    .clipShape(RoundedRectangle(cornerRadius: large ? 7 : 5.5, style: .continuous))
-                    .accessibilityHidden(true)
+                Self.appBadge(appIcon, size: large ? 32 : 24, radius: large ? 7 : 5.5)
             }
         }
+    }
+
+    /// The playing app's icon, decorative (the card already names the media).
+    private static func appBadge(_ icon: UIImage, size: CGFloat, radius: CGFloat) -> some View {
+        Image(uiImage: icon)
+            .resizable()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityHidden(true)
     }
 
     /// Apple Music's full-screen Now Playing: a large cover on the left; the app, title and
@@ -116,12 +124,8 @@ struct NowPlayingCard: View {
             cover(side: side)
             VStack(alignment: .leading, spacing: 0) {
                 if let appIcon {
-                    Image(uiImage: appIcon)
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    Self.appBadge(appIcon, size: 28, radius: 6.5)
                         .padding(.bottom, 14)
-                        .accessibilityHidden(true)
                 }
                 Text(media.title)
                     .font(.title.weight(.bold))
@@ -170,11 +174,7 @@ struct NowPlayingCard: View {
                 }
                 Spacer(minLength: 0)
                 if let appIcon {
-                    Image(uiImage: appIcon)
-                        .resizable()
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                        .accessibilityHidden(true)
+                    Self.appBadge(appIcon, size: 28, radius: 6.5)
                 }
             }
             progress
@@ -192,7 +192,7 @@ struct NowPlayingCard: View {
                 Image(uiImage: artwork).resizable().aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
-                    Color(uiColor: .tertiarySystemFill)
+                    DeckStyle.well
                     Image(systemName: "music.note")
                         .font(.system(size: side * 0.4, weight: .medium))
                         .foregroundStyle(.white.opacity(0.5))
@@ -201,13 +201,17 @@ struct NowPlayingCard: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        // `.clipShape` only clips rendering; non-square artwork must not intercept nearby taps.
+        .allowsHitTesting(false)
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .accessibilityHidden(true)
     }
 
     /// The Lock Screen's thin scrubber with elapsed and remaining time. Display only.
     private var progress: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Nothing moves while paused or without a duration.
+        let period: TimeInterval = media.playing && media.duration != nil ? 1 : 3600
+        return TimelineView(.periodic(from: .now, by: period)) { context in
             let duration = media.duration ?? 0
             let position = media.position(at: context.date.timeIntervalSince1970) ?? 0
             let share = duration > 0 ? min(max(position / duration, 0), 1) : 0
@@ -230,6 +234,8 @@ struct NowPlayingCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(duration > 0 ? "\(Self.clock(position)) / \(Self.clock(duration))" : "")
         }
+        // A new timeline on play or pause: the hour-long wait must not outlive the pause.
+        .id(period)
         .opacity(media.duration == nil ? 0 : 1)
     }
 

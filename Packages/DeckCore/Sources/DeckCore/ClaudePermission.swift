@@ -52,7 +52,6 @@ public enum ClaudePermission {
     /// `updatedPermissions`: the iPad allows this one call only.
     public static let allowOutput =
         #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
-    public static let denyMessage = "Denied from iPad"
     public static let denyOutput =
         #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"Denied from iPad"}}}"#
 
@@ -140,10 +139,7 @@ public enum ClaudePermission {
     }
 
     static func needsMarker(_ s: Unicode.Scalar) -> Bool {
-        switch s.properties.generalCategory {
-        case .control, .format, .lineSeparator, .paragraphSeparator: return true
-        default: return false
-        }
+        s.properties.generalCategory.isControlOrFormat
     }
 
     static func marker(_ s: Unicode.Scalar) -> String {
@@ -492,18 +488,6 @@ public struct PromptShowBody: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case promptID, folder, tool, summary, truncated, canAllow, reason, expiresIn
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        promptID = try c.decode(String.self, forKey: .promptID)
-        folder = try c.decodeIfPresent(String.self, forKey: .folder)
-        tool = try c.decode(String.self, forKey: .tool)
-        summary = try c.decode(String.self, forKey: .summary)
-        truncated = try c.decode(Bool.self, forKey: .truncated)
-        canAllow = try c.decode(Bool.self, forKey: .canAllow)
-        reason = try c.decodeIfPresent(PromptReason.self, forKey: .reason)
-        expiresIn = try c.decode(Int.self, forKey: .expiresIn)
     }
 
     /// `reason` is written as `null` when there is none, as in protocol.md 7.7.

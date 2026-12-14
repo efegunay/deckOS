@@ -118,6 +118,9 @@ the current diff summary and open review findings. Drop file dumps already acted
   `Codable`, `Equatable`, `Sendable`. Tests use XCTest (runs on Linux).
 - Comments cite the rule they implement (`protocol.md 6.4`, `security.md K4`).
 
+## UI work (SwiftUI)
+- Arayüz (SwiftUI) işlerinde her zaman hem swiftui-expert-skill hem swiftui-pro skill'ini birlikte uygula. DeckOS macOS, iPad ve iPhone'da çalışır: her ekran için üç platformdaki davranışı ayrı düşün, platforma özel kodu #if os() ile ayır. <!-- tr-ok -->
+
 ## Git
 - Branch: `type/short-description`, type one of feat, fix, chore, docs, refactor, test
   (e.g. `fix/login-timeout`). If the platform assigns the branch name and you cannot pick

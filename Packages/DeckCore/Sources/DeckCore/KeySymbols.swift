@@ -5,7 +5,7 @@ import Foundation
 /// icon; the remote only ever sees the image, never the symbol name or the action (K1).
 public struct KeySymbol: Codable, Hashable, Sendable {
     /// A system color: the host fills the round plate with it (DeckHost `AppIcons`).
-    public enum Tint: String, Codable, Sendable, CaseIterable {
+    public enum Tint: String, Codable, Sendable {
         case blue, gray, green, indigo, orange, pink, purple, red, teal
     }
 

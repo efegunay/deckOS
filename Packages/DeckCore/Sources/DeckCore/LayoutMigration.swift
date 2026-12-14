@@ -96,14 +96,21 @@ extension HostConfig {
         return autoPages.allSatisfy { kept.contains($0.page) }
     }
 
-    /// These pages with the Codex page after the Claude page, when `codex` (as
-    /// `addingCodexPage` places it).
-    func pagesWithCodex(_ codex: Bool) -> [PageConfig] {
-        guard codex else { return pages }
+    /// These pages with the Codex and/or Antigravity page after the Claude page, as
+    /// `addingCodexPage` and `addingAntigravityPage` place them.
+    func pagesWithCodex(_ codex: Bool, antigravity: Bool = false) -> [PageConfig] {
         var copy = pages
-        let index = (copy.firstIndex { $0.pageID == DashboardLayouts.claudePageID && $0.dynamic == nil }
-                     ?? copy.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? copy.count
-        copy.insert(CodexPage.page, at: index)
+        if codex {
+            let index = (copy.firstIndex { $0.pageID == DashboardLayouts.claudePageID && $0.dynamic == nil }
+                         ?? copy.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? copy.count
+            copy.insert(CodexPage.page, at: index)
+        }
+        if antigravity {
+            let index = (copy.firstIndex { $0.pageID == CodexPage.pageID && $0.dynamic == nil }
+                         ?? copy.firstIndex { $0.pageID == DashboardLayouts.claudePageID && $0.dynamic == nil }
+                         ?? copy.lastIndex { $0.dynamic == nil }).map { $0 + 1 } ?? copy.count
+            copy.insert(AntigravityPage.page, at: index)
+        }
         return copy
     }
 }

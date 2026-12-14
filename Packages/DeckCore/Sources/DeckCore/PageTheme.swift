@@ -9,13 +9,16 @@ public enum PageTheme: String, CaseIterable, Sendable {
     case claude
     /// OpenAI-style black and white with one blue accent.
     case codex
+    /// Antigravity's blue, indigo and cyan palette.
+    case antigravity
 
-    /// The theme of the page with this ID: the Claude page (`claude`, DefaultConfig) and the
-    /// Codex page (`CodexPage.pageID`); nil for every other page.
+    /// The theme of the page with this ID: Claude (`claude`), Codex (`CodexPage.pageID`) and
+    /// Antigravity (`AntigravityPage.pageID`); nil for every other page.
     public init?(pageID: String) {
         switch pageID {
         case "claude": self = .claude
         case CodexPage.pageID: self = .codex
+        case AntigravityPage.pageID: self = .antigravity
         default: return nil
         }
     }
@@ -39,6 +42,14 @@ public enum PageTheme: String, CaseIterable, Sendable {
             return ThemePalette(rings: [0xF2F2F2, 0x339CFF, 0x8E8E93], ringText: [0xF2F2F2, 0x5AB0FF, 0xAEAEB2],
                                 chart: 0x339CFF, running: 0x5AB0FF, keyFill: 0xF2F2F2, keyText: 0x0D0D0D,
                                 titleDesign: .monospaced)
+        case (.antigravity, false):
+            return ThemePalette(rings: [0x2563EB, 0x6D28D9, 0x0891B2], ringText: [0x1D4ED8, 0x5B21B6, 0x0E7490],
+                                chart: 0x2563EB, running: 0x2563EB, keyFill: 0x1D4ED8, keyText: 0xFFFFFF,
+                                titleDesign: .rounded)
+        case (.antigravity, true):
+            return ThemePalette(rings: [0x60A5FA, 0xA78BFA, 0x22D3EE], ringText: [0x93C5FD, 0xC4B5FD, 0x67E8F9],
+                                chart: 0x60A5FA, running: 0x60A5FA, keyFill: 0x2563EB, keyText: 0xFFFFFF,
+                                titleDesign: .rounded)
         }
     }
 }
@@ -50,7 +61,7 @@ public struct ThemePalette: Equatable, Sendable {
     public static let lightSurface: UInt32 = 0xFFFFFF
     public static let darkSurface: UInt32 = 0x1C1C1E
 
-    public enum TitleDesign: String, Sendable { case serif, monospaced }
+    public enum TitleDesign: String, Sendable { case serif, monospaced, rounded }
 
     /// Ring colours, outermost first (`TileRing.maxRings` of them).
     public var rings: [UInt32]

@@ -115,8 +115,10 @@ struct SessionDetailSheet: View {
                         } header: {
                             Text("Tokens")
                         } footer: {
-                            Text("Since DeckHost first saw this session. Input also counts "
-                                 + "what was written to the cache.")
+                            Text("""
+                                Since DeckHost first saw this session. Input also counts what was written to \
+                                the cache.
+                                """)
                         }
                     }
                 }
@@ -145,7 +147,7 @@ struct SessionDetailSheet: View {
         switch item.row.status {
         case "waiting": DeckStyle.danger
         case "running": DeckStyle.warn
-        default: Color(uiColor: .systemGray)
+        default: DeckStyle.neutral
         }
     }
 
@@ -161,7 +163,7 @@ struct SessionDetailSheet: View {
 
     /// "41%".
     static func percent(_ value: Double) -> String {
-        "\(Int((min(max(value, 0), 1) * 100).rounded()))%"
+        min(max(value, 0), 1).percentText
     }
 
     /// "$3.46" (like the tiles).

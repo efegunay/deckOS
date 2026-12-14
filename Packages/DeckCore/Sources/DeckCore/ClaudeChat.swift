@@ -40,21 +40,24 @@ public enum ClaudeChat {
         var out = String.UnicodeScalarView()
         var cut = false
         var lines = 1
+        var count = 0  // out.count walks the whole view
         for s in text.unicodeScalars {
-            if out.count >= maxScalars { cut = true; break }
+            if count >= maxScalars { cut = true; break }
             if s == "\n" {
                 lines += 1
                 if lines > maxLines { cut = true; break }
                 out.append(s)
+                count += 1
                 continue
             }
-            if s == "\t" { out.append(" "); continue }
+            if s == "\t" { out.append(" "); count += 1; continue }
             if s.properties.isDefaultIgnorableCodePoint { continue }
             switch s.properties.generalCategory {
             case .control, .format, .privateUse, .surrogate, .unassigned, .lineSeparator, .paragraphSeparator:
                 continue
             default:
                 out.append(s)
+                count += 1
             }
         }
         var result = String(out).trimmingCharacters(in: .whitespacesAndNewlines)

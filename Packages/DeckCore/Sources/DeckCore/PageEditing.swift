@@ -150,6 +150,18 @@ extension HostConfig {
             let id = Self.newID("meeting", prefix: "page", taken: Set(pages.map(\.pageID)))
             pages.append(PageConfig(pageID: id, title: MeetingText.page, controls: [], dynamic: .meeting))
 
+        case .addTemplate(.codex):
+            guard !hasCodexPage else { throw PageEditError.invalid(.duplicatePageID(CodexPage.pageID)) }
+            let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
+            let page = CodexPage.page.withUniqueControlIDs(avoiding: used)
+            pages.insert(page, at: insertionIndex(after: "claude"))
+
+        case .addTemplate(.antigravity):
+            guard !hasAntigravityPage else { throw PageEditError.invalid(.duplicatePageID(AntigravityPage.pageID)) }
+            let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
+            let page = AntigravityPage.page.withUniqueControlIDs(avoiding: used)
+            pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
+
         case .removePage(let id):
             let i = try pageIndex(id)
             guard pages.count > 1 else { throw PageEditError.lastPage }
@@ -179,7 +191,7 @@ extension HostConfig {
             let p = try pageIndex(pageID)
             guard pages[p].dynamic == nil else { throw PageEditError.dynamicPage }
             if let action, !action.isEditorWritable { throw PageEditError.actionNotEditable }
-            guard fits(slot, grid), free(slot, in: pages[p].controls, except: []) else {
+            guard slot.fits(in: grid), free(slot, in: pages[p].controls, except: []) else {
                 throw PageEditError.placeTaken
             }
             let taken = Set(pages.flatMap { $0.controls.map(\.controlID) })
@@ -250,12 +262,6 @@ extension HostConfig {
         pages[p].layouts[variant] = pages[p].resolvedLayout(variant) ?? [:]
     }
 
-    private func fits(_ s: GridSlot, _ grid: Grid) -> Bool {
-        s.col >= 0 && s.row >= 0 && s.colSpan >= 1 && s.rowSpan >= 1
-            && s.colSpan <= grid.columns && s.rowSpan <= grid.rows
-            && s.col <= grid.columns - s.colSpan && s.row <= grid.rows - s.rowSpan
-    }
-
     private func overlaps(_ a: GridSlot, _ b: GridSlot) -> Bool {
         a.col < b.col + b.colSpan && b.col < a.col + a.colSpan
             && a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan
@@ -276,7 +282,7 @@ extension HostConfig {
     }
 
     private mutating func moveInBase(page p: Int, ids: [String], to target: GridSlot, grid: Grid) throws {
-        guard fits(target, grid) else { throw PageEditError.placeTaken }
+        guard target.fits(in: grid) else { throw PageEditError.placeTaken }
         let controls = pages[p].controls
         let from = controls.first { $0.controlID == ids[0] }!.slot
         let places = Dictionary(controls.map { ($0.controlID, $0.slot) }, uniquingKeysWith: { a, _ in a })
@@ -300,7 +306,7 @@ extension HostConfig {
 
     private mutating func moveInVariant(page p: Int, ids: [String], variant: LayoutVariant,
                                         to target: GridSlot) throws {
-        guard fits(target, variant.grid) else { throw PageEditError.placeTaken }
+        guard target.fits(in: variant.grid) else { throw PageEditError.placeTaken }
         try customizeIfNeeded(page: p, variant: variant)
         // Resolved places: controls added after customizing have a shown place but no entry.
         let layout = pages[p].resolvedLayout(variant) ?? [:]

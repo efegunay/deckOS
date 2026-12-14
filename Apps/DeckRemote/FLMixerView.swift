@@ -59,7 +59,7 @@ struct MixerSlots {
 /// The host updates it about 20 times a second, so sizes are worked out once from the page's width
 /// (no `ViewThatFits`) and the parts that rarely change are `Equatable`: an update draws the meters only.
 struct FLMixerView: View {
-    @ObservedObject var controller: RemoteController
+    let controller: RemoteController
     let view: RemoteViewState
     let slots: MixerSlots
     /// iPhone in portrait: the half of the host's group of eight on screen (four strips fit).
@@ -69,10 +69,12 @@ struct FLMixerView: View {
     /// Ableton Live: the clip grid instead of the strips (remote only, the page has both).
     @State private var showsClips = false
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     static func isMixer(_ page: PageLayout) -> Bool { MixerSlots.of(page) != nil }
 
-    private var halves: Bool { DeckStyle.isPhone && heightClass != .compact }
+    /// iPhone upright or a narrow iPad window: eight strips and master do not fit, four do.
+    private var halves: Bool { heightClass != .compact && (DeckStyle.isPhone || widthClass == .compact) }
     /// iPhone in landscape: no height for a bar of its own, so the transport sits next to the ranges.
     private var short: Bool { DeckStyle.isPhone && heightClass == .compact }
 
@@ -107,13 +109,14 @@ struct FLMixerView: View {
                         strip(slots.master, slots.masterSelect, nil, metrics, slots.masterSwitch)
                         // Master stands apart from the tracks.
                         Capsule()
-                            .fill(Color(uiColor: .separator))
+                            .fill(DeckStyle.separator)
                             .frame(width: 2)
                             .padding(.vertical, 24)
                             .padding(.horizontal, (metrics.divider - 2) / 2)
                             .accessibilityHidden(true)
+                        let shownGroup = group
                         ForEach(strips, id: \.self) { i in
-                            strip(slots.volume(i), slots.select(i), group * slots.perGroup + i + 1, metrics) {
+                            strip(slots.volume(i), slots.select(i), shownGroup * slots.perGroup + i + 1, metrics) {
                                 slots.trackSwitch($0, i)
                             }
                         }
@@ -166,7 +169,7 @@ struct FLMixerView: View {
                          onClose: { showsDetail = false })
         case .ableton:
             AbletonDetailView(view: view, selected: selectedID, connected: controller.connected, available: size,
-                              onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
+                              wideSheet: short, onFader: { controller.fader($0.controlID, $1, $2) }, onPress: tap,
                               onClose: { showsDetail = false })
         case .logic:
             // Sends and inserts come in a later version; the page offers no details yet.
@@ -219,17 +222,14 @@ struct FLMixerView: View {
         let pan = index.flatMap { i in slots.pan.map { $0(i) } }.flatMap { slot -> LogicPanKnob.Model? in
             guard let s = self.state(slot), s.hidden != true else { return nil }
             return LogicPanKnob.Model(value: s.value ?? LogicPanKnob.centre, text: s.subtitle ?? "", name: name,
+                                      enabled: controller.connected && state?.enabled == true,
                                       onChange: { controller.fader(slot.controlID, $0, $1) })
         }
         return LogicMixerStrip(
             metrics: metrics, name: name, volume: state?.value ?? slots.unity, unity: slots.unity,
             valueText: state?.subtitle ?? "", peakText: state?.note, levels: state?.levels ?? [], selected: selected,
             pan: pan,
-            switches: number == nil ? [] : FLStudioSwitch.allCases.map { s in
-                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
-                return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
-                                     press: slot.map { slot in { tap(slot) } })
-            },
+            switches: number == nil ? [] : switches(slot),
             enabled: controller.connected && state?.enabled == true,
             onVolume: { controller.fader(volume.controlID, $0, $1) },
             onSelect: select.map { select in { if !selected { tap(select) } } })
@@ -245,12 +245,7 @@ struct FLMixerView: View {
             metrics: metrics, name: state?.title ?? "", color: state?.color, volume: state?.value ?? slots.unity,
             unity: slots.unity, valueText: slots.app == .ableton ? state?.subtitle ?? "" : nil,
             levels: state?.levels ?? [], selected: selected,
-            switches: FLStudioSwitch.allCases.map { s in
-                // A switch the track does not have (Live: no arm on a group track) leaves its place empty.
-                let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
-                return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
-                                     press: slot.map { slot in { tap(slot) } })
-            },
+            switches: switches(slot),
             activator: slots.app == .ableton ? number : nil,
             enabled: controller.connected && state?.enabled == true,
             onVolume: { controller.fader(volume.controlID, $0, $1) },
@@ -258,6 +253,16 @@ struct FLMixerView: View {
             onSelect: { if !selected { tap(select) } else if hasDetail { showsDetail = true } })
             // Another group's track is another fader: a drag never carries over.
             .id("\(volume.controlID).\(group)")
+    }
+
+    /// Mute, solo and arm of a strip. A switch the track does not have (Live: no arm on a group
+    /// track) has no press, so its place stays empty.
+    private func switches(_ slot: (FLStudioSwitch) -> DynamicSlot?) -> [FLStripSwitch] {
+        FLStudioSwitch.allCases.map { s in
+            let slot = slot(s).flatMap { self.state($0)?.hidden == true ? nil : $0 }
+            return FLStripSwitch(kind: s, on: slot.flatMap(self.state)?.active == true,
+                                 press: slot.map { slot in { tap(slot) } })
+        }
     }
 
     private func tap(_ slot: DynamicSlot) {
@@ -438,6 +443,9 @@ private struct FLMixerStrip: View {
     @State private var sent: Double?
     /// False again also when the system takes the touch away, which skips `onEnded`.
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private static let accessibilityStep = 0.04  // 5%
     private var muted: Bool { switches.contains { $0.kind == .mute && $0.on } }
@@ -483,7 +491,8 @@ private struct FLMixerStrip: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == unity)
+        // Only under the finger: automation or the Mac's mouse passing 0 dB stays silent.
+        .sensoryFeedback(.selection, trigger: shown == unity) { _, new in new && drag != nil }
     }
 
     /// Percent, dB and the track's colour; a tap selects the track, like its name.
@@ -508,6 +517,7 @@ private struct FLMixerStrip: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
@@ -529,7 +539,7 @@ private struct FLMixerStrip: View {
             ZStack(alignment: .top) {
                 Capsule().fill(DeckStyle.well).frame(width: 6)
                 Capsule()
-                    .fill(muted ? Color(uiColor: .systemGray3) : DeckStyle.accent)
+                    .fill(muted ? DeckStyle.offFill : DeckStyle.accent)
                     .frame(width: 6, height: max(0, geo.size.height - y - metrics.knob.height / 2))
                     .offset(y: y + metrics.knob.height / 2)
                 // The 100% notch.
@@ -551,7 +561,8 @@ private struct FLMixerStrip: View {
                 .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { g in
                     // A sideways swipe turns the page; it does not move the fader.
-                    guard drag != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+                    if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                    guard drag != nil || vertical == true else { return }
                     let start = drag?.start ?? shown
                     let first = drag == nil
                     var v = min(1, max(0, start - g.translation.height / travel))
@@ -782,19 +793,11 @@ private struct FLStripKeys: View, Equatable {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(label(kind, on)) \(name)")
+            .accessibilityLabel("\(kind.title(on: on)) \(name)")
             .accessibilityAddTraits(on ? .isSelected : [])
         } else {
             // Not on this track: its place stays empty, so the strips line up.
             Color.clear.frame(maxWidth: .infinity).frame(height: short ? 36 : 44)
-        }
-    }
-
-    private func label(_ kind: FLStudioSwitch, _ on: Bool) -> String {
-        switch kind {
-        case .mute: return on ? DynamicText.unmute : DynamicText.mute
-        case .solo: return DynamicText.solo
-        case .arm: return DynamicText.arm
         }
     }
 

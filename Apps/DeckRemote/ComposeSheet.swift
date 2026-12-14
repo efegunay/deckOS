@@ -6,10 +6,10 @@ import SwiftUI
 /// black, monospaced, a framed "> " input. The target is the one the key shows, or the session
 /// the Mac made the target; the text goes only after Face ID or the passcode.
 struct ComposeSheet: View {
-    @ObservedObject var controller: RemoteController
+    @Bindable var controller: RemoteController
     @FocusState private var focused: Bool
 
-    private static let accent = Color(red: 0.85, green: 0.47, blue: 0.34)
+    private static let accent = Color(rgb: PageTheme.claude.palette(.dark).chart)
     private static let dim = Color(white: 0.48)
 
     private var state: ControlState? {
@@ -140,16 +140,16 @@ struct ComposeSheet: View {
             }
         case .sent(let text):
             HStack(spacing: 8) {
-                Image(systemName: "checkmark").foregroundStyle(.green)
+                Image(systemName: "checkmark").foregroundStyle(DeckStyle.ok)
                 Text(text).foregroundStyle(.white)
             }
         case .failed(let text):
-            Text(text).foregroundStyle(.red)
+            Text(text).foregroundStyle(DeckStyle.danger)
         }
     }
 
     private func chipRow(_ ids: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(ids, id: \.self) { id in
                     let chip = controller.view?.states[id]
@@ -168,6 +168,7 @@ struct ComposeSheet: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
     }
 
     private var input: some View {
@@ -176,6 +177,7 @@ struct ComposeSheet: View {
                 Text(">").foregroundStyle(Self.dim).padding(.top, 8)
                 TextField("", text: $controller.composeDraft, axis: .vertical)
                     .lineLimit(1 ... 6)
+                    .accessibilityLabel("Message to Claude")
                     .focused($focused)
                     .foregroundStyle(.white)
                     .tint(Self.accent)
@@ -187,11 +189,17 @@ struct ComposeSheet: View {
                     controller.sendCompose()
                 } label: {
                     Image(systemName: "arrow.up")
+                        // Fixed size: the circle around it does not grow with Dynamic Type.
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.black)
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(canSend ? Self.accent : Color(white: 0.3)))
+                        // A 44 pt touch area around the 32 pt circle, without moving the row.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .padding(-6)
                 }
+                .accessibilityLabel("Send")
                 .disabled(!canSend)
                 .padding(.top, 2)
             }
@@ -199,11 +207,11 @@ struct ComposeSheet: View {
             .padding(.horizontal, 12).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.35)))
             HStack {
-                Text("If Claude is busy, it reads this when the turn ends · Face ID")
+                Text("If Claude is busy, it reads this when the turn ends · Face ID to send")
                 Spacer()
                 Text("\(counts.scalars) / \(ClaudeReplyText.maxScalars)")
                     .foregroundStyle(counts.scalars > ClaudeReplyText.maxScalars
-                                     || counts.lines > ClaudeReplyText.maxLines ? .red : Self.dim)
+                                     || counts.lines > ClaudeReplyText.maxLines ? DeckStyle.danger : Self.dim)
             }
             .font(.caption2)
             .foregroundStyle(Self.dim)

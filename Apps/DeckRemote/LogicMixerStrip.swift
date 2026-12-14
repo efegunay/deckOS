@@ -27,6 +27,9 @@ struct LogicMixerStrip: View {
     @State private var drag: (start: Double, now: Double)?
     @State private var sent: Double?
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private static let accessibilityStep = 0.04
     private var muted: Bool { switches.contains { $0.kind == .mute && $0.on } }
@@ -34,8 +37,8 @@ struct LogicMixerStrip: View {
 
     var body: some View {
         VStack(spacing: metrics.short ? 4 : 8) {
-            if let pan { LogicPanKnob(model: pan, short: metrics.short) } else if !metrics.short {
-                Color.clear.frame(height: LogicPanKnob.height)
+            if let pan { LogicPanKnob(model: pan, short: metrics.short) } else {
+                Color.clear.frame(height: metrics.short ? LogicPanKnob.shortSize : LogicPanKnob.height)
             }
             values
             HStack(spacing: FLStripMetrics.gap) {
@@ -70,14 +73,15 @@ struct LogicMixerStrip: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .sensoryFeedback(.selection, trigger: shown == unity)
+        // Only under the finger: automation or the Mac's mouse passing 0 dB stays silent.
+        .sensoryFeedback(.selection, trigger: shown == unity) { _, new in new && drag != nil }
     }
 
     /// Volume in dB and the peak, side by side like Logic's two boxes.
     private var values: some View {
         HStack(spacing: 3) {
             box(valueText, DeckStyle.text)
-            if !switches.isEmpty { box(peakText ?? "\u{2013}", peakText == "0.0" ? DeckStyle.danger : .yellow) }
+            if !switches.isEmpty { box(peakText ?? "\u{2013}", peakText == "0.0" ? DeckStyle.danger : DeckStyle.warn) }
         }
         .font((metrics.short ? Font.caption : .footnote).weight(.semibold))
         .monospacedDigit()
@@ -90,7 +94,7 @@ struct LogicMixerStrip: View {
         Text(text)
             .foregroundStyle(color)
             .frame(maxWidth: .infinity, minHeight: metrics.short ? 20 : 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.black.opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DeckStyle.well))
     }
 
     private var nameBar: some View {
@@ -112,6 +116,7 @@ struct LogicMixerStrip: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
@@ -149,7 +154,8 @@ struct LogicMixerStrip: View {
             .gesture(DragGesture(minimumDistance: 4)
                 .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { g in
-                    guard drag != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+                    if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                    guard drag != nil || vertical == true else { return }
                     let start = drag?.start ?? shown
                     let first = drag == nil
                     var v = min(1, max(0, start - g.translation.height / travel))
@@ -177,6 +183,7 @@ struct LogicPanKnob: View {
         /// "L20", "C", "R10".
         let text: String
         let name: String
+        let enabled: Bool
         let onChange: (FaderPhase, Double) -> Void
     }
 
@@ -188,9 +195,13 @@ struct LogicPanKnob: View {
     @State private var drag: (start: Double, now: Double)?
     @State private var sent: Double?
     @GestureState private var touching = false
+    /// Set by the touch's first move and kept until it ends: a swipe that turns later never
+    /// takes the control (like `FLSlider`).
+    @State private var vertical: Bool?
 
     private var shown: Double { drag?.now ?? sent ?? model.value }
-    private var size: CGFloat { short ? 26 : 36 }
+    static let shortSize: CGFloat = 26
+    private var size: CGFloat { short ? Self.shortSize : 36 }
 
     var body: some View {
         VStack(spacing: 2) {
@@ -214,6 +225,7 @@ struct LogicPanKnob: View {
         .frame(height: short ? size : Self.height)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
+            guard model.enabled else { return }
             sent = Self.centre
             model.onChange(.begin, Self.centre)
             model.onChange(.end, Self.centre)
@@ -221,7 +233,8 @@ struct LogicPanKnob: View {
         .gesture(DragGesture(minimumDistance: 4)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged { g in
-                guard drag != nil || abs(g.translation.height) > abs(g.translation.width) else { return }
+                if vertical == nil { vertical = abs(g.translation.height) > abs(g.translation.width) }
+                guard drag != nil || model.enabled && vertical == true else { return }
                 let start = drag?.start ?? shown
                 let first = drag == nil
                 var v = min(1, max(0, start - g.translation.height / 160))
@@ -232,10 +245,15 @@ struct LogicPanKnob: View {
         .onChange(of: touching) { if !touching { finish() } }
         .onDisappear(perform: finish)
         .onChange(of: model.value) { sent = nil }
+        .task(id: sent) {
+            guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            sent = nil
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.name) pan")
         .accessibilityValue(model.text)
         .accessibilityAdjustableAction { direction in
+            guard model.enabled else { return }
             let v = min(1, max(0, shown + (direction == .increment ? 5.0 : -5.0) / 127))
             sent = v
             model.onChange(.begin, v)
@@ -244,6 +262,7 @@ struct LogicPanKnob: View {
     }
 
     private func finish() {
+        vertical = nil
         guard let v = drag?.now else { return }
         sent = v
         drag = nil
@@ -269,7 +288,8 @@ private struct LogicStripKeys: View, Equatable {
 
     var body: some View {
         if switches.isEmpty {
-            Color.clear.frame(height: short ? 0 : 50)
+            // The keys' height (two rows of 32 or 44 pt and the gap): the faders line up.
+            Color.clear.frame(height: short ? 32 + 4 + 32 : 44 + 6 + 44)
         } else {
             VStack(spacing: short ? 4 : 6) {
                 HStack(spacing: short ? 4 : 6) {
@@ -294,18 +314,10 @@ private struct LogicStripKeys: View, Equatable {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(label(kind, on)) \(name)")
+            .accessibilityLabel("\(kind.title(on: on)) \(name)")
             .accessibilityAddTraits(on ? .isSelected : [])
         } else {
             Color.clear.frame(maxWidth: .infinity).frame(height: short ? 32 : 44)
-        }
-    }
-
-    private func label(_ kind: FLStudioSwitch, _ on: Bool) -> String {
-        switch kind {
-        case .mute: return on ? DynamicText.unmute : DynamicText.mute
-        case .solo: return DynamicText.solo
-        case .arm: return DynamicText.arm
         }
     }
 

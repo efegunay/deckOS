@@ -136,8 +136,8 @@ public enum ClaudeSettings {
             for group in list {
                 if groupIsOurs(group) { continue }
                 var group = group
-                if case .object = group, case .array(let inner)? = group["hooks"] {
-                    let left = inner.filter { !(isObject($0) && isOurs($0["command"])) }
+                if case .array(let inner)? = group["hooks"] {
+                    let left = inner.filter { !isOurs($0["command"]) }
                     if left.isEmpty { continue }
                     group["hooks"] = .array(left)
                 }
@@ -163,11 +163,6 @@ public enum ClaudeSettings {
         }
         out["hooks"] = hooks
         return (out, notes)
-    }
-
-    private static func isObject(_ v: JSONValue) -> Bool {
-        if case .object = v { return true }
-        return false
     }
 
     /// Python's `shlex.quote`.

@@ -22,5 +22,9 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "unslop@heydamir": true,
+    "egm@egm": true
   }
 }

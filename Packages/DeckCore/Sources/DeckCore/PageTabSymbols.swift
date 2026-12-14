@@ -12,6 +12,7 @@ public enum PageTabSymbols {
         PageTabs.aiTabID: "sparkles",
         "claude": "sparkles",
         CodexPage.pageID: "chevron.left.forwardslash.chevron.right",
+        AntigravityPage.pageID: "atom",
         "audioGroup": "speaker.wave.2.fill",
         "audio": "slider.vertical.3",
         "muzik": "music.note",

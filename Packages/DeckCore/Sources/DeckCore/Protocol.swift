@@ -7,8 +7,6 @@ public enum DeckProtocol {
     public static let supported = VersionRange(min: 1, max: 1)
     /// Bonjour service type (protocol.md 2).
     public static let bonjourServiceType = "_deckos._tcp"
-    /// WebSocket path (protocol.md 2).
-    public static let webSocketPath = "/v1"
     /// Fixed TCP port the host listens on, so the iPad can reach it over a VPN where Bonjour
     /// does not work (protocol.md 2, 10). If it is taken, the host uses a random port and only
     /// Bonjour (local network) works.

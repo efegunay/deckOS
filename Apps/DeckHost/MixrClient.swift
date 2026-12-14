@@ -14,7 +14,8 @@ final class MixrClient {
     /// Called after `state` changed (connect, disconnect, reply or event).
     var onChange: () -> Void = {}
 
-    private let socketPath: String
+    private let socketPath = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(MixrAPI.socketPathInHome).path
     private let log = Logger(subsystem: "com.efegunay.deckos.host", category: "mixr")
     private var fd: Int32 = -1
     private var readSource: DispatchSourceRead?
@@ -42,11 +43,6 @@ final class MixrClient {
 
     /// Most bytes queued for Mixr before the connection is treated as stuck.
     private static let maxUnsentBytes = 256 * 1024
-
-    init(socketPath: String = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(MixrAPI.socketPathInHome).path) {
-        self.socketPath = socketPath
-    }
 
     func start() {
         connect()

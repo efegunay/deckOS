@@ -57,12 +57,23 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
     case codexTokenRate = "codex.tokenRate"
     /// Codex tokens and prompts since midnight, from Codex hooks (security.md 5.15).
     case codexToday = "codex.today"
-    /// Home's "Needs You" list: Claude and Codex sessions that wait for you, then turns that
-    /// ended in the last `NeedsYou.finishedWindow` (protocol.md 7.6).
+    /// Antigravity's usage limits as nested rings (5-hour and weekly), plus the newest request's
+    /// context or third-party quota as a third ring (security.md 5.21).
+    case antigravityRings = "antigravity.rings"
+    /// Antigravity sessions from Antigravity hooks: which run or are idle (security.md 5.21).
+    case antigravitySessionList = "antigravity.sessionList"
+    /// Antigravity tokens per minute and the last 10 minutes, from Antigravity hooks (security.md 5.21).
+    case antigravityTokenRate = "antigravity.tokenRate"
+    /// Antigravity tokens and turns since midnight, from Antigravity hooks (security.md 5.21).
+    case antigravityToday = "antigravity.today"
+    /// Home's "Needs You" list: Claude, Codex and Antigravity sessions that wait for you, then turns
+    /// that ended in the last `NeedsYou.finishedWindow` (protocol.md 7.6).
     case homeNeedsYou = "home.needsYou"
 
     /// Sources fed by Codex hooks (security.md 5.15), not by `codex app-server`.
     public var isCodexHookTile: Bool { [.codexSessionList, .codexTokenRate, .codexToday].contains(self) }
+    /// Sources fed by Antigravity hooks (security.md 5.21).
+    public var isAntigravityHookTile: Bool { [.antigravitySessionList, .antigravityTokenRate, .antigravityToday].contains(self) }
 
     /// Sources DeckHost samples every 2 s while a tile shows one (security.md 5.8).
     public var isSystemStat: Bool { [.macCPU, .macGPU, .macMemory, .macNetwork].contains(self) }
@@ -94,6 +105,10 @@ public enum DashboardSource: String, Codable, Sendable, CaseIterable {
         case .codexSessionList: return "Codex sessions"
         case .codexTokenRate: return "Codex tokens/min"
         case .codexToday: return "Codex today"
+        case .antigravityRings: return "Antigravity"
+        case .antigravitySessionList: return "Antigravity sessions"
+        case .antigravityTokenRate: return "Antigravity tokens/min"
+        case .antigravityToday: return "Antigravity today"
         case .homeNeedsYou: return "Needs You"
         }
     }
@@ -306,6 +321,11 @@ public struct DashboardState: Equatable, Sendable {
     /// Codex sessions and tokens from Codex hooks; nil until DeckHost publishes the first
     /// snapshot (security.md 5.15).
     public var codexActivity: CodexActivitySnapshot?
+    /// Nil until DeckHost has asked Antigravity (security.md 5.21).
+    public var antigravity: AntigravityStatus?
+    /// Antigravity sessions and tokens from Antigravity hooks; nil until DeckHost publishes the
+    /// first snapshot (security.md 5.21).
+    public var antigravityActivity: AntigravityActivitySnapshot?
     /// Values pushed by local scripts (security.md 5.11).
     public var pushed = PushStore()
     /// When `pushed` last changed or was pruned (Unix seconds), to hide an expired value.
@@ -412,6 +432,12 @@ public struct DashboardState: Equatable, Sendable {
             return state
         case .codexSessionList, .codexTokenRate, .codexToday:
             return codexActivityState(for: source, title: title, rowInfo: rowInfo)
+        case .antigravityRings:
+            var state = antigravityRingsState(title: title)
+            state.theme = PageTheme.antigravity.rawValue
+            return state
+        case .antigravitySessionList, .antigravityTokenRate, .antigravityToday:
+            return antigravityActivityState(for: source, title: title, rowInfo: rowInfo)
         case .homeNeedsYou:
             return needsYouState(title: title)
         }
@@ -500,9 +526,11 @@ public struct DashboardState: Equatable, Sendable {
         switch source {
         case .claudeSessionList: return sessions?.contains { $0.status == .waiting } ?? false
         case .codexSessionList: return codexActivity?.sessions?.contains { $0.status == .waiting } ?? false
+        case .antigravitySessionList: return antigravityActivity?.sessions?.contains { $0.status == .waiting } ?? false
         case .homeNeedsYou:
             return (sessions ?? []).contains { $0.status == .waiting }
                 || (codexActivity?.sessions ?? []).contains { $0.status == .waiting }
+                || (antigravityActivity?.sessions ?? []).contains { $0.status == .waiting }
         case .mediaNowPlaying: return nowPlaying.shown?.playing == true
         default: return false
         }

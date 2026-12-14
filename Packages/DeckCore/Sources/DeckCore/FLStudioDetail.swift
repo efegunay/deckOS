@@ -31,7 +31,7 @@ public enum FLStudioParameter: Hashable, Sendable {
     /// The controller and what must be sent before it.
     func messages(track: Int, _ value: Int) -> [OutputMessage] {
         func cc(_ controller: Int, _ value: Int) -> OutputMessage {
-            .midi([0xB0 | UInt8(Self.channel - 1), UInt8(controller), UInt8(value)])
+            midiControlChange(channel: Self.channel, controller, value)
         }
         let track = cc(Self.trackCC, track)
         switch self {
@@ -53,7 +53,7 @@ public enum FLStudioParameter: Hashable, Sendable {
             guard value.isFinite else { return Self.centre }
             let side: Double = min(max(value, 0), 1) * 2 - 1
             return Self.centre + Int((side * 63).rounded())
-        case .mix, .effect, .send: return FLStudioMixer.step(value)
+        case .mix, .effect, .send: return midiStep(value)
         }
     }
 
@@ -73,11 +73,6 @@ public struct FLStudioDetail: Equatable, Sendable {
     var track: Int
     /// Only effects and sends the track has are in here.
     var steps: [FLStudioParameter: Int] = [:]
-
-    /// Effect slots in use, in order.
-    var effects: [Int] {
-        steps.keys.compactMap { if case .effect(let slot) = $0 { return slot } else { return nil } }.sorted()
-    }
 
     /// Tracks this one is sent to, in order.
     var sends: [Int] {
@@ -203,7 +198,7 @@ extension HostCore {
             color = target.flatMap { flStudio.colors[$0] }
         }
         guard let parameter, let step = detail?.steps[parameter] else {
-            return DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+            return .hidden
         }
         return DynamicControl(
             state: ControlState(title: title, value: slot.isKey ? nil : parameter.value(step: step), enabled: enabled,

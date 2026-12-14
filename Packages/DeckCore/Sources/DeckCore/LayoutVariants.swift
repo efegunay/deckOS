@@ -137,10 +137,7 @@ extension PageConfig {
                     }
                 }
                 guard case .at(let s) = slot else { continue }
-                // Subtraction: a huge value in the file must not overflow.
-                guard s.col >= 0, s.row >= 0, s.colSpan >= 1, s.rowSpan >= 1,
-                      s.colSpan <= grid.columns, s.rowSpan <= grid.rows,
-                      s.col <= grid.columns - s.colSpan, s.row <= grid.rows - s.rowSpan else {
+                guard s.fits(in: grid) else {
                     throw ConfigError.invalidLayout(pageID: pageID, controlID: id)
                 }
                 let who = control.stack.map(CellOwner.stack) ?? .control(id)
@@ -185,9 +182,7 @@ extension PageLayout {
         for control in controls {
             guard let slot = control.slot(in: variant) else { continue }
             listed = true
-            guard case .at(let s) = slot, s.col >= 0, s.row >= 0, s.colSpan >= 1, s.rowSpan >= 1,
-                  s.colSpan <= grid.columns, s.rowSpan <= grid.rows,
-                  s.col <= grid.columns - s.colSpan, s.row <= grid.rows - s.rowSpan else { continue }
+            guard case .at(let s) = slot, s.fits(in: grid) else { continue }
             slots[control.controlID] = s
         }
         return listed ? slots : nil

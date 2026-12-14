@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "ponytail": {
+      "commit": "5cc61361772831d090f2f4c37129580d3be692ff",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "swiftui-expert-skill": {
+      "commit": "62bd760f005093d1e2e4de5db156e456a5f96400",
+      "computedHash": "187f7d0b9b9103f0935460c1b8060a77131c5ef24fa0d6757f5f5afdd23b7966",
+      "skillPath": "skills/swiftui-expert-skill/SKILL.md",
+      "source": "AvdLee/SwiftUI-Agent-Skill",
+      "sourceType": "github"
+    },
+    "swiftui-pro": {
+      "commit": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "computedHash": "5ae476da16f2b0af60385b856cdcb121a4f4675ddc06c27e81259f12e987aeb1",
+      "skillPath": "swiftui-pro/SKILL.md",
+      "source": "twostraws/SwiftUI-Agent-Skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

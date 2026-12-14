@@ -33,7 +33,7 @@ public struct HostConfig: Codable, Equatable, Sendable {
         settings = try c.decodeIfPresent(HostSettings.self, forKey: .settings) ?? HostSettings()
         autoPages = AutoPages.decodeRules(c, key: .autoPages)
         // Wrong type or negative: 0, so the layout update runs again (it only adds what is missing).
-        layoutVersion = max(((try? c.decodeIfPresent(Int.self, forKey: .layoutVersion)) ?? nil) ?? 0, 0)
+        layoutVersion = max((try? c.decodeIfPresent(Int.self, forKey: .layoutVersion)) ?? 0, 0)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -98,12 +98,12 @@ public struct HostSettings: Codable, Equatable, Sendable {
         claudeApprovals = try c.decodeIfPresent(Bool.self, forKey: .claudeApprovals) ?? false
         claudeReplies = try c.decodeIfPresent(Bool.self, forKey: .claudeReplies) ?? false
         // A city of the wrong type is ignored, not a config error (the default city is used).
-        weatherCity = (try? c.decodeIfPresent(String.self, forKey: .weatherCity)) ?? nil
+        weatherCity = try? c.decodeIfPresent(String.self, forKey: .weatherCity)
         // Negative or of the wrong type: ignored (the default is used).
-        idleHomeMinutes = ((try? c.decodeIfPresent(Int.self, forKey: .idleHomeMinutes)) ?? nil)
+        idleHomeMinutes = (try? c.decodeIfPresent(Int.self, forKey: .idleHomeMinutes))
             .flatMap { $0 >= 0 ? $0 : nil }
         // Out of range or of the wrong type: ignored (4455 is used, security.md 5.12).
-        obsPort = ((try? c.decodeIfPresent(Int.self, forKey: .obsPort)) ?? nil)
+        obsPort = (try? c.decodeIfPresent(Int.self, forKey: .obsPort))
             .flatMap { (1024...65535).contains($0) ? $0 : nil }
     }
 }
@@ -307,9 +307,8 @@ extension HostConfig {
                 guard controlIDs.insert(control.controlID).inserted else {
                     throw ConfigError.duplicateControlID(control.controlID)
                 }
-                guard control.col >= 0, control.row >= 0, control.colSpan >= 1, control.rowSpan >= 1,
-                      control.col + control.colSpan <= grid.columns,
-                      control.row + control.rowSpan <= grid.rows else {
+                guard GridSlot(col: control.col, row: control.row, colSpan: control.colSpan,
+                               rowSpan: control.rowSpan).fits(in: grid) else {
                     throw ConfigError.controlOutsideGrid(controlID: control.controlID)
                 }
                 if control.show != nil, control.kind != .key {

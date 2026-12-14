@@ -156,7 +156,7 @@ public enum OTLPTokenUsage {
         return points
     }
 
-    private static func attributes(_ list: [OTLPLossy<OTLPAttribute>]) -> [String: String] {
+    private static func attributes(_ list: [Lossy<OTLPAttribute>]) -> [String: String] {
         var out: [String: String] = [:]
         for kv in list.prefix(64) {
             guard let key = kv.value?.key?.value, let s = kv.value?.value?.value?.stringValue?.value else { continue }
@@ -164,12 +164,6 @@ public enum OTLPTokenUsage {
         }
         return out
     }
-}
-
-/// A field that decodes to nil instead of failing when it has the wrong type.
-private struct OTLPLossy<T: Decodable>: Decodable {
-    let value: T?
-    init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(T.self) }
 }
 
 /// int64 comes as a JSON string in OTLP JSON, doubles as numbers. A bool is neither.
@@ -199,21 +193,21 @@ private struct OTLPTemporality: Decodable {
     }
 }
 
-private struct OTLPRequest: Decodable { var resourceMetrics: OTLPLossy<[OTLPLossy<OTLPResourceMetrics>]>? }
-private struct OTLPResourceMetrics: Decodable { var scopeMetrics: OTLPLossy<[OTLPLossy<OTLPScopeMetrics>]>? }
-private struct OTLPScopeMetrics: Decodable { var metrics: OTLPLossy<[OTLPLossy<OTLPMetric>]>? }
-private struct OTLPMetric: Decodable { var name: OTLPLossy<String>?; var sum: OTLPLossy<OTLPSum>? }
+private struct OTLPRequest: Decodable { var resourceMetrics: Lossy<[Lossy<OTLPResourceMetrics>]>? }
+private struct OTLPResourceMetrics: Decodable { var scopeMetrics: Lossy<[Lossy<OTLPScopeMetrics>]>? }
+private struct OTLPScopeMetrics: Decodable { var metrics: Lossy<[Lossy<OTLPMetric>]>? }
+private struct OTLPMetric: Decodable { var name: Lossy<String>?; var sum: Lossy<OTLPSum>? }
 private struct OTLPSum: Decodable {
-    var aggregationTemporality: OTLPLossy<OTLPTemporality>?
-    var dataPoints: OTLPLossy<[OTLPLossy<OTLPDataPoint>]>?
+    var aggregationTemporality: Lossy<OTLPTemporality>?
+    var dataPoints: Lossy<[Lossy<OTLPDataPoint>]>?
 }
 private struct OTLPDataPoint: Decodable {
-    var attributes: OTLPLossy<[OTLPLossy<OTLPAttribute>]>?
-    var asInt: OTLPLossy<OTLPNumber>?
-    var asDouble: OTLPLossy<OTLPNumber>?
+    var attributes: Lossy<[Lossy<OTLPAttribute>]>?
+    var asInt: Lossy<OTLPNumber>?
+    var asDouble: Lossy<OTLPNumber>?
 }
-private struct OTLPAttribute: Decodable { var key: OTLPLossy<String>?; var value: OTLPLossy<OTLPAnyValue>? }
-private struct OTLPAnyValue: Decodable { var stringValue: OTLPLossy<String>? }
+private struct OTLPAttribute: Decodable { var key: Lossy<String>?; var value: Lossy<OTLPAnyValue>? }
+private struct OTLPAnyValue: Decodable { var stringValue: Lossy<String>? }
 
 // MARK: - Per-session totals
 

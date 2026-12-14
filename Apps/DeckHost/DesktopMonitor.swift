@@ -7,7 +7,7 @@ import Foundation
 final class DesktopMonitor {
     /// Called on the main queue after the apps or displays changed.
     var onChange: (DesktopState) -> Void = { _ in }
-    private(set) var state = DesktopState()
+    private var state = DesktopState()
     private var observers: [NSObjectProtocol] = []
 
     func start() {
@@ -24,7 +24,7 @@ final class DesktopMonitor {
         refresh()
     }
 
-    func refresh() {
+    private func refresh() {
         let new = DesktopState(apps: Self.apps(), displays: Self.displays())
         guard new != state else { return }
         state = new

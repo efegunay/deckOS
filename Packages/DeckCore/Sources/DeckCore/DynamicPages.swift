@@ -44,7 +44,7 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// Run on the Mac; then go back to the dynamic page if `thenBack`.
     case app(HostAppAction, thenBack: Bool)
     /// A Mixr action (key, fader or rotary). `binding` names what a drag is bound to.
-    case mixr(Action, binding: String, thenBack: Bool)
+    case mixr(Action, binding: String)
     /// A mixer track of FL Studio (0 = Master).
     case flStudioVolume(Int)
     case flStudioSwitch(FLStudioSwitch, Int)
@@ -89,6 +89,9 @@ public struct DynamicControl: Equatable, Sendable {
 
     /// Shown and pressable.
     public var isRunnable: Bool { state.enabled == true && state.hidden != true }
+
+    /// An empty cell: not drawn, runs nothing.
+    static let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
 }
 
 /// Text on generated controls.
@@ -161,7 +164,7 @@ extension HostCore {
 
     /// State and behavior of one generated control for one connection's view.
     public func dynamicControl(_ slot: DynamicSlot, view: DynamicView) -> DynamicControl {
-        let hidden = DynamicControl(state: ControlState(enabled: false, hidden: true), behavior: .none)
+        let hidden = DynamicControl.hidden
         func key(_ title: String?, badge: String? = nil, icon bundleID: String? = nil,
                  symbol: KeySymbol? = nil, enabled: Bool, _ behavior: DynamicBehavior) -> DynamicControl {
             // Icons by hash only (protocol.md 7.4): the app's icon, else the key's symbol.
@@ -312,8 +315,7 @@ extension HostCore {
     }
 
     /// A control backed by a Mixr action: Mixr's value, badge and availability (protocol.md 9.3).
-    private func mixrControl(_ action: Action, title: String, binding: String, thenBack: Bool = false)
-        -> DynamicControl {
+    private func mixrControl(_ action: Action, title: String, binding: String) -> DynamicControl {
         let display = mixr.display(for: action)
         let supported = supportedActions.contains(action.kind)
         var muted = false
@@ -323,7 +325,7 @@ extension HostCore {
             state: ControlState(title: title, iconHash: icons.iconHash(symbol: symbol),
                                 value: display?.value, badge: display?.badge,
                                 enabled: supported && (display?.available ?? false)),
-            behavior: .mixr(action, binding: binding, thenBack: thenBack))
+            behavior: .mixr(action, binding: binding))
     }
 
     /// States of the FL Studio Mixer alone, for its frequent updates.

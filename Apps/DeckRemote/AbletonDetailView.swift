@@ -11,6 +11,8 @@ struct AbletonDetailView: View {
     let connected: Bool
     /// The room there is. Nil in a sheet, which the content fills.
     let available: CGSize?
+    /// The sheet is low and wide: an iPhone in landscape.
+    var wideSheet = false
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
     let onPress: (DynamicSlot) -> Void
     let onClose: () -> Void
@@ -59,7 +61,7 @@ struct AbletonDetailView: View {
                     .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                     .onTapGesture {}
             } else {
-                content(sends, devices, wide: false)
+                content(sends, devices, wide: wideSheet)
                     .padding(.horizontal, 20)
                     .padding(.top, 20)
             }
@@ -147,8 +149,10 @@ struct AbletonDetailView: View {
             if known {
                 slider(.pan, title: DynamicText.pan, normal: 0.5, centred: true)
             } else {
-                Text("Ableton Live has not sent this track's details. If this stays, install the script again on the "
-                    + "Mac: deckOS Settings, Integrations, Ableton Live. Then restart Live.")
+                Text("""
+                    Ableton Live has not sent this track's details. If this stays, install the script again on \
+                    the Mac: deckOS Settings, Integrations, Ableton Live. Then restart Live.
+                    """)
                     .font(.footnote)
                     .foregroundStyle(DeckStyle.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: FLSlider.height, alignment: .leading)
@@ -161,7 +165,8 @@ struct AbletonDetailView: View {
         let liveText = state?.subtitle ?? ""
         return FLSlider(name: title, value: state?.value ?? normal, normal: normal, centred: centred,
                         enabled: connected && state?.enabled == true,
-                        text: { v in v == state?.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                        text: { v in v == state?.value && !liveText.isEmpty ? liveText : v.percentText },
+                        liveText: liveText,
                         sliding: $sliding, onChange: { onFader(.abletonDetail(slot), $0, $1) }).equatable()
     }
 
@@ -220,7 +225,8 @@ struct AbletonDetailView: View {
                 Capsule().fill(row.state.color.map { Color(rgb: $0) } ?? DeckStyle.well).frame(width: 4, height: 24)
                 FLSlider(name: row.state.title ?? "", value: row.state.value ?? 0, normal: 1, inline: true,
                          enabled: connected && row.state.enabled == true,
-                         text: { v in v == row.state.value && !liveText.isEmpty ? liveText : "\(Int((v * 100).rounded()))%" },
+                         text: { v in v == row.state.value && !liveText.isEmpty ? liveText : v.percentText },
+                         liveText: liveText,
                          sliding: $sliding, onChange: { onFader(.abletonDetail(.send(row.index)), $0, $1) })
                     .equatable()
             }

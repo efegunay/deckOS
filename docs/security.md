@@ -981,9 +981,11 @@ Claude's.
   or `codex.rings` tile, and stops it
   when the last tile is gone. When DeckHost closes, the app-server sees stdin close and exits.
 - The executable is searched for only in fixed paths (`CodexAppServer.executableCandidates`:
-  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, Codex.app); no
-  shell, no PATH search, the only argument is `app-server`. The child's PATH is the file's folder and
-  fixed system folders (the npm launcher looks for `node`). This is a program the user installed
+  Homebrew, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin`, `~/.bun/bin`,
+  `~/.volta/bin`, `~/.local/share/mise/shims`, `~/.asdf/shims`, `~/Library/pnpm`, Codex.app); no
+  shell, no PATH search, the only argument is `app-server`. `~/.codex` and `/Applications/Codex.app`
+  are checked as fixed paths for Codex page detection only. The child's PATH is the file's folder
+  and fixed system folders (the npm launcher looks for `node`). This is a program the user installed
   themselves; no value from the network or the iPad enters the path, the argument or the line
   written (K3).
 - The lines DeckHost writes are fixed texts in DeckCore: `initialize`, `initialized` and
@@ -1436,7 +1438,58 @@ key states), `Apps/DeckHost/MeetingMonitor.swift` (background Accessibility scan
   the state shows as unknown. Meet's labels were checked on a real call (Safari, December 2026);
   the Zoom and Teams web labels are not yet, so they may show as unknown until checked.
 
-### 5.21 Final Cut Pro
+### 5.21 Antigravity page
+
+The Antigravity page shows `antigravity.rings` (from `agy usage --json`) alongside
+`antigravity.sessionList`, `antigravity.today` and optional `antigravity.tokenRate` (protocol.md
+7.6) from Antigravity's documented command hooks (`~/.gemini/config/hooks.json`), following the
+same display-only model as the Codex page (5.15, K1):
+
+- Usage limits for `antigravity.rings` come from the user's own `agy` CLI run as `agy usage --json`
+  every 5 minutes (doubling on failure up to 1 hour), only while the configuration has an
+  `antigravity.rings` tile. No credentials or auth files are read by DeckHost; `agy` handles its
+  own session.
+- The executable is searched for only in fixed paths (`AntigravityUsageCommand.executableCandidates`:
+  `~/.local/bin/agy`, Homebrew, `/usr/local/bin/agy`, `~/.npm-global/bin/agy`, `~/.bun/bin/agy`);
+  no shell, no PATH search, fixed arguments `["usage", "--json"]` (K3). The working folder is
+  DeckHost's Application Support folder; a run is capped at 60 s (SIGTERM, 3 s later SIGKILL) and
+  1 MiB of stdout, and stderr is not read.
+- Output is untrusted input: `AntigravityUsageCommand.parse` decodes only `status`, `command.name`,
+  `command.data.groups[].name`, and each bucket's `id`, `window`, `remaining_fraction` (clamped to
+  `0...1` and converted to used percent) and `reset_time` (ISO 8601, 2000-2100); capped at 8 groups
+  and 16 buckets per group. Response text, descriptions, conversation IDs and token totals are
+  never decoded. Only percentages, reset times and pace go to the iPad, display only (K1).
+- Antigravity runs `~/Library/Application Support/deckOS/bin/deckos-antigravity-hook` (0700, text
+  fixed in DeckCore `AntigravityHooks.script`) on `SessionStart`, `PreInvocation`, `PostToolUse`,
+  `PostInvocation` and `Stop`. The script reads the hook input (at most 1 MiB), keeps only
+  `conversationId` (or `session_id`, `[A-Za-z0-9-]`, 1–64), the event name, the last path
+  component of the first `workspacePaths` entry (or `cwd`), `modelName` (or `model`,
+  `[A-Za-z0-9._ -]`, 32 characters) and, on `PostInvocation`, numeric token counts. When
+  `PostInvocation` stdin carries no token fields, it reads only the first 512 bytes of the latest
+  `PLANNER_RESPONSE` line from `transcriptPath` (only when it is a regular non-symlink file under
+  `~/.gemini/` with no `..` segment and `step_index >= initialNumSteps`), extracting only `model`,
+  `input_tokens`, `cache_read_tokens` and `output_tokens`. It posts those fields with the time it
+  ran to `http://127.0.0.1:4318/v1/antigravity/hooks` (curl, 2 s limit). It never reads prompts,
+  tool arguments, `content`, `thinking`, `tool_calls`, `lastUserInput` or `transcriptPath` itself
+  into the output, prints `{}` and always exits 0, so it never blocks or steers a turn.
+- DeckHost's listener applies the same Host, method and content type checks as the Claude and
+  Codex hooks routes (5.3, 5.15). `AntigravityHook.parse` decodes only those fields; anything of
+  the wrong type or out of range is dropped. Any local process can post, so a fake post only
+  changes what the Antigravity tiles show. Session ids stay on the Mac; the iPad gets only the
+  folder name, state, durations, model and token counts. Memory only.
+- The `deckos` hook group is added to `~/.gemini/config/hooks.json` only from the setup window,
+  after the diff is shown and the user presses the button, using `SafeFileWrite` (5.2, 5.15):
+  the file must still have the text shown, a 0600 backup first, the user's own hook groups and
+  keys stay, and earlier deckOS entries (commands under `deckOS/bin/deckos-antigravity-`) are
+  replaced.
+- The Antigravity page is added to `config.json` once, when DeckHost finds Antigravity at fixed
+  install paths (`AntigravitySetup.installCandidates`: `/Applications/Antigravity.app`,
+  `/Applications/Antigravity IDE.app`, `~/.gemini/antigravity`, Homebrew/local `agy`; no shell,
+  no PATH search, K3), with a backup first (config.md "Antigravity page"); it adds display tiles
+  only, no action. An untouched earlier Antigravity page (`antigravity.tokenRate`) is upgraded
+  once to `antigravity.rings` with a backup first.
+
+### 5.22 Final Cut Pro
 
 Final Cut's editor keys are fixed Mac keyboard shortcuts (`FinalCutKey`), accepted only when the configured
 Final Cut page is on screen, the Mac has already granted Accessibility, and Final Cut is frontmost.

@@ -430,8 +430,6 @@ public final class HostCore {
         return Array(replies.prefix(ClaudeCompose.maxChips).map(\.controlID))
     }
 
-    /// An `app.open` key shows its app's icon; other keys show the symbol of their action kind
-    /// (`KeySymbols`), if DeckHost has rendered it (protocol.md 7.4).
     /// A new session key shows the folder it opens, from the config (security.md 5.18). The same
     /// for every connection (protocol.md 8).
     func newSessionKeyState(_ state: inout ControlState, folder: String?) {
@@ -836,20 +834,26 @@ public final class HostConnection {
     /// FL Studio's mixer changed, about 20 times a second while it plays: only its own controls, and
     /// only to a connection that shows them. Others catch up with `statesChanged` or `showPage`.
     public func flStudioChanged() -> [HostOutput] {
-        guard isAuthenticated, shownView.showsLevels else { return [] }
-        return patch(core.flStudioStates(view: shownView))
+        guard isAuthenticated else { return [] }
+        let shown = shownView
+        guard shown.showsLevels else { return [] }
+        return patch(core.flStudioStates(view: shown))
     }
 
     /// Ableton Live's mixer changed, like `flStudioChanged`.
     public func abletonChanged() -> [HostOutput] {
-        guard isAuthenticated, shownView.showsAbletonLevels else { return [] }
-        return patch(core.abletonStates(view: shownView))
+        guard isAuthenticated else { return [] }
+        let shown = shownView
+        guard shown.showsAbletonLevels else { return [] }
+        return patch(core.abletonStates(view: shown))
     }
 
     /// Logic Pro's mixer changed, like `flStudioChanged`.
     public func logicChanged() -> [HostOutput] {
-        guard isAuthenticated, shownView.showsLogicLevels else { return [] }
-        return patch(core.logicStates(view: shownView))
+        guard isAuthenticated else { return [] }
+        let shown = shownView
+        guard shown.showsLogicLevels else { return [] }
+        return patch(core.logicStates(view: shown))
     }
 
     /// One `state.patch` with the fields of `now` that differ from what the remote has.
@@ -1254,8 +1258,8 @@ public final class HostConnection {
             return showPage(.back)
         case .app(let action, let thenBack):
             return [.runDynamic(.app(action), inputID: id)] + (thenBack ? showPage(.back) : [])
-        case .mixr(let action, _, let thenBack):
-            return [.runDynamic(.mixr(action, .key(.down)), inputID: id)] + (thenBack ? showPage(.back) : [])
+        case .mixr(let action, _):
+            return [.runDynamic(.mixr(action, .key(.down)), inputID: id)]
         }
     }
 
@@ -1265,7 +1269,7 @@ public final class HostConnection {
         let control = core.dynamicControl(slot, view: view)
         let binding: String, run: () -> DynamicRun
         switch control.behavior {
-        case .mixr(let action, let id, _) where control.isRunnable && action.acceptsValue:
+        case .mixr(let action, let id) where control.isRunnable && action.acceptsValue:
             binding = id
             run = { .mixr(action, body.event) }
         case .flStudioVolume(let track) where control.isRunnable:
@@ -1481,8 +1485,6 @@ public final class HostConnection {
         return [send(.claudeComposeResult(result), re: re)]
     }
 
-    /// DeckHost, after the Mac's confirmation: the text may still go only if this connection
-    /// may still type and `channelID` is still the target (security.md 5.16, K8).
     /// DeckHost, at delivery after the Mac's confirmation (fixed reply or typed text): `channelID`
     /// is still the target and the shared 3 s limit allows it now; records the send (5.16).
     public func allowConfirmedSend(channelID: Int, now: Double) -> Bool {
@@ -1490,6 +1492,8 @@ public final class HostConnection {
         return core.claudeChannels.allowSend(to: target, now: now)
     }
 
+    /// DeckHost, after the Mac's confirmation: the text may still go only if this connection
+    /// may still type and `channelID` is still the target (security.md 5.16, K8).
     public func mayStillSendCompose(controlID: String?, channelID: Int) -> Bool {
         if let controlID {
             guard canTypeToClaude, let control = core.config.control(id: controlID), control.kind == .key,
