@@ -299,8 +299,14 @@ final class RemoteController {
             || Self.uptime - lastControlAt < 0.5
     }
 
-    /// A window with sliders of its own is open on the page (`FLDetailView`).
-    var pageSwipeBlocked = false
+    /// A window or drag surface with its own horizontal gestures is active (`FLDetailView`, `FinalCutView`).
+    var pageSwipeBlocked = false {
+        didSet {
+            if pageSwipeBlocked || oldValue {
+                lastControlAt = Self.uptime
+            }
+        }
+    }
 
     // MARK: Page pin (protocol.md 7.3 "Pinning")
 
@@ -915,11 +921,14 @@ struct ContentView: View {
             .onChanged { value in
                 if swipe?.start != value.startLocation {
                     swipe = (value.startLocation, !controller.isTouchingControl)
+                } else if controller.isTouchingControl, swipe?.allowed == true {
+                    swipe = (value.startLocation, false)
                 }
             }
             .onEnded { value in
                 defer { swipe = nil }
-                guard let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
+                guard !controller.isTouchingControl,
+                      let swipe, swipe.start == value.startLocation, swipe.allowed else { return }
                 let dx = value.translation.width, dy = value.translation.height
                 guard abs(dx) > 80, abs(dx) > 2 * abs(dy) else { return }
                 controller.requestPage(PageRequestBody(direction: dx < 0 ? .next : .previous))
@@ -1119,12 +1128,14 @@ struct AppTabLook: Equatable {
     let pageID: String
     let name: String
     let icon: UIImage?
+    let isFinalCut: Bool
 
     init?(_ view: RemoteViewState, icons: [String: UIImage]) {
         guard let page = view.tabs.last, page.app == true else { return nil }
         let state = view.appTab(page)
         pageID = page.pageID
-        name = state?.title ?? AppTab.title
+        isFinalCut = FinalCutView.isFinalCut(page)
+        name = state?.title ?? (isFinalCut ? FinalCut.appName : AppTab.title)
         icon = state?.iconHash.flatMap { icons[$0] }
     }
 
@@ -1180,6 +1191,9 @@ struct PageTabBar: View, Equatable {
                             Image(uiImage: icon)
                                 .resizable()
                                 .scaledToFit()
+                                .frame(width: 26, height: 26)
+                        } else if isApp, app?.isFinalCut == true {
+                            Image(systemName: "clapperboard.fill")
                                 .frame(width: 26, height: 26)
                         } else {
                             Text(title(tab))
@@ -1365,6 +1379,8 @@ struct DeckGrid: View {
                     if let slots = MixerSlots.of(shown) {
                         // Channel strips instead of the grid (7.5).
                         withPhoneHeader { FLMixerView(controller: controller, view: view, slots: slots) }
+                    } else if FinalCutView.isFinalCut(shown) {
+                        withPhoneHeader { FinalCutView(controller: controller, view: view) }
                     } else if MeetingView.isMeeting(shown) {
                         // Five large meeting keys (security.md 5.20).
                         withPhoneHeader { MeetingView(controller: controller, view: view, page: shown) }

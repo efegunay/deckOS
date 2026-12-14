@@ -1250,6 +1250,10 @@ public final class HostConnection {
             return [.runDynamic(.output(core.abletonTransportMessage(key)), inputID: id)]
         case .meeting(let key):
             return [.runDynamic(.meeting(key), inputID: id)]
+        case .finalCut(let key):
+            guard core.config.pages.contains(where: { $0.pageID == shownPageID && $0.dynamic == .finalCut })
+            else { return [send(.error(ErrorBody(code: .actionFailed)), re: id)] }
+            return [.runDynamic(.finalCut(key), inputID: id)]
         case .back:
             return showPage(.back)
         case .app(let action, let thenBack):

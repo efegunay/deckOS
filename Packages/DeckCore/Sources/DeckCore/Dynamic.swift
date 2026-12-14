@@ -16,12 +16,14 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     case ableton
     /// Logic Pro's mixer through Mackie Control (LogicPro.swift): Stereo Out and eight strips at a time.
     case logic
+    /// Final Cut Pro's jog and editing keys.
+    case finalCut
 
     /// Pressing a slot opens a menu page.
     public var hasMenu: Bool { self == .apps || self == .audio }
 
     /// A page shown in the "App" tab (protocol.md 7.3), not as its own.
-    public var isAppPage: Bool { self == .flStudio || self == .meeting || self == .ableton || self == .logic }
+    public var isAppPage: Bool { self == .flStudio || self == .meeting || self == .ableton || self == .logic || self == .finalCut }
 
     /// The Mac app the page is for: shown in the "App" tab (protocol.md 7.3), not as its own.
     public var appBundleID: String? {
@@ -29,6 +31,7 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
         case .flStudio: return FLStudioMixer.bundleID
         case .ableton: return AbletonLive.bundleID
         case .logic: return LogicPro.bundleID
+        case .finalCut: return FinalCut.bundleIDs[0]
         default: return nil
         }
     }
@@ -36,6 +39,7 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
     /// Every bundle ID of that app (an app sold in two versions has two); the first is `appBundleID`.
     public var appBundleIDs: [String] {
         if self == .logic { return LogicPro.bundleIDs }
+        if self == .finalCut { return FinalCut.bundleIDs }
         return appBundleID.map { [$0] } ?? []
     }
 
@@ -45,6 +49,7 @@ public enum DynamicPageKind: String, Codable, Sendable, CaseIterable {
         case .flStudio: return "FL Studio"
         case .ableton: return AbletonLive.appName
         case .logic: return LogicPro.appName
+        case .finalCut: return FinalCut.appName
         default: return nil
         }
     }
@@ -152,6 +157,7 @@ public enum DynamicRun: Equatable, Sendable {
     case output([OutputMessage])
     /// A meeting key for the call DeckHost found (security.md 5.20).
     case meeting(MeetingKey)
+    case finalCut(FinalCutKey)
 }
 
 // MARK: - Slots
@@ -215,6 +221,7 @@ public enum DynamicSlot: Hashable, Sendable {
     case abletonDetail(AbletonDetailSlot)
     case logicMaster, logicVolume(Int), logicPan(Int), logicSwitch(FLStudioSwitch, Int), logicSelect(Int)
     case logicSelected, logicTransport(LogicTransport), logicGroup(Int)
+    case finalCut(FinalCutKey)
 
     public var controlID: String {
         let p = DynamicLayout.reservedPrefix
@@ -269,6 +276,7 @@ public enum DynamicSlot: Hashable, Sendable {
         case .logicSelected: return "\(p)logic.selected"
         case .logicTransport(let k): return "\(p)logic.transport.\(k)"
         case .logicGroup(let i): return "\(p)logic.group.\(i)"
+        case .finalCut(let k): return "\(p)finalCut.\(k.rawValue)"
         }
     }
 }
@@ -392,8 +400,10 @@ public enum DynamicLayout {
             for t in LogicTransport.allCases { slots.append(key(.logicTransport(t), cell: t.rawValue % cols)) }
             for g in 0..<LogicPro.groups { slots.append(key(.logicGroup(g), cell: g % cols)) }
             return slots
-        case (.flStudio, true), (.meeting, true), (.ableton, true), (.logic, true):
+        case (.flStudio, true), (.meeting, true), (.ableton, true), (.logic, true), (.finalCut, true):
             return []
+        case (.finalCut, false):
+            return FinalCutKey.allCases.enumerated().map { i, k in key(.finalCut(k), cell: i % (last + 1)) }
         case (.meeting, false):
             // Remotes draw this page as five large keys (direction B); the cells are a plain fallback.
             return MeetingKey.allCases.enumerated().map { i, k in key(.meeting(k), cell: i) }

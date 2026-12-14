@@ -80,6 +80,7 @@ public enum DynamicBehavior: Equatable, Sendable {
     case logicSelect(Int)
     case logicTransport(LogicTransport)
     case logicGroup(Int)
+    case finalCut(FinalCutKey)
 }
 
 public struct DynamicControl: Equatable, Sendable {
@@ -304,6 +305,8 @@ extension HostCore {
         case .logicMaster, .logicVolume, .logicPan, .logicSwitch, .logicSelect, .logicSelected, .logicTransport,
              .logicGroup:
             return logicControl(slot, view: view)
+        case .finalCut(let k):
+            return finalCutControl(k)
         }
     }
 

@@ -944,6 +944,25 @@ Logic talks to it, the page shows "No signal from Logic Pro".
 | Bank keys | notes 46 / 47 (Bank Left / Right), as often as needed | Which eight strips are shown |
 | Transport | notes 91 rewind, 92 forward, 93 stop (go to start when stopped), 94 play, 95 record, 86 cycle, 89 click | |
 
+#### Final Cut Pro
+
+In **Edit Pages…**, use the grid button next to **+** and select **Final Cut Pro**. Open Final Cut on
+the Mac and the App tab shows its icon. Give DeckHost Accessibility permission on the Mac. Use Final
+Cut's default command set, open a project, and choose the event containing the imported clips.
+
+1. Tap **Browser** to focus the Mac browser. Use the transport arrows to select a neighboring clip.
+   To start at the first clip, use **Go to Start** and **Whole Clip** with skimming off.
+2. Move the playhead with the jog strip or the **−1f** and **+1f** buttons, set **In** and **Out**, and
+   tap **Append to Timeline**. Use **Preview Range** to play the source range first.
+3. Tap **Timeline** to focus the timeline. Use the transport arrows to jump to an edit. Select its
+   left, right, or both edges before nudging it one frame. The selected edge and available media
+   determine the result. Use **Play/Pause**, **Stop**, and **Undo** to check and revise the edit.
+
+Tap **Browser** or **Timeline** again to restore focus after interacting with the Mac. The **More
+Commands** menu provides secondary controls such as skimming, zoom, and Timeline markers and snapping.
+Drag the jog strip horizontally for ten-frame steps. Pull it upward to enter single-frame mode.
+Check the actual focus, selection, playhead position, and playback state on the Mac.
+
 ### OSC
 
 **Status: working.**

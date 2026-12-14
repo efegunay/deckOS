@@ -17,6 +17,8 @@ public enum PageTemplate: String, CaseIterable, Sendable {
     case codex
     /// Antigravity page (AntigravityPage.swift, security.md 5.21).
     case antigravity
+    /// Final Cut Pro editor page (FinalCut.swift, security.md 5.22).
+    case finalCut
 
     public var title: String {
         switch self {
@@ -26,6 +28,7 @@ public enum PageTemplate: String, CaseIterable, Sendable {
         case .logicMixer: return "Logic Pro Mixer"
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
+        case .finalCut: return FinalCut.appName
         }
     }
 }

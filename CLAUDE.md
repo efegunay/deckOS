@@ -103,6 +103,8 @@ App integrations (FL Studio, Logic…) follow `docs/integrations-design.md`.
   adds the Codex page to config.json (security.md 5.15).
 - `DeckCore/Meeting.swift`, `Apps/DeckHost/MeetingMonitor.swift`: Zoom/Teams/Meet meeting keys, untrusted Accessibility labels and window
   titles, only booleans leave the Mac, never a start-share key (security.md 5.20).
+- `DeckCore/FinalCut.swift` and the Final Cut action in `Apps/DeckHost/ActionRunner.swift`:
+  fixed shortcuts scoped to the frontmost Final Cut process (security.md 5.21, K1 and K8).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
 ## Compact instructions

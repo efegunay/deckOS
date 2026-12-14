@@ -1489,6 +1489,15 @@ same display-only model as the Codex page (5.15, K1):
   only, no action. An untouched earlier Antigravity page (`antigravity.tokenRate`) is upgraded
   once to `antigravity.rings` with a backup first.
 
+### 5.22 Final Cut Pro
+
+Final Cut's editor keys are fixed Mac keyboard shortcuts (`FinalCutKey`), accepted only when the configured
+Final Cut page is on screen, the Mac has already granted Accessibility, and Final Cut is frontmost.
+DeckHost rechecks the frontmost bundle ID and posts both key events to that process ID. It never activates
+or launches an app for one of these keys. The iPad chooses a control ID, including for jog steps, and
+cannot choose the target, shortcut, or repeat count (K1, K3). Input uses the existing key down rate limit
+(K8). No project data, files, or UI state are read.
+
 ## 6. Key and data storage
 
 | Data | Place | Protection |
