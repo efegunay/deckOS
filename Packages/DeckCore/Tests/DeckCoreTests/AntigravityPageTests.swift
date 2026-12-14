@@ -204,8 +204,15 @@ final class AntigravityPageTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try setup?(dir)
+        // Never post to a live DeckHost on 127.0.0.1:4318 while running tests.
+        let fakeCurl = dir.appendingPathComponent("curl")
+        try Data("#!/bin/sh\nexit 7\n".utf8).write(to: fakeCurl)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        let body = AntigravityHooks.script.replacingOccurrences(of: "/usr/bin/curl",
+                                                                with: ClaudeSettings.shellQuote(fakeCurl.path))
+        XCTAssertNotEqual(body, AntigravityHooks.script, "test stub must replace /usr/bin/curl")
         let script = dir.appendingPathComponent(AntigravityHooks.scriptName)
-        try Data(AntigravityHooks.script.utf8).write(to: script)
+        try Data(body.utf8).write(to: script)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = [script.path] + arguments
@@ -258,8 +265,15 @@ final class AntigravityPageTests: XCTestCase {
         let tp = dir.appendingPathComponent(".gemini/antigravity/logs/transcript.jsonl").path
         let outsidePath = dir.appendingPathComponent("outside.jsonl").path
 
+        // Never post to a live DeckHost on 127.0.0.1:4318 while running tests.
+        let fakeCurl = dir.appendingPathComponent("curl")
+        try Data("#!/bin/sh\nexit 7\n".utf8).write(to: fakeCurl)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        let body = AntigravityHooks.script.replacingOccurrences(of: "/usr/bin/curl",
+                                                                with: ClaudeSettings.shellQuote(fakeCurl.path))
+        XCTAssertNotEqual(body, AntigravityHooks.script, "test stub must replace /usr/bin/curl")
         let script = dir.appendingPathComponent(AntigravityHooks.scriptName)
-        try Data(AntigravityHooks.script.utf8).write(to: script)
+        try Data(body.utf8).write(to: script)
         func invoke(_ input: String) throws -> (Int32, String) {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/bin/sh")

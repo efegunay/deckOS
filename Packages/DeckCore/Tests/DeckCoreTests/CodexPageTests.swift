@@ -202,8 +202,15 @@ final class CodexPageTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("codexhook-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        // Never post to a live DeckHost on 127.0.0.1:4318 while running tests.
+        let fakeCurl = dir.appendingPathComponent("curl")
+        try Data("#!/bin/sh\nexit 7\n".utf8).write(to: fakeCurl)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCurl.path)
+        let body = CodexHooks.script.replacingOccurrences(of: "/usr/bin/curl",
+                                                          with: ClaudeSettings.shellQuote(fakeCurl.path))
+        XCTAssertNotEqual(body, CodexHooks.script, "test stub must replace /usr/bin/curl")
         let script = dir.appendingPathComponent(CodexHooks.scriptName)
-        try Data(CodexHooks.script.utf8).write(to: script)
+        try Data(body.utf8).write(to: script)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = [script.path] + arguments
