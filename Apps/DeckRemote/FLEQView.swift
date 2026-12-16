@@ -12,11 +12,15 @@ struct FLEQView: View {
     let connected: Bool
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
     let press: (DynamicSlot) -> Void
+    let hold: (DynamicSlot, Bool) -> Void
     let narrow: Bool
     /// Back to the plug-in's eight knobs.
     let showKnobs: () -> Void
 
     @State private var selected: Int?
+    /// FL Studio's spectrum behind the curve; remembered on this device. While on and shown, the page holds
+    /// its header, which is how the Mac knows to ask Mixr for it (protocol.md 7.5).
+    @AppStorage("flEQSpectrum") private var showsSpectrum = true
     /// Values moved here, shown until the host's report catches up.
     @State private var live: [LiveKey: Double] = [:]
     @State private var ended: Set<LiveKey> = []
@@ -69,6 +73,14 @@ struct FLEQView: View {
                     }
                 }
             }
+            .task(id: showsSpectrum && enabled) {
+                guard showsSpectrum && enabled else { return }
+                let header = DynamicSlot.flStudioPlugin(.eqHeader)
+                hold(header, true)
+                // Until the page goes away, the switch turns off or the connection drops.
+                while (try? await Task.sleep(for: .seconds(3600))) != nil {}
+                hold(header, false)
+            }
             .task(id: ended) {
                 guard !ended.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                 for key in ended { live[key] = nil }
@@ -106,6 +118,14 @@ struct FLEQView: View {
                     .foregroundStyle(DeckStyle.warn)
             }
             Spacer()
+            Button("Spectrum", systemImage: "waveform.path.ecg") { showsSpectrum.toggle() }
+                .labelStyle(.iconOnly)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showsSpectrum ? Color.white : DeckStyle.text)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(showsSpectrum ? DeckStyle.accent : DeckStyle.well))
+                .buttonStyle(.plain)
+                .accessibilityValue(showsSpectrum ? "On" : "Off")
             Button("Knobs", systemImage: "dial.medium", action: showKnobs)
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
@@ -118,7 +138,9 @@ struct FLEQView: View {
     private func curve(_ t: FLEQTemplate, _ bands: [FLEQBandInfo], _ current: FLEQBandInfo?) -> some View {
         let scale = state(.eqScale)?.value.flatMap(t.gainScale.scale.real) ?? 1
         let output = state(.eqOutput)?.value.map(t.outputDB) ?? 0
-        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, selected: current?.id,
+        let spectrum = showsSpectrum ? state(.eqHeader)?.levels : nil
+        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, spectrum: spectrum,
+                             selected: current?.id,
                              enabled: enabled, select: { selected = $0 }, move: move)
     }
 

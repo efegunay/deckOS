@@ -554,6 +554,9 @@ public final class HostConnection {
     private var lastPing: Double
     private var nextID = 1
     private var pressed: Set<String> = []
+    /// The remote holds the EQ header to ask for FL Studio's spectrum (protocol.md 7.5). Kept out of
+    /// `pressed` so page swipes, auto pages and config changes are not held up by it.
+    private var spectrumHeld = false
     /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
     private var dragging: Set<String> = []
     /// Accepted `begin`/`change`/`delta` times per control, for the 30/s limit (protocol.md 2).
@@ -904,6 +907,14 @@ public final class HostConnection {
         }
     }
 
+    /// The EQ page on this connection shows FL Studio's spectrum: it holds the EQ header
+    /// (protocol.md 7.5), shows the FL Studio page, and is not over VPN (security.md 8). DeckHost
+    /// keeps Mixr's spectrum lease while any connection does.
+    public var holdsSpectrumKey: Bool {
+        guard isAuthenticated, !overVPN, shownView.showsLevels else { return false }
+        return spectrumHeld && core.dynamicControl(.flStudioPlugin(.eqHeader), view: shownView).isRunnable
+    }
+
     /// True while this connection holds `controlID` down. DeckHost ends a shared held output
     /// (a MIDI note) only when no other connection still holds that key (K7).
     public func isPressing(_ controlID: String) -> Bool {
@@ -1039,6 +1050,7 @@ public final class HostConnection {
             // Finishing events are never rate limited or revision checked (K7). A card
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
+            if body.controlID == DynamicSlot.flStudioPlugin(.eqHeader).controlID { spectrumHeld = false }
             guard pressed.remove(body.controlID) != nil else { return [] }
             return core.config.control(id: body.controlID)?.action?.runsOnce == false
                 ? [.releaseAction(controlID: body.controlID)] : []
@@ -1222,6 +1234,11 @@ public final class HostConnection {
             return [.runDynamic(.output(core.selectFLPlugin(target)), inputID: id)]
         case .flStudioPluginPreset(let target, let next):
             return [.runDynamic(.output(core.flPluginPreset(target, next: next)), inputID: id)]
+        case .flStudioEQSpectrum:
+            // Held, not run: DeckHost asks Mixr for the spectrum while a connection holds it
+            // (`holdsSpectrumKey`); `up`, `cancel` and a closed connection end it (K7).
+            spectrumHeld = true
+            return []
         case .flStudioEQ(let band, .enabled, let target):
             return [.runDynamic(.output(core.toggleFLEQ(band, target, now: lastTouch)), inputID: id)] + flStudioChanged()
         case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ:
@@ -1614,6 +1631,7 @@ public final class HostConnection {
         phase = .closed
         shownPrompts.removeAll()
         pressed.removeAll()
+        spectrumHeld = false
         dragging.removeAll()
         dragBinding.removeAll()
         // A Logic fader still touched from here is let go (K7).

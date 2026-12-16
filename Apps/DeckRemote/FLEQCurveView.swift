@@ -9,6 +9,8 @@ struct FLEQCurveView: View {
     let bands: [FLEQBandInfo]
     let gainScale: Double
     let outputDB: Double
+    /// FL Studio's output spectrum from the Mac (0...1 per band), drawn behind the bands; nil when off.
+    let spectrum: [Double]?
     let selected: Int?
     let enabled: Bool
     let select: (Int) -> Void
@@ -103,6 +105,7 @@ struct FLEQCurveView: View {
                              at: CGPoint(x: w - 6, y: py - 2), anchor: .bottomTrailing)
             }
         }
+        if let spectrum, spectrum.count > 1 { drawSpectrum(&context, size, spectrum) }
         let count = max(Int(w / 3), 2)
         let hzs = FLEQCurve.frequencies(count)
         let on = bands.filter(\.enabled)
@@ -125,6 +128,22 @@ struct FLEQCurveView: View {
             if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
         }
         context.stroke(line, with: .color(.yellow), lineWidth: 2.5)
+    }
+
+    /// The spectrum on its own scale, like Pro-Q's analyzer: 0 dBFS at the top, -90 at the bottom.
+    private func drawSpectrum(_ context: inout GraphicsContext, _ size: CGSize, _ levels: [Double]) {
+        let w = size.width, h = size.height
+        let points = FLEQSpectrum.points(levels).map { p in
+            CGPoint(x: x(p.hz, w), y: min(max(CGFloat(p.db / FLEQSpectrum.floorDB) * h, 0), h))
+        }
+        guard let first = points.first, let last = points.last else { return }
+        var area = Path()
+        area.move(to: CGPoint(x: first.x, y: h))
+        for p in points { area.addLine(to: p) }
+        area.addLine(to: CGPoint(x: last.x, y: h))
+        area.closeSubpath()
+        let shade = Gradient(colors: [DeckStyle.text.opacity(0.22), DeckStyle.text.opacity(0.04)])
+        context.fill(area, with: .linearGradient(shade, startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
     }
 
     private func clamp(_ y: CGFloat, _ h: CGFloat) -> CGFloat { min(max(y, -40), h + 40) }

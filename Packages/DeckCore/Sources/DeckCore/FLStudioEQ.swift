@@ -321,6 +321,25 @@ public enum FLEQCurve {
     }
 }
 
+/// FL Studio's spectrum as the curve draws it (protocol.md 9.2 `spectrum.frame`): Mixr's bands are spaced evenly
+/// in octaves over 20 Hz-20 kHz, each 0...1 for -90...0 dBFS. Like Pro-Q's analyzer, 4.5 dB per octave is added
+/// around 1 kHz, so music, which falls about that much, looks level.
+public enum FLEQSpectrum {
+    public static let lowHz = 20.0, highHz = 20000.0
+    public static let floorDB = -90.0
+    public static let tiltPerOctave = 4.5
+
+    /// Each band's centre in Hz and its tilted level in dB.
+    public static func points(_ levels: [Double]) -> [(hz: Double, db: Double)] {
+        let n = Double(levels.count)
+        return levels.enumerated().map { i, v in
+            let hz = lowHz * pow(highHz / lowHz, (Double(i) + 0.5) / n)
+            let db = floorDB * (1 - min(max(v, 0), 1))
+            return (hz, db + tiltPerOctave * log2(hz / 1000))
+        }
+    }
+}
+
 public enum FLStudioEQ {
     /// Which band and field the next value is for, then the value's high and low 7 bits (channel 11).
     static let bandCC = 88
@@ -410,15 +429,42 @@ extension FLPluginState {
 }
 
 extension HostCore {
+    /// A spectrum frame from Mixr: kept only when it is FL Studio's (protocol.md 9.2).
+    /// Returns whether the page changed.
+    public func receiveFLSpectrum(appID: String, levels: [Int], now: Double) -> Bool {
+        guard mixr.app(appID)?.bundleID == FLStudioMixer.bundleID,
+              levels.count == MixrAPI.spectrumBands else { return false }
+        flStudio.spectrum = levels.map { Double(min(max($0, 0), 255)) / 255 }
+        flStudio.spectrumAt = now
+        return true
+    }
+
+    /// The spectrum stops showing a second after the last frame (the page closed, Mixr stopped).
+    public func expireFLSpectrum(now: Double) -> Bool {
+        guard let at = flStudio.spectrumAt, now - at >= 1 else { return false }
+        flStudio.spectrum = nil
+        flStudio.spectrumAt = nil
+        return true
+    }
+
+    /// Mixr's app ID for FL Studio while it plays, for `spectrum.start`; nil otherwise.
+    public var flStudioMixrAppID: String? {
+        mixr.apps.first { $0.bundleID == FLStudioMixer.bundleID }?.appID
+    }
+
     /// State and behavior of a control of the EQ page.
-    func flStudioEQControl(_ slot: FLPluginSlot) -> DynamicControl {
+    func flStudioEQControl(_ slot: FLPluginSlot, view: DynamicView = DynamicView()) -> DynamicControl {
         let enabled = supportedActions.contains(.midiCC) && flStudio.connected
         guard let target = flStudio.plugin.target, let eq = flStudio.plugin.eq else { return .hidden }
         let t = eq.template
         switch slot {
         case .eqHeader:
+            // `levels`: FL Studio's spectrum, only to a connection that shows the page. Holding the
+            // header is how a page asks for it (protocol.md 7.5).
             return DynamicControl(state: ControlState(title: t.title, enabled: enabled,
-                                                      active: eq.globals.bypass ? true : nil), behavior: .none)
+                                                      active: eq.globals.bypass ? true : nil,
+                                                      levels: view.showsLevels ? flStudio.spectrum : nil),
+                                  behavior: .flStudioEQSpectrum)
         case .eqScale:
             return DynamicControl(state: ControlState(title: t.gainScale.name, value: eq.globals.gainScale,
                                                       enabled: false), behavior: .none)

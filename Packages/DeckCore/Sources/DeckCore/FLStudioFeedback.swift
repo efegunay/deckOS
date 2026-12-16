@@ -178,6 +178,10 @@ public struct FLStudioState: Equatable, Sendable {
     var effectNames: [Int: String] = [:]
     /// The Plugin area.
     var plugin = FLPluginState()
+    /// FL Studio's output spectrum from Mixr while an iPad shows it (protocol.md 9.2 `spectrum.*`):
+    /// 0...1 per band, and when it last came.
+    var spectrum: [Double]?
+    var spectrumAt: Double?
 
     var connected: Bool { lastHeard != nil }
     /// Tracks without Master; all of them until FL Studio says how many it has.
@@ -309,7 +313,7 @@ extension HostCore {
                                     levels: view.showsLevels ? flStudio.level(track) : nil, color: flStudio.colors[track]),
                 behavior: .none)
         case .flStudioDetail(let part): return flStudioDetailControl(part)
-        case .flStudioPlugin(let part): return flStudioPluginControl(part)
+        case .flStudioPlugin(let part): return flStudioPluginControl(part, view: view)
         case .flStudioMasterSwitch(let f): return flag(f, 0)
         case .flStudioVolume(let i): return flStudioTrack(i, view).map(volume) ?? hidden
         case .flStudioSwitch(let f, let i): return flStudioTrack(i, view).map { flag(f, $0) } ?? hidden

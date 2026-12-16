@@ -275,12 +275,12 @@ public struct FLPluginKnobs: Codable, Equatable, Sendable {
 
 extension HostCore {
     /// State and behavior of a control of the Plugin area.
-    func flStudioPluginControl(_ slot: FLPluginSlot) -> DynamicControl {
+    func flStudioPluginControl(_ slot: FLPluginSlot, view: DynamicView = DynamicView()) -> DynamicControl {
         let enabled = supportedActions.contains(.midiCC) && flStudio.connected
         let plugin = flStudio.plugin
         guard let header = plugin.header else { return .hidden }
         switch slot {
-        case .eqHeader, .eqScale, .eqOutput, .eq: return flStudioEQControl(slot)
+        case .eqHeader, .eqScale, .eqOutput, .eq: return flStudioEQControl(slot, view: view)
         default: break
         }
         func knob(_ i: Int) -> DynamicControl {

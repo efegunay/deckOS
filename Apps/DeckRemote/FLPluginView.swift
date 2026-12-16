@@ -12,6 +12,8 @@ struct FLPluginView: View {
     let connected: Bool
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
     let press: (DynamicSlot) -> Void
+    /// Holds (true) or lets go of (false) a key: the EQ page holds its header while it shows the spectrum.
+    let hold: (DynamicSlot, Bool) -> Void
     /// iPhone upright: four knobs at a time.
     let narrow: Bool
     @State private var secondPage = false
@@ -25,7 +27,7 @@ struct FLPluginView: View {
 
     var body: some View {
         if hasEQ && !showsKnobs {
-            FLEQView(view: view, connected: connected, onFader: onFader, press: press, narrow: narrow,
+            FLEQView(view: view, connected: connected, onFader: onFader, press: press, hold: hold, narrow: narrow,
                      showKnobs: { showsKnobs = true })
         } else {
             knobsArea
