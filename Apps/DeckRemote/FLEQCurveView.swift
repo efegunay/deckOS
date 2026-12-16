@@ -17,12 +17,15 @@ struct FLEQCurveView: View {
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
     @State private var pinchStart: Double?
+    /// The dB range while points are dragged: a drag past ±12 dB must not rescale the gain under the finger.
+    @State private var dragRange: Double?
 
     private static let low = 10.0, high = 30000.0
     private static let gridHz: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
     /// ±12 dB, or ±30 when a band goes further.
     private var range: Double {
+        if let dragRange { return dragRange }
         let most = bands.compactMap { $0.filter(template) }.filter(\.shape.hasGain)
             .map { abs($0.gain * gainScale) }.max()
         return (most ?? 0) > 11.5 ? 30 : 12
@@ -161,6 +164,7 @@ struct FLEQCurveView: View {
                 guard enabled else { return }
                 let first = drags[band.id] == nil
                 if first {
+                    if drags.isEmpty { dragRange = range }
                     select(band.id)
                     drags[band.id] = CGPoint(x: x(filter.frequency, size.width), y: y(pointDB(filter), size.height))
                 }
@@ -170,6 +174,7 @@ struct FLEQCurveView: View {
             .onEnded { g in
                 guard let start = drags.removeValue(forKey: band.id) else { return }
                 send(band, filter, start, g.translation, size, .end)
+                if drags.isEmpty { dragRange = nil }
             }
     }
 
