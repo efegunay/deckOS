@@ -4,7 +4,7 @@ import SwiftUI
 /// Compare and undo for a plug-in page (integrations-design.md "Plug-in templates", shared by every template):
 /// hold to hear the plug-in bypassed, A/B snapshots, copy, undo and redo. The page owns the snapshots
 /// (`PluginAB`, `PluginHistory`) and sends values through its own controls (security.md K1).
-struct PluginCompareBar: View {
+struct PluginCompareBar<Trailing: View>: View {
     let compact: Bool
     let enabled: Bool
     /// Hold-to-bypass is offered (the template has a bypass).
@@ -19,6 +19,8 @@ struct PluginCompareBar: View {
     let copy: () -> Void
     let undo: () -> Void
     let redo: () -> Void
+    /// The template's own switches at the end of the bar (an EQ's auto gain, say).
+    @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: compact ? 6 : 10) {
@@ -31,16 +33,22 @@ struct PluginCompareBar: View {
                     .labelStyle(.iconOnly)
                     .modifier(BarButton(enabled: enabled))
             } else {
-                Button("Copy to \(onB ? "A" : "B")", action: copy)
+                Button("Copy \(onB ? "B → A" : "A → B")", action: copy)
                     .modifier(BarButton(enabled: enabled))
             }
-            Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
-                .labelStyle(.iconOnly)
-                .modifier(BarButton(enabled: enabled && canUndo))
+            Group {
+                if compact {
+                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo).labelStyle(.iconOnly)
+                } else {
+                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                }
+            }
+            .modifier(BarButton(enabled: enabled && canUndo))
             Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
                 .labelStyle(.iconOnly)
                 .modifier(BarButton(enabled: enabled && canRedo))
             Spacer(minLength: 0)
+            trailing
         }
         .padding(compact ? 6 : 8)
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
