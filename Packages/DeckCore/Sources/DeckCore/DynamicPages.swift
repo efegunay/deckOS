@@ -62,6 +62,8 @@ public enum DynamicBehavior: Equatable, Sendable {
     case flStudioPluginPreset(FLPluginTarget, next: Bool)
     /// A field of an EQ band (FLStudioEQ.swift), bound to its plug-in: a fader, or the on/off key.
     case flStudioEQ(Int, FLEQField, FLPluginTarget)
+    /// A setting of the whole EQ plug-in, bound to it: gain scale and output faders, bypass and auto gain keys.
+    case flStudioEQGlobal(FLEQGlobal, FLPluginTarget)
     /// Held while the EQ page shows the spectrum (protocol.md 7.5, 9.2 `spectrum.*`).
     case flStudioEQSpectrum
     /// A meeting key (security.md 5.20).

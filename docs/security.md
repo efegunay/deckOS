@@ -842,7 +842,9 @@ deckOS does not listen for OSC.
   plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
   previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name); with CC 88-91 on
   channel 11 set a field of an existing band of a plug-in that has an EQ template (Pro-Q 4: on, frequency, gain, Q, shape,
-  slope, stereo placement), found by the parameter names in the fixed template, never "Used" (no band is added); and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
+  slope, stereo placement, band solo), found by the parameter names in the fixed template, never "Used" (no band is
+  added); with CC 92 set that plug-in's bypass, gain scale, output level or auto gain, again only by the template's
+  names; solo the mixer track the EQ is on (the mixer's own solo, tracks 1-32); and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
   recording). It cannot add or remove an effect or a send. A paired iPad can therefore start a recording in FL Studio: it is the user's own key press, and it
   records only the tracks armed and the input chosen in FL Studio. A different file already
   there is kept as `device_deckOS.py.bak` (then `.bak2` and so on). macOS asks for Documents access the first time.

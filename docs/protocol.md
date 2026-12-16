@@ -517,17 +517,23 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   plug-in and parameter at `begin`. Which parameters are on the knobs is kept per plug-in name on the Mac.
   When the plug-in shown has an EQ template (FLStudioEQ.swift; for now FabFilter Pro-Q 4, matched by the plug-in's name and
   its parameters' names, never their numbers) and the script reports its bands, `eq` is shown (`title` the template,
-  `active` while the plug-in is bypassed) with `eq.scale` and `eq.output` (Pro-Q's gain scale and output level, `value`
-  0...1, display only), and for each band B (0-23) in use: `eq.B.used` (display only), `eq.B.on` (a key: turns the band
-  on or off, `active` while on) and the faders `eq.B.freq`, `eq.B.gain`, `eq.B.q`, `eq.B.shape`, `eq.B.slope` and
+  `active` while the plug-in is bypassed) with the faders `eq.scale` and `eq.output` (Pro-Q's gain scale and output
+  level, `value` 0...1, `subtitle` "150 %" or "+3.0 dB"), the keys `eq.bypass` and `eq.autoGain` (`active` while on;
+  auto gain hidden for a template without it), and for each band B (0-23) in use: `eq.B.used` (display only),
+  `eq.B.on` and `eq.B.solo` (keys: turn the band on or off, or solo it so only its range is heard; `active` while on)
+  and the faders `eq.B.freq`, `eq.B.gain`, `eq.B.q`, `eq.B.shape`, `eq.B.slope` and
   `eq.B.stereo` (`value` 0...1 as FL Studio has it, none while unknown; `subtitle` the value in Hz, dB, Q, or the
   choice's name). Bands not in use are `hidden`. A remote draws the curve from these values with `FLEQCurve` and
   sends a band's fields as its faders (choices as a `begin` and an `end` with the choice's value; the host rounds to a
-  choice). Adding or removing a band is not offered. Wire to FL Studio on channel 11: the plug-in (CC 118, 119), the
-  band (CC 88), the field (CC 89, `FLEQField`: 1 on, 2 frequency, 3 gain, 4 Q, 5 shape, 6 slope, 7 stereo; 0 "used"
-  is never written) and the 14-bit value (CC 90 high, 91 low). Back from the script: SysEx 13 (index, slot, band, flags
-  1 used 2 on, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
-  stops after its flags) and SysEx 14 (index, slot, flags 1 bypassed, gain scale and output level the same way).
+  choice). `eq.solo` is the mixer's solo key of the track the plug-in is on (`subtitle` the track's name, `active`
+  while soloed; hidden for the channel rack, Master and tracks past 32): the spectrum is FL Studio's whole output, so
+  soloing is how it shows that track. A press sends the mixer's own solo message for the track the script reported.
+  Adding or removing a band is not offered. Wire to FL Studio on channel 11: the plug-in (CC 118, 119), the
+  band (CC 88), the field (CC 89, `FLEQField`: 1 on, 2 frequency, 3 gain, 4 Q, 5 shape, 6 slope, 7 stereo, 8 solo;
+  0 "used" is never written) and the 14-bit value (CC 90 high, 91 low). A setting of the whole plug-in goes as CC 92
+  (`FLEQGlobal`: 1 bypass, 2 gain scale, 3 output level, 4 auto gain) instead of band and field, then the same value;
+  the next CC 88 is for a band again. Back from the script: SysEx 13 (index, slot, band, flags 1 used 2 on 4 solo, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
+  stops after its flags) and SysEx 14 (index, slot, flags 1 bypassed 2 auto gain, gain scale and output level the same way).
   Spectrum: while the EQ page shows FL Studio's spectrum, the remote holds `eq` (`down` when the curve appears,
   `up` when it goes; nothing runs, K1). While any connection that shows the FL Studio page, is not over VPN and can
   run `eq` holds it, DeckHost keeps a Mixr `spectrum.start` lease on FL Studio (9.2, security.md 8). The frames

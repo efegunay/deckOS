@@ -178,10 +178,11 @@ public enum FLStudioMixer {
     EQ_FIELD_CC = \(FLStudioEQ.fieldCC)
     EQ_VALUE_CC = \(FLStudioEQ.valueCC)
     EQ_VALUE_LOW_CC = \(FLStudioEQ.valueLowCC)
+    EQ_GLOBAL_CC = \(FLStudioEQ.globalCC)  # 1 bypass, 2 gain scale, 3 output, 4 auto gain (FLEQGlobal)
     EQ_VALUED = \(FLStudioEQ.pythonValued)  # fields reported as values, in order
     EQ_TEMPLATES = \(FLStudioEQ.pythonTemplates)
     PLUGIN_CONTROLS = {PLUGIN_CC, PLUGIN_SLOT_CC, PRESET_CC, LAST_PARAM_CC, LAST_PARAM_LOW_CC, EQ_BAND_CC, EQ_FIELD_CC,
-                       EQ_VALUE_CC, EQ_VALUE_LOW_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
+                       EQ_GLOBAL_CC, EQ_VALUE_CC, EQ_VALUE_LOW_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
                        *range(VALUE_LOW_CC, VALUE_LOW_CC + LAST + 1), *range(ASSIGN_CC, ASSIGN_CC + KNOBS),
                        *range(ASSIGN_LOW_CC, ASSIGN_LOW_CC + KNOBS)}
     HAS_PLUGINS = channels is not None and hasattr(plugins, "setParamValue") and hasattr(plugins, "getParamName")
@@ -231,6 +232,7 @@ public enum FLStudioMixer {
     eq = None  # (bands, {(band, field): (parameter, low, high)}, globals, bypass) of a plug-in with a template
     eq_band = 0  # the band and field the next EQ value from deckOS is for
     eq_field = 0
+    eq_global = 0  # a setting of the whole plug-in instead of a band, until the next band
 
 
     def volume(value):
@@ -285,7 +287,7 @@ public enum FLStudioMixer {
 
     def eq_map(name, by_name):
         # The template's parameters found by name, never by number: (parameter, low, high).
-        for names, bands, form, fields, scale, output, bypass in EQ_TEMPLATES:
+        for names, bands, form, fields, scale, output, bypass, auto_gain in EQ_TEMPLATES:
             if name not in names:
                 continue
             params = {}
@@ -297,7 +299,7 @@ public enum FLStudioMixer {
             if (0, 0) not in params or (0, 2) not in params:
                 return None  # the same name, other parameters: not the plug-in the template knows
             found = [(by_name.get(g[0]), g[1], g[2]) for g in (scale, output)]
-            return bands, params, found, by_name.get(bypass)
+            return bands, params, found, by_name.get(bypass), by_name.get(auto_gain) if auto_gain else None
         return None
 
 
@@ -327,7 +329,7 @@ public enum FLStudioMixer {
 
 
     def set_plugin(control, value):
-        global plugin_index, target_ok, touched, eq_band, eq_field
+        global plugin_index, target_ok, touched, eq_band, eq_field, eq_global
         if control == PLUGIN_CC:
             plugin_index = value
             return
@@ -344,8 +346,20 @@ public enum FLStudioMixer {
             choose(plugin)  # another plug-in in the same place: its own parameters
         if control == EQ_BAND_CC:
             eq_band = value
+            eq_global = 0
         elif control == EQ_FIELD_CC:
             eq_field = value
+        elif control == EQ_GLOBAL_CC:
+            eq_global = value
+        elif control == EQ_VALUE_LOW_CC and eq_global:
+            top = high.pop(EQ_VALUE_CC, None)
+            # Only the template's own settings: bypass, gain scale, output level, auto gain.
+            found = None
+            if eq is not None:
+                found = {1: eq[3], 2: eq[2][0][0], 3: eq[2][1][0], 4: eq[4]}.get(eq_global)
+            if top is not None and found is not None:
+                plugins.setParamValue(((top << 7) | value) / 16383.0, found, plugin[0], plugin[1], 0)
+                values[found] = plugins.getParamValue(found, *plugin)
         elif control == EQ_VALUE_LOW_CC:
             top = high.pop(EQ_VALUE_CC, None)
             # Only a parameter of the template, never "Used": deckOS does not add bands.
@@ -596,7 +610,7 @@ public enum FLStudioMixer {
 
 
     def send_eq():
-        bands, params, found, bypass = eq
+        bands, params, found, bypass, auto_gain = eq
         head = [13] + list(plugin_bytes(plugin))
         for band in range(bands):
             used = params.get((band, 0))
@@ -604,12 +618,14 @@ public enum FLStudioMixer {
                 send_sysex(("eq", band), bytes(head + [band, 0]))
                 continue
             enabled = params.get((band, 1))
-            data = head + [band, 1 | (2 if enabled is None or on(enabled[0]) else 0)]
+            solo = params.get((band, 8))
+            data = head + [band, 1 | (2 if enabled is None or on(enabled[0]) else 0)
+                           | (4 if solo is not None and on(solo[0]) else 0)]
             for f in EQ_VALUED:
                 p = params.get((band, f))
                 data += eq_part(None if p is None else eq_value(*p))
             send_sysex(("eq", band), bytes(data))
-        data = [14] + list(plugin_bytes(plugin)) + [1 if on(bypass) else 0]
+        data = [14] + list(plugin_bytes(plugin)) + [(1 if on(bypass) else 0) | (2 if on(auto_gain) else 0)]
         for g in found:
             data += eq_part(None if g[0] is None else eq_value(*g))
         send_sysex("eq globals", bytes(data))

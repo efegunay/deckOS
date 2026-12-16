@@ -255,7 +255,7 @@ extension HostCore {
             case .pluginKnob(let target, let i, let knob): new.plugin.receive(target, i, knob, now: now)
             case .pluginChips(let count, let place, let chip): new.plugin.receive(chips: count, place, chip)
             case .eqBand(let target, let i, let band): new.plugin.receive(target, band: i, band, now: now)
-            case .eqGlobals(let target, let globals): new.plugin.receive(target, globals: globals)
+            case .eqGlobals(let target, let globals): new.plugin.receive(target, globals: globals, now: now)
             case .volume, .flag, .effect: break
             }
         }
