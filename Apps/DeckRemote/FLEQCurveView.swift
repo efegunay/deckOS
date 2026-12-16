@@ -76,7 +76,9 @@ struct FLEQCurveView: View {
         // A drag the system cancels (app to the background, a system gesture, the point gone) never ends.
         .onChange(of: scenePhase) { if scenePhase != .active { releaseAll() } }
         .onChange(of: bands.map(\.id)) {
-            if let h = held, !bands.contains(where: { $0.id == h }) { releaseAll() }
+            let ids = Set(bands.map(\.id))
+            let touched = Set(drags.keys).union(still).union(held.map { [$0] } ?? [])
+            if !touched.isSubset(of: ids) { releaseAll() }
         }
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
         .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius))
@@ -270,16 +272,16 @@ struct FLEQCurveView: View {
         touches = [:]
         for b in drags.keys {
             // An end without a begin (gain of a shape without gain) is ignored by the host.
-            for field in [FLEQField.frequency, .gain] { move(b, field, .end, values(b, field)) }
+            // A band gone from the page gets no end: the host keeps no value for it.
+            for field in [FLEQField.frequency, .gain] {
+                if let v = bands.first(where: { $0.id == b })?.values[field] { move(b, field, .end, v) }
+            }
         }
         drags = [:]
         dragRange = nil
         dragWindow = nil
     }
 
-    private func values(_ band: Int, _ field: FLEQField) -> Double {
-        bands.first { $0.id == band }?.values[field] ?? 0
-    }
 
     private func send(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ start: CGPoint, _ t: CGSize, _ size: CGSize,
                       _ phase: FaderPhase) {
