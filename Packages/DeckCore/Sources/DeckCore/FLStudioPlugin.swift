@@ -66,10 +66,15 @@ public enum FLPluginSlot: Hashable, Sendable {
     /// A plug-in of the selected channel or mixer track.
     case chip(Int)
     case preset(next: Bool)
+    /// The EQ page (FLStudioEQ.swift): the template's title, hidden when the plug-in has none; Pro-Q's gain scale
+    /// and output level, shown only; a field of a band.
+    case eqHeader, eqScale, eqOutput
+    case eq(Int, FLEQField)
 
     public static let all: [FLPluginSlot] = [.header, .lastTouched, .put, .preset(next: false), .preset(next: true)]
         + (0..<FLStudioPlugin.knobs).flatMap { [.knob($0), .learn($0)] }
         + (0..<FLStudioPlugin.maxChips).map { .chip($0) }
+        + [.eqHeader, .eqScale, .eqOutput] + FLEQField.slots
 
     var id: String {
         switch self {
@@ -80,12 +85,17 @@ public enum FLPluginSlot: Hashable, Sendable {
         case .put: return "put"
         case .chip(let i): return "chip.\(i)"
         case .preset(let next): return next ? "preset.next" : "preset.previous"
+        case .eqHeader: return "eq"
+        case .eqScale: return "eq.scale"
+        case .eqOutput: return "eq.output"
+        case .eq(let b, let field): return "eq.\(b).\(field.id)"
         }
     }
 
     var isFader: Bool {
         switch self {
         case .knob, .lastTouched: return true
+        case .eq(_, let field): return FLEQField.valued.contains(field)
         default: return false
         }
     }
@@ -205,6 +215,8 @@ public struct FLPluginState: Equatable, Sendable {
     var chipCount = 0
     /// When a knob (8: the last moved parameter) was last turned from here.
     var moved: [Int: Double] = [:]
+    /// The EQ page, when the plug-in has a template (FLStudioEQ.swift).
+    var eq: FLEQState?
 
     var target: FLPluginTarget? { header?.target }
 
@@ -220,6 +232,7 @@ public struct FLPluginState: Equatable, Sendable {
             knobs = [:]
             lastTouched = nil
             moved = [:]
+            eq = nil
         }
         self.header = header
     }
@@ -266,6 +279,10 @@ extension HostCore {
         let enabled = supportedActions.contains(.midiCC) && flStudio.connected
         let plugin = flStudio.plugin
         guard let header = plugin.header else { return .hidden }
+        switch slot {
+        case .eqHeader, .eqScale, .eqOutput, .eq: return flStudioEQControl(slot)
+        default: break
+        }
         func knob(_ i: Int) -> DynamicControl {
             guard let k = plugin.knob(i) else { return .hidden }
             return DynamicControl(
@@ -295,6 +312,7 @@ extension HostCore {
             return DynamicControl(state: ControlState(title: chip.name, enabled: enabled, subtitle: where_,
                                                       active: chip.target == header.target ? true : nil),
                                   behavior: .flStudioPluginTarget(chip.target))
+        case .eqHeader, .eqScale, .eqOutput, .eq: return .hidden
         case .preset(let next):
             guard header.hasPresets else { return .hidden }
             return DynamicControl(state: ControlState(title: next ? DynamicText.nextPreset : DynamicText.previousPreset,
