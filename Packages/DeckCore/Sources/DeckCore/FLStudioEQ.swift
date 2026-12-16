@@ -29,7 +29,7 @@ public enum FLEQField: Int, CaseIterable, Hashable, Sendable {
     var isWritable: Bool { self != .used }
 }
 
-/// A filter shape, in Pro-Q 4's order.
+/// A filter shape the curve can draw (a template maps its own shape choices to these).
 public enum FLEQShape: Int, CaseIterable, Sendable {
     case bell, lowShelf, lowCut, highShelf, highCut, notch, bandPass, tiltShelf, flatTilt, allPass
 
@@ -105,7 +105,10 @@ public struct FLEQParam: Equatable, Sendable {
     public var labels: [String] = []
 }
 
-/// A plug-in the EQ page knows: its names, band count, and band parameters by name.
+/// An equalizer the EQ page knows. The page, the curve and the band controls are shared; what belongs to one
+/// plug-in lives in its template (see `FLEQProQ4.swift`): its names, band count, parameter names and ranges, the
+/// order of its shapes, how its Q reads, which bands make up its main curve, and its output level in dB. Adding an
+/// EQ is adding a template to `all`.
 public struct FLEQTemplate: Equatable, Sendable {
     public var title: String
     /// Plug-in names it matches exactly (FL Studio's `getPluginName`, not the user's name for it).
@@ -117,33 +120,25 @@ public struct FLEQTemplate: Equatable, Sendable {
     public var gainScale: FLEQParam
     public var output: FLEQParam
     var bypass: String
+    /// The plug-in's shape choices in order, as the curve draws them.
+    public var shapes: [FLEQShape]
+    /// Turns the plug-in's Q into the curve's, where 1 is Butterworth for every shape (`FLEQFilter.q`).
+    public var qToCurve: Double
+    /// Stereo placement choices whose bands make up the main curve, as the plug-in draws it; nil is every band.
+    public var mainCurvePlacements: Set<Int>?
+    /// The output level's 0...1 in dB.
+    var outputDBScale: FLEQScale
+    /// The lowest output level is silence (-inf dB).
+    var outputSilentAtLow: Bool
 
     func paramName(band: Int, _ field: FLEQField) -> String? {
         fields[field].map { bandFormat.replacingOccurrences(of: "{n}", with: "\(band + 1)")
             .replacingOccurrences(of: "{name}", with: $0.name) }
     }
 
-    /// Measured on FabFilter Pro-Q 4 4.0.2 (AU parameter tree, 2026-12-16): 24 bands of 24 parameters, then 24
-    /// global ones. FL Studio's 0...1 is (plain - low) / (high - low).
-    public static let proQ4 = FLEQTemplate(
-        title: "Pro-Q 4", names: ["Pro-Q 4", "FabFilter Pro-Q 4"], bands: 24, bandFormat: "Band {n} {name}",
-        fields: [
-            .used: FLEQParam(name: "Used", low: 0, high: 1, scale: .choice(2)),
-            .enabled: FLEQParam(name: "Enabled", low: 0, high: 1, scale: .choice(2)),
-            .frequency: FLEQParam(name: "Frequency", low: 3.321928, high: 14.872674, scale: .pow2(3.321928, 14.872674)),
-            .gain: FLEQParam(name: "Gain", low: -30, high: 30, scale: .linear(-30, 30)),
-            .q: FLEQParam(name: "Q", low: 0, high: 1, scale: .exponential(0.025, 40)),
-            .shape: FLEQParam(name: "Shape", low: 0, high: 9, scale: .choice(10), labels: FLEQShape.allCases.map(\.title)),
-            .slope: FLEQParam(name: "Slope", low: 0, high: 10, scale: .steps([0, 6, 12, 18, 24, 30, 36, 48, 72, 96, nil]),
-                              labels: ["0", "6", "12", "18", "24", "30", "36", "48", "72", "96", "Brickwall"]),
-            .stereo: FLEQParam(name: "Stereo Placement", low: 0, high: 4, scale: .choice(5),
-                               labels: ["Left", "Right", "Stereo", "Mid", "Side"]),
-        ],
-        gainScale: FLEQParam(name: "Gain Scale", low: 0, high: 2, scale: .linear(0, 2)),
-        output: FLEQParam(name: "Output Level", low: -1, high: 1, scale: .linear(-1, 1)),
-        bypass: "Bypass")
-
     public static let all = [proQ4]
+    /// The most bands any template has: the wire limit for a band number.
+    static let maxBands = all.map(\.bands).max() ?? 0
 
     /// The template for a plug-in FL Studio reported, by its exact name.
     public static func matching(_ pluginName: String) -> FLEQTemplate? {
@@ -153,10 +148,20 @@ public struct FLEQTemplate: Equatable, Sendable {
     /// The template the page names (the `eqHeader` title).
     public static func titled(_ title: String) -> FLEQTemplate? { all.first { $0.title == title } }
 
-    /// Pro-Q's output level: -1...1 is -inf...+36 dB, linear in dB.
+    /// The output level in dB.
     public func outputDB(_ v: Double) -> Double {
-        guard let x = output.scale.real(v) else { return 0 }
-        return x <= -0.999 ? -.infinity : 36 * x
+        if outputSilentAtLow && v <= 0.0005 { return -.infinity }
+        return outputDBScale.real(v) ?? 0
+    }
+
+    /// The shape of a shape choice.
+    func shape(_ choice: Int) -> FLEQShape? { shapes.indices.contains(choice) ? shapes[choice] : nil }
+
+    /// Whether a band with these 0...1 fields is part of the main curve.
+    public func inMainCurve(_ values: [FLEQField: Double]) -> Bool {
+        guard let placements = mainCurvePlacements, let v = values[.stereo],
+              let placement = fields[.stereo]?.scale.real(v) else { return true }
+        return placements.contains(Int(placement.rounded()))
     }
 }
 
@@ -215,10 +220,10 @@ public struct FLEQFilter: Equatable, Sendable {
     /// The band's 0...1 fields read with the template's scales; nil while a needed one is unknown.
     public init?(_ template: FLEQTemplate, values: [FLEQField: Double]) {
         func real(_ f: FLEQField) -> Double? { values[f].flatMap { template.fields[f]?.scale.real($0) } }
-        guard let s = real(.shape).map(Int.init), let shape = FLEQShape(rawValue: s), let hz = real(.frequency),
+        guard let s = real(.shape).map(Int.init), let shape = template.shape(s), let hz = real(.frequency),
               let q = real(.q) else { return nil }
         let slope: Double? = values[.slope].map { template.fields[.slope]?.scale.real($0) } ?? 12
-        self.init(shape: shape, frequency: hz, gain: real(.gain) ?? 0, q: q, slope: slope)
+        self.init(shape: shape, frequency: hz, gain: real(.gain) ?? 0, q: q * template.qToCurve, slope: slope)
     }
 }
 
@@ -258,9 +263,9 @@ public enum FLEQCurve {
         return f > 0 ? a + f * (cut(w, q, order: low + 1, high: high) - a) : a
     }
 
-    /// dB of one band at `hz`. Pro-Q's Q is the usual Q / sqrt(0.5), so its Q 1 is Butterworth (FabFilter forum
-    /// topic 7700); measured against Pro-Q 4's own display, this holds for bells, shelves and notches. Its cuts
-    /// matched with the Q as it is.
+    /// dB of one band at `hz`. `band.q` is FabFilter's kind of Q, where 1 is Butterworth: the usual Q / sqrt(0.5)
+    /// (FabFilter forum topic 7700). Measured against Pro-Q 4's own display, that holds for bells, shelves and
+    /// notches; cuts matched with the Q as it is.
     public static func gain(_ band: FLEQFilter, at hz: Double) -> Double {
         let isCut = band.shape == .lowCut || band.shape == .highCut
         let w = hz / band.frequency, q = Swift.max(band.q, 0.01) * (isCut ? 1 : 0.5.squareRoot())
@@ -318,7 +323,7 @@ public enum FLStudioEQ {
     /// and the value in two 7-bit parts. An unused band stops after its flags.
     static func band(_ d: [Int]) -> FLStudioFeedback.Event? {
         guard d.count >= 4, let target = FLPluginTarget(index: d[0], slotByte: d[1]),
-              d[2] < FLEQTemplate.proQ4.bands, d[3] < 4 else { return nil }
+              d[2] < FLEQTemplate.maxBands, d[3] < 4 else { return nil }
         var band = FLEQBand(used: d[3] & 1 != 0, enabled: d[3] & 2 != 0)
         if band.used {
             guard d.count == 4 + 3 * FLEQField.valued.count else { return nil }
@@ -363,7 +368,7 @@ public enum FLStudioEQ {
 /// A place of the EQ page (`FLPluginSlot.eq`).
 extension FLEQField {
     /// Bands times fields: the places the page has.
-    static let slots: [FLPluginSlot] = (0..<FLEQTemplate.proQ4.bands).flatMap { b in allCases.map { .eq(b, $0) } }
+    static let slots: [FLPluginSlot] = (0..<FLEQTemplate.maxBands).flatMap { b in allCases.map { .eq(b, $0) } }
 }
 
 extension FLPluginState {
