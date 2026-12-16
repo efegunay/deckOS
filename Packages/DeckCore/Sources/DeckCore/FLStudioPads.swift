@@ -25,6 +25,13 @@ public struct FLPad: Equatable, Sendable {
     var color: UInt32
 }
 
+/// The note a pad plays in FL Studio, for counting the connections that hold it (K7).
+struct FLPadNote: Hashable, Sendable {
+    var channel: Int
+    var note: Int
+    init(_ pad: FLPad) { channel = pad.channel; note = pad.note }
+}
+
 /// The pads FL Studio reported.
 public struct FLPadState: Equatable, Sendable {
     var source = FLPadSource.rack
@@ -156,6 +163,15 @@ extension HostCore {
                                                       active: shown ? true : nil),
                                   behavior: .flStudioPadBank(b))
         }
+    }
+
+    /// One connection lets go of a pad: its note-off, or nothing while another connection still holds
+    /// the same note (K7, like `releaseOutput` for MIDI keys).
+    func releaseFLPad(_ pad: FLPad) -> [OutputMessage] {
+        let key = FLPadNote(pad)
+        let left = (flPadHolders[key] ?? 1) - 1
+        flPadHolders[key] = left > 0 ? left : nil
+        return left > 0 ? [] : FLStudioPads.noteOff(pad)
     }
 
     /// Note-offs of pads that were held on a connection that closed (K7); DeckHost sends them as it ends.

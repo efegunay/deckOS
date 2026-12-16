@@ -176,6 +176,31 @@ final class FLStudioPadsTests: XCTestCase {
         XCTAssertEqual(core.takeFLPadOutput(), [], "once")
     }
 
+    /// Two remotes hold the same pad: only the last one to let go ends the note (K7, Codex P2 on #144).
+    func testPadHeldOnTwoConnectionsEndsWithTheLast() throws {
+        let core = try core()
+        XCTAssertTrue(core.receiveFLStudio(Self.rack(["Kick"]), now: 1))
+        let one = connected(core)
+        let two = connected(core)
+        let kick = DynamicSlot.flStudioPad(.pad(0)).controlID
+        XCTAssertEqual(press(one, core, kick, .down, msg: 10), [[0xB9, 118, 0], [0x99, 60, 100]])
+        XCTAssertEqual(press(two, core, kick, .down, msg: 10), [[0xB9, 118, 0], [0x99, 60, 100]])
+        XCTAssertNil(press(one, core, kick, .up, msg: 11), "the other remote still holds it")
+        _ = one.transportClosed()
+        XCTAssertEqual(core.takeFLPadOutput(), [])
+        XCTAssertEqual(press(two, core, kick, .up, msg: 11), [[0xB9, 118, 0], [0x89, 60, 0]])
+
+        // The same through closed connections.
+        let three = connected(core)
+        XCTAssertNotNil(press(two, core, kick, .down, msg: 12))
+        XCTAssertNotNil(press(three, core, kick, .down, msg: 10))
+        _ = two.transportClosed()
+        XCTAssertEqual(core.takeFLPadOutput(), [])
+        _ = three.transportClosed()
+        XCTAssertEqual(core.takeFLPadOutput(), [.midi([0xB9, 118, 0]), .midi([0x89, 60, 0])])
+        XCTAssertTrue(core.flPadHolders.isEmpty)
+    }
+
     func testBankKeyShowsAnotherBank() throws {
         let core = try core()
         XCTAssertTrue(core.receiveFLStudio(Self.rack((1...20).map { "Ch \($0)" }), now: 1))

@@ -62,6 +62,9 @@ public final class HostCore {
     var logicOutput: [OutputMessage] = []
     /// Note-offs of FL Studio pads held on connections that closed, until DeckHost takes them (`takeFLPadOutput`).
     var flPadOutput: [OutputMessage] = []
+    /// How many connections hold each FL Studio pad note (channel, note): only the last release sends
+    /// the note-off, so one remote letting go never cuts a note another still holds (K7).
+    var flPadHolders: [FLPadNote: Int] = [:]
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -562,7 +565,7 @@ public final class HostConnection {
     /// FL Studio pads held down on this connection, with the note-off each one sends on `up`, `cancel` or a
     /// closed connection (FLStudioPads.swift, K7). Bound at `down`: a bank or FL Studio change meanwhile does
     /// not move the note-off to another channel.
-    private var heldPads: [String: [OutputMessage]] = [:]
+    private var heldPads: [String: FLPad] = [:]
     /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
     private var dragging: Set<String> = []
     /// Accepted `begin`/`change`/`delta` times per control, for the 30/s limit (protocol.md 2).
@@ -1069,7 +1072,10 @@ public final class HostConnection {
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
             if body.controlID == DynamicSlot.flStudioPlugin(.eqHeader).controlID { spectrumHeld = false }
-            if let off = heldPads.removeValue(forKey: body.controlID) { return [.runDynamic(.output(off), inputID: nil)] }
+            if let pad = heldPads.removeValue(forKey: body.controlID) {
+                let off = core.releaseFLPad(pad)
+                return off.isEmpty ? [] : [.runDynamic(.output(off), inputID: nil)]
+            }
             guard pressed.remove(body.controlID) != nil else { return [] }
             return core.config.control(id: body.controlID)?.action?.runsOnce == false
                 ? [.releaseAction(controlID: body.controlID)] : []
@@ -1261,7 +1267,8 @@ public final class HostConnection {
         case .flStudioPad(let pad):
             // Held, like the EQ header: the note sounds until `up`, `cancel` or a closed connection (K7).
             guard heldPads[slot.controlID] == nil else { return [] }
-            heldPads[slot.controlID] = FLStudioPads.noteOff(pad)
+            heldPads[slot.controlID] = pad
+            core.flPadHolders[FLPadNote(pad), default: 0] += 1
             return [.runDynamic(.output(FLStudioPads.noteOn(pad, velocity: FLStudioPads.velocity(velocity))), inputID: id)]
         case .flStudioPadBank(let bank):
             view.flStudioPadBank = bank
@@ -1651,7 +1658,7 @@ public final class HostConnection {
         if phase == .closed { return [] }
         var out: [HostOutput] = pressed.sorted().map { .releaseAction(controlID: $0) }
         // Held pads end like a held note key (K7): DeckHost sends these as the connection ends (`takeFLPadOutput`).
-        core.flPadOutput += heldPads.keys.sorted().flatMap { heldPads[$0] ?? [] }
+        core.flPadOutput += heldPads.keys.sorted().flatMap { heldPads[$0].map(core.releaseFLPad) ?? [] }
         heldPads.removeAll()
         if case .pairing(let id) = phase {
             core.rejectPairing(deviceID: id)
