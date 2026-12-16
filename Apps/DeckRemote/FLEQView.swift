@@ -2,11 +2,11 @@ import DeckCore
 import SwiftUI
 
 /// The EQ page of FL Studio's Plugin area (FLStudioEQ.swift, protocol.md 7.5): when the plug-in in front has a
-/// template (Pro-Q 4), a large curve to drag, and the selected band's shape, slope, stereo placement, on/off and
-/// three knobs. Display only: every part sends the page's own control IDs (security.md K1).
+/// template (Pro-Q 4 so far, FLEQProQ4.swift), a large curve to drag, and the selected band's shape, slope,
+/// stereo placement, on/off and three knobs. Display only: every part sends the page's own control IDs (security.md K1).
 ///
-/// iPad: the curve fills the area, the band controls in one row under it. iPhone upright: a shorter curve, the
-/// controls stacked under it and scrolled.
+/// iPad: the curve fills the height, the band controls in a column beside it. iPhone: the curve takes most of
+/// the height, the controls scroll under it.
 struct FLEQView: View {
     let view: RemoteViewState
     let connected: Bool
@@ -147,7 +147,7 @@ struct FLEQView: View {
     }
 
     @ViewBuilder private func controls(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
-        let shape = band.values[.shape].flatMap { t.fields[.shape]?.scale.real($0) }.flatMap { FLEQShape(rawValue: Int($0)) }
+        let shape = band.values[.shape].flatMap(t.shape(value:))
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Band \(band.id + 1) · \(shape?.title ?? "")").font(.headline)
@@ -178,10 +178,10 @@ struct FLEQView: View {
     }
 
     private func shapeButtons(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ shape: FLEQShape?) -> some View {
-        ForEach(FLEQShape.allCases, id: \.self) { s in
+        ForEach(t.shapes, id: \.self) { s in
             let on = s == shape
             Button {
-                if let scale = t.fields[.shape]?.scale { pick(band.id, .shape, scale.value(ofChoice: s.rawValue)) }
+                if let value = t.value(of: s) { pick(band.id, .shape, value) }
             } label: {
                 FLEQShapeIcon(shape: s)
                     .foregroundStyle(on ? Color.white : DeckStyle.text)

@@ -20,7 +20,7 @@ struct FLPluginView: View {
 
     private func state(_ part: FLPluginSlot) -> ControlState? { view.states[DynamicSlot.flStudioPlugin(part).controlID] }
 
-    /// The plug-in has a template: Pro-Q 4's curve.
+    /// The plug-in has an EQ template (FLEQTemplate.all): the curve page.
     private var hasEQ: Bool { state(.eqHeader).map { $0.hidden != true } == true }
 
     var body: some View {

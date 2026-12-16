@@ -155,7 +155,16 @@ public struct FLEQTemplate: Equatable, Sendable {
     }
 
     /// The shape of a shape choice.
-    func shape(_ choice: Int) -> FLEQShape? { shapes.indices.contains(choice) ? shapes[choice] : nil }
+    public func shape(_ choice: Int) -> FLEQShape? { shapes.indices.contains(choice) ? shapes[choice] : nil }
+
+    /// The shape of a band's 0...1 shape value.
+    public func shape(value v: Double) -> FLEQShape? { fields[.shape]?.scale.real(v).flatMap { shape(Int($0)) } }
+
+    /// The 0...1 value that picks a shape; nil when the plug-in has no such shape.
+    public func value(of shape: FLEQShape) -> Double? {
+        guard let i = shapes.firstIndex(of: shape), let scale = fields[.shape]?.scale else { return nil }
+        return scale.value(ofChoice: i)
+    }
 
     /// Whether a band with these 0...1 fields is part of the main curve.
     public func inMainCurve(_ values: [FLEQField: Double]) -> Bool {

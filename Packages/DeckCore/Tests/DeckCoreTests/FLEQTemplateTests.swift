@@ -43,6 +43,14 @@ final class FLEQTemplateTests: XCTestCase {
         XCTAssertEqual(p.q, 1, accuracy: 1e-9, "Pro-Q's Q is already the curve's")
     }
 
+    func testShapePickerUsesTheTemplatesOrder() throws {
+        let v = try XCTUnwrap(other.value(of: .bell))
+        XCTAssertEqual(v, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(other.shape(value: v), .bell)
+        XCTAssertNil(other.value(of: .notch), "this EQ has no notch")
+        XCTAssertEqual(FLEQTemplate.proQ4.value(of: .notch) ?? -1, 5.0 / 9, accuracy: 1e-9)
+    }
+
     func testOutputLevelFromTheTemplate() {
         XCTAssertEqual(other.outputDB(0), -12, "no silence at the low end")
         XCTAssertEqual(other.outputDB(1), 12)
