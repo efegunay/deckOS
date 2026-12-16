@@ -305,6 +305,9 @@ public enum FLStudioMixer {
         global plugin, plugin_name, named, knobs, values, touched, eq
         plugin = target
         eq = None
+        # Another plug-in, or the same one again: its bands are reported anew.
+        for key in [k for k in sent if k == "eq globals" or isinstance(k, tuple) and k[0] == "eq"]:
+            del sent[key]
         if target is None:
             return
         plugin_name = plugins.getPluginName(*target)
@@ -347,7 +350,8 @@ public enum FLStudioMixer {
             top = high.pop(EQ_VALUE_CC, None)
             # Only a parameter of the template, never "Used": deckOS does not add bands.
             found = None if eq is None or eq_field == 0 else eq[1].get((eq_band, eq_field))
-            if top is not None and found is not None:
+            used = None if eq is None else eq[1].get((eq_band, 0))
+            if top is not None and found is not None and on(used[0] if used else None):
                 plugins.setParamValue(((top << 7) | value) / 16383.0, found[0], plugin[0], plugin[1], 0)
                 values[found[0]] = plugins.getParamValue(found[0], *plugin)
         elif control == PRESET_CC:

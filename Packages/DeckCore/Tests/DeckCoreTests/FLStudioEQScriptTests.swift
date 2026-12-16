@@ -122,6 +122,9 @@ final class FLStudioEQScriptTests: XCTestCase {
             print(len(plugins.calls))
             # Moved from deckOS: not "last moved" in FL Studio.
             print(d.touched, report()[0])
+            # The same Pro-Q shown again: its bands are reported again at once, not only after the resend.
+            d.choose((1, 0))
+            print(len(report()))
             # Same name, other parameters: no EQ page.
             plugins.names[(1, 0)] = "Pro-Q 4"; del plugins.params[2]
             d.choose((1, 0))
@@ -147,6 +150,7 @@ final class FLStudioEQScriptTests: XCTestCase {
             "True True True True True True ['set 1 0 3 0.6000']",
             "1",
             "None 0d0100000301494f014c66014000010e1c01194d014000",
+            "25",
             "None []",
         ]
         XCTAssertEqual(lines.count, expected.count)

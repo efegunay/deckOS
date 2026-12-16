@@ -23,7 +23,8 @@ struct FLEQCurveView: View {
 
     /// ±12 dB, or ±30 when a band goes further.
     private var range: Double {
-        let most = bands.compactMap { $0.filter(template) }.filter(\.shape.hasGain).map { abs($0.gain * gainScale) }.max()
+        let most = bands.compactMap { $0.filter(template) }.filter(\.shape.hasGain)
+            .map { abs($0.gain * gainScale) }.max()
         return (most ?? 0) > 11.5 ? 30 : 12
     }
 
@@ -145,8 +146,8 @@ struct FLEQCurveView: View {
                                 + FLStudioEQ.text(template, .gain, band.values[.gain]))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAdjustableAction { direction in
-                guard enabled, let v = band.values[.gain], filter.shape.hasGain else { return }
-                let next = min(1, max(0, v + (direction == .increment ? 0.5 : -0.5) / 60))
+                guard enabled, filter.shape.hasGain, let scale = template.fields[.gain]?.scale else { return }
+                let next = scale.value(ofReal: filter.gain + (direction == .increment ? 0.5 : -0.5))
                 move(band.id, .gain, .begin, next)
                 move(band.id, .gain, .end, next)
             }
@@ -186,7 +187,8 @@ struct FLEQCurveView: View {
     private var pinch: some Gesture {
         MagnifyGesture()
             .onChanged { g in
-                guard enabled, let b = selected, let band = bands.first(where: { $0.id == b }),
+                // Two fingers on two points drag them; only a pinch elsewhere is Q.
+                guard enabled, drags.isEmpty, let b = selected, let band = bands.first(where: { $0.id == b }),
                       let scale = template.fields[.q]?.scale else { return }
                 let first = pinchStart == nil
                 if first { pinchStart = band.values[.q].flatMap(scale.real) ?? 1 }
@@ -194,7 +196,7 @@ struct FLEQCurveView: View {
                 move(b, .q, first ? .begin : .change, scale.value(ofReal: start * Double(g.magnification)))
             }
             .onEnded { g in
-                guard let start = pinchStart, let b = selected, let scale = template.fields[.q]?.scale else { return }
+                guard drags.isEmpty, let start = pinchStart, let b = selected, let scale = template.fields[.q]?.scale else { return }
                 pinchStart = nil
                 move(b, .q, .end, scale.value(ofReal: start * Double(g.magnification)))
             }
