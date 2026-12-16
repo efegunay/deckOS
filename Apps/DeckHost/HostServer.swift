@@ -1099,7 +1099,9 @@ final class HostServer {
                 driver.cancel()
             }
         }
-        if core.expireFLStudio(now: now) || core.expireFLSpectrum(now: now) { broadcastFLStudio() }
+        let studioEnded = core.expireFLStudio(now: now)
+        let spectrumEnded = core.expireFLSpectrum(now: now)
+        if studioEnded || spectrumEnded { broadcastFLStudio() }
         if core.expireAbleton(now: now) { broadcastAbleton() }
         if core.expireLogic() { broadcastLogic() }
         if core.expirePairing(now: now) {

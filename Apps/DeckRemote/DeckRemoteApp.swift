@@ -219,6 +219,13 @@ final class RemoteController {
         connection?.press(controlID: controlID, event: event, t: t)
     }
 
+    /// Holds or lets go of FL Studio's spectrum (the EQ header, protocol.md 7.5). Not a tap: no
+    /// sound, not in `heldKeys`, so page swipes and the prompt card do not wait on it or cancel it.
+    func holdSpectrum(_ controlID: String, _ on: Bool) {
+        guard connected else { return }
+        connection?.press(controlID: controlID, event: on ? .down : .up)
+    }
+
     /// A button inside a Now Playing card (protocol.md 6.1): one `down` with a fixed `part`;
     /// the Mac never records it as held, so no `up` follows.
     func mediaPress(_ controlID: String, _ part: MediaPart, t: Double? = nil) {

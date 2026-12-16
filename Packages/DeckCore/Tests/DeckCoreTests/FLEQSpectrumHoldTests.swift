@@ -49,6 +49,26 @@ extension MixrTests {
         _ = host.transportClosed()
         XCTAssertFalse(host.holdsSpectrumKey, "a closed connection ends it")
     }
+
+    /// The hold is not a pressed key: page swipes still work and a config change keeps it.
+    func testSpectrumHoldDoesNotBlockPagesOrEndOnConfigChange() throws {
+        let core = try eqCore()
+        let header = DynamicSlot.flStudioPlugin(.eqHeader).controlID
+        let (host, remote) = connected(core)
+        let flPage = try XCTUnwrap(core.config.pages.first { $0.dynamic == .flStudio }?.pageID)
+        deliver(remote.requestPage(PageRequestBody(pageID: flPage)), to: host, remote)
+        deliver(remote.press(controlID: header, event: .down, t: 2), to: host, remote)
+        XCTAssertTrue(host.holdsSpectrumKey)
+
+        _ = host.hostChanged(previous: core.config)
+        XCTAssertTrue(host.holdsSpectrumKey, "a config change keeps it")
+
+        deliver(remote.requestPage(PageRequestBody(pageID: "home")), to: host, remote)
+        XCTAssertEqual(host.shownPageID, "home", "the hold does not block a page swipe")
+        XCTAssertFalse(host.holdsSpectrumKey, "another page is shown")
+        deliver(remote.requestPage(PageRequestBody(pageID: flPage)), to: host, remote)
+        XCTAssertTrue(host.holdsSpectrumKey, "back on the page while still held")
+    }
 }
 
 /// FL Studio's spectrum from Mixr (protocol.md 9.2 `spectrum.*`).
