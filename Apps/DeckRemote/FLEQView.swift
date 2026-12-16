@@ -90,7 +90,7 @@ struct FLEQView: View {
                         overview(t, shown)
                         curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
                         chips(t, shown, current)
-                        if let current { bandStrip(t, current) }
+                        if let current { bandStrip(t, current) } else { globalFields(t).frame(maxWidth: 440) }
                         compareBar(t, shown)
                     }
                 }
@@ -113,8 +113,9 @@ struct FLEQView: View {
                 history.clear()
                 dragStart = [:]
                 pending = []
-                // A hold on the plug-in that went away: its release must not bypass the new one.
+                // A hold on the plug-in that went away: its release must not bypass or solo the new one.
                 holdingOriginal = false
+                listening = nil
             }
             .onDisappear {
                 holdOriginal(false)
@@ -246,15 +247,15 @@ struct FLEQView: View {
 
     private func listen(_ band: Int, _ on: Bool) {
         let slot = FLPluginSlot.eq(band, .solo)
-        guard let s = state(slot), s.hidden != true else { return }
+        let s = state(slot)
         if on {
-            guard enabled, listening == nil, s.active != true else { return }
+            guard enabled, listening == nil, let s, s.hidden != true, s.active != true else { return }
             listening = band
             press(.flStudioPlugin(slot))
         } else {
             guard listening == band else { return }
             listening = nil
-            press(.flStudioPlugin(slot))
+            if let s, s.hidden != true { press(.flStudioPlugin(slot)) }
         }
     }
 
@@ -265,7 +266,7 @@ struct FLEQView: View {
         let spectrum = showsSpectrum ? state(.eqHeader)?.levels : nil
         return FLEQCurveView(template: t, bands: bands, gainScale: scale(t), outputDB: output, spectrum: spectrum,
                              selected: current?.id, enabled: enabled, window: window,
-                             select: { selected = $0 }, move: move, listen: listen)
+                             select: { selected = $0 }, move: move, listen: listen, listening: listening)
     }
 
     /// The bands as chips: number, shape and frequency.

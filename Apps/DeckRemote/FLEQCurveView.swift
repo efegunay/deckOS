@@ -21,6 +21,8 @@ struct FLEQCurveView: View {
     let move: (Int, FLEQField, FaderPhase, Double) -> Void
     /// A point held still: its band's solo on (true) until the finger lifts (false).
     var listen: (Int, Bool) -> Void = { _, _ in }
+    /// The band the page is soloing for a hold, for the headphones mark.
+    var listening: Int?
 
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
@@ -31,7 +33,11 @@ struct FLEQCurveView: View {
     @State private var dragWindow: ClosedRange<Double>?
     /// Touched points that have not moved yet: a tap selects, a still hold listens.
     @State private var still: Set<Int> = []
-    @State private var listening: Int?
+    /// The band whose hold asked for listen, until its finger lifts.
+    @State private var held: Int?
+    /// One per touch, so a timer from an earlier touch of the same point does nothing.
+    @State private var touches: [Int: UUID] = [:]
+    @Environment(\.scenePhase) private var scenePhase
 
     static let fullLow = 10.0, fullHigh = 30000.0
     private var shownWindow: ClosedRange<Double> { dragWindow ?? window ?? Self.fullLow...Self.fullHigh }
@@ -66,6 +72,11 @@ struct FLEQCurveView: View {
             .coordinateSpace(.named(Self.space))
             .contentShape(Rectangle())
             .simultaneousGesture(pinch)
+        }
+        // A drag the system cancels (app to the background, a system gesture, the point gone) never ends.
+        .onChange(of: scenePhase) { if scenePhase != .active { releaseAll() } }
+        .onChange(of: bands.map(\.id)) {
+            if let h = held, !bands.contains(where: { $0.id == h }) { releaseAll() }
         }
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
         .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius))
@@ -213,14 +224,16 @@ struct FLEQCurveView: View {
                 guard enabled || drags[band.id] != nil || still.contains(band.id) else { return }
                 let moved = hypot(g.translation.width, g.translation.height) > 3
                 if drags[band.id] == nil && !still.contains(band.id) {
-                    // Touch down.
+                    // Touch down. The window stays put until every finger lifts: selecting recentres it.
+                    if drags.isEmpty && still.isEmpty { dragWindow = shownWindow }
                     select(band.id)
                     still.insert(band.id)
-                    let id = band.id
+                    let id = band.id, touch = UUID()
+                    touches[id] = touch
                     Task { @MainActor in
                         try? await Task.sleep(for: Self.listenDelay)
-                        guard still.contains(id), listening == nil else { return }
-                        listening = id
+                        guard touches[id] == touch, still.contains(id), held == nil else { return }
+                        held = id
                         listen(id, true)
                     }
                 }
@@ -228,10 +241,7 @@ struct FLEQCurveView: View {
                 let first = drags[band.id] == nil
                 if first {
                     still.remove(band.id)
-                    if drags.isEmpty {
-                        dragRange = range
-                        dragWindow = shownWindow
-                    }
+                    if drags.isEmpty { dragRange = range }
                     drags[band.id] = CGPoint(x: x(filter.frequency, size.width), y: y(pointDB(filter), size.height))
                 }
                 guard let start = drags[band.id] else { return }
@@ -239,17 +249,36 @@ struct FLEQCurveView: View {
             }
             .onEnded { g in
                 still.remove(band.id)
-                if listening == band.id {
-                    listening = nil
+                touches[band.id] = nil
+                if held == band.id {
+                    held = nil
                     listen(band.id, false)
                 }
-                guard let start = drags.removeValue(forKey: band.id) else { return }
-                send(band, filter, start, g.translation, size, .end)
-                if drags.isEmpty {
-                    dragRange = nil
-                    dragWindow = nil
+                if let start = drags.removeValue(forKey: band.id) {
+                    send(band, filter, start, g.translation, size, .end)
+                    if drags.isEmpty { dragRange = nil }
                 }
+                if drags.isEmpty && still.isEmpty { dragWindow = nil }
             }
+    }
+
+    /// Lets go of every touch the system cancelled: listen off, drags finished where they were.
+    private func releaseAll() {
+        if let h = held { listen(h, false) }
+        held = nil
+        still = []
+        touches = [:]
+        for b in drags.keys {
+            // An end without a begin (gain of a shape without gain) is ignored by the host.
+            for field in [FLEQField.frequency, .gain] { move(b, field, .end, values(b, field)) }
+        }
+        drags = [:]
+        dragRange = nil
+        dragWindow = nil
+    }
+
+    private func values(_ band: Int, _ field: FLEQField) -> Double {
+        bands.first { $0.id == band }?.values[field] ?? 0
     }
 
     private func send(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ start: CGPoint, _ t: CGSize, _ size: CGSize,
