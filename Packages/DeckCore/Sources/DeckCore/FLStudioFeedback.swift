@@ -19,6 +19,10 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case detail(FLStudioDetail)
         case sends(track: Int, [Int: Int])
         case effect(track: Int, slot: Int, name: String)
+        /// The Plugin area (FLStudioPlugin.swift): the plug-in shown, one of its knobs, the plug-ins offered.
+        case pluginHeader(FLPluginHeader?)
+        case pluginKnob(FLPluginTarget, Int, FLPluginKnob?)
+        case pluginChips(count: Int, place: Int, FLPluginChip?)
     }
 
     /// `7D` (non-commercial), "dO", then 1, the track, and its RGB colour and UTF-8 name as hex
@@ -28,6 +32,7 @@ public struct FLStudioFeedback: Equatable, Sendable {
     static let sysExHeader: [UInt8] = [0x7D, 0x64, 0x4F]
     static let maxNameBytes = 48
     static let maxPosition = 16
+    /// The levels are the longest; a plug-in knob (kind 9) is at most 3 + 9 + 64 + 1 + 32.
     static let maxSysEx = 3 + 1 + 4 * (FLStudioMixer.tracks + 1)
     /// +6 dB, the top of the meters.
     static let maxLevel = 660
@@ -107,6 +112,9 @@ public struct FLStudioFeedback: Equatable, Sendable {
                   let name = hexDecoded(data.dropFirst(6)) else { return nil }
             return .effect(track: Int(data[4]), slot: Int(data[5]), name: Self.name(name[...]))
         case 7: return sends(data.dropFirst(4))
+        case 8: return FLStudioPlugin.header(data.dropFirst(4).map(Int.init))
+        case 9: return FLStudioPlugin.knob(data.dropFirst(4).map(Int.init))
+        case 12: return FLStudioPlugin.chip(data.dropFirst(4).map(Int.init))
         // Tracks above 32 only as the target of a send.
         case 1:
             guard let bytes = hexDecoded(data.dropFirst(5)), bytes.count >= 3 else { return nil }
@@ -163,6 +171,8 @@ public struct FLStudioState: Equatable, Sendable {
     var detail: FLStudioDetail?
     var movedDetail: [FLStudioParameter: Double] = [:]
     var effectNames: [Int: String] = [:]
+    /// The Plugin area.
+    var plugin = FLPluginState()
 
     var connected: Bool { lastHeard != nil }
     /// Tracks without Master; all of them until FL Studio says how many it has.
@@ -230,6 +240,11 @@ extension HostCore {
             case .detail(let detail): new.receive(detail, now: now)
             case .sends(let track, let levels): new.receive(sends: levels, track: track, now: now)
             case .effect(let track, let slot, let name) where new.detail?.track == track: new.effectNames[slot] = name
+            case .pluginHeader(let header):
+                applyFLPluginKnobs(header, previous: new.plugin.header)
+                new.plugin.receive(header)
+            case .pluginKnob(let target, let i, let knob): new.plugin.receive(target, i, knob, now: now)
+            case .pluginChips(let count, let place, let chip): new.plugin.receive(chips: count, place, chip)
             case .volume, .flag, .effect: break
             }
         }
@@ -287,6 +302,7 @@ extension HostCore {
                                     levels: view.showsLevels ? flStudio.level(track) : nil, color: flStudio.colors[track]),
                 behavior: .none)
         case .flStudioDetail(let part): return flStudioDetailControl(part)
+        case .flStudioPlugin(let part): return flStudioPluginControl(part)
         case .flStudioMasterSwitch(let f): return flag(f, 0)
         case .flStudioVolume(let i): return flStudioTrack(i, view).map(volume) ?? hidden
         case .flStudioSwitch(let f, let i): return flStudioTrack(i, view).map { flag(f, $0) } ?? hidden

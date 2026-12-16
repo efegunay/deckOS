@@ -41,6 +41,11 @@ public final class HostCore {
     /// FL Studio's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var flStudio = FLStudioState()
     var flStudioFeedback = FLStudioFeedback()
+    /// Knobs the user put on FL Studio plug-ins, by plug-in name (FLStudioPlugin.swift); DeckHost stores them.
+    public var flPluginKnobs = FLPluginKnobs()
+    var flPluginKnobsChanged = false
+    /// Messages for FL Studio waiting for `takeFLPluginMessages`.
+    var flPluginPending: [OutputMessage] = []
     /// Ableton Live's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var ableton = AbletonState()
     var abletonFeedback = AbletonFeedback()
@@ -1211,7 +1216,13 @@ public final class HostConnection {
             return [.runDynamic(.output(core.flStudioTransportMessage(key)), inputID: id)]
         case .flStudioParameter(let parameter, let track):
             return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
-        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan:
+        case .flStudioPluginLearn(let knob, let target):
+            return [.runDynamic(.output(core.learnFLPlugin(knob, target)), inputID: id)] + flStudioChanged()
+        case .flStudioPluginTarget(let target):
+            return [.runDynamic(.output(core.selectFLPlugin(target)), inputID: id)]
+        case .flStudioPluginPreset(let target, let next):
+            return [.runDynamic(.output(core.flPluginPreset(target, next: next)), inputID: id)]
+        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob:
             return []
         case .logicSwitch(let flag, let strip):
             return [.runDynamic(.output(core.toggleLogic(flag, strip)), inputID: id)]
@@ -1303,6 +1314,12 @@ public final class HostConnection {
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setAbleton(parameter, track, value, now: self.lastTouch))
+            }
+        case .flStudioPluginKnob(let knob, let target, let param) where control.isRunnable:
+            binding = "flStudio.plugin.\(target.index).\(target.slot).\(knob).\(param)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setFLPlugin(knob, target, param: param, value, now: self.lastTouch))
             }
         case .flStudioParameter(let parameter, let track) where control.isRunnable:
             binding = "flStudio.\(track).\(parameter)"
