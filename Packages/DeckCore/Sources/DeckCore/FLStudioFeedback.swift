@@ -23,6 +23,9 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case pluginHeader(FLPluginHeader?)
         case pluginKnob(FLPluginTarget, Int, FLPluginKnob?)
         case pluginChips(count: Int, place: Int, FLPluginChip?)
+        /// The EQ page (FLStudioEQ.swift): one band, and the plug-in's global values.
+        case eqBand(FLPluginTarget, Int, FLEQBand)
+        case eqGlobals(FLPluginTarget, FLEQGlobals)
     }
 
     /// `7D` (non-commercial), "dO", then 1, the track, and its RGB colour and UTF-8 name as hex
@@ -115,6 +118,8 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case 8: return FLStudioPlugin.header(data.dropFirst(4).map(Int.init))
         case 9: return FLStudioPlugin.knob(data.dropFirst(4).map(Int.init))
         case 12: return FLStudioPlugin.chip(data.dropFirst(4).map(Int.init))
+        case 13: return FLStudioEQ.band(data.dropFirst(4).map(Int.init))
+        case 14: return FLStudioEQ.globals(data.dropFirst(4).map(Int.init))
         // Tracks above 32 only as the target of a send.
         case 1:
             guard let bytes = hexDecoded(data.dropFirst(5)), bytes.count >= 3 else { return nil }
@@ -245,6 +250,8 @@ extension HostCore {
                 new.plugin.receive(header)
             case .pluginKnob(let target, let i, let knob): new.plugin.receive(target, i, knob, now: now)
             case .pluginChips(let count, let place, let chip): new.plugin.receive(chips: count, place, chip)
+            case .eqBand(let target, let i, let band): new.plugin.receive(target, band: i, band, now: now)
+            case .eqGlobals(let target, let globals): new.plugin.receive(target, globals: globals)
             case .volume, .flag, .effect: break
             }
         }

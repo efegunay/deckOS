@@ -515,6 +515,19 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   and mixer track (a key that shows that plug-in; `subtitle` "Channel" or "Slot N", `active` on the one shown) and
   `preset.previous` / `preset.next`. Everything is `hidden` until the script reports a plug-in. A drag is bound to the
   plug-in and parameter at `begin`. Which parameters are on the knobs is kept per plug-in name on the Mac.
+  When the plug-in shown has an EQ template (FLStudioEQ.swift; for now FabFilter Pro-Q 4, matched by the plug-in's name and
+  its parameters' names, never their numbers) and the script reports its bands, `eq` is shown (`title` the template,
+  `active` while the plug-in is bypassed) with `eq.scale` and `eq.output` (Pro-Q's gain scale and output level, `value`
+  0...1, display only), and for each band B (0-23) in use: `eq.B.used` (display only), `eq.B.on` (a key: turns the band
+  on or off, `active` while on) and the faders `eq.B.freq`, `eq.B.gain`, `eq.B.q`, `eq.B.shape`, `eq.B.slope` and
+  `eq.B.stereo` (`value` 0...1 as FL Studio has it, none while unknown; `subtitle` the value in Hz, dB, Q, or the
+  choice's name). Bands not in use are `hidden`. A remote draws the curve from these values with `FLEQCurve` and
+  sends a band's fields as its faders (choices as a `begin` and an `end` with the choice's value; the host rounds to a
+  choice). Adding or removing a band is not offered. Wire to FL Studio on channel 11: the plug-in (CC 118, 119), the
+  band (CC 88), the field (CC 89, `FLEQField`: 1 on, 2 frequency, 3 gain, 4 Q, 5 shape, 6 slope, 7 stereo; 0 "used"
+  is never written) and the 14-bit value (CC 90 high, 91 low). Back from the script: SysEx 13 (index, slot, band, flags
+  1 used 2 on, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
+  stops after its flags) and SysEx 14 (index, slot, flags 1 bypassed, gain scale and output level the same way).
 - **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
   (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
   and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =

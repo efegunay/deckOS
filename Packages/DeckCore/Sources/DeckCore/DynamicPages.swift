@@ -60,6 +60,8 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// Shows another plug-in of the selected channel or mixer track.
     case flStudioPluginTarget(FLPluginTarget)
     case flStudioPluginPreset(FLPluginTarget, next: Bool)
+    /// A field of an EQ band (FLStudioEQ.swift), bound to its plug-in: a fader, or the on/off key.
+    case flStudioEQ(Int, FLEQField, FLPluginTarget)
     /// A meeting key (security.md 5.20).
     case meeting(MeetingKey)
     /// A mixer track of Ableton Live (0 = Master).
