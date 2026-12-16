@@ -66,8 +66,12 @@ struct FLMixerView: View {
     @State private var secondHalf = false
     /// The selected track's effects, sends and pan (`FLDetailView`) are open.
     @State private var showsDetail = false
-    /// Ableton Live: the clip grid instead of the strips (remote only, the page has both).
-    @State private var showsClips = false
+    /// The page's second area instead of the strips (remote only, the page has both): Live's clip grid, FL
+    /// Studio's plug-in knobs.
+    @State private var showsArea = false
+    /// A finger is on the strips: the Plugin area waits for it to lift (`openPlugin`).
+    @GestureState private var touchingStrips = false
+    @State private var pluginWaiting = false
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.horizontalSizeClass) private var widthClass
 
@@ -103,6 +107,9 @@ struct FLMixerView: View {
                     AbletonClipsView(view: view, strips: strips, places: places, connected: controller.connected,
                                      press: tap)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if plugin {
+                    FLPluginView(view: view, connected: controller.connected,
+                                 onFader: { controller.fader($0.controlID, $1, $2) }, press: tap, narrow: halves)
                 } else {
                     HStack(spacing: metrics.spacing) {
                         if metrics.panel { panel }
@@ -126,6 +133,8 @@ struct FLMixerView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .simultaneousGesture(DragGesture(minimumDistance: 0)
+                        .updating($touchingStrips) { _, touching, _ in touching = true })
                 }
                 if !short { transport(FLTransportBar.Style(width: geo.size.width)) }
             }
@@ -156,9 +165,19 @@ struct FLMixerView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(DeckStyle.surface)
         }
+        // A plug-in window brought to the front in FL Studio opens its knobs (FLStudioPlugin.swift).
+        .onChange(of: pluginFocused) { if pluginFocused { openPlugin() } }
+        .onChange(of: touchingStrips) { if !touchingStrips, pluginWaiting { openPlugin() } }
         // A sideways drag on the window is not a page swipe.
         .onChange(of: showsDetail) { controller.pageSwipeBlocked = showsDetail }
         .onDisappear { controller.pageSwipeBlocked = false }
+    }
+
+    /// Never while a finger is on a fader or the detail window is open.
+    private func openPlugin() {
+        pluginWaiting = touchingStrips
+        guard !touchingStrips, !showsDetail, pluginFocused else { return }
+        showsArea = true
     }
 
     @ViewBuilder private func detail(_ size: CGSize?) -> some View {
@@ -190,10 +209,19 @@ struct FLMixerView: View {
         }
     }
 
-    private var clips: Bool { slots.app == .ableton && showsClips }
+    private var clips: Bool { slots.app == .ableton && showsArea }
+
+    /// FL Studio's Plugin area: only while the script reports a plug-in.
+    private var hasPlugin: Bool {
+        slots.app == .flStudio && view.states[DynamicSlot.flStudioPlugin(.header).controlID].map { $0.hidden != true } == true
+    }
+    private var plugin: Bool { hasPlugin && showsArea }
+    private var pluginFocused: Bool {
+        hasPlugin && view.states[DynamicSlot.flStudioPlugin(.header).controlID]?.active == true
+    }
 
     /// The strips' detail window; not over Live's clip grid.
-    private var hasDetail: Bool { !clips && slots.app != .logic }
+    private var hasDetail: Bool { !clips && !plugin && slots.app != .logic }
 
     /// The app's selected track, like the large meter at the left of FL Studio's own mixer.
     private var panel: some View {
@@ -322,7 +350,12 @@ struct FLMixerView: View {
         }
     }
 
-    private var rangeButtons: some View {
+    /// Track groups: not over the plug-in knobs.
+    @ViewBuilder private var rangeButtons: some View {
+        if !plugin { groupButtons }
+    }
+
+    private var groupButtons: some View {
         HStack(spacing: 2) {
             ForEach(ranges) { range in
                 let selected = range.group == group && (!halves || range.second == secondHalf)
@@ -348,14 +381,14 @@ struct FLMixerView: View {
         .background(Capsule().fill(DeckStyle.surface))
     }
 
-    /// Ableton Live: Mixer or Clips, like the two views of Live itself.
+    /// Ableton Live: Mixer or Clips, like the two views of Live itself. FL Studio: Mixer or Plugin.
     @ViewBuilder private var areaSwitch: some View {
-        if slots.app == .ableton {
+        if slots.app == .ableton || hasPlugin {
             HStack(spacing: 2) {
-                ForEach([false, true], id: \.self) { clips in
-                    let selected = showsClips == clips
-                    Button { showsClips = clips } label: {
-                        Text(clips ? "Clips" : "Mixer")
+                ForEach([false, true], id: \.self) { second in
+                    let selected = (slots.app == .ableton ? clips : plugin) == second
+                    Button { showsArea = second } label: {
+                        Text(second ? (slots.app == .ableton ? "Clips" : "Plugin") : "Mixer")
                             .font(.subheadline.weight(selected ? .semibold : .medium))
                             .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
                             .padding(.horizontal, 16)

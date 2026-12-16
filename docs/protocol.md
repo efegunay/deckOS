@@ -506,6 +506,15 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
   track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
   cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
+  `deckos.flStudio.plugin.X` are the knobs of one plug-in (FLStudioPlugin.swift), which a remote shows as a second area
+  ("Plugin") next to the strips: `header` (`title` the plug-in's name, `subtitle` how many parameters it names, `active`
+  while its window is in front in FL Studio), `knob.K` for knobs 0-7 and `last` for the parameter moved last in FL Studio
+  (faders: `title` the parameter's name, `subtitle` FL Studio's text for its value, `value` 0...1 or none while FL Studio
+  does not say where a VST parameter is), `knob.K.learn` (a key on an empty knob: puts the last moved parameter on it),
+  `put` (the same for the first empty knob, `title` its number), `chip.C` for up to 12 plug-ins of the selected channel
+  and mixer track (a key that shows that plug-in; `subtitle` "Channel" or "Slot N", `active` on the one shown) and
+  `preset.previous` / `preset.next`. Everything is `hidden` until the script reports a plug-in. A drag is bound to the
+  plug-in and parameter at `begin`. Which parameters are on the knobs is kept per plug-in name on the Mac.
 - **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
   (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
   and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =

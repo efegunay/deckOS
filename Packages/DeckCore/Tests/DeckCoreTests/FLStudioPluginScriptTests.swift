@@ -122,6 +122,9 @@ final class FLStudioPluginScriptTests: XCTestCase {
             plugins.params[(1, 0)][1][1] = 0.55
             print(report()[-1])
             print(send(0xBA, 7, 1), send(0xBA, 28, 0), send(0xBA, 60, 1), plugins.calls[-3:])
+            # A plug-in that is gone: its value does not land on the one shown.
+            send(0xBA, 118, 1); send(0xBA, 119, 5); send(0xBA, 20, 64); send(0xBA, 52, 0)
+            print(len(plugins.calls))
             """,
         ]
         for (name, text) in modules {
@@ -144,6 +147,7 @@ final class FLStudioPluginScriptTests: XCTestCase {
             #"['08010000020234363631363234363639366337343635373232303530373236663264353132303334', '09010000000000000034323631366536343230333132303436373236353731203336333733303235', '0901000100010140003432363136653634323033313230343736313639366520333533303235', '090100027f7f000000', '090100037f7f000000', '090100047f7f000000', '090100057f7f000000', '090100067f7f000000', '090100077f7f000000', '090100087f7f000000']"#,
             #"0901000800000126333432363136653634323033313230343637323635373120333333303235"#,
             #"False True True ['next 2 -1', 'previous 2 -1', 'set 1 0 0 0.0001']"#,
+            "4",
         ]
         XCTAssertEqual(lines.count, expected.count)
         for (line, want) in zip(lines, expected) { XCTAssertEqual(line, want) }

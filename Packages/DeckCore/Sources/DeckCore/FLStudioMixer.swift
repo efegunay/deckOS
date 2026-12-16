@@ -216,6 +216,8 @@ public enum FLStudioMixer {
     focus = None  # the plug-in whose window was in front at the last update
     high = {}  # high 7 bits waiting for their low part
     plugin_index = 0  # the channel or track the next plug-in message from deckOS is for
+    target_ok = True  # the last plug-in deckOS named is there
+    last_set = [0.0]  # when "last moved" was last turned from deckOS
 
 
     def volume(value):
@@ -288,11 +290,14 @@ public enum FLStudioMixer {
             plugin_index = value
             return
         if control == PLUGIN_SLOT_CC:
+            global target_ok
             chosen = (plugin_index, -1 if value == RACK else value)
-            if chosen != plugin and plugins.isValid(*chosen):
+            # A plug-in that has gone: what follows is not for the one shown now.
+            target_ok = plugins.isValid(*chosen)
+            if chosen != plugin and target_ok:
                 choose(chosen)
             return
-        if plugin is None:
+        if plugin is None or not target_ok:
             return
         if control == PRESET_CC:
             (plugins.nextPreset if value >= 64 else plugins.prevPreset)(*plugin)
@@ -303,6 +308,8 @@ public enum FLStudioMixer {
             param = touched if i == LAST else knobs[i]
             top = high.pop(VALUE_CC + i, None)
             if param is not None and top is not None:
+                if i == LAST:
+                    last_set[0] = time.time()  # the drag keeps its parameter (send_plugin)
                 plugins.setParamValue(((top << 7) | value) / 16383.0, param, plugin[0], plugin[1], 0)
                 # Moved from deckOS, not in FL Studio: not the "last moved" parameter.
                 values[param] = plugins.getParamValue(param, *plugin)
@@ -544,7 +551,8 @@ public enum FLStudioMixer {
                 if change > most:
                     moved, most = p, change
             values[p] = value
-        if moved is not None:
+        # Not while "last moved" is turned from deckOS: its values would go to another parameter.
+        if moved is not None and time.time() - last_set[0] > 1.0:
             touched = moved
         flags = (1 if plugins.getPresetCount(*plugin) > 0 else 0) | (2 if focus == plugin else 0)
         count = len(named)
