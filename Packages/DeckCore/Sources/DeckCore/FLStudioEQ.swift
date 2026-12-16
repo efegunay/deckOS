@@ -262,9 +262,12 @@ public enum FLEQCurve {
         return f > 0 ? a + f * (cut(w, q, order: low + 1, high: high) - a) : a
     }
 
-    /// dB of one band at `hz`.
+    /// dB of one band at `hz`. Pro-Q's Q is the usual Q / sqrt(0.5), so its Q 1 is Butterworth (FabFilter forum
+    /// topic 7700); measured against Pro-Q 4's own display, this holds for bells, shelves and notches. Its cuts
+    /// matched with the Q as it is.
     public static func gain(_ band: FLEQFilter, at hz: Double) -> Double {
-        let w = hz / band.frequency, q = Swift.max(band.q, 0.01)
+        let isCut = band.shape == .lowCut || band.shape == .highCut
+        let w = hz / band.frequency, q = Swift.max(band.q, 0.01) * (isCut ? 1 : 0.5.squareRoot())
         let a = pow(10, band.gain / 40), g = band.gain
         switch band.shape {
         case .bell:

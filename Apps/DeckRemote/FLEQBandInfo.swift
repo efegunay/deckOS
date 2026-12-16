@@ -15,6 +15,12 @@ struct FLEQBandInfo: Identifiable, Equatable {
 
     func filter(_ template: FLEQTemplate) -> FLEQFilter? { FLEQFilter(template, values: values) }
 
+    /// Pro-Q's main curve has only the Stereo bands: Left, Right, Mid and Side bands get curves of their own.
+    func inMainCurve(_ template: FLEQTemplate) -> Bool {
+        guard let v = values[.stereo], let placement = template.fields[.stereo]?.scale.real(v) else { return true }
+        return Int(placement.rounded()) == 2
+    }
+
     /// The bands a page shows: used ones, in order.
     static func bands(_ states: [String: ControlState], _ template: FLEQTemplate) -> [FLEQBandInfo] {
         (0..<template.bands).compactMap { b in

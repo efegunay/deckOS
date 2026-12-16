@@ -105,6 +105,17 @@ final class FLStudioEQTests: XCTestCase {
         XCTAssertEqual(FLEQCurve.gain(band(.allPass, gain: 6), at: 1000), 0)
     }
 
+    /// Read off Pro-Q 4's own display (FL Studio, 2026-12-16) for the same band values.
+    func testCurveMatchesProQDisplay() {
+        let bell = FLEQFilter(shape: .bell, frequency: 235, gain: -19.4, q: 0.76, slope: 12)
+        XCTAssertEqual(FLEQCurve.gain(bell, at: 100), -9.6, accuracy: 0.6)
+        XCTAssertEqual(FLEQCurve.gain(bell, at: 1000), -4.4, accuracy: 0.6)
+        let cut = FLEQFilter(shape: .lowCut, frequency: 160, gain: 0, q: 0.72, slope: 20)
+        XCTAssertEqual(FLEQCurve.gain(cut, at: 160), -5.5, accuracy: 0.6)
+        XCTAssertEqual(FLEQCurve.gain(cut, at: 100), -16.4, accuracy: 1.2)
+        XCTAssertEqual(FLEQCurve.gain(cut, at: 50), -33.5, accuracy: 1.2)
+    }
+
     func testResponseSumsScalesAndAddsOutput() {
         let bands = [FLEQFilter(shape: .bell, frequency: 100, gain: 6, q: 4, slope: 12),
                      FLEQFilter(shape: .bell, frequency: 5000, gain: -4, q: 4, slope: 12),

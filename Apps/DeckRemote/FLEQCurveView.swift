@@ -118,8 +118,8 @@ struct FLEQCurveView: View {
             fill.closeSubpath()
             context.fill(fill, with: .color(band.color.opacity(band.id == selected ? 0.3 : 0.12)))
         }
-        let total = FLEQCurve.response(on.compactMap { $0.filter(template) }, gainScale: gainScale,
-                                       outputDB: outputDB, at: hzs)
+        let main = on.filter { $0.inMainCurve(template) }.compactMap { $0.filter(template) }
+        let total = FLEQCurve.response(main, gainScale: gainScale, outputDB: outputDB, at: hzs)
         var line = Path()
         for (i, (f, g)) in zip(hzs, total).enumerated() {
             let p = CGPoint(x: x(f, w), y: clamp(y(g, h), h))
