@@ -26,6 +26,7 @@ struct FLEQView: View {
     @State private var ended: Set<LiveKey> = []
     /// Gain scale and output level moved here, shown until the host's report catches up.
     @State private var liveGlobal: [FLPluginSlot: Double] = [:]
+    @State private var endedGlobal: Set<FLPluginSlot> = []
 
     private struct LiveKey: Hashable {
         var band: Int
@@ -71,9 +72,14 @@ struct FLEQView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             header(t)
                             chips(shown, current)
-                            if let current { controls(t, current) }
-                            globals(t)
-                            Spacer(minLength: 0)
+                            // Scrolls on a short iPad in landscape: the band first, the whole plug-in under it.
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    if let current { controls(t, current) }
+                                    globals(t)
+                                }
+                            }
+                            .scrollIndicators(.hidden)
                         }
                         .frame(width: 300)
                     }
@@ -86,6 +92,11 @@ struct FLEQView: View {
                 // Until the page goes away, the switch turns off or the connection drops.
                 while (try? await Task.sleep(for: .seconds(3600))) != nil {}
                 hold(header, false)
+            }
+            .task(id: endedGlobal) {
+                guard !endedGlobal.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                for slot in endedGlobal { liveGlobal[slot] = nil }
+                endedGlobal = []
             }
             .task(id: ended) {
                 guard !ended.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
@@ -312,13 +323,8 @@ struct FLEQView: View {
 
     private func moveGlobal(_ slot: FLPluginSlot, _ phase: FaderPhase, _ value: Double) {
         liveGlobal[slot] = value
+        if phase == .end { endedGlobal.insert(slot) } else { endedGlobal.remove(slot) }
         onFader(.flStudioPlugin(slot), phase, value)
-        if phase == .end {
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                liveGlobal[slot] = nil
-            }
-        }
     }
 
     /// The whole plug-in: bypass and auto gain keys, gain scale and output level knobs.
@@ -332,7 +338,7 @@ struct FLEQView: View {
                 let s = state(slot)
                 let v = globalValue(slot)
                 let text = slot == .eqScale
-                    ? v.flatMap(t.gainScale.scale.real).map { String(format: "%.0f%%", $0 * 100) } ?? ""
+                    ? v.flatMap(t.gainScale.scale.real).map { String(format: "%.0f %%", $0 * 100) } ?? ""
                     : v.map { t.outputDB($0) }.map { $0.isFinite ? String(format: "%+.1f dB", $0) : "-inf dB" } ?? ""
                 VStack(spacing: 2) {
                     FLKnobDial(value: v, text: text, name: s?.title ?? "", enabled: enabled && s?.enabled == true,
@@ -351,13 +357,14 @@ struct FLEQView: View {
     @ViewBuilder private func globalKey(_ slot: FLPluginSlot, _ name: String, _ symbol: String) -> some View {
         if let s = state(slot), s.hidden != true {
             let on = s.active == true
+            let onColor = slot == .eqBypass ? DeckStyle.warn : DeckStyle.ok
             Button { press(.flStudioPlugin(slot)) } label: {
                 Label(name, systemImage: symbol)
                     .labelStyle(.iconOnly)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(on ? Color.black : DeckStyle.text)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(on ? (slot == .eqBypass ? DeckStyle.warn : DeckStyle.ok) : DeckStyle.well))
+                    .background(Circle().fill(on ? onColor : DeckStyle.well))
             }
             .buttonStyle(.plain)
             .disabled(!enabled || s.enabled != true)

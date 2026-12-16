@@ -288,7 +288,8 @@ extension HostCore {
         let plugin = flStudio.plugin
         guard let header = plugin.header else { return .hidden }
         switch slot {
-        case .eqHeader, .eqScale, .eqOutput, .eq, .eqSolo, .eqBypass, .eqAutoGain: return flStudioEQControl(slot, view: view)
+        case .eqHeader, .eqScale, .eqOutput, .eq, .eqSolo, .eqBypass, .eqAutoGain:
+            return flStudioEQControl(slot, view: view)
         default: break
         }
         func knob(_ i: Int) -> DynamicControl {

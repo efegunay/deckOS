@@ -229,7 +229,8 @@ public enum FLStudioMixer {
     plugin_index = 0  # the channel or track the next plug-in message from deckOS is for
     target_ok = True  # the last plug-in deckOS named is there
     last_set = [0.0]  # when "last moved" was last turned from deckOS
-    eq = None  # (bands, {(band, field): (parameter, low, high)}, globals, bypass) of a plug-in with a template
+    eq = None  # (bands, {(band, field): (parameter, low, high)}, globals, bypass, auto gain) of an EQ
+    # plug-in with a template
     eq_band = 0  # the band and field the next EQ value from deckOS is for
     eq_field = 0
     eq_global = 0  # a setting of the whole plug-in instead of a band, until the next band

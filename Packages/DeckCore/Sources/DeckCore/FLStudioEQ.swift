@@ -411,7 +411,8 @@ public enum FLStudioEQ {
         return .eqBand(target, d[2], band)
     }
 
-    /// SysEx 14: index, slot, flags (1 bypassed, 2 auto gain), then gain scale and output level, each 1 if known and two parts.
+    /// SysEx 14: index, slot, flags (1 bypassed, 2 auto gain), then gain scale and output level, each 1 if known
+    /// and two parts.
     static func globals(_ d: [Int]) -> FLStudioFeedback.Event? {
         guard d.count == 9, let target = FLPluginTarget(index: d[0], slotByte: d[1]), d[2] < 4 else { return nil }
         func value(_ i: Int) -> Double? {
@@ -570,7 +571,8 @@ extension HostCore {
 
     /// A field moved on the page: shown at once, sent if it is another step. Choices land on a choice.
     func setFLEQ(_ b: Int, _ field: FLEQField, _ target: FLPluginTarget, _ value: Double, now: Double) -> [OutputMessage] {
-        guard field.isWritable, !FLEQField.toggles.contains(field), flStudio.plugin.target == target, var eq = flStudio.plugin.eq,
+        guard field.isWritable, !FLEQField.toggles.contains(field), flStudio.plugin.target == target,
+              var eq = flStudio.plugin.eq,
               var band = eq.bands[b], band.used, let param = eq.template.fields[field] else { return [] }
         var value = min(max(value.isFinite ? value : 0, 0), 1)
         switch param.scale {
