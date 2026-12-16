@@ -60,3 +60,25 @@ Touch targets are at least 44 pt.
 - What the page shows when the app is closed or not set up.
 - Its bundle ID in `DynamicPageKind.appBundleID`, so the App tab finds it.
 - A picture of each area for approval before it is coded.
+
+## Plug-in templates (FL Studio Plugin area)
+
+Efe (2026-12-16): a new plug-in must not reinvent the wheel. What every plug-in shares is written once; a
+plug-in adds only what is its own.
+
+Shared, written once:
+- Finding the plug-in and its parameters by name, reading and writing 0...1 through the FL script, plain vs 0...1
+  values, sending and receiving (CC / SysEx on channel 11), what the iPad may change (`FLStudioPlugin.swift`,
+  `FLStudioEQ.swift`, the script in `FLStudioMixer.swift`; protocol.md 7.5, security.md 5.13).
+- Value scales (`FLEQScale`: log2 Hz, linear, exponential, steps, choices) and their texts.
+- The pages: knobs (`FLPluginView`, `FLKnobDial`), and for an equalizer the curve, its maths (`FLEQCurve`),
+  dragging, band chips and band controls (`FLEQView`, `FLEQCurveView`).
+
+Per plug-in, one template value in its own file (the model: `FLEQProQ4.swift`):
+- names it is matched by, band count and parameter name pattern, each parameter's name and plain range;
+- its differences: order of its shapes, how its Q reads (`qToCurve`, curve Q 1 = Butterworth), which bands make
+  up its main curve, its output level in dB;
+- then add it to `FLEQTemplate.all` and a test from the plug-in's own display.
+
+Templates are fixed tables in the code (the script is built from them), never read from a file or the network.
+A new kind of plug-in (compressor, synth) gets its own shared layer the same way when the second one needs it.
