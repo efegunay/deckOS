@@ -117,6 +117,8 @@ struct FLEQView: View {
                 history.clear()
                 dragStart = [:]
                 pending = []
+                // A hold on the plug-in that went away: its release must not bypass the new one.
+                holdingOriginal = false
             }
             .onDisappear { holdOriginal(false) }
             .task(id: ended) {
@@ -436,14 +438,14 @@ struct FLEQView: View {
         let labels: (down: String, up: String) = switch field {
         case .frequency: ("Down a semitone", "Up a semitone")
         case .gain: ("Down 0.5 dB", "Up 0.5 dB")
-        default: ("Narrower", "Wider")
+        default: ("Lower Q, wider", "Higher Q, narrower")
         }
         return PluginValueField(
             name: t.fields[field]?.name ?? "", text: FLStudioEQ.text(t, field, v),
             detail: field == .frequency ? FLEQCompare.note(t, v) : "",
             value: v, enabled: usable, tint: band.color, large: large,
             onChange: { move(band.id, field, $0, $1) },
-            nudge: { steps in v.flatMap { FLEQCompare.nudged(t, field, $0, steps: field == .q ? -steps : steps) } },
+            nudge: { steps in v.flatMap { FLEQCompare.nudged(t, field, $0, steps: steps) } },
             nudgeLabels: labels,
             snap: field == .frequency ? { v.flatMap { FLEQCompare.snappedToNote(t, $0) } } : nil)
             .id("eq.\(band.id).\(field.rawValue)")
@@ -454,7 +456,12 @@ struct FLEQView: View {
     /// The plug-in shown now: compare and undo start afresh for another one.
     private var instance: String {
         let header = view.states[DynamicSlot.flStudioPlugin(.header).controlID]
-        return "\(header?.title ?? "")|\(header?.subtitle ?? "")|\(template?.title ?? "")"
+        // The chip of the plug-in shown says which track and slot it is on: two Pro-Qs differ by it.
+        let place = (0..<FLStudioPlugin.maxChips).lazy
+            .compactMap { view.states[DynamicSlot.flStudioPlugin(.chip($0)).controlID] }
+            .first { $0.active == true && $0.hidden != true }
+        return [header?.title, header?.subtitle, place?.title, place?.subtitle, state(.eqSolo)?.subtitle,
+                template?.title].map { $0 ?? "" }.joined(separator: "|")
     }
 
     private static func global(_ slot: FLPluginSlot) -> FLEQGlobal? {
@@ -498,12 +505,8 @@ struct FLEQView: View {
     }
 
     /// Sends values back through the page's own controls; on/off goes as the band's key when it differs.
-    /// Returns the changes sent, for undo.
-    @discardableResult
-    private func apply(_ writes: [FLEQParamKey: Double], _ t: FLEQTemplate,
-                       _ shown: [FLEQBandInfo]) -> [PluginChange<FLEQParamKey>] {
+    private func apply(_ writes: [FLEQParamKey: Double], _ t: FLEQTemplate, _ shown: [FLEQBandInfo]) {
         let now = current(t, shown)
-        var sent: [PluginChange<FLEQParamKey>] = []
         let sendable = FLEQCompare.sendable(writes, t, used: Set(shown.map(\.id)))
         for (key, v) in sendable {
             let old = now[key] ?? v
@@ -519,26 +522,39 @@ struct FLEQView: View {
                 moveGlobal(slot, .begin, v, record: false)
                 moveGlobal(slot, .end, v, record: false)
             }
-            sent.append(PluginChange(key: key, old: old, new: v))
         }
-        return sent
     }
 
     private func compareBar(_ t: FLEQTemplate, _ shown: [FLEQBandInfo]) -> some View {
         let bypass = state(.eqBypass)
         return PluginCompareBar(
-            compact: narrow, enabled: enabled && dragStart.isEmpty,
+            compact: narrow, enabled: enabled,
             canBypass: bypass != nil && bypass?.hidden != true,
             onB: ab.active == .b, otherDiffers: ab.otherDiffers(current: current(t, shown)),
             canUndo: history.canUndo, canRedo: history.canRedo,
             original: holdOriginal,
             select: { slot in
-                let changes = apply(ab.switchTo(slot, current: current(t, shown)), t, shown)
-                history.record(changes)
+                settle()
+                apply(ab.switchTo(slot, current: current(t, shown)), t, shown)
+                // Undo is per setting: undoing across a switch would write one slot's past into the other.
+                history.clear()
             },
             copy: { ab.copyToOther(current: current(t, shown)) },
-            undo: { if let w = history.undo() { apply(w, t, shown) } },
-            redo: { if let w = history.redo() { apply(w, t, shown) } })
+            undo: {
+                settle()
+                if let w = history.undo() { apply(w, t, shown) }
+            },
+            redo: {
+                settle()
+                if let w = history.redo() { apply(w, t, shown) }
+            })
+    }
+
+    /// Ends any drag still open (a gesture the system cancelled without an end) before compare or undo.
+    private func settle() {
+        if !pending.isEmpty { history.record(pending) }
+        dragStart = [:]
+        pending = []
     }
 
     /// Hold for the original: bypass on while held, unless it was already on.

@@ -26,7 +26,11 @@ struct PluginCompareBar: View {
                 PluginHoldKey(title: compact ? "Original" : "Hear original", enabled: enabled, onChange: original)
             }
             slots
-            if !compact {
+            if compact {
+                Button("Copy to \(onB ? "A" : "B")", systemImage: "doc.on.doc", action: copy)
+                    .labelStyle(.iconOnly)
+                    .modifier(BarButton(enabled: enabled))
+            } else {
                 Button("Copy to \(onB ? "A" : "B")", action: copy)
                     .modifier(BarButton(enabled: enabled))
             }
