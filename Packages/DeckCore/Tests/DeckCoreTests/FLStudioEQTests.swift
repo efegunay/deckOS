@@ -143,13 +143,10 @@ final class FLStudioEQTests: XCTestCase {
         words = Self.band(proQ, 0, [0.5, 0.6, 0.5, 0, 0.2, 0.5])
         words += Self.sysEx([13, 1, 0, 1, 0])  // band 2 not used
         words += Self.band(proQ, 2, enabled: false, [0.3, nil, 0.5, 2.0 / 9, 0.4, 0.5])
-        words += Self.sysEx([14, 1, 0, 1] + Self.part(0.5) + Self.part(0.75) + Self.part(2.0 / 3))
+        words += Self.sysEx([14, 1, 0, 1] + Self.part(0.5) + Self.part(0.75))
         XCTAssertTrue(core.receiveFLStudio(words, now: 2))
         let s = states(core)
-        XCTAssertEqual(s["eq"]?.active, true, "bypassed")
-        XCTAssertEqual(s["eq"]?.title, "Pro-Q 4")
-        XCTAssertEqual(try XCTUnwrap(s["eq"]?.value.flatMap(t.displayRange.scale.real)), 12, accuracy: 0.01,
-                       "Pro-Q's display range: the page draws ±12 dB like the plug-in")
+        XCTAssertEqual(s["eq"], ControlState(title: "Pro-Q 4", enabled: true, active: true), "bypassed")
         XCTAssertEqual(try XCTUnwrap(s["eq.scale"]?.value), 0.5, accuracy: 1e-4)
         XCTAssertEqual(try XCTUnwrap(s["eq.output"]?.value), 0.75, accuracy: 1e-4)
         XCTAssertEqual(s["eq.0.used"]?.title, "1")

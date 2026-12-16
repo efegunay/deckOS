@@ -118,9 +118,7 @@ struct FLEQView: View {
     private func curve(_ t: FLEQTemplate, _ bands: [FLEQBandInfo], _ current: FLEQBandInfo?) -> some View {
         let scale = state(.eqScale)?.value.flatMap(t.gainScale.scale.real) ?? 1
         let output = state(.eqOutput)?.value.map(t.outputDB) ?? 0
-        let display = state(.eqHeader)?.value.flatMap(t.displayRange.scale.real) ?? 12
-        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, displayDB: display,
-                             selected: current?.id,
+        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, selected: current?.id,
                              enabled: enabled, select: { selected = $0 }, move: move)
     }
 

@@ -9,8 +9,6 @@ struct FLEQCurveView: View {
     let bands: [FLEQBandInfo]
     let gainScale: Double
     let outputDB: Double
-    /// The plug-in's own display range in dB (Pro-Q: 3, 6, 12 or 30), so the curve is as tall as in the plug-in.
-    let displayDB: Double
     let selected: Int?
     let enabled: Bool
     let select: (Int) -> Void
@@ -25,12 +23,13 @@ struct FLEQCurveView: View {
     private static let low = 10.0, high = 30000.0
     private static let gridHz: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
-    /// The plug-in's range, wider when a band goes past it (as Pro-Q's display does).
+    /// As tall as the bands need: ±6, ±12 or ±30 dB, like Pro-Q's own display ranges. FL Studio does not pass on
+    /// Pro-Q's chosen range (tried 2026-12-16), so the bands decide.
     private var range: Double {
         if let dragRange { return dragRange }
         let most = bands.compactMap { $0.filter(template) }.filter(\.shape.hasGain)
             .map { abs($0.gain * gainScale) }.max() ?? 0
-        return [3.0, 6, 12, 30].first { $0 >= displayDB && $0 >= most + 0.5 } ?? 30
+        return [6.0, 12, 30].first { $0 >= most + 0.5 } ?? 30
     }
 
     var body: some View {

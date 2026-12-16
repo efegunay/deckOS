@@ -116,8 +116,6 @@ public struct FLEQTemplate: Equatable, Sendable {
     public var fields: [FLEQField: FLEQParam]
     public var gainScale: FLEQParam
     public var output: FLEQParam
-    /// The plug-in's own display range (Pro-Q: ±3, 6, 12 or 30 dB), so the page's curve has the same height.
-    public var displayRange: FLEQParam
     var bypass: String
 
     func paramName(band: Int, _ field: FLEQField) -> String? {
@@ -143,7 +141,6 @@ public struct FLEQTemplate: Equatable, Sendable {
         ],
         gainScale: FLEQParam(name: "Gain Scale", low: 0, high: 2, scale: .linear(0, 2)),
         output: FLEQParam(name: "Output Level", low: -1, high: 1, scale: .linear(-1, 1)),
-        displayRange: FLEQParam(name: "Display Range", low: 0, high: 3, scale: .steps([3, 6, 12, 30])),
         bypass: "Bypass")
 
     public static let all = [proQ4]
@@ -182,7 +179,6 @@ public struct FLEQGlobals: Equatable, Sendable {
     /// 0...1 each, nil while unknown.
     var gainScale: Double?
     var output: Double?
-    var displayRange: Double?
 }
 
 /// What the page shows of the EQ: the template, bands by number, globals.
@@ -336,16 +332,14 @@ public enum FLStudioEQ {
         return .eqBand(target, d[2], band)
     }
 
-    /// SysEx 14: index, slot, flags (1 bypassed), then gain scale, output level and display range, each 1 if known
-    /// and two parts.
+    /// SysEx 14: index, slot, flags (1 bypassed), then gain scale and output level, each 1 if known and two parts.
     static func globals(_ d: [Int]) -> FLStudioFeedback.Event? {
-        guard d.count == 12, let target = FLPluginTarget(index: d[0], slotByte: d[1]), d[2] < 2 else { return nil }
+        guard d.count == 9, let target = FLPluginTarget(index: d[0], slotByte: d[1]), d[2] < 2 else { return nil }
         func value(_ i: Int) -> Double? {
             d[i] == 1 ? Double(min(d[i + 1] << 7 | d[i + 2], FLStudioPlugin.maxValue)) / Double(FLStudioPlugin.maxValue)
                 : nil
         }
-        return .eqGlobals(target, FLEQGlobals(bypass: d[2] & 1 != 0, gainScale: value(3), output: value(6),
-                                                   displayRange: value(9)))
+        return .eqGlobals(target, FLEQGlobals(bypass: d[2] & 1 != 0, gainScale: value(3), output: value(6)))
     }
 
     /// The text a field shows, such as "3.10 kHz".
@@ -409,7 +403,7 @@ extension HostCore {
         let t = eq.template
         switch slot {
         case .eqHeader:
-            return DynamicControl(state: ControlState(title: t.title, value: eq.globals.displayRange, enabled: enabled,
+            return DynamicControl(state: ControlState(title: t.title, enabled: enabled,
                                                       active: eq.globals.bypass ? true : nil), behavior: .none)
         case .eqScale:
             return DynamicControl(state: ControlState(title: t.gainScale.name, value: eq.globals.gainScale,
@@ -479,14 +473,14 @@ extension FLStudioEQ {
     static var pythonValued: String { "(" + FLEQField.valued.map { "\($0.rawValue), " }.joined() + ")" }
 
     /// The templates for the script, from the fixed table above (never from the network or the config):
-    /// (names, bands, format, fields in wire order as (name, low, high), gain scale, output, display range, bypass).
+    /// (names, bands, format, fields in wire order as (name, low, high), gain scale, output, bypass).
     static var pythonTemplates: String {
         func param(_ p: FLEQParam) -> String { "(\"\(p.name)\", \(p.low), \(p.high))" }
         let templates = FLEQTemplate.all.map { t in
             let names = t.names.map { "\"\($0)\", " }.joined()
             let fields = FLEQField.allCases.map { t.fields[$0].map(param) ?? "(\"\", 0, 1)" }.joined(separator: ", ")
             return "((\(names)), \(t.bands), \"\(t.bandFormat)\", (\(fields)), \(param(t.gainScale)), "
-                + "\(param(t.output)), \(param(t.displayRange)), \"\(t.bypass)\")"
+                + "\(param(t.output)), \"\(t.bypass)\")"
         }
         return "[" + templates.joined(separator: ", ") + "]"
     }

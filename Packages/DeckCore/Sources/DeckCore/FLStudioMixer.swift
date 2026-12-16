@@ -285,7 +285,7 @@ public enum FLStudioMixer {
 
     def eq_map(name, by_name):
         # The template's parameters found by name, never by number: (parameter, low, high).
-        for names, bands, form, fields, scale, output, display, bypass in EQ_TEMPLATES:
+        for names, bands, form, fields, scale, output, bypass in EQ_TEMPLATES:
             if name not in names:
                 continue
             params = {}
@@ -296,7 +296,7 @@ public enum FLStudioMixer {
                         params[(band, f)] = (p, field[1], field[2])
             if (0, 0) not in params or (0, 2) not in params:
                 return None  # the same name, other parameters: not the plug-in the template knows
-            found = [(by_name.get(g[0]), g[1], g[2]) for g in (scale, output, display)]
+            found = [(by_name.get(g[0]), g[1], g[2]) for g in (scale, output)]
             return bands, params, found, by_name.get(bypass)
         return None
 
