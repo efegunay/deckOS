@@ -840,17 +840,20 @@ deckOS does not listen for OSC.
   track, set the volume, mute, solo, record arm, pan, stereo width, level of existing sends and the mix and on/off of effects of
   Master and mixer tracks 1-32, and, with CC 20-28, 52-60, 85-87, 102-119 on channel 11, set the value of a parameter of a
   plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
-  previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name), and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
+  previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name); with CC 88-91 on
+  channel 11 set a field of an existing band of a plug-in that has an EQ template (Pro-Q 4: on, frequency, gain, Q, shape,
+  slope, stereo placement), found by the parameter names in the fixed template, never "Used" (no band is added); and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
   recording). It cannot add or remove an effect or a send. A paired iPad can therefore start a recording in FL Studio: it is the user's own key press, and it
   records only the tracks armed and the input chosen in FL Studio. A different file already
   there is kept as `device_deckOS.py.bak` (then `.bak2` and so on). macOS asks for Documents access the first time.
 - **From FL Studio:** if the configuration has the FL Studio Mixer page, DeckHost also opens a
   virtual MIDI destination named "deckOS". It is local to the Mac (no network), but any app on the
-  Mac can write to it, so the data is untrusted: only CC 20-52 on channels 13 to 16 and nine SysEx
+  Mac can write to it, so the data is untrusted: only CC 20-52 on channels 13 to 16 and eleven SysEx
   messages with a fixed size limit are read (a track's colour and name and an effect's name, at most 48 bytes, control and format
   characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position; for the plug-in shown its name and
   number of parameters, for 9 knobs a parameter number, a 14-bit value and a name (at most 32 bytes) and value text (at most 16
-  bytes), and at most 12 plug-in names, same cleaning), everything else is dropped. The knobs a user puts on plug-ins are
+  bytes), and at most 12 plug-in names, same cleaning; for a plug-in with an EQ template, bands 0-23 with two flags and six
+  14-bit values, and its bypass flag, gain scale and output level, each message of a fixed length), everything else is dropped. The knobs a user puts on plug-ins are
   stored in DeckHost's preferences and checked when read back (at most 256 plug-ins, names of at most 32 bytes, parameters 0-4095). It changes only what that
   page shows on the iPad; it never runs an action.
 - **Ableton Live script:** the same way, only on "Add Page and Install Script" or "Install Script", DeckHost writes

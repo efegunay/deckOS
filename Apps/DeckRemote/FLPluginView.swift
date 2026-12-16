@@ -15,10 +15,24 @@ struct FLPluginView: View {
     /// iPhone upright: four knobs at a time.
     let narrow: Bool
     @State private var secondPage = false
+    /// The eight knobs instead of the EQ page of a plug-in that has one (FLEQView).
+    @State private var showsKnobs = false
 
     private func state(_ part: FLPluginSlot) -> ControlState? { view.states[DynamicSlot.flStudioPlugin(part).controlID] }
 
+    /// The plug-in has a template: Pro-Q 4's curve.
+    private var hasEQ: Bool { state(.eqHeader).map { $0.hidden != true } == true }
+
     var body: some View {
+        if hasEQ && !showsKnobs {
+            FLEQView(view: view, connected: connected, onFader: onFader, press: press, narrow: narrow,
+                     showKnobs: { showsKnobs = true })
+        } else {
+            knobsArea
+        }
+    }
+
+    private var knobsArea: some View {
         VStack(spacing: DeckStyle.isPhone ? 10 : 14) {
             chips
             if narrow {
@@ -94,6 +108,13 @@ struct FLPluginView: View {
             Text("\(header?.subtitle ?? "0") parameters")
                 .font(.caption)
                 .foregroundStyle(DeckStyle.secondaryText)
+            if hasEQ {
+                Button("EQ Curve", systemImage: "waveform.path") { showsKnobs = false }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(DeckStyle.well))
+                    .buttonStyle(.plain)
+            }
             if state(.preset(next: true))?.hidden != true {
                 HStack(spacing: 8) {
                     presetButton(next: false)
