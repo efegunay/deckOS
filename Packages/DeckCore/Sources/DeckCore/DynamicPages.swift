@@ -62,6 +62,8 @@ public enum DynamicBehavior: Equatable, Sendable {
     case flStudioPluginPreset(FLPluginTarget, next: Bool)
     /// A field of an EQ band (FLStudioEQ.swift), bound to its plug-in: a fader, or the on/off key.
     case flStudioEQ(Int, FLEQField, FLPluginTarget)
+    /// Held while the EQ page shows the spectrum (protocol.md 7.5, 9.2 `spectrum.*`).
+    case flStudioEQSpectrum
     /// A meeting key (security.md 5.20).
     case meeting(MeetingKey)
     /// A mixer track of Ableton Live (0 = Master).
@@ -312,7 +314,7 @@ extension HostCore {
              .flStudioTransport, .flStudioMasterSelect, .flStudioSelect, .flStudioSelected, .flStudioDetail:
             return flStudioControl(slot, view: view)
         case .flStudioPlugin(let part):
-            return flStudioPluginControl(part)
+            return flStudioPluginControl(part, view: view)
         case .meeting(let k):
             return meetingControl(k)
         case .abletonMaster, .abletonMasterSelect, .abletonVolume, .abletonSwitch, .abletonSelect,

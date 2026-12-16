@@ -21,6 +21,12 @@ public enum MixrAPI {
     /// (protocol.md 9.2 `holdSeconds`). Mixr mutes again if renewals stop (security.md 8).
     public static let talkLeaseSeconds = 3.0
     public static let talkRenewSeconds = 1.0
+    /// Spectrum lease DeckHost asks for while an iPad shows FL Studio's spectrum, and how often it
+    /// renews it (protocol.md 9.2 `spectrum.start`). Mixr stops the tap if renewals stop.
+    public static let spectrumLeaseSeconds = 4.0
+    public static let spectrumRenewSeconds = 2.0
+    /// Bands in a `spectrum.frame`; any other count is dropped.
+    public static let spectrumBands = 48
     /// Volume change per rotary detent when the action has no `step` (protocol.md 9.4).
     public static let defaultRotaryStep = 0.02
 
@@ -124,6 +130,9 @@ public enum MixrRequest: Equatable, Sendable {
     /// `holdID` names the press: renewals repeat it, each new press sends a larger one, so a
     /// press Mixr already ended never reopens the microphone (protocol.md 9.2, security.md 8).
     case inputSetMuted(muted: Bool, holdSeconds: Double?, holdID: Int? = nil)
+    /// Starts or renews the spectrum lease on one app (`appID` from the host, never the network).
+    case spectrumStart(appID: String, leaseSeconds: Double)
+    case spectrumStop
 
     public var type: String {
         switch self {
@@ -139,6 +148,8 @@ public enum MixrRequest: Equatable, Sendable {
         case .outputSetMuted: return "output.setMuted"
         case .inputGet: return "input.get"
         case .inputSetMuted: return "input.setMuted"
+        case .spectrumStart: return "spectrum.start"
+        case .spectrumStop: return "spectrum.stop"
         }
     }
 
@@ -166,6 +177,7 @@ public enum MixrRequest: Equatable, Sendable {
     private struct Volume: Encodable { var volume: Double }
     private struct Muted: Encodable { var muted: Bool }
     private struct InputMuted: Encodable { var muted: Bool; var holdSeconds: Double?; var holdID: Int? }
+    private struct Spectrum: Encodable { var appID: String; var leaseSeconds: Double }
 
     /// One JSON object and a newline (protocol.md 9.1 framing).
     public func line(id: Int) -> Data {
@@ -178,7 +190,9 @@ public enum MixrRequest: Equatable, Sendable {
         switch self {
         case .hello(let client):
             data = encode(Hello(api: Range(min: MixrAPI.version, max: MixrAPI.version), client: client))
-        case .appsList, .outputGet, .devicesList, .inputGet: data = encode(Empty())
+        case .appsList, .outputGet, .devicesList, .inputGet, .spectrumStop: data = encode(Empty())
+        case .spectrumStart(let appID, let seconds):
+            data = encode(Spectrum(appID: appID, leaseSeconds: min(max(seconds, 0.5), 10)))
         case .subscribe(let topics): data = encode(Topics(topics: topics))
         case .appSetVolume(let appID, let volume):
             data = encode(AppVolume(appID: appID, volume: Self.clamped(volume)))
@@ -216,6 +230,8 @@ public enum MixrMessage: Equatable, Sendable {
     case input(re: Int?, MixrInput)
     case subscribed(re: Int?)
     case error(re: Int?, code: String)
+    /// FL Studio's (or another app's) spectrum: `MixrAPI.spectrumBands` levels 0...255.
+    case spectrumFrame(appID: String, levels: [Int])
     /// A well-formed line of a type this build does not use; ignored.
     case other(re: Int?)
 
@@ -224,6 +240,7 @@ public enum MixrMessage: Equatable, Sendable {
         case .hello(let re, _), .apps(let re, _), .app(let re, _), .output(let re, _), .devices(let re, _),
              .input(let re, _), .subscribed(let re), .error(let re, _), .other(let re):
             return re
+        case .spectrumFrame: return nil
         }
     }
 
@@ -236,6 +253,7 @@ public enum MixrMessage: Equatable, Sendable {
     private struct DevicesBody: Decodable { var devices: [MixrDevice] }
     private struct InputBody: Decodable { var input: MixrInput }
     private struct ErrorBody: Decodable { var code: String }
+    private struct FrameBody: Decodable { var appID: String; var levels: [Int] }
 
     /// nil for a line that is not valid for its type (DeckHost then drops the connection).
     public static func decode(_ line: Data) -> MixrMessage? {
@@ -255,6 +273,11 @@ public enum MixrMessage: Equatable, Sendable {
             return body(InputBody.self).map { .input(re: re, $0.input) }
         case "subscribe": return .subscribed(re: re)
         case "error": return body(ErrorBody.self).map { .error(re: re, code: $0.code) }
+        case "spectrum.frame":
+            // Untrusted like every Mixr line: the count and the range are checked, else dropped.
+            guard let b = body(FrameBody.self), b.levels.count == MixrAPI.spectrumBands,
+                  b.levels.allSatisfy({ (0...255).contains($0) }) else { return .other(re: re) }
+            return .spectrumFrame(appID: b.appID, levels: b.levels)
         default: return .other(re: re)
         }
     }
@@ -311,7 +334,7 @@ public struct MixrState: Equatable, Sendable {
         case .output(_, let o): output = o
         case .devices(_, let list): devices = list
         case .input(_, let i): input = i
-        case .hello, .subscribed, .error, .other: break
+        case .hello, .subscribed, .error, .other, .spectrumFrame: break
         }
     }
 

@@ -1558,6 +1558,15 @@ cannot choose the target, shortcut, or repeat count (K1, K3). Input uses the exi
 - Mixr-side limits: line 64 KiB, at most 4 clients, a client that does not read is closed at 1 MiB,
   if `hello` does not come first the connection closes. Another live socket or a file that is not a
   socket is not deleted.
+- Spectrum (2026-12-16, Efe): the API can return the spectrum of one playing app (protocol.md 9.2 `spectrum.*`).
+  This is data derived from audio leaving Mixr, so it is kept narrow: only 48 band levels (one byte each), never
+  samples; about 20 frames a second, only to the connection that holds the lease; a lease of at most 10 s that
+  must be renewed, ends with the connection, and with none left the tap is removed (nothing runs while no iPad
+  shows the page). Same gates as other taps: a playing app and the audio capture permission. DeckHost asks only
+  for FL Studio (its app ID from Mixr's own list, matched by FL Studio's bundle ID, never a value from the
+  network), only while a connection that shows the FL Studio page holds the EQ header (protocol.md 7.5), and
+  never for a connection over VPN. On the iPad the levels are display only (K1); Mixr's frames are untrusted
+  (count and range checked, else dropped).
 - Microphone (2026-12-11): the API can mute and unmute the system input device. A process of the
   same user can do this; it cannot read the microphone's audio, only change its mute setting. A
   push-to-talk hold is a lease: at most 10 s; the microphone is muted again if it is not renewed,

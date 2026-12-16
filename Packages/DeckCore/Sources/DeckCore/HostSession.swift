@@ -818,6 +818,8 @@ public final class HostConnection {
         // A dragged fader whose action changed stops; its later `end` is ignored (6.4). Mixr
         // already has the last value, so nothing needs to be applied.
         dragging = dragging.filter { unchanged($0) || core.dynamicSlot($0) != nil }
+        // The spectrum stays asked for: the page still shows it (`holdsSpectrumKey` checks the rest).
+        pressed.formUnion(released.filter { core.dynamicSlot($0) != nil })
         dragBinding = dragBinding.filter { dragging.contains($0.key) }
         // A held key whose action changed ends now; DeckHost ends notes of removed controls too.
         let ends = released.filter { previous.control(id: $0)?.action?.runsOnce == false }
@@ -902,6 +904,15 @@ public final class HostConnection {
             }
             return core.isRunnable(control, overVPN: overVPN)
         }
+    }
+
+    /// The EQ page on this connection shows FL Studio's spectrum: it holds the EQ header
+    /// (protocol.md 7.5), shows the FL Studio page, and is not over VPN (security.md 8). DeckHost
+    /// keeps Mixr's spectrum lease while any connection does.
+    public var holdsSpectrumKey: Bool {
+        guard isAuthenticated, !overVPN, shownView.showsLevels else { return false }
+        let id = DynamicSlot.flStudioPlugin(.eqHeader).controlID
+        return pressed.contains(id) && core.dynamicControl(.flStudioPlugin(.eqHeader), view: shownView).isRunnable
     }
 
     /// True while this connection holds `controlID` down. DeckHost ends a shared held output
@@ -1222,6 +1233,11 @@ public final class HostConnection {
             return [.runDynamic(.output(core.selectFLPlugin(target)), inputID: id)]
         case .flStudioPluginPreset(let target, let next):
             return [.runDynamic(.output(core.flPluginPreset(target, next: next)), inputID: id)]
+        case .flStudioEQSpectrum:
+            // Held, not run: DeckHost asks Mixr for the spectrum while a connection holds it
+            // (`holdsSpectrumKey`); `up`, `cancel` and a closed connection end it (K7).
+            pressed.insert(DynamicSlot.flStudioPlugin(.eqHeader).controlID)
+            return []
         case .flStudioEQ(let band, .enabled, let target):
             return [.runDynamic(.output(core.toggleFLEQ(band, target, now: lastTouch)), inputID: id)] + flStudioChanged()
         case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ:

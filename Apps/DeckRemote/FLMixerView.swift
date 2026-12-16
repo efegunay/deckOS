@@ -109,7 +109,8 @@ struct FLMixerView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if plugin {
                     FLPluginView(view: view, connected: controller.connected,
-                                 onFader: { controller.fader($0.controlID, $1, $2) }, press: tap, narrow: halves)
+                                 onFader: { controller.fader($0.controlID, $1, $2) }, press: tap,
+                                 hold: { controller.press($0.controlID, $1 ? .down : .up) }, narrow: halves)
                 } else {
                     HStack(spacing: metrics.spacing) {
                         if metrics.panel { panel }

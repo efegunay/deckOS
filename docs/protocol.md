@@ -528,6 +528,13 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   is never written) and the 14-bit value (CC 90 high, 91 low). Back from the script: SysEx 13 (index, slot, band, flags
   1 used 2 on, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
   stops after its flags) and SysEx 14 (index, slot, flags 1 bypassed, gain scale and output level the same way).
+  Spectrum: while the EQ page shows FL Studio's spectrum, the remote holds `eq` (`down` when the curve appears,
+  `up` when it goes; nothing runs, K1). While any connection that shows the FL Studio page, is not over VPN and can
+  run `eq` holds it, DeckHost keeps a Mixr `spectrum.start` lease on FL Studio (9.2, security.md 8). The frames
+  become `levels` of `eq` (48 numbers 0...1 for -90...0 dBFS, bands spaced evenly in octaves over 20 Hz-20 kHz), sent
+  like the mixer's levels only to connections that show the page, at most about 20 times a second; a second
+  without frames removes them. The remote draws them behind the curve with 4.5 dB per octave added around 1 kHz
+  (`FLEQSpectrum`).
 - **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
   (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
   and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =
@@ -1018,10 +1025,22 @@ closes. Malformed requests after `hello` do not close the connection.
 | `input.get` | `{}` or absent | `{ "input": { "name"?, "muted", "canMute", "held" } }` The system input device (microphone). `held` = a push-to-talk hold is in progress. |
 | `input.setMuted` | `{ "muted": bool, "holdSeconds"?, "holdID"? }` | `{ "input" }`. `holdSeconds` only with `muted: false`, 0 < h ≤ 10; if present it is a push-to-talk hold (below). `holdID` only with `holdSeconds`, a non-negative integer: the id of the press. |
 | `subscribe` | `{ "topics": ["apps", "output", "devices", "input"] }` | `{ "topics" }`. An unknown topic is `bad_message`. Events arrive afterwards. |
+| `spectrum.start` | `{ "appID", "leaseSeconds" }` | `{ "spectrum": { "appID", "bands", "lowHz", "highHz", "floorDB", "fps" } }`. 0 < `leaseSeconds` ≤ 10. Starts or renews this connection's lease on one playing app's spectrum (one app per connection; another `appID` replaces it). |
+| `spectrum.stop` | `{}` or absent | `{}`. Ends this connection's lease. |
 
 Events (Mixr → DeckHost, only for subscribed topics): `apps.changed { apps }`,
 `output.changed { output }`, `devices.changed { devices }`, `input.changed { input }`. Mixr sends a
 topic only when its content changes.
+
+Spectrum (2026-12-16, the EQ page's spectrum, 7.5): while a connection holds a lease, Mixr sends it
+`spectrum.frame { "appID", "levels": [48 integers 0...255] }` about 20 times a second: `floorDB` (-90)...0 dBFS per
+band, bands spaced evenly in octaves over `lowHz`...`highHz` (20 Hz-20 kHz). Mixr reads the app with an unmuted
+process tap (the app is still heard as before; Mixr plays nothing for it), a Hann window and a 4096-point FFT.
+The lease ends when it is not renewed within `leaseSeconds`, on `spectrum.stop` or when the connection closes;
+with no lease left the tap is removed. Like other taps it needs a playing app (`app_not_running`) and the audio
+capture permission (`permission_denied`); `not_supported` if the tap cannot start. DeckHost asks with
+`leaseSeconds: 4` and renews every 2 s; it drops a frame with another band count or a level outside 0...255. An
+older Mixr answers `unknown_type`; DeckHost then stops asking until the page asks again.
 
 Push-to-talk hold (`input.setMuted` + `holdSeconds`): Mixr unmutes the microphone and mutes it again if no new hold
 arrives from the same client within `holdSeconds` (clamped to 0.5...10).
@@ -1215,3 +1234,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-13 | 1 | Dashboard: `antigravity.rings` tile (7.6, security.md 5.21) and `ControlState.theme` `"antigravity"`. No new messages or fields; older remotes ignore `theme` and draw `subtitle`/`value`. |
 | 2026-12-13 | 1 | Final Cut Pro (7.5): dynamic kind `finalCut`, controls `deckos.finalCut.*` in the App tab. No new messages or fields. |
+| 2026-12-16 | 1 | FL Studio EQ spectrum (7.5, 9.2): the remote holds `deckos.flStudio.plugin.eq` while the curve shows; its state gets `levels` (48 bands). Mixr `spectrum.start`/`spectrum.stop`, event `spectrum.frame`. No new remote messages; an old remote ignores `levels`. |

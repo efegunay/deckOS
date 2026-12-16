@@ -169,6 +169,10 @@ final class HostServer {
             self.loadIcons()
             self.broadcastStates()
         }
+        mixr.onSpectrum = { [weak self] app, levels in
+            guard let self, self.core.receiveFLSpectrum(appID: app, levels: levels, now: Self.now) else { return }
+            self.scheduleFLStudioBroadcast()
+        }
         updateMixrInstalled()
         mixr.start()
         // DAWs list the "deckOS" source before the first key is pressed (security.md 5.13).
@@ -183,18 +187,7 @@ final class HostServer {
             // Live just started answering: it reports the clips deckOS shows, not its first ones.
             if self.core.takeAbletonWindowRequest() { _ = self.outputs.send(self.core.abletonWindowMessages()) }
             guard fl || live else { return }
-            // One update of the script is several MIDI messages: they become one patch. Any app on this
-            // Mac can write here, so the rate is kept here too (protocol.md 7.5: 20 a second).
-            guard !self.flStudioPending else { return }
-            self.flStudioPending = true
-            let wait = max(0.008, self.flStudioSentAt + 0.045 - Self.now)
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                guard let self else { return }
-                self.flStudioPending = false
-                self.flStudioSentAt = Self.now
-                self.broadcastFLStudio()
-                self.broadcastAbleton()
-            }
+            self.scheduleFLStudioBroadcast()
         }
         // Logic's Mackie Control: handshake answers go straight back; the page updates like FL Studio's.
         outputs.onLogicReceive = { [weak self] words in
@@ -818,6 +811,22 @@ final class HostServer {
     private var flStudioPending = false
     private var flStudioSentAt: Double = 0
 
+    /// One update of the script is several MIDI messages: they become one patch. Any app on this
+    /// Mac can write there, and the spectrum comes 20 times a second too, so the rate is kept here
+    /// (protocol.md 7.5: 20 a second).
+    private func scheduleFLStudioBroadcast() {
+        guard !flStudioPending else { return }
+        flStudioPending = true
+        let wait = max(0.008, flStudioSentAt + 0.045 - Self.now)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.flStudioPending = false
+            self.flStudioSentAt = Self.now
+            self.broadcastFLStudio()
+            self.broadcastAbleton()
+        }
+    }
+
     /// FL Studio's mixer moved (protocol.md 7.5): only to iPads that show it.
     private func broadcastFLStudio() {
         for driver in Array(connections.values) {
@@ -1068,6 +1077,14 @@ final class HostServer {
     private func updateTalk() {
         let holding = connections.values.contains { $0.session?.holdsTalkKey == true }
         mixr.setTalking(holding)
+        updateSpectrum()
+    }
+
+    /// FL Studio's spectrum (protocol.md 9.2 `spectrum.*`, security.md 8): Mixr taps FL Studio only
+    /// while an iPad holds the EQ page's header and FL Studio plays; checked with push-to-talk.
+    private func updateSpectrum() {
+        let wanted = connections.values.contains { $0.session?.holdsSpectrumKey == true }
+        mixr.setSpectrum(wanted ? core.flStudioMixrAppID : nil)
     }
 
     private func tick() {
@@ -1082,7 +1099,7 @@ final class HostServer {
                 driver.cancel()
             }
         }
-        if core.expireFLStudio(now: now) { broadcastFLStudio() }
+        if core.expireFLStudio(now: now) || core.expireFLSpectrum(now: now) { broadcastFLStudio() }
         if core.expireAbleton(now: now) { broadcastAbleton() }
         if core.expireLogic() { broadcastLogic() }
         if core.expirePairing(now: now) {
