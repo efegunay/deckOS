@@ -9,7 +9,7 @@ import SwiftUI
 /// it; holding a point still solos its band until the finger lifts. iPad: the band's fields in one strip under the
 /// curve; iPhone: stacked under it. Both: the compare bar (hold for the original, A/B, undo) at the bottom, kept on
 /// this device (`PluginCompareBar`, `FLEQCompare`).
-struct FLEQView: View {
+struct FLEQView<AreaSwitch: View>: View {
     let view: RemoteViewState
     let connected: Bool
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
@@ -18,6 +18,8 @@ struct FLEQView: View {
     let narrow: Bool
     /// Back to the plug-in's eight knobs.
     let showKnobs: () -> Void
+    /// The page's Mixer | Plugin switch, at the start of this page's header on iPad (one row, as in the design).
+    let areaSwitch: AreaSwitch?
 
     @State private var selected: Int?
     /// FL Studio's spectrum behind the curve; remembered on this device. While on and shown, the page holds
@@ -156,12 +158,12 @@ struct FLEQView: View {
 
     // MARK: Parts
 
-    /// Title and the page's switches; named on iPad, symbols on iPhone.
+    /// The page's Mixer | Plugin switch, the plug-in and where it sits, then the page's switches; named on iPad,
+    /// symbols on iPhone.
     private func header(_ t: FLEQTemplate) -> some View {
-        HStack(spacing: 8) {
-            Text(t.title)
-                .font(.headline)
-                .lineLimit(1)
+        HStack(spacing: 10) {
+            if let areaSwitch { areaSwitch }
+            pluginChip(t)
             if state(.eqHeader)?.active == true {
                 Text("Bypassed")
                     .font(.caption.weight(.semibold))
@@ -178,6 +180,31 @@ struct FLEQView: View {
             switchButton("Spectrum", "waveform.path.ecg", on: showsSpectrum) { showsSpectrum.toggle() }
             switchButton("Knobs", "dial.medium", on: false, action: showKnobs)
         }
+    }
+
+    /// The plug-in and its slot in an outlined capsule, as in the design.
+    private func pluginChip(_ t: FLEQTemplate) -> some View {
+        let place = (0..<FLStudioPlugin.maxChips).lazy
+            .compactMap { view.states[DynamicSlot.flStudioPlugin(.chip($0)).controlID] }
+            .first { $0.active == true && $0.hidden != true }
+        return HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Color.orange)
+                .frame(width: 12, height: 12)
+            Text(t.title)
+                .font(.headline)
+                .lineLimit(1)
+            if !narrow, let at = place?.subtitle, !at.isEmpty {
+                Text("· \(at)")
+                    .font(.subheadline)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(DeckStyle.accent, lineWidth: 2))
+        .accessibilityElement(children: .combine)
     }
 
     /// A switch of the page: a named capsule on iPad, a round symbol on iPhone.
@@ -503,8 +530,8 @@ struct FLEQView: View {
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
     }
 
-    /// Gain scale ("how much EQ") and output level as value fields.
-    private func globalFields(_ t: FLEQTemplate) -> some View {
+    /// Gain scale ("how much EQ") and output level as value fields; one line each in the compare bar.
+    private func globalFields(_ t: FLEQTemplate, compact: Bool = false) -> some View {
         HStack(spacing: 8) {
             ForEach([FLPluginSlot.eqScale, .eqOutput], id: \.self) { slot in
                 let s = state(slot)
@@ -513,7 +540,8 @@ struct FLEQView: View {
                     ? v.flatMap(t.gainScale.scale.real).map { String(format: "%.0f %%", $0 * 100) } ?? ""
                     : v.map { t.outputDB($0) }.map { $0.isFinite ? String(format: "%+.1f dB", $0) : "-inf dB" } ?? ""
                 PluginValueField(name: s?.title ?? "", text: text, value: v, enabled: enabled && s?.enabled == true,
-                                 tint: .yellow, onChange: { moveGlobal(slot, $0, $1) })
+                                 tint: .yellow, compact: compact,
+                                 onChange: { moveGlobal(slot, $0, $1) })
                     .id("eq.global.\(slot)")
             }
         }
@@ -670,7 +698,7 @@ struct FLEQView: View {
             trailing: {
                 // iPad: the whole plug-in's settings at the end of the bar; iPhone has them under the band.
                 if !narrow {
-                    globalFields(t).frame(width: 300)
+                    globalFields(t, compact: true).frame(width: 340)
                     autoGainSwitch
                 }
             })

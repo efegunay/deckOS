@@ -139,6 +139,7 @@ struct FLEQCurveView: View {
             }
         }
         if let spectrum, spectrum.count > 1 { drawSpectrum(&context, size, spectrum) }
+        drawSelectedRange(&context, size)
         let count = max(Int(w / 3), 2)
         let hzs = FLEQCurve.frequencies(count, low: low, high: high)
         let on = bands.filter(\.enabled)
@@ -161,6 +162,27 @@ struct FLEQCurveView: View {
             if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
         }
         context.stroke(line, with: .color(.yellow), lineWidth: 2.5)
+    }
+
+    /// The selected band's width as a shaded column with dashed edges, and a dashed line through its centre, as
+    /// in the design: where the band acts, at a glance.
+    private func drawSelectedRange(_ context: inout GraphicsContext, _ size: CGSize) {
+        guard let band = bands.first(where: { $0.id == selected }), band.enabled,
+              let f = band.filter(template), shownWindow.contains(f.frequency) else { return }
+        let w = size.width, h = size.height
+        // A bell's bandwidth in octaves from its Q; the cuts and shelves get the same width around their corner.
+        let octaves = 2 * asinh(1 / (2 * max(f.q, 0.025))) / log(2)
+        let half = pow(2, min(octaves, 8) / 2)
+        let lo = x(f.frequency / half, w), hi = x(f.frequency * half, w), mid = x(f.frequency, w)
+        context.fill(Path(CGRect(x: lo, y: 0, width: max(hi - lo, 1), height: h)),
+                     with: .color(band.color.opacity(0.1)))
+        let dashed = StrokeStyle(lineWidth: 1, dash: [5, 5])
+        for px in [lo, hi] {
+            context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
+                           with: .color(band.color.opacity(0.6)), style: dashed)
+        }
+        context.stroke(Path { $0.move(to: CGPoint(x: mid, y: 0)); $0.addLine(to: CGPoint(x: mid, y: h)) },
+                       with: .color(band.color.opacity(0.45)), style: dashed)
     }
 
     /// The spectrum on its own scale, like Pro-Q's analyzer: 0 dBFS at the top, -90 at the bottom.
@@ -193,6 +215,12 @@ struct FLEQCurveView: View {
             .background(Circle().fill(band.enabled ? band.color : DeckStyle.offFill))
             .overlay(Circle().stroke(isSelected ? Color.white : Color.black, lineWidth: isSelected ? 3 : 2))
             .frame(width: 48, height: 48)
+            .background {
+                // The selected point's halo, as in the design.
+                if isSelected && band.enabled {
+                    Circle().fill(band.color.opacity(0.25)).frame(width: 80, height: 80)
+                }
+            }
             .contentShape(Circle())
             .gesture(drag(band, filter, size))
             .accessibilityElement(children: .ignore)

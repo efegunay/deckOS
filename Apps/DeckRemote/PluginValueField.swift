@@ -13,6 +13,8 @@ struct PluginValueField: View {
     let enabled: Bool
     var tint: Color = DeckStyle.accent
     var large = false
+    /// One line, name and value side by side, for a plug-in's own settings in the compare bar.
+    var compact = false
     let onChange: (FaderPhase, Double) -> Void
     /// The value `steps` nudges away (negative is down); nil hides the step buttons.
     var nudge: ((Int) -> Double?)?
@@ -35,51 +37,27 @@ struct PluginValueField: View {
     private var shown: Double? { drag?.now ?? sent ?? value }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top, spacing: 4) {
-                Text(name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DeckStyle.secondaryText)
-                    .lineLimit(1)
-                    .padding(.top, 6)
-                Spacer(minLength: 4)
-                if nudge != nil {
-                    stepButton(-1, nudgeTitles.down, nudgeLabels.down)
-                    stepButton(1, nudgeTitles.up, nudgeLabels.up)
+        VStack(alignment: .leading, spacing: compact ? 4 : 0) {
+            if compact {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DeckStyle.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(text)
+                        .font(.headline)
+                        .monospacedDigit()
+                        .lineLimit(1)
                 }
-                if snap != nil {
-                    Button("Snap to note", systemImage: "music.note") { send(snap?()) }
-                        .labelStyle(.iconOnly)
-                        .modifier(StepStyle(enabled: enabled))
-                }
+            } else {
+                full
             }
-            Text(text)
-                .font(large ? .title.weight(.bold) : .title2.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(detail.isEmpty ? " " : detail)
-                .font(.caption)
-                .foregroundStyle(DeckStyle.secondaryText)
-                .monospacedDigit()
-                .lineLimit(1)
-            Capsule()
-                .fill(DeckStyle.surface)
-                .frame(height: 4)
-                .overlay(alignment: .leading) {
-                    if let shown {
-                        GeometryReader { g in
-                            Capsule()
-                                .fill(enabled ? tint : DeckStyle.offFill)
-                                .frame(width: g.size.width * shown)
-                        }
-                    }
-                }
-                .padding(.top, 4)
+            bar
         }
         .padding(.horizontal, 12)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
+        .padding(.top, compact ? 8 : 2)
+        .padding(.bottom, compact ? 8 : 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(DeckStyle.well))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint, lineWidth: drag == nil ? 0 : 2))
@@ -106,6 +84,54 @@ struct PluginValueField: View {
             let steps = direction == .increment ? 1 : -1
             if let nudge { send(nudge(steps)) } else if let shown { send(min(1, max(0, shown + Double(steps) * 0.02))) }
         }
+    }
+
+
+    /// Name and step buttons, the value, then the detail line.
+    @ViewBuilder private var full: some View {
+        HStack(alignment: .center, spacing: 4) {
+            Text(name)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(DeckStyle.secondaryText)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if nudge != nil {
+                stepButton(-1, nudgeTitles.down, nudgeLabels.down)
+                stepButton(1, nudgeTitles.up, nudgeLabels.up)
+            }
+            if snap != nil {
+                Button("Snap to note", systemImage: "music.note") { send(snap?()) }
+                    .labelStyle(.iconOnly)
+                    .modifier(StepStyle(enabled: enabled))
+            }
+        }
+        Text(text)
+            .font(large ? .title2.weight(.bold) : .title3.weight(.bold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        Text(detail.isEmpty ? " " : detail)
+            .font(.caption)
+            .foregroundStyle(DeckStyle.secondaryText)
+            .monospacedDigit()
+            .lineLimit(1)
+    }
+
+    /// How far along the value is.
+    private var bar: some View {
+        Capsule()
+            .fill(DeckStyle.surface)
+            .frame(height: 4)
+            .overlay(alignment: .leading) {
+                if let shown {
+                    GeometryReader { g in
+                        Capsule()
+                            .fill(enabled ? tint : DeckStyle.offFill)
+                            .frame(width: g.size.width * shown)
+                    }
+                }
+            }
+            .padding(.top, compact ? 0 : 4)
     }
 
     private func stepButton(_ steps: Int, _ title: String, _ label: String) -> some View {
@@ -150,8 +176,8 @@ private struct StepStyle: ViewModifier {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(DeckStyle.text)
             .lineLimit(1)
-            .padding(.horizontal, 9)
-            .frame(minWidth: 30, minHeight: 30)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 28, minHeight: 28)
             .background(RoundedRectangle(cornerRadius: 8).fill(DeckStyle.surface))
             .frame(minHeight: 44)
             .contentShape(Rectangle())
