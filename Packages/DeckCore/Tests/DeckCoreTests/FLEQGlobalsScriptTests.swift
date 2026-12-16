@@ -115,7 +115,7 @@ final class FLEQGlobalsScriptTests: XCTestCase {
             send(0xBA, 88, 0); send(0xBA, 89, 8); send(0xBA, 90, 127); send(0xBA, 91, 127)
             # Globals: bypass, gain scale to 0.75, output to 0.25, auto gain.
             for g, top, low in ((1, 127, 127), (2, 96, 0), (3, 32, 0), (4, 127, 127)):
-                send(0xBA, 92, g); send(0xBA, 90, top); send(0xBA, 91, low)
+                send(0xBA, 88, 127); send(0xBA, 92, g); send(0xBA, 90, top); send(0xBA, 91, low)
             print(plugins.calls)
             # An unknown global is not written; a band message after a global is for the band again.
             plugins.calls.clear()

@@ -98,8 +98,9 @@ final class FLEQGlobalsTests: XCTestCase {
         XCTAssertFalse(FLPluginSlot.eqBypass.isFader)
 
         // Gain scale to 75 %: the global field, then the value.
-        XCTAssertEqual(midi(core.setFLEQGlobal(.gainScale, proQ, 0.75, now: 3)).suffix(3),
-                       [[0xBA, 92, 2], [0xBA, 90, 95], [0xBA, 91, 127]])
+        // Band 127 first, so a script from before CC 92 writes nothing (no band of its last band and field).
+        XCTAssertEqual(midi(core.setFLEQGlobal(.gainScale, proQ, 0.75, now: 3)).suffix(4),
+                       [[0xBA, 88, 127], [0xBA, 92, 2], [0xBA, 90, 95], [0xBA, 91, 127]])
         XCTAssertEqual(try XCTUnwrap(control(core, .eqScale).state.value), 0.75, accuracy: 1e-4)
         XCTAssertEqual(control(core, .eqScale).state.subtitle, "150 %")
         XCTAssertTrue(core.setFLEQGlobal(.gainScale, proQ, 0.75, now: 3).isEmpty, "the same step")

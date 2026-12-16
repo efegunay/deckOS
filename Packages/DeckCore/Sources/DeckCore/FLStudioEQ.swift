@@ -392,6 +392,8 @@ public enum FLStudioEQ {
     static let valueLowCC = 91
     /// A setting of the whole plug-in (`FLEQGlobal`) instead of a band: the value follows on `valueCC`, `valueLowCC`.
     static let globalCC = 92
+    /// The band sent before a global setting: never a band of a template (`maxBands` is far below).
+    static let noBand = 127
 
     /// SysEx 13: index, slot, band, flags (1 used, 2 enabled, 4 solo), then for each of `FLEQField.valued`: 1 if known
     /// and the value in two 7-bit parts. An unused band stops after its flags.
@@ -629,9 +631,12 @@ extension HostCore {
         return Self.globalMessages(target, g, on ? FLStudioPlugin.maxValue : 0)
     }
 
+    /// Band 127 first: a script from before CC 92 takes the value for a band no template has and sets nothing,
+    /// instead of the band and field it was last given.
     private static func globalMessages(_ target: FLPluginTarget, _ g: FLEQGlobal, _ step: Int) -> [OutputMessage] {
         FLStudioPlugin.targetMessages(target)
-            + [FLStudioPlugin.cc(FLStudioEQ.globalCC, g.rawValue),
+            + [FLStudioPlugin.cc(FLStudioEQ.bandCC, FLStudioEQ.noBand),
+               FLStudioPlugin.cc(FLStudioEQ.globalCC, g.rawValue),
                FLStudioPlugin.cc(FLStudioEQ.valueCC, step >> 7), FLStudioPlugin.cc(FLStudioEQ.valueLowCC, step & 0x7F)]
     }
 

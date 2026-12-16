@@ -531,8 +531,8 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   Adding or removing a band is not offered. Wire to FL Studio on channel 11: the plug-in (CC 118, 119), the
   band (CC 88), the field (CC 89, `FLEQField`: 1 on, 2 frequency, 3 gain, 4 Q, 5 shape, 6 slope, 7 stereo, 8 solo;
   0 "used" is never written) and the 14-bit value (CC 90 high, 91 low). A setting of the whole plug-in goes as CC 92
-  (`FLEQGlobal`: 1 bypass, 2 gain scale, 3 output level, 4 auto gain) instead of band and field, then the same value;
-  the next CC 88 is for a band again. Back from the script: SysEx 13 (index, slot, band, flags 1 used 2 on 4 solo, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
+  (`FLEQGlobal`: 1 bypass, 2 gain scale, 3 output level, 4 auto gain) after CC 88 = 127 (no band, so a script from
+  before CC 92 sets nothing), then the same value; the next CC 88 below 127 is for a band again. Back from the script: SysEx 13 (index, slot, band, flags 1 used 2 on 4 solo, then for frequency, gain, Q, shape, slope and stereo: 1 if known and two 7-bit parts; an unused band
   stops after its flags) and SysEx 14 (index, slot, flags 1 bypassed 2 auto gain, gain scale and output level the same way).
   Spectrum: while the EQ page shows FL Studio's spectrum, the remote holds `eq` (`down` when the curve appears,
   `up` when it goes; nothing runs, K1). While any connection that shows the FL Studio page, is not over VPN and can
