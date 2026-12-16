@@ -137,7 +137,8 @@ struct FLMixerView: View {
                     .simultaneousGesture(DragGesture(minimumDistance: 0)
                         .updating($touchingStrips) { _, touching, _ in touching = true })
                 }
-                if !short { transport(FLTransportBar.Style(width: geo.size.width)) }
+                // The EQ curve page needs the height more than the transport (it is on the Mixer side).
+                if !short && !(plugin && showsEQ) { transport(FLTransportBar.Style(width: geo.size.width)) }
             }
             .accessibilityHidden(showsDetail)
             .overlay {
@@ -217,6 +218,9 @@ struct FLMixerView: View {
         slots.app == .flStudio && view.states[DynamicSlot.flStudioPlugin(.header).controlID].map { $0.hidden != true } == true
     }
     private var plugin: Bool { hasPlugin && showsArea }
+    private var showsEQ: Bool {
+        state(.flStudioPlugin(.eqHeader)).map { $0.hidden != true } == true
+    }
     private var pluginFocused: Bool {
         hasPlugin && view.states[DynamicSlot.flStudioPlugin(.header).controlID]?.active == true
     }

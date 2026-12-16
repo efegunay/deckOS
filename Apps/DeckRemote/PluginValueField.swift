@@ -34,11 +34,27 @@ struct PluginValueField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top, spacing: 4) {
-                Text(name)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DeckStyle.secondaryText)
-                Spacer(minLength: 4)
+            HStack(alignment: .center, spacing: 4) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DeckStyle.secondaryText)
+                        .lineLimit(1)
+                    Text(text)
+                        .font(large ? .title3.weight(.bold) : .headline)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.caption2)
+                            .foregroundStyle(DeckStyle.secondaryText)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 2)
                 if nudge != nil {
                     stepButton(-1, "chevron.left", nudgeLabels.down)
                     stepButton(1, "chevron.right", nudgeLabels.up)
@@ -49,20 +65,9 @@ struct PluginValueField: View {
                         .modifier(StepStyle(enabled: enabled))
                 }
             }
-            Text(text)
-                .font(large ? .title2.weight(.bold) : .title3.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            if !detail.isEmpty {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(DeckStyle.secondaryText)
-                    .monospacedDigit()
-            }
             Capsule()
-                .fill(DeckStyle.well)
-                .frame(height: 4)
+                .fill(DeckStyle.surface)
+                .frame(height: 3)
                 .overlay(alignment: .leading) {
                     if let shown {
                         GeometryReader { g in
@@ -73,7 +78,8 @@ struct PluginValueField: View {
                     }
                 }
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(DeckStyle.well))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint, lineWidth: drag == nil ? 0 : 2))
@@ -143,9 +149,9 @@ private struct StepStyle: ViewModifier {
         content
             .font(.footnote.weight(.semibold))
             .foregroundStyle(DeckStyle.text)
-            .frame(width: 32, height: 28)
+            .frame(width: 28, height: 28)
             .background(RoundedRectangle(cornerRadius: 7).fill(DeckStyle.surface))
-            .frame(width: 40, height: 44)
+            .frame(width: 34, height: 44)
             .contentShape(Rectangle())
             .buttonStyle(.plain)
             .disabled(!enabled)
