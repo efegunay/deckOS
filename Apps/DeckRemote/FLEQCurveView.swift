@@ -146,7 +146,8 @@ struct FLEQCurveView: View {
                                 + FLStudioEQ.text(template, .gain, band.values[.gain]))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAdjustableAction { direction in
-                guard enabled, filter.shape.hasGain, let scale = template.fields[.gain]?.scale else { return }
+                guard enabled, filter.shape.hasGain, band.values[.gain] != nil,
+                      let scale = template.fields[.gain]?.scale else { return }
                 let next = scale.value(ofReal: filter.gain + (direction == .increment ? 0.5 : -0.5))
                 move(band.id, .gain, .begin, next)
                 move(band.id, .gain, .end, next)
@@ -196,8 +197,10 @@ struct FLEQCurveView: View {
                 move(b, .q, first ? .begin : .change, scale.value(ofReal: start * Double(g.magnification)))
             }
             .onEnded { g in
-                guard drags.isEmpty, let start = pinchStart, let b = selected, let scale = template.fields[.q]?.scale else { return }
+                // A pinch that began always ends, even if a point is dragged by now.
+                let began = pinchStart
                 pinchStart = nil
+                guard let start = began, let b = selected, let scale = template.fields[.q]?.scale else { return }
                 move(b, .q, .end, scale.value(ofReal: start * Double(g.magnification)))
             }
     }
