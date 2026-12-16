@@ -128,6 +128,10 @@ public enum FLStudioMixer {
     import transport
     import ui
     import utils
+    try:
+        import channels
+    except ImportError:
+        channels = None  # without it (a stand-in for FL Studio) the Plugin area stays off
 
     VOLUME_CHANNEL = \(volumeChannel - 1)  # 0-based
     MUTE_CHANNEL = \(FLStudioSwitch.mute.channel - 1)
@@ -151,6 +155,30 @@ public enum FLStudioMixer {
                        *range(MIX_CC, MIX_CC + SLOTS), *range(EFFECT_CC, EFFECT_CC + SLOTS)}
     SENDS = \(FLStudioParameter.sends)
     MAX_TRACK = \(FLStudioParameter.maxTrack)
+    # The Plugin area (FLStudioPlugin.swift): knobs of one plug-in on a channel of their own.
+    PLUGIN_CHANNEL = \(FLStudioPlugin.channel - 1)
+    KNOBS = \(FLStudioPlugin.knobs)
+    LAST = \(FLStudioPlugin.lastTouched)  # the last moved parameter, after the knobs
+    VALUE_CC = \(FLStudioPlugin.valueCC)  # high 7 bits of knob i; the low ones on VALUE_LOW_CC + i
+    VALUE_LOW_CC = \(FLStudioPlugin.valueLowCC)
+    ASSIGN_CC = \(FLStudioPlugin.assignCC)  # which parameter knob i is, in the same two parts
+    ASSIGN_LOW_CC = \(FLStudioPlugin.assignLowCC)
+    PLUGIN_CC = \(FLStudioPlugin.targetCC)  # the plug-in first: channel or track, then slot
+    PLUGIN_SLOT_CC = \(FLStudioPlugin.targetSlotCC)
+    PRESET_CC = \(FLStudioPlugin.presetCC)
+    LAST_PARAM_CC = \(FLStudioPlugin.lastParamCC)  # which parameter a "last moved" value is for
+    LAST_PARAM_LOW_CC = \(FLStudioPlugin.lastParamLowCC)
+    RACK = \(FLStudioPlugin.channelRack)  # the slot of a channel rack instrument
+    MAX_PARAM = \(FLStudioPlugin.maxParam)
+    MAX_CHIPS = \(FLStudioPlugin.maxChips)
+    PARAM_BYTES = \(FLStudioPlugin.maxNameBytes)
+    TEXT_BYTES = \(FLStudioPlugin.maxTextBytes)
+    PLUGIN_CONTROLS = {PLUGIN_CC, PLUGIN_SLOT_CC, PRESET_CC, LAST_PARAM_CC, LAST_PARAM_LOW_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
+                       *range(VALUE_LOW_CC, VALUE_LOW_CC + LAST + 1), *range(ASSIGN_CC, ASSIGN_CC + KNOBS),
+                       *range(ASSIGN_LOW_CC, ASSIGN_LOW_CC + KNOBS)}
+    HAS_PLUGINS = channels is not None and hasattr(plugins, "setParamValue") and hasattr(plugins, "getParamName")
+    WID_EFFECT = getattr(midi, "widPluginEffect", 6)
+    WID_GENERATOR = getattr(midi, "widPluginGenerator", 7)
     # Older versions of FL Studio have no commands for these.
     HAS_EFFECTS = hasattr(mixer, "getPluginMixLevel") and hasattr(mixer, "getPluginMuteState")
     HAS_SENDS = hasattr(mixer, "getRouteToLevel")
@@ -180,6 +208,18 @@ public enum FLStudioMixer {
     turn = 0
     detail_track = 0  # the track and send target the next detail value is for
     target = 0
+    plugin = None  # (channel or track, slot); slot -1 is the channel rack
+    plugin_name = ""
+    named = []  # parameters with a name
+    knobs = [None] * KNOBS
+    saved = {}  # knobs deckOS put on a plug-in, by its name, while FL Studio runs
+    values = {}  # last value seen of every named parameter: a change there was made in FL Studio
+    touched = None  # the parameter moved last in FL Studio
+    focus = None  # the plug-in whose window was in front at the last update
+    high = {}  # high 7 bits waiting for their low part
+    plugin_index = 0  # the channel or track the next plug-in message from deckOS is for
+    target_ok = True  # the last plug-in deckOS named is there
+    last_set = [0.0]  # when "last moved" was last turned from deckOS
 
 
     def volume(value):
@@ -232,6 +272,67 @@ public enum FLStudioMixer {
                                         1 if value >= 64 else 0, midi.REC_UpdateValue | midi.REC_UpdateControl)
 
 
+    def choose(target):
+        global plugin, plugin_name, named, knobs, values, touched
+        plugin = target
+        if target is None:
+            return
+        plugin_name = plugins.getPluginName(*target)
+        count = min(plugins.getParamCount(*target), MAX_PARAM + 1)
+        named = [p for p in range(count) if plugins.getParamName(p, *target)]
+        knobs = list(saved.get(plugin_name) or (named[:KNOBS] + [None] * KNOBS)[:KNOBS])
+        values = dict((p, plugins.getParamValue(p, *target)) for p in named)
+        touched = None
+        high.clear()
+
+
+    def set_plugin(control, value):
+        global plugin_index, target_ok, touched
+        if control == PLUGIN_CC:
+            plugin_index = value
+            return
+        if control == PLUGIN_SLOT_CC:
+            chosen = (plugin_index, -1 if value == RACK else value)
+            # A plug-in that has gone: what follows is not for the one shown now.
+            target_ok = plugins.isValid(*chosen)
+            if chosen != plugin and target_ok:
+                choose(chosen)
+            return
+        if plugin is None or not target_ok:
+            return
+        if plugins.getPluginName(*plugin) != plugin_name:
+            choose(plugin)  # another plug-in in the same place: its own parameters
+        if control == PRESET_CC:
+            (plugins.nextPreset if value >= 64 else plugins.prevPreset)(*plugin)
+        elif control == LAST_PARAM_LOW_CC:
+            top = high.pop(LAST_PARAM_CC, None)
+            param = None if top is None else (top << 7) | value
+            # The parameter deckOS shows: a later move in FL Studio does not take the drag over.
+            touched = param if param in values else None
+            last_set[0] = time.time()
+        elif (control == LAST_PARAM_CC or VALUE_CC <= control <= VALUE_CC + LAST
+              or ASSIGN_CC <= control < ASSIGN_CC + KNOBS):
+            high[control] = value
+        elif VALUE_LOW_CC <= control <= VALUE_LOW_CC + LAST:
+            i = control - VALUE_LOW_CC
+            param = touched if i == LAST else knobs[i]
+            top = high.pop(VALUE_CC + i, None)
+            if param is not None and top is not None:
+                if i == LAST:
+                    last_set[0] = time.time()  # the drag keeps its parameter (send_plugin)
+                plugins.setParamValue(((top << 7) | value) / 16383.0, param, plugin[0], plugin[1], 0)
+                # Moved from deckOS, not in FL Studio: not the "last moved" parameter.
+                values[param] = plugins.getParamValue(param, *plugin)
+        elif ASSIGN_LOW_CC <= control < ASSIGN_LOW_CC + KNOBS:
+            i = control - ASSIGN_LOW_CC
+            top = high.pop(ASSIGN_CC + i, None)
+            if top is not None:
+                param = (top << 7) | value
+                # Only a parameter the plug-in has and names.
+                knobs[i] = param if param in values else None
+                saved[plugin_name] = list(knobs)
+
+
     def OnInit():
         sent.clear()
 
@@ -255,6 +356,15 @@ public enum FLStudioMixer {
                     mixer.setTrackNumber(event.data2, midi.curfxScrollToMakeVisible)
                 except TypeError:
                     pass
+            return
+        if event.midiChan == PLUGIN_CHANNEL and HAS_PLUGINS:
+            if event.data1 not in PLUGIN_CONTROLS:
+                return  # a key of the user's own
+            event.handled = True
+            try:
+                set_plugin(event.data1, event.data2)
+            except Exception:
+                pass  # FL Studio busy, or the plug-in just went away
             return
         if event.midiChan == DETAIL_CHANNEL:
             if event.data1 not in DETAIL_CONTROLS:
@@ -371,6 +481,100 @@ public enum FLStudioMixer {
         send_sysex("sends", bytes(state))
 
 
+    def plugin_bytes(target):
+        return bytes([target[0], RACK if target[1] < 0 else target[1]])
+
+
+    def hex_text(text, size):
+        return text.strip().encode("utf-8")[:size].hex().encode("ascii")
+
+
+    def focused():
+        # The plug-in whose window is in front, if any.
+        effect = mixer.getActiveEffectIndex() if hasattr(mixer, "getActiveEffectIndex") else None
+        if effect:
+            return (effect[0], effect[1])
+        if ui.getFocused(WID_GENERATOR):
+            channel = ui.getFocusedFormID()
+            if 0 <= channel <= 127 and plugins.isValid(channel, -1):
+                return (channel, -1)
+        return None
+
+
+    def send_knob(i, param):
+        head = bytes([9]) + plugin_bytes(plugin) + bytes([i])
+        if param is None:
+            send_sysex(("knob", i), head + bytes([127, 127, 0, 0, 0]))
+            return
+        value = plugins.getParamValue(param, *plugin)
+        # VST parameters not moved since the project opened come in the plug-in's own units.
+        known = 0.0 <= value <= 1.0
+        step = int(round(value * 16383)) if known else 0
+        send_sysex(("knob", i), head + bytes([param >> 7, param & 0x7F, 1 if known else 0, step >> 7, step & 0x7F])
+                   + hex_text(plugins.getParamName(param, *plugin), PARAM_BYTES) + b" "
+                   + hex_text(plugins.getParamValueString(param, *plugin), TEXT_BYTES))
+
+
+    def send_chips():
+        # The selected channel's instrument and the effects of the selected mixer track.
+        chips = []
+        channel = channels.selectedChannel()
+        if 0 <= channel <= 127 and plugins.isValid(channel, -1):
+            chips.append((channel, -1))
+        track = mixer.trackNumber()
+        if 0 <= track <= 127:
+            chips += [(track, s) for s in range(slot_count(track)) if plugins.isValid(track, s)]
+        chips = chips[:MAX_CHIPS]
+        if not chips:
+            send_sysex("chips", bytes([12, 0]))
+            return
+        sent.pop("chips", None)
+        for i, chip in enumerate(chips):
+            name = plugins.getPluginName(chip[0], chip[1], True) or plugins.getPluginName(*chip)
+            send_sysex(("chip", i), bytes([12, len(chips), i]) + plugin_bytes(chip) + hex_text(name, PARAM_BYTES))
+
+
+    def send_plugin():
+        global focus, touched
+        front = focused()
+        if front != focus:
+            focus = front
+            if front is not None and front != plugin:
+                choose(front)
+        if plugin is not None and not plugins.isValid(*plugin):
+            choose(None)
+        elif plugin is not None and plugins.getPluginName(*plugin) != plugin_name:
+            choose(plugin)  # replaced in the same place
+        if plugin is None:
+            channel = channels.selectedChannel()
+            if 0 <= channel <= 127 and plugins.isValid(channel, -1):
+                choose((channel, -1))
+        send_chips()
+        if plugin is None or plugin[0] > 127:
+            send_sysex("plugin", bytes([8, 127, 127, 0, 0, 0]))
+            return
+        moved, most = None, 0.0
+        # Looking for the last moved parameter reads every named one: only every fourth update.
+        for p in (named if turn == 0 else ()):
+            value = plugins.getParamValue(p, *plugin)
+            old = values.get(p)
+            if old is not None and value != old:
+                change = abs(value - old) if 0 <= value <= 1 and 0 <= old <= 1 else 1.0
+                if change > most:
+                    moved, most = p, change
+            values[p] = value
+        # Not while "last moved" is turned from deckOS: its values would go to another parameter.
+        if moved is not None and time.time() - last_set[0] > 1.0:
+            touched = moved
+        flags = (1 if plugins.getPresetCount(*plugin) > 0 else 0) | (2 if focus == plugin else 0)
+        count = len(named)
+        send_sysex("plugin", bytes([8]) + plugin_bytes(plugin) + bytes([count >> 7, count & 0x7F, flags])
+                   + hex_text(plugin_name, PARAM_BYTES))
+        for i in range(KNOBS):
+            send_knob(i, knobs[i])
+        send_knob(LAST, touched)
+
+
     def OnIdle():
         global last_update, resend, turn
         if not device.isAssigned():
@@ -388,7 +592,8 @@ public enum FLStudioMixer {
         if resend == 0:
             sent.pop("levels", None)
             sent.pop("transport", None)
-            for key in [k for k in sent if k in ("detail", "sends") or isinstance(k, tuple) and k[0] == "effect"
+            for key in [k for k in sent if k in ("detail", "sends", "plugin", "chips")
+                        or isinstance(k, tuple) and k[0] in ("effect", "knob", "chip")
                         or isinstance(k, tuple) and k[0] == "name" and k[1] > last]:
                 del sent[key]
         for track in range(last + 1):
@@ -400,6 +605,11 @@ public enum FLStudioMixer {
             send_name(track)
         send_sysex("transport", transport_state())
         send_detail(last)  # after the transport, which says which track is selected
+        if HAS_PLUGINS:
+            try:
+                send_plugin()
+            except Exception:
+                pass  # FL Studio busy, or the plug-in just went away
         send_sysex("levels", bytes([4]) + bytes(
             part for track in range(last + 1) for side in (midi.PEAK_L, midi.PEAK_R) for part in level(track, side)))
 

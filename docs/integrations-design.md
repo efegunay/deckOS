@@ -36,7 +36,7 @@ means agreed but not built or tried yet. Change this page when trying it shows s
 | Transport bar | Play, stop, record, loop | In use (`FLTransportBar`). Shows position, tempo and which tracks record; rarely used options go into its "More" menu on narrow screens |
 | Detail window | One channel's other values | In use (`FLDetailView`): opens over the page from the selected channel, two columns on an iPad, a sheet on an iPhone. What the channel does not have is left out |
 | Pad grid | Instruments, clips, scenes | 4 x 4, colours from the app, sends on touch down |
-| Knob / fader row | The selected plug-in or effect | Eight at a time, names and values from the app |
+| Knob / fader row | The selected plug-in or effect | In use (`FLPluginView`, FL Studio): eight knobs the user puts on each plug-in, the parameter moved last, names and values from the app |
 | Shortcut keys | The few commands used all the time | The deck's normal keys and icons |
 
 Blocks that show live data update about 20 times a second: work sizes out once from the page's width (no

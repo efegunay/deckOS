@@ -213,6 +213,8 @@ public enum DynamicSlot: Hashable, Sendable {
     case flStudioMaster, flStudioMasterSwitch(FLStudioSwitch), flStudioVolume(Int)
     case flStudioSwitch(FLStudioSwitch, Int), flStudioGroup(Int), flStudioTransport(FLStudioTransport)
     case flStudioMasterSelect, flStudioSelect(Int), flStudioSelected, flStudioDetail(FLStudioDetailSlot)
+    /// The Plugin area of the FL Studio page (FLStudioPlugin.swift).
+    case flStudioPlugin(FLPluginSlot)
     case meeting(MeetingKey)
     case abletonMaster, abletonMasterSelect, abletonVolume(Int), abletonSwitch(FLStudioSwitch, Int)
     case abletonSelect(Int), abletonSelected, abletonTransport(AbletonTransport), abletonGroup(Int)
@@ -249,6 +251,7 @@ public enum DynamicSlot: Hashable, Sendable {
         case .flStudioSelect(let i): return "\(p)flStudio.\(i).select"
         case .flStudioSelected: return "\(p)flStudio.selected"
         case .flStudioDetail(let d): return "\(p)flStudio.detail.\(d.id)"
+        case .flStudioPlugin(let d): return "\(p)flStudio.plugin.\(d.id)"
         case .flStudioVolume(let i): return "\(p)flStudio.\(i).volume"
         case .flStudioSwitch(let f, let i): return "\(p)flStudio.\(i).\(f)"
         case .flStudioTransport(let k): return "\(p)flStudio.transport.\(k)"
@@ -355,6 +358,10 @@ public enum DynamicLayout {
             for d in FLStudioDetailSlot.all {
                 slots.append(d.isKey ? key(.flStudioDetail(d), cell: last)
                     : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
+            }
+            for d in FLPluginSlot.all {
+                slots.append(d.isFader ? fader(.flStudioPlugin(d), col: cols - 1, rows: grid.rows - 1)
+                    : key(.flStudioPlugin(d), cell: last))
             }
             return slots
         case (.ableton, false):

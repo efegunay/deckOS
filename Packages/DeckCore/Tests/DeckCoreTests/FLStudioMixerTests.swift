@@ -24,8 +24,9 @@ final class FLStudioMixerTests: XCTestCase {
         let layout = c.layout(grid: grid)
         XCTAssertEqual(layout.pages.count, 3, "no menu page")
         XCTAssertEqual(layout.pages.map(\.app), [nil, nil, true])
-        XCTAssertEqual(layout.pages[2].controls.count, 5 + 8 * 5 + 4 + 7 + FLStudioDetailSlot.all.count)
-        XCTAssertEqual(Set(layout.pages[2].controls.map(\.controlID)).count, 125)
+        XCTAssertEqual(layout.pages[2].controls.count,
+                       5 + 8 * 5 + 4 + 7 + FLStudioDetailSlot.all.count + FLPluginSlot.all.count)
+        XCTAssertEqual(Set(layout.pages[2].controls.map(\.controlID)).count, 125 + 33)
         // Controllers the user's own pages are likely to use stay free.
         XCTAssertTrue([0, 1, 7, 10, 11, 64].allSatisfy { FLStudioMixer.track($0) == nil })
     }

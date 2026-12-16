@@ -103,6 +103,7 @@ final class HostServer {
             guard let self else { return quit() }
             self.nowPlaying.quit(bundleID: bundleID, then: quit)
         }
+        core.flPluginKnobs = Self.loadFLPluginKnobs()
         runner.output = { [weak self] controlID, event in
             guard let self else { return false }
             let messages = self.core.outputMessages(controlID: controlID, event: event)
@@ -113,6 +114,7 @@ final class HostServer {
         runner.sendMessages = { [weak self] messages in
             guard let self else { return false }
             let ok = self.outputs.send(messages)
+            self.saveFLPluginKnobs()
             self.broadcastFLStudio()
             self.broadcastAbleton()
             self.broadcastLogic()
@@ -175,6 +177,9 @@ final class HostServer {
             // Both readers see every message: each takes only its own SysEx header or channels.
             let fl = self.core.receiveFLStudio(words, now: Self.now)
             let live = self.core.receiveAbleton(words, now: Self.now)
+            // A plug-in shown again gets the knobs the user put on it (FLStudioPlugin.swift).
+            let plugin = self.core.takeFLPluginMessages()
+            if !plugin.isEmpty { _ = self.outputs.send(plugin) }
             // Live just started answering: it reports the clips deckOS shows, not its first ones.
             if self.core.takeAbletonWindowRequest() { _ = self.outputs.send(self.core.abletonWindowMessages()) }
             guard fl || live else { return }
@@ -792,6 +797,21 @@ final class HostServer {
         core.dashboard.timeZone = .current
         core.dashboard.now = Date().timeIntervalSince1970
         broadcastStates()
+    }
+
+    static let flPluginKnobsKey = "flStudioPluginKnobs"
+
+    /// Knobs the user put on FL Studio plug-ins; a stored copy is checked like FL's own reports.
+    private static func loadFLPluginKnobs() -> FLPluginKnobs {
+        guard let data = UserDefaults.standard.data(forKey: flPluginKnobsKey),
+              let stored = try? JSONDecoder().decode(FLPluginKnobs.self, from: data) else { return FLPluginKnobs() }
+        return FLPluginKnobs(checking: stored)
+    }
+
+    private func saveFLPluginKnobs() {
+        guard let knobs = core.takeFLPluginKnobsChange(),
+              let data = try? JSONEncoder().encode(knobs) else { return }
+        UserDefaults.standard.set(data, forKey: Self.flPluginKnobsKey)
     }
 
     /// A broadcast of FL Studio's mixer is on its way.
