@@ -93,7 +93,9 @@ struct PluginValueField: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(detail.isEmpty ? text : "\(text), \(detail)")
-        .accessibilityAction(named: "Snap to note") { if snap != nil { send(snap?()) } }
+        .accessibilityActions {
+            if let snap { Button("Snap to note") { send(snap()) } }
+        }
         .accessibilityAdjustableAction { direction in
             let steps = direction == .increment ? 1 : -1
             if let nudge { send(nudge(steps)) } else if let shown { send(min(1, max(0, shown + Double(steps) * 0.02))) }
