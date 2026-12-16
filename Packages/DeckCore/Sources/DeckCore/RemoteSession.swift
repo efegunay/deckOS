@@ -136,10 +136,13 @@ public final class RemoteSession {
 
     /// A key on the grid went down or up. Nothing is queued while not connected (K7).
     /// - Parameter part: a button inside a Now Playing card (protocol.md 6.1).
-    public func press(controlID: String, event: KeyEvent, t: Double, part: MediaPart? = nil) -> [RemoteOutput] {
+    /// - Parameter velocity: how hard an FL Studio pad was struck, 0...1, on `down` only; clamped here.
+    public func press(controlID: String, event: KeyEvent, t: Double, part: MediaPart? = nil,
+                      velocity: Double? = nil) -> [RemoteOutput] {
         guard isAuthenticated, !isClosed, let view else { return [] }
+        let v = event == .down ? velocity.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil } : nil
         let body = InputBody(layoutRevision: view.layoutRevision, controlID: controlID,
-                             event: .key(event), t: t, part: part)
+                             event: .key(event), t: t, part: part, velocity: v)
         return [send(.input(body), id: takeID())]
     }
 

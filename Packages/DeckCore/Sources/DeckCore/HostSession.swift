@@ -60,6 +60,8 @@ public final class HostCore {
     var lastLogicSetup: Double?
     /// Touch releases of connections that closed, until DeckHost takes them (`takeLogicOutput`).
     var logicOutput: [OutputMessage] = []
+    /// Note-offs of FL Studio pads held on connections that closed, until DeckHost takes them (`takeFLPadOutput`).
+    var flPadOutput: [OutputMessage] = []
     /// The call DeckHost found in Zoom, Teams or Meet (security.md 5.20); the meeting page and the
     /// App tab follow it. After a change DeckHost calls `HostConnection.statesChanged`.
     public var meeting: MeetingCall?
@@ -557,6 +559,10 @@ public final class HostConnection {
     /// The remote holds the EQ header to ask for FL Studio's spectrum (protocol.md 7.5). Kept out of
     /// `pressed` so page swipes, auto pages and config changes are not held up by it.
     private var spectrumHeld = false
+    /// FL Studio pads held down on this connection, with the note-off each one sends on `up`, `cancel` or a
+    /// closed connection (FLStudioPads.swift, K7). Bound at `down`: a bank or FL Studio change meanwhile does
+    /// not move the note-off to another channel.
+    private var heldPads: [String: [OutputMessage]] = [:]
     /// Faders between an accepted `begin` and their `end` (protocol.md 6.2, 6.4).
     private var dragging: Set<String> = []
     /// Accepted `begin`/`change`/`delta` times per control, for the 30/s limit (protocol.md 2).
@@ -748,6 +754,7 @@ public final class HostConnection {
         guard !pinned else { return [] }
         // Not under a finger: no input for `touchGrace` seconds and nothing held (K7).
         let quiet = now - lastTouch >= AutoPages.touchGrace && pressed.isEmpty && dragging.isEmpty
+            && heldPads.isEmpty
         let target = core.autoPageTarget
         let first = core.layout().pages.homePageID
         let idleExpired = core.idleHomeSeconds.map { now - lastTouch >= $0 } ?? false
@@ -907,6 +914,10 @@ public final class HostConnection {
         }
     }
 
+    /// This connection shows the FL Studio page: DeckHost asks the script for the pads' names and colours
+    /// (FLStudioPads.leaseCC) while any connection does.
+    public var showsFLStudioPage: Bool { isAuthenticated && shownView.showsLevels }
+
     /// The EQ page on this connection shows FL Studio's spectrum: it holds the EQ header
     /// (protocol.md 7.5), shows the FL Studio page, and is not over VPN (security.md 8). DeckHost
     /// keeps Mixr's spectrum lease while any connection does.
@@ -1025,8 +1036,15 @@ public final class HostConnection {
                 return [send(.error(ErrorBody(code: .rateLimited)), re: id)]
             }
             keyDowns.append(now)
+            let slot = core.dynamicSlot(body.controlID)
+            // A velocity only on a pad (protocol.md 6.1).
+            if body.velocity != nil {
+                guard case .flStudioPad(.pad)? = slot, body.part == nil else {
+                    return [send(.error(ErrorBody(code: .badMessage)), re: id)]
+                }
+            }
             if let part = body.part { return mediaKeyDown(body.controlID, part, id: id) }
-            if let slot = core.dynamicSlot(body.controlID) { return dynamicKeyDown(slot, id: id) }
+            if let slot { return dynamicKeyDown(slot, velocity: body.velocity, id: id) }
             guard !pressed.contains(body.controlID) else { return [] }
             guard let control = core.config.control(id: body.controlID),
                   core.isRunnable(control, overVPN: overVPN) else {
@@ -1051,6 +1069,7 @@ public final class HostConnection {
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
             if body.controlID == DynamicSlot.flStudioPlugin(.eqHeader).controlID { spectrumHeld = false }
+            if let off = heldPads.removeValue(forKey: body.controlID) { return [.runDynamic(.output(off), inputID: nil)] }
             guard pressed.remove(body.controlID) != nil else { return [] }
             return core.config.control(id: body.controlID)?.action?.runsOnce == false
                 ? [.releaseAction(controlID: body.controlID)] : []
@@ -1195,7 +1214,7 @@ public final class HostConnection {
 
     /// A key `down` on a generated control. Dynamic keys are one-shot: they are not recorded as
     /// pressed (menus change the page under the finger, like page keys).
-    private func dynamicKeyDown(_ slot: DynamicSlot, id: Int?) -> [HostOutput] {
+    private func dynamicKeyDown(_ slot: DynamicSlot, velocity: Double? = nil, id: Int?) -> [HostOutput] {
         let control = core.dynamicControl(slot, view: view)
         guard control.isRunnable else { return [send(.error(ErrorBody(code: .actionFailed)), re: id)] }
         switch control.behavior {
@@ -1239,6 +1258,14 @@ public final class HostConnection {
             // (`holdsSpectrumKey`); `up`, `cancel` and a closed connection end it (K7).
             spectrumHeld = true
             return []
+        case .flStudioPad(let pad):
+            // Held, like the EQ header: the note sounds until `up`, `cancel` or a closed connection (K7).
+            guard heldPads[slot.controlID] == nil else { return [] }
+            heldPads[slot.controlID] = FLStudioPads.noteOff(pad)
+            return [.runDynamic(.output(FLStudioPads.noteOn(pad, velocity: FLStudioPads.velocity(velocity))), inputID: id)]
+        case .flStudioPadBank(let bank):
+            view.flStudioPadBank = bank
+            return flStudioChanged()
         case .flStudioEQ(let band, .enabled, let target):
             return [.runDynamic(.output(core.toggleFLEQ(band, target, now: lastTouch)), inputID: id)] + flStudioChanged()
         case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ:
@@ -1623,6 +1650,9 @@ public final class HostConnection {
     private func close() -> [HostOutput] {
         if phase == .closed { return [] }
         var out: [HostOutput] = pressed.sorted().map { .releaseAction(controlID: $0) }
+        // Held pads end like a held note key (K7): DeckHost sends these as the connection ends (`takeFLPadOutput`).
+        core.flPadOutput += heldPads.keys.sorted().flatMap { heldPads[$0] ?? [] }
+        heldPads.removeAll()
         if case .pairing(let id) = phase {
             core.rejectPairing(deviceID: id)
             out.append(.pairingAbandoned(deviceID: id))

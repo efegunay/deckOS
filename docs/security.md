@@ -830,7 +830,8 @@ deckOS does not listen for OSC.
   Setup; deckOS does not open them). Channel, note and control number are in the configuration on
   the Mac; the only value from the network is the fader/rotary number, clamped to 0...1 and
   converted to a 0-127 integer (K3). If a held note key disconnects or is cancelled, the note is
-  closed (K7, no stuck notes). The source opens when such a configuration is loaded, with a fixed
+  closed (K7, no stuck notes). An FL Studio pad (protocol.md 7.5 "Pads") is held the same way: its note-off is bound
+  at `down` to that channel and note and is sent on `up`, `cancel` or when the connection closes, however it closes. The source opens when such a configuration is loaded, with a fixed
   CoreMIDI ID, so a DAW lists it and remembers it before the first press.
 - **FL Studio script:** only when the user presses "Add Page and Install Script" or "Install
   Script", DeckHost writes one fixed file (`FLStudioMixer.script`), `device_deckOS.py`, to
@@ -842,7 +843,11 @@ deckOS does not listen for OSC.
   plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
   previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name); with CC 88-91 on
   channel 11 set a field of an existing band of a plug-in that has an EQ template (Pro-Q 4: on, frequency, gain, Q, shape,
-  slope, stereo placement), found by the parameter names in the fixed template, never "Used" (no band is added); and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
+  slope, stereo placement), found by the parameter names in the fixed template, never "Used" (no band is added); with CC
+  118 and note on/off on channel 10 play a note on a channel that exists (`channels.midiNoteOn`: a channel rack channel
+  at note 60, an FPC pad at its note; the Mac chooses the channel and note, the iPad only the pad and a velocity 1-127,
+  protocol.md 6.1; CC 117 only asks for the pads' names and colours for 4 s; notes it started end when the script
+  stops); and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
   recording). It cannot add or remove an effect or a send. A paired iPad can therefore start a recording in FL Studio: it is the user's own key press, and it
   records only the tracks armed and the input chosen in FL Studio. A different file already
   there is kept as `device_deckOS.py.bak` (then `.bak2` and so on). macOS asks for Documents access the first time.
@@ -853,7 +858,8 @@ deckOS does not listen for OSC.
   characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position; for the plug-in shown its name and
   number of parameters, for 9 knobs a parameter number, a 14-bit value and a name (at most 32 bytes) and value text (at most 16
   bytes), and at most 12 plug-in names, same cleaning; for a plug-in with an EQ template, bands 0-23 with two flags and six
-  14-bit values, and its bypass flag, gain scale and output level, each message of a fixed length), everything else is dropped. The knobs a user puts on plug-ins are
+  14-bit values, and its bypass flag, gain scale and output level, each message of a fixed length; for the Pads area at most
+  64 pads, each a channel number, a note, a colour and a name of at most 32 bytes, same cleaning), everything else is dropped. The knobs a user puts on plug-ins are
   stored in DeckHost's preferences and checked when read back (at most 256 plug-ins, names of at most 32 bytes, parameters 0-4095). It changes only what that
   page shows on the iPad; it never runs an action.
 - **Ableton Live script:** the same way, only on "Add Page and Install Script" or "Install Script", DeckHost writes

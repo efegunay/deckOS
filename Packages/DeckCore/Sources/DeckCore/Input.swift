@@ -45,14 +45,17 @@ public struct InputBody: Equatable, Sendable {
     public var t: Double
     /// A button inside a Now Playing card (protocol.md 6.1); keys only.
     public var part: MediaPart?
+    /// How hard a pad was struck, 0...1 (protocol.md 6.1); key `down` only.
+    public var velocity: Double?
 
     public init(layoutRevision: Int, controlID: String, event: InputEvent, t: Double,
-                part: MediaPart? = nil) {
+                part: MediaPart? = nil, velocity: Double? = nil) {
         self.layoutRevision = layoutRevision
         self.controlID = controlID
         self.event = event
         self.t = t
         self.part = part
+        self.velocity = velocity
     }
 
     public var kind: ControlKind { event.kind }
@@ -60,7 +63,7 @@ public struct InputBody: Equatable, Sendable {
 
 extension InputBody: Codable {
     private enum CodingKeys: String, CodingKey {
-        case layoutRevision, controlID, kind, event, phase, value, delta, t, part
+        case layoutRevision, controlID, kind, event, phase, value, delta, t, part, velocity
     }
 
     public init(from decoder: Decoder) throws {
@@ -82,6 +85,10 @@ extension InputBody: Codable {
         if part != nil, kind != .key {
             throw DecodingError.dataCorruptedError(forKey: .part, in: c, debugDescription: "part is for keys only")
         }
+        velocity = try c.decodeIfPresent(Double.self, forKey: .velocity)
+        if velocity != nil, event != .key(.down) {
+            throw DecodingError.dataCorruptedError(forKey: .velocity, in: c, debugDescription: "velocity is for key down only")
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -91,6 +98,7 @@ extension InputBody: Codable {
         try c.encode(kind, forKey: .kind)
         try c.encode(t, forKey: .t)
         try c.encodeIfPresent(part, forKey: .part)
+        try c.encodeIfPresent(velocity, forKey: .velocity)
         switch event {
         case .key(let e):
             try c.encode(e, forKey: .event)
@@ -137,7 +145,9 @@ extension InputBody {
                 throw InputValidationError.valueOutOfRange
             }
         case .key:
-            break
+            if let velocity, !(velocity.isFinite && (0...1).contains(velocity)) {
+                throw InputValidationError.valueOutOfRange
+            }
         }
         // Finishing events are handled from the host's own pressed/dragging record,
         // whatever the layout revision (protocol.md 6.4).

@@ -26,6 +26,9 @@ public struct FLStudioFeedback: Equatable, Sendable {
         /// The EQ page (FLStudioEQ.swift): one band, and the plug-in's global values.
         case eqBand(FLPluginTarget, Int, FLEQBand)
         case eqGlobals(FLPluginTarget, FLEQGlobals)
+        /// The Pads area (FLStudioPads.swift): where the pads come from and how many, then one pad.
+        case padHeader(FLPadSource, fpcChannel: Int?, count: Int)
+        case pad(FLPadSource, place: Int, FLPad)
     }
 
     /// `7D` (non-commercial), "dO", then 1, the track, and its RGB colour and UTF-8 name as hex
@@ -120,6 +123,8 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case 12: return FLStudioPlugin.chip(data.dropFirst(4).map(Int.init))
         case 13: return FLStudioEQ.band(data.dropFirst(4).map(Int.init))
         case 14: return FLStudioEQ.globals(data.dropFirst(4).map(Int.init))
+        case 15: return FLStudioPads.header(data.dropFirst(4).map(Int.init))
+        case 16: return FLStudioPads.pad(data.dropFirst(4).map(Int.init))
         // Tracks above 32 only as the target of a send.
         case 1:
             guard let bytes = hexDecoded(data.dropFirst(5)), bytes.count >= 3 else { return nil }
@@ -178,6 +183,8 @@ public struct FLStudioState: Equatable, Sendable {
     var effectNames: [Int: String] = [:]
     /// The Plugin area.
     var plugin = FLPluginState()
+    /// The Pads area.
+    var pads = FLPadState()
     /// FL Studio's output spectrum from Mixr while an iPad shows it (protocol.md 9.2 `spectrum.*`):
     /// 0...1 per band, and when it last came.
     var spectrum: [Double]?
@@ -256,6 +263,8 @@ extension HostCore {
             case .pluginChips(let count, let place, let chip): new.plugin.receive(chips: count, place, chip)
             case .eqBand(let target, let i, let band): new.plugin.receive(target, band: i, band, now: now)
             case .eqGlobals(let target, let globals): new.plugin.receive(target, globals: globals)
+            case .padHeader(let source, let fpc, let count): new.pads.receive(source: source, fpcChannel: fpc, count: count)
+            case .pad(let source, let place, let pad): new.pads.receive(source: source, place: place, pad)
             case .volume, .flag, .effect: break
             }
         }
