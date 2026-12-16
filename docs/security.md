@@ -838,7 +838,7 @@ deckOS does not listen for OSC.
   Python; it has no text from the network or the configuration, handles only CC 20-52 on channels
   13 to 16, CC 102-108 and 110 on channel 13 and CC 20, 21, 30-54, 60-84 and 117-119 on channel 12, and can only select a
   track, set the volume, mute, solo, record arm, pan, stereo width, level of existing sends and the mix and on/off of effects of
-  Master and mixer tracks 1-32, and, with CC 20-28, 52-60, 85, 102-119 on channel 11, set the value of a parameter of a
+  Master and mixer tracks 1-32, and, with CC 20-28, 52-60, 85-87, 102-119 on channel 11, set the value of a parameter of a
   plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
   previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name), and press seven transport keys (play, stop, record, pattern/song, metronome, count-in, loop
   recording). It cannot add or remove an effect or a send. A paired iPad can therefore start a recording in FL Studio: it is the user's own key press, and it

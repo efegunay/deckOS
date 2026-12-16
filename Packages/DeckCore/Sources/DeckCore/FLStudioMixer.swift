@@ -166,12 +166,14 @@ public enum FLStudioMixer {
     PLUGIN_CC = \(FLStudioPlugin.targetCC)  # the plug-in first: channel or track, then slot
     PLUGIN_SLOT_CC = \(FLStudioPlugin.targetSlotCC)
     PRESET_CC = \(FLStudioPlugin.presetCC)
+    LAST_PARAM_CC = \(FLStudioPlugin.lastParamCC)  # which parameter a "last moved" value is for
+    LAST_PARAM_LOW_CC = \(FLStudioPlugin.lastParamLowCC)
     RACK = \(FLStudioPlugin.channelRack)  # the slot of a channel rack instrument
     MAX_PARAM = \(FLStudioPlugin.maxParam)
     MAX_CHIPS = \(FLStudioPlugin.maxChips)
     PARAM_BYTES = \(FLStudioPlugin.maxNameBytes)
     TEXT_BYTES = \(FLStudioPlugin.maxTextBytes)
-    PLUGIN_CONTROLS = {PLUGIN_CC, PLUGIN_SLOT_CC, PRESET_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
+    PLUGIN_CONTROLS = {PLUGIN_CC, PLUGIN_SLOT_CC, PRESET_CC, LAST_PARAM_CC, LAST_PARAM_LOW_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
                        *range(VALUE_LOW_CC, VALUE_LOW_CC + LAST + 1), *range(ASSIGN_CC, ASSIGN_CC + KNOBS),
                        *range(ASSIGN_LOW_CC, ASSIGN_LOW_CC + KNOBS)}
     HAS_PLUGINS = channels is not None and hasattr(plugins, "setParamValue") and hasattr(plugins, "getParamName")
@@ -285,12 +287,11 @@ public enum FLStudioMixer {
 
 
     def set_plugin(control, value):
-        global plugin_index
+        global plugin_index, target_ok, touched
         if control == PLUGIN_CC:
             plugin_index = value
             return
         if control == PLUGIN_SLOT_CC:
-            global target_ok
             chosen = (plugin_index, -1 if value == RACK else value)
             # A plug-in that has gone: what follows is not for the one shown now.
             target_ok = plugins.isValid(*chosen)
@@ -299,9 +300,18 @@ public enum FLStudioMixer {
             return
         if plugin is None or not target_ok:
             return
+        if plugins.getPluginName(*plugin) != plugin_name:
+            choose(plugin)  # another plug-in in the same place: its own parameters
         if control == PRESET_CC:
             (plugins.nextPreset if value >= 64 else plugins.prevPreset)(*plugin)
-        elif VALUE_CC <= control <= VALUE_CC + LAST or ASSIGN_CC <= control < ASSIGN_CC + KNOBS:
+        elif control == LAST_PARAM_LOW_CC:
+            top = high.pop(LAST_PARAM_CC, None)
+            param = None if top is None else (top << 7) | value
+            # The parameter deckOS shows: a later move in FL Studio does not take the drag over.
+            touched = param if param in values else None
+            last_set[0] = time.time()
+        elif (control == LAST_PARAM_CC or VALUE_CC <= control <= VALUE_CC + LAST
+              or ASSIGN_CC <= control < ASSIGN_CC + KNOBS):
             high[control] = value
         elif VALUE_LOW_CC <= control <= VALUE_LOW_CC + LAST:
             i = control - VALUE_LOW_CC
@@ -533,6 +543,8 @@ public enum FLStudioMixer {
                 choose(front)
         if plugin is not None and not plugins.isValid(*plugin):
             choose(None)
+        elif plugin is not None and plugins.getPluginName(*plugin) != plugin_name:
+            choose(plugin)  # replaced in the same place
         if plugin is None:
             channel = channels.selectedChannel()
             if 0 <= channel <= 127 and plugins.isValid(channel, -1):

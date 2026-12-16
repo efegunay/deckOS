@@ -109,6 +109,9 @@ public enum FLStudioPlugin {
     static let targetSlotCC = 119
     /// 127 the next preset, 0 the previous one.
     static let presetCC = 85
+    /// The parameter a "last moved" value is for, high and low 7 bits: the script never takes it from its own state.
+    static let lastParamCC = 86
+    static let lastParamLowCC = 87
     static let channelRack = 127
     /// Parameter numbers FL Studio gives a plug-in (VSTs: 0-4095, then MIDI CCs FL Studio adds).
     static let maxParam = 4095
@@ -311,7 +314,10 @@ extension HostCore {
         knob.value = step
         if i == FLStudioPlugin.lastTouched { flStudio.plugin.lastTouched = knob } else { flStudio.plugin.knobs[i] = knob }
         flStudio.plugin.moved[i] = now
-        return FLStudioPlugin.targetMessages(target)
+        let bound = i == FLStudioPlugin.lastTouched
+            ? [FLStudioPlugin.cc(FLStudioPlugin.lastParamCC, param >> 7), FLStudioPlugin.cc(FLStudioPlugin.lastParamLowCC, param & 0x7F)]
+            : []
+        return FLStudioPlugin.targetMessages(target) + bound
             + [FLStudioPlugin.cc(FLStudioPlugin.valueCC + i, step >> 7), FLStudioPlugin.cc(FLStudioPlugin.valueLowCC + i, step & 0x7F)]
     }
 

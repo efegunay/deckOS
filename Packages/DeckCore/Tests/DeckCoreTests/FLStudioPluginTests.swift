@@ -130,7 +130,8 @@ final class FLStudioPluginTests: XCTestCase {
         XCTAssertEqual(core.setFLPlugin(0, proQ, param: 3, 0.7, now: 2), [], "the knob is another parameter now")
         XCTAssertEqual(core.setFLPlugin(0, sytrus, param: 2, 0.7, now: 2), [], "another plug-in")
         XCTAssertEqual(midi(core.setFLPlugin(8, proQ, param: 300, 1, now: 2)),
-                       [[0xBA, 118, 1], [0xBA, 119, 0], [0xBA, 28, 127], [0xBA, 60, 127]], "last moved, unknown before")
+                       [[0xBA, 118, 1], [0xBA, 119, 0], [0xBA, 86, 2], [0xBA, 87, 44],
+                        [0xBA, 28, 127], [0xBA, 60, 127]], "last moved, unknown before")
         XCTAssertEqual(states(core)["last"]?.value, 1)
 
         // A report already on its way does not turn the knob back; a later one does.

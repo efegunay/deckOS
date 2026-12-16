@@ -125,6 +125,15 @@ final class FLStudioPluginScriptTests: XCTestCase {
             # A plug-in that is gone: its value does not land on the one shown.
             send(0xBA, 118, 1); send(0xBA, 119, 5); send(0xBA, 20, 64); send(0xBA, 52, 0)
             print(len(plugins.calls))
+            # "Last moved" is bound to the parameter deckOS shows, not the one moved since in FL Studio.
+            plugins.params[(1, 0)][0][1] = 0.9
+            send(0xBA, 118, 1); send(0xBA, 119, 0); send(0xBA, 86, 0); send(0xBA, 87, 1)
+            send(0xBA, 28, 0); send(0xBA, 60, 1)
+            print(plugins.calls[-1])
+            # Another plug-in in the same slot: its own name and parameters.
+            plugins.names[(1, 0)] = "Pro-L 2"
+            report()
+            print(d.plugin_name)
             """,
         ]
         for (name, text) in modules {
@@ -148,6 +157,8 @@ final class FLStudioPluginScriptTests: XCTestCase {
             #"0901000800000126333432363136653634323033313230343637323635373120333333303235"#,
             #"False True True ['next 2 -1', 'previous 2 -1', 'set 1 0 0 0.0001']"#,
             "4",
+            "set 1 0 1 0.0001",
+            "Pro-L 2",
         ]
         XCTAssertEqual(lines.count, expected.count)
         for (line, want) in zip(lines, expected) { XCTAssertEqual(line, want) }
