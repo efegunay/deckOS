@@ -69,6 +69,23 @@ final class FLStudioPadsTests: XCTestCase {
         XCTAssertEqual(pads(core)["pad.0"]?.hidden, true, "FL Studio gone: no pads")
     }
 
+    /// The frequent FL Studio update path shows the same pads as a full snapshot (Codex P1 on #144).
+    func testFrequentUpdatesShowThePads() throws {
+        let core = try core()
+        XCTAssertTrue(core.receiveFLStudio(Self.rack(["Kick"] + Array(repeating: "", count: 16)), now: 1))
+        var view = DynamicView()
+        view.flStudioPadBank = 1
+        let frequent = core.flStudioStates(view: view)
+        let full = core.controlStates(view: view)
+        for id in ["pad.0", "pad.1", "padBank.0", "padBank.1"] {
+            let key = "deckos.flStudio." + id
+            XCTAssertNotNil(frequent[key], id)
+            XCTAssertEqual(frequent[key], full[key], id)
+        }
+        XCTAssertEqual(frequent["deckos.flStudio.padBank.1"]?.active, true)
+        XCTAssertEqual(frequent["deckos.flStudio.pad.0"]?.title, "Pad 17")
+    }
+
     func testVelocity() {
         XCTAssertEqual(FLStudioPads.velocity(nil), 100)
         XCTAssertEqual(FLStudioPads.velocity(0), 1, "never a note off")

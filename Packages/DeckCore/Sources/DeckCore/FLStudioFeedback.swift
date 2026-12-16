@@ -323,6 +323,7 @@ extension HostCore {
                 behavior: .none)
         case .flStudioDetail(let part): return flStudioDetailControl(part)
         case .flStudioPlugin(let part): return flStudioPluginControl(part, view: view)
+        case .flStudioPad(let part): return flStudioPadControl(part, view: view)
         case .flStudioMasterSwitch(let f): return flag(f, 0)
         case .flStudioVolume(let i): return flStudioTrack(i, view).map(volume) ?? hidden
         case .flStudioSwitch(let f, let i): return flStudioTrack(i, view).map { flag(f, $0) } ?? hidden
