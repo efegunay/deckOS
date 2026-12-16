@@ -545,6 +545,9 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   `eq.bypass` when the finger lands and another when it lifts (only if bypass was off); A/B snapshots and undo are
   copies of the 0...1 values above kept on the remote (`PluginAB`, `PluginHistory`, `FLEQCompare`), sent back as
   the same faders (`begin` and `end`) and `eq.B.on` presses, only for bands in use now (K1).
+  Holding a band's point still on the curve is "listen": a press of `eq.B.solo` when the hold is recognised and
+  another when the finger lifts (only if the band was not soloed). Focus (zooming the curve to the selected band)
+  is drawing only.
 - **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
   (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
   and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =

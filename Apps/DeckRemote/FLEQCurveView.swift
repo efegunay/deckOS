@@ -3,7 +3,9 @@ import SwiftUI
 
 /// The curve of the EQ page (FLStudioEQ.swift): drawn here from the bands' values, a point per band. Dragging a
 /// point moves its frequency and gain, two fingers on the curve change the selected band's Q, and two points can
-/// be dragged at once. Display only: moves go out as the page's own controls (security.md K1).
+/// be dragged at once. Holding a point still for a moment solos its band while the finger stays down ("listen"),
+/// and the point can then be swept to find a frequency. With a focus window the curve shows only that range.
+/// Display only: moves go out as the page's own controls (security.md K1).
 struct FLEQCurveView: View {
     let template: FLEQTemplate
     let bands: [FLEQBandInfo]
@@ -13,17 +15,33 @@ struct FLEQCurveView: View {
     let spectrum: [Double]?
     let selected: Int?
     let enabled: Bool
+    /// The frequencies shown (focus), or nil for the whole range.
+    var window: ClosedRange<Double>?
     let select: (Int) -> Void
     let move: (Int, FLEQField, FaderPhase, Double) -> Void
+    /// A point held still: its band's solo on (true) until the finger lifts (false).
+    var listen: (Int, Bool) -> Void = { _, _ in }
 
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
     @State private var pinchStart: Double?
     /// The dB range while points are dragged: a drag past ±12 dB must not rescale the gain under the finger.
     @State private var dragRange: Double?
+    /// The window while points are dragged, for the same reason.
+    @State private var dragWindow: ClosedRange<Double>?
+    /// Touched points that have not moved yet: a tap selects, a still hold listens.
+    @State private var still: Set<Int> = []
+    @State private var listening: Int?
 
-    private static let low = 10.0, high = 30000.0
+    static let fullLow = 10.0, fullHigh = 30000.0
+    private var shownWindow: ClosedRange<Double> { dragWindow ?? window ?? Self.fullLow...Self.fullHigh }
+    private var low: Double { shownWindow.lowerBound }
+    private var high: Double { shownWindow.upperBound }
     private static let gridHz: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
+    /// Extra lines when zoomed in.
+    private static let fineHz: [Double] = [30, 40, 70, 150, 300, 400, 700, 1500, 3000, 4000, 7000, 15000]
+    /// How long a point is held still before its band is heard alone.
+    private static let listenDelay = Duration.milliseconds(350)
 
     /// As tall as the bands need: ±6, ±12 or ±30 dB, like Pro-Q's own display ranges. FL Studio does not pass on
     /// Pro-Q's chosen range (tried 2026-12-16), so the bands decide.
@@ -58,11 +76,11 @@ struct FLEQCurveView: View {
     // MARK: Mapping
 
     private func x(_ hz: Double, _ w: CGFloat) -> CGFloat {
-        CGFloat(log(hz / Self.low) / log(Self.high / Self.low)) * w
+        CGFloat(log(hz / low) / log(high / low)) * w
     }
 
     private func hz(_ x: CGFloat, _ w: CGFloat) -> Double {
-        Self.low * pow(Self.high / Self.low, Double(min(max(x / max(w, 1), 0), 1)))
+        low * pow(high / low, Double(min(max(x / max(w, 1), 0), 1)))
     }
 
     private func y(_ db: Double, _ h: CGFloat) -> CGFloat {
@@ -87,11 +105,13 @@ struct FLEQCurveView: View {
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
         let w = size.width, h = size.height
-        for f in Self.gridHz {
+        let zoomed = high / low < 300
+        for f in Self.gridHz + (zoomed ? Self.fineHz : []) where f > low && f < high {
             let px = x(f, w)
             context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
                            with: .color(DeckStyle.separator.opacity(0.5)), lineWidth: 1)
-            let label = f >= 1000 ? "\(Int(f / 1000))k" : "\(Int(f))"
+            let label = f >= 1000 ? (f.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(f / 1000))k"
+                                                                                   : "\(f / 1000)k") : "\(Int(f))"
             context.draw(Text(label).font(.caption2).foregroundStyle(DeckStyle.secondaryText),
                          at: CGPoint(x: px + 3, y: h - 6), anchor: .bottomLeading)
         }
@@ -107,7 +127,7 @@ struct FLEQCurveView: View {
         }
         if let spectrum, spectrum.count > 1 { drawSpectrum(&context, size, spectrum) }
         let count = max(Int(w / 3), 2)
-        let hzs = FLEQCurve.frequencies(count)
+        let hzs = FLEQCurve.frequencies(count, low: low, high: high)
         let on = bands.filter(\.enabled)
         // Each band on its own, faint; the selected one stronger.
         for band in on {
@@ -162,7 +182,6 @@ struct FLEQCurveView: View {
             .frame(width: 48, height: 48)
             .contentShape(Circle())
             .gesture(drag(band, filter, size))
-            .onTapGesture { select(band.id) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Band \(band.id + 1), \(filter.shape.title)")
             .accessibilityValue(FLStudioEQ.text(template, .frequency, band.values[.frequency]) + ", "
@@ -175,26 +194,61 @@ struct FLEQCurveView: View {
                 move(band.id, .gain, .begin, next)
                 move(band.id, .gain, .end, next)
             }
+            .scaleEffect(listening == band.id ? 1.25 : 1)
+            .overlay {
+                if listening == band.id {
+                    Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .offset(y: -36)
+                }
+            }
+            .opacity(shownWindow.contains(filter.frequency) ? 1 : 0)
+            .allowsHitTesting(shownWindow.contains(filter.frequency) || drags[band.id] != nil)
             .position(x: x(filter.frequency, size.width), y: min(max(y(pointDB(filter), size.height), 0), size.height))
     }
 
+    /// Touch down selects; moving drags; held still for `listenDelay` solos the band until the finger lifts.
     private func drag(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { g in
-                guard enabled else { return }
+                guard enabled || drags[band.id] != nil || still.contains(band.id) else { return }
+                let moved = hypot(g.translation.width, g.translation.height) > 3
+                if drags[band.id] == nil && !still.contains(band.id) {
+                    // Touch down.
+                    select(band.id)
+                    still.insert(band.id)
+                    let id = band.id
+                    Task { @MainActor in
+                        try? await Task.sleep(for: Self.listenDelay)
+                        guard still.contains(id), listening == nil else { return }
+                        listening = id
+                        listen(id, true)
+                    }
+                }
+                guard moved || drags[band.id] != nil else { return }
                 let first = drags[band.id] == nil
                 if first {
-                    if drags.isEmpty { dragRange = range }
-                    select(band.id)
+                    still.remove(band.id)
+                    if drags.isEmpty {
+                        dragRange = range
+                        dragWindow = shownWindow
+                    }
                     drags[band.id] = CGPoint(x: x(filter.frequency, size.width), y: y(pointDB(filter), size.height))
                 }
                 guard let start = drags[band.id] else { return }
                 send(band, filter, start, g.translation, size, first ? .begin : .change)
             }
             .onEnded { g in
+                still.remove(band.id)
+                if listening == band.id {
+                    listening = nil
+                    listen(band.id, false)
+                }
                 guard let start = drags.removeValue(forKey: band.id) else { return }
                 send(band, filter, start, g.translation, size, .end)
-                if drags.isEmpty { dragRange = nil }
+                if drags.isEmpty {
+                    dragRange = nil
+                    dragWindow = nil
+                }
             }
     }
 
