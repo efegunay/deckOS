@@ -9,6 +9,8 @@ struct FLEQCurveView: View {
     let bands: [FLEQBandInfo]
     let gainScale: Double
     let outputDB: Double
+    /// The plug-in's own display range in dB (Pro-Q: 3, 6, 12 or 30), so the curve is as tall as in the plug-in.
+    let displayDB: Double
     let selected: Int?
     let enabled: Bool
     let select: (Int) -> Void
@@ -23,12 +25,12 @@ struct FLEQCurveView: View {
     private static let low = 10.0, high = 30000.0
     private static let gridHz: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 
-    /// ±12 dB, or ±30 when a band goes further.
+    /// The plug-in's range, wider when a band goes past it (as Pro-Q's display does).
     private var range: Double {
         if let dragRange { return dragRange }
         let most = bands.compactMap { $0.filter(template) }.filter(\.shape.hasGain)
-            .map { abs($0.gain * gainScale) }.max()
-        return (most ?? 0) > 11.5 ? 30 : 12
+            .map { abs($0.gain * gainScale) }.max() ?? 0
+        return [3.0, 6, 12, 30].first { $0 >= displayDB && $0 >= most + 0.5 } ?? 30
     }
 
     var body: some View {
@@ -92,7 +94,7 @@ struct FLEQCurveView: View {
             context.draw(Text(label).font(.caption2).foregroundStyle(DeckStyle.secondaryText),
                          at: CGPoint(x: px + 3, y: h - 6), anchor: .bottomLeading)
         }
-        let step = range > 12 ? 10.0 : 6.0
+        let step = range > 12 ? 10.0 : range / 2
         for db in stride(from: -range, through: range, by: step) {
             let py = y(db, h)
             context.stroke(Path { $0.move(to: CGPoint(x: 0, y: py)); $0.addLine(to: CGPoint(x: w, y: py)) },

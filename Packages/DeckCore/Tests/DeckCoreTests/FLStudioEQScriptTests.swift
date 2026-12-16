@@ -82,9 +82,10 @@ final class FLStudioEQScriptTests: XCTestCase {
             params = {0: ["Band 1 Used", 1.0], 1: ["Band 1 Enabled", 1.0], 2: ["Band 1 Frequency", 9.965784],
                       3: ["Band 1 Gain", 0.0], 4: ["Band 1 Q", 0.5], 5: ["Band 1 Shape", 1.0], 6: ["Band 1 Slope", 0.2],
                       7: ["Band 1 Stereo Placement", 2.0], 8: ["Band 2 Used", 0.0], 9: ["Band 2 Frequency", 0.3],
-                      552: ["Gain Scale", 1.0], 553: ["Output Level", 0.0], 554: ["Bypass", 0.0]}
+                      552: ["Gain Scale", 1.0], 553: ["Output Level", 0.0], 554: ["Bypass", 0.0],
+                      555: ["Display Range", 2.0]}
             texts = {0: "1.00", 1: "1.00", 2: "9.97", 3: "0.00", 4: "0.50", 5: "1.00", 6: "2.00", 7: "2.00",
-                     552: "1.00", 553: "0.00", 554: "0.00"}
+                     552: "1.00", 553: "0.00", 554: "0.00", 555: "2.00"}
             names = {(1, 0): "Pro-Q 4"}
             calls = []
             def isValid(i, s=-1, g=False): return (i, s) in names
@@ -146,7 +147,7 @@ final class FLStudioEQScriptTests: XCTestCase {
         let expected: [String] = [
             // 24 bands and the globals. Band 1: used and on; 1 kHz (0.575), 0 dB, Q 1, Low Shelf (1/9), slope 0.2,
             // Stereo; untouched values in Pro-Q's own units come out 0...1.
-            "25 0d0100000301494f014000014000010e1c01194d014000 0d01000100 0e010000014000014000",
+            "25 0d0100000301494f014000014000010e1c01194d014000 0d01000100 0e01000001400001400001552a",
             "True True True True True True ['set 1 0 3 0.6000']",
             "1",
             "None 0d0100000301494f014c66014000010e1c01194d014000",

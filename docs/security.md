@@ -853,7 +853,7 @@ deckOS does not listen for OSC.
   characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position; for the plug-in shown its name and
   number of parameters, for 9 knobs a parameter number, a 14-bit value and a name (at most 32 bytes) and value text (at most 16
   bytes), and at most 12 plug-in names, same cleaning; for a plug-in with an EQ template, bands 0-23 with two flags and six
-  14-bit values, and its bypass flag, gain scale and output level, each message of a fixed length), everything else is dropped. The knobs a user puts on plug-ins are
+  14-bit values, and its bypass flag, gain scale, output level and display range, each message of a fixed length), everything else is dropped. The knobs a user puts on plug-ins are
   stored in DeckHost's preferences and checked when read back (at most 256 plug-ins, names of at most 32 bytes, parameters 0-4095). It changes only what that
   page shows on the iPad; it never runs an action.
 - **Ableton Live script:** the same way, only on "Add Page and Install Script" or "Install Script", DeckHost writes

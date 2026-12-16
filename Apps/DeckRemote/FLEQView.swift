@@ -44,25 +44,28 @@ struct FLEQView: View {
             let current = shown.first { $0.id == selected } ?? shown.first
             Group {
                 if narrow {
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            header(t)
-                            curve(t, shown, current).frame(height: 300)
-                            chips(shown, current)
-                            if let current { controls(t, current) }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                } else {
-                    VStack(spacing: 12) {
+                    // iPhone upright: the curve takes most of the height, the band's controls scroll under it.
+                    VStack(spacing: 10) {
                         header(t)
-                        curve(t, shown, current).frame(maxHeight: .infinity)
-                        HStack(alignment: .center, spacing: 16) {
-                            chips(shown, current)
+                        curve(t, shown, current).frame(maxHeight: .infinity).layoutPriority(1)
+                        chips(shown, current)
+                        ScrollView {
                             if let current { controls(t, current) }
                         }
-                        .padding(14)
-                        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+                        .scrollIndicators(.hidden)
+                        .frame(maxHeight: 250)
+                    }
+                } else {
+                    // iPad: the curve uses the whole height; the band's controls stand beside it.
+                    HStack(alignment: .top, spacing: 14) {
+                        curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(alignment: .leading, spacing: 12) {
+                            header(t)
+                            chips(shown, current)
+                            if let current { controls(t, current) }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(width: 300)
                     }
                 }
             }
@@ -115,7 +118,9 @@ struct FLEQView: View {
     private func curve(_ t: FLEQTemplate, _ bands: [FLEQBandInfo], _ current: FLEQBandInfo?) -> some View {
         let scale = state(.eqScale)?.value.flatMap(t.gainScale.scale.real) ?? 1
         let output = state(.eqOutput)?.value.map(t.outputDB) ?? 0
-        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, selected: current?.id,
+        let display = state(.eqHeader)?.value.flatMap(t.displayRange.scale.real) ?? 12
+        return FLEQCurveView(template: t, bands: bands, gainScale: scale, outputDB: output, displayDB: display,
+                             selected: current?.id,
                              enabled: enabled, select: { selected = $0 }, move: move)
     }
 
@@ -140,65 +145,57 @@ struct FLEQView: View {
             }
         }
         .scrollIndicators(.hidden)
-        .frame(maxWidth: narrow ? .infinity : 360)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private func controls(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
         let shape = band.values[.shape].flatMap { t.fields[.shape]?.scale.real($0) }.flatMap { FLEQShape(rawValue: Int($0)) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Band \(band.id + 1) · \(shape?.title ?? "")").font(.headline)
+                Spacer()
+                onOff(band)
+            }
+            shapes(t, band, shape)
+            stereo(t, band)
+            if shape?.hasSlope == true { slope(t, band) }
+            knobs(t, band, shape, size: narrow ? 64 : 60)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+    }
+
+    /// iPhone: one row to scroll; iPad's side column: two rows of five.
+    @ViewBuilder private func shapes(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ shape: FLEQShape?) -> some View {
         if narrow {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Band \(band.id + 1) · \(shape?.title ?? "")").font(.headline)
-                    Spacer()
-                    onOff(band)
-                }
-                shapes(t, band, shape)
-                HStack {
-                    stereo(t, band)
-                    if shape?.hasSlope == true { slope(t, band) }
-                }
-                knobs(t, band, shape, size: 64)
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) { shapeButtons(t, band, shape) }
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+            .scrollIndicators(.hidden)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    shapes(t, band, shape)
-                    if shape?.hasSlope == true { slope(t, band) }
-                }
-                HStack(spacing: 10) {
-                    stereo(t, band)
-                    onOff(band)
-                }
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 6), count: 5), spacing: 6) {
+                shapeButtons(t, band, shape)
             }
-            Spacer(minLength: 0)
-            knobs(t, band, shape, size: 60)
         }
     }
 
-    private func shapes(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ shape: FLEQShape?) -> some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                ForEach(FLEQShape.allCases, id: \.self) { s in
-                    let on = s == shape
-                    Button {
-                        if let scale = t.fields[.shape]?.scale { pick(band.id, .shape, scale.value(ofChoice: s.rawValue)) }
-                    } label: {
-                        FLEQShapeIcon(shape: s)
-                            .foregroundStyle(on ? Color.white : DeckStyle.text)
-                            .frame(width: 26, height: 16)
-                            .frame(width: 44, height: 44)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(on ? DeckStyle.accent : DeckStyle.well))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!enabled)
-                    .accessibilityLabel(s.title)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+    private func shapeButtons(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ shape: FLEQShape?) -> some View {
+        ForEach(FLEQShape.allCases, id: \.self) { s in
+            let on = s == shape
+            Button {
+                if let scale = t.fields[.shape]?.scale { pick(band.id, .shape, scale.value(ofChoice: s.rawValue)) }
+            } label: {
+                FLEQShapeIcon(shape: s)
+                    .foregroundStyle(on ? Color.white : DeckStyle.text)
+                    .frame(width: 26, height: 16)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(on ? DeckStyle.accent : DeckStyle.well))
             }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .accessibilityLabel(s.title)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
-        .scrollIndicators(.hidden)
     }
 
     private func slope(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
