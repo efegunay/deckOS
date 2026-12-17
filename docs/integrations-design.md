@@ -15,7 +15,7 @@ means agreed but not built or tried yet. Change this page when trying it shows s
 |---|---|---|
 | 1 | **The screen follows the work.** The app in front chooses the page; the selected channel or plug-in comes forward by itself. The user does not look for things in menus, and the page never changes under a finger. | App in front: in use (App tab). Selected track: in use (large meter). Plug-in: planned |
 | 2 | **Only what touch does better:** several faders at once, knobs, pads, transport with one hand. Plain menu commands stay on the Mac, except a few shortcuts used all the time. | Faders, transport: in use. Rest: planned |
-| 3 | **At most 3-4 areas** per app (e.g. Mixer, Pads, Transport). Everything else is in "More", or the user adds it. | Planned (FL Studio has one area) |
+| 3 | **At most 3-4 areas** per app (e.g. Mixer, Pads, Transport). Everything else is in "More", or the user adds it. | In use: FL Studio has Mixer, Plugin and Pads |
 | 4 | **Show, do not only send:** levels, names and colours from the app, tempo, position, recording. A control always shows the app's real value. | In use |
 | 5 | **Order learns from use:** keys used most come first, unused ones fade back. Never while the page is on screen, and faders, pads and transport keep their place: hands remember them. | Planned |
 | 6 | **Ready at first open:** one "Connect <app>" step on the Mac, good defaults, editing is optional. | Partly: one button adds the page and script; FL Studio's MIDI settings are still by hand |
@@ -35,7 +35,7 @@ means agreed but not built or tried yet. Change this page when trying it shows s
 | Channel strip | Mixers | In use (`FLMixerView`, FL Studio and Ableton Live): name, value, colour, fader, stereo meter, mute, solo, record arm. Names run along the strip, always in one size. The default value has a notch; a drag is relative, a double tap resets. Eight and the master on an iPad, four and the master on an iPhone in portrait, more in groups of eight |
 | Transport bar | Play, stop, record, loop | In use (`FLTransportBar`). Shows position, tempo and which tracks record; rarely used options go into its "More" menu on narrow screens |
 | Detail window | One channel's other values | In use (`FLDetailView`): opens over the page from the selected channel, two columns on an iPad, a sheet on an iPhone. What the channel does not have is left out |
-| Pad grid | Instruments, clips, scenes | 4 x 4, colours from the app, sends on touch down |
+| Pad grid | Instruments, clips, scenes | In use (`FLPadView`, FL Studio): 4 x 4, pad 1 bottom left, names and colours from the app, sounds from touch down to lift, velocity from where the finger lands or fixed, banks of 16 |
 | Knob / fader row | The selected plug-in or effect | In use (`FLPluginView`, FL Studio): eight knobs the user puts on each plug-in, the parameter moved last, names and values from the app |
 | Shortcut keys | The few commands used all the time | The deck's normal keys and icons |
 

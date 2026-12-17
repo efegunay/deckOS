@@ -13,6 +13,8 @@ public struct DynamicView: Equatable, Sendable {
     public var appsGroup = 0
     public var audioGroup = 0
     public var flStudioGroup = 0
+    /// The bank of sixteen pads the FL Studio Pads area shows.
+    public var flStudioPadBank = 0
     public var abletonGroup = 0
     /// First scene of the Ableton page's clips (a multiple of `AbletonClips.perPage`).
     public var abletonScene = 0
@@ -60,6 +62,9 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// Shows another plug-in of the selected channel or mixer track.
     case flStudioPluginTarget(FLPluginTarget)
     case flStudioPluginPreset(FLPluginTarget, next: Bool)
+    /// A pad of the Pads area, bound to the channel and note it showed: held from `down` to `up` (FLStudioPads.swift).
+    case flStudioPad(FLPad)
+    case flStudioPadBank(Int)
     /// A field of an EQ band (FLStudioEQ.swift), bound to its plug-in: a fader, or the on/off key.
     case flStudioEQ(Int, FLEQField, FLPluginTarget)
     /// A setting of the whole EQ plug-in, bound to it: gain scale and output faders, bypass and auto gain keys.
@@ -317,6 +322,8 @@ extension HostCore {
             return flStudioControl(slot, view: view)
         case .flStudioPlugin(let part):
             return flStudioPluginControl(part, view: view)
+        case .flStudioPad(let part):
+            return flStudioPadControl(part, view: view)
         case .meeting(let k):
             return meetingControl(k)
         case .abletonMaster, .abletonMasterSelect, .abletonVolume, .abletonSwitch, .abletonSelect,

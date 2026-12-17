@@ -185,6 +185,15 @@ public enum FLStudioMixer {
                        EQ_GLOBAL_CC, EQ_VALUE_CC, EQ_VALUE_LOW_CC, *range(VALUE_CC, VALUE_CC + LAST + 1),
                        *range(VALUE_LOW_CC, VALUE_LOW_CC + LAST + 1), *range(ASSIGN_CC, ASSIGN_CC + KNOBS),
                        *range(ASSIGN_LOW_CC, ASSIGN_LOW_CC + KNOBS)}
+    # The Pads area (FLStudioPads.swift): the channel first, then a note on or off, all on a channel of their own.
+    PAD_CHANNEL = \(FLStudioPads.channel - 1)
+    PAD_TARGET_CC = \(FLStudioPads.targetCC)
+    PAD_LEASE_CC = \(FLStudioPads.leaseCC)  # DeckHost renews it every 2 s while an iPad shows the FL Studio page
+    PAD_LEASE = \(FLStudioPads.leaseSeconds)
+    PAD_NOTE = \(FLStudioPads.rackNote)
+    PAD_BYTES = \(FLStudioPads.maxNameBytes)
+    PADS = \(FLStudioPads.perBank * FLStudioPads.banks)
+    HAS_PADS = channels is not None and hasattr(channels, "midiNoteOn") and hasattr(plugins, "getPadInfo")
     HAS_PLUGINS = channels is not None and hasattr(plugins, "setParamValue") and hasattr(plugins, "getParamName")
     WID_EFFECT = getattr(midi, "widPluginEffect", 6)
     WID_GENERATOR = getattr(midi, "widPluginGenerator", 7)
@@ -234,6 +243,9 @@ public enum FLStudioMixer {
     eq_band = 0  # the band and field the next EQ value from deckOS is for
     eq_field = 0
     eq_global = 0  # a setting of the whole plug-in instead of a band, until the next band
+    pad_target = [0]  # the channel the next pad note from deckOS is for
+    pad_lease = [0.0]  # when DeckHost last asked for the pads' names and colours
+    pad_notes = set()  # (channel, note) sounding from deckOS, ended if the script stops
 
 
     def volume(value):
@@ -404,7 +416,50 @@ public enum FLStudioMixer {
         sent.clear()
 
 
+    def OnDeInit():
+        # Notes deckOS started end with the script (security.md K7).
+        for channel, note in list(pad_notes):
+            try:
+                channels.midiNoteOn(channel, note, 0)
+            except Exception:
+                pass
+        pad_notes.clear()
+
+
+    def play_pad(event):
+        # Only the channel CC and notes; anything else on the channel is a key of the user's own.
+        if event.midiId == midi.MIDI_CONTROLCHANGE and event.data1 == PAD_TARGET_CC:
+            event.handled = True
+            pad_target[0] = event.data2
+            return
+        if event.midiId == midi.MIDI_CONTROLCHANGE and event.data1 == PAD_LEASE_CC:
+            event.handled = True
+            if time.time() - pad_lease[0] > PAD_LEASE:
+                # Asked again after a pause: everything is reported anew.
+                for key in [k for k in sent if k == "pads" or isinstance(k, tuple) and k[0] == "pad"]:
+                    del sent[key]
+            pad_lease[0] = time.time()
+            return
+        if event.midiId not in (midi.MIDI_NOTEON, midi.MIDI_NOTEOFF):
+            return
+        event.handled = True
+        channel = pad_target[0]
+        velocity = event.data2 if event.midiId == midi.MIDI_NOTEON else 0
+        try:
+            if channel < channels.channelCount(True):
+                channels.midiNoteOn(channel, event.data1, velocity)
+                if velocity:
+                    pad_notes.add((channel, event.data1))
+                else:
+                    pad_notes.discard((channel, event.data1))
+        except Exception:
+            pass  # FL Studio busy, or the channel just went away
+
+
     def OnMidiMsg(event):
+        if event.midiChan == PAD_CHANNEL and HAS_PADS:
+            play_pad(event)
+            return
         if event.midiId != midi.MIDI_CONTROLCHANGE:
             return
         command = event.data1 - TRANSPORT_CC
@@ -694,6 +749,37 @@ public enum FLStudioMixer {
             send_eq()
 
 
+    def send_pads():
+        # The selected channel's FPC pads, else one pad per channel of the rack (global indexes).
+        channel = channels.selectedChannel(False, 0, True)
+        fpc = 0
+        try:
+            if 0 <= channel <= 126 and plugins.isValid(channel, -1, True):
+                fpc = min(PADS, max(0, plugins.getPadInfo(channel, -1, 0, -1, True)))
+        except Exception:
+            fpc = 0  # not a drum plug-in, or an older FL Studio: the rack's pads
+        header = bytes([15, 1, channel, fpc]) if fpc else bytes([15, 0, 127, min(PADS, channels.channelCount(True), 127)])
+        if sent.get("pads") != header:
+            # Another source or count: every pad is reported anew.
+            for key in [k for k in sent if isinstance(k, tuple) and k[0] == "pad"]:
+                del sent[key]
+        if fpc:
+            send_sysex("pads", header)
+            for p in range(fpc):
+                note = plugins.getPadInfo(channel, -1, 1, p, True)
+                rgb = plugins.getPadInfo(channel, -1, 2, p, True) & 0xFFFFFF  # RGB, as FPC shows it
+                if 0 <= note <= 127:
+                    send_sysex(("pad", p), bytes([16, 1, p, channel, note])
+                               + bytes([rgb >> 16, rgb >> 8 & 0xFF, rgb & 0xFF]).hex().encode("ascii"))
+            return
+        count = header[3]
+        send_sysex("pads", header)
+        for i in range(count):
+            color = bytes(int(c) & 0xFF for c in utils.ColorToRGB(channels.getChannelColor(i, True)))
+            send_sysex(("pad", i), bytes([16, 0, i, i, PAD_NOTE]) + color.hex().encode("ascii")
+                       + hex_text(channels.getChannelName(i, True), PAD_BYTES))
+
+
     def OnIdle():
         global last_update, resend, turn
         if not device.isAssigned():
@@ -711,8 +797,8 @@ public enum FLStudioMixer {
         if resend == 0:
             sent.pop("levels", None)
             sent.pop("transport", None)
-            for key in [k for k in sent if k in ("detail", "sends", "plugin", "chips", "eq globals")
-                        or isinstance(k, tuple) and k[0] in ("effect", "knob", "chip", "eq")
+            for key in [k for k in sent if k in ("detail", "sends", "plugin", "chips", "eq globals", "pads")
+                        or isinstance(k, tuple) and k[0] in ("effect", "knob", "chip", "eq", "pad")
                         or isinstance(k, tuple) and k[0] == "name" and k[1] > last]:
                 del sent[key]
         for track in range(last + 1):
@@ -729,6 +815,12 @@ public enum FLStudioMixer {
                 send_plugin()
             except Exception:
                 pass  # FL Studio busy, or the plug-in just went away
+        # Names and colours of up to 64 channels: every fourth update, and only while an iPad shows the page.
+        if HAS_PADS and turn == 1 and time.time() - pad_lease[0] <= PAD_LEASE:
+            try:
+                send_pads()
+            except Exception:
+                pass  # FL Studio busy, or a channel just went away
         send_sysex("levels", bytes([4]) + bytes(
             part for track in range(last + 1) for side in (midi.PEAK_L, midi.PEAK_R) for part in level(track, side)))
 

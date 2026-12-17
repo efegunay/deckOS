@@ -114,8 +114,8 @@ final class RemoteConnection {
 
     /// - Parameter t: when the touch began, if not now (a stacked tile sends `down` late,
     ///   protocol.md 7.6 "Stack").
-    func press(controlID: String, event: KeyEvent, part: MediaPart? = nil, t: Double? = nil) {
-        perform(session?.press(controlID: controlID, event: event, t: t ?? Self.now, part: part) ?? [])
+    func press(controlID: String, event: KeyEvent, part: MediaPart? = nil, t: Double? = nil, velocity: Double? = nil) {
+        perform(session?.press(controlID: controlID, event: event, t: t ?? Self.now, part: part, velocity: velocity) ?? [])
         // A press after silence checks the line at once (protocol.md 5.3 "Probe on press").
         if event == .down { perform(session?.probe(now: Self.now) ?? []) }
     }

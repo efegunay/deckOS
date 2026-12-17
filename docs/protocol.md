@@ -211,6 +211,10 @@ A single message type: `input`. The remote does not know what a control does; it
 - Meanings such as short press, long press and press-and-hold are derived by the host from the interval between `down` and `up`.
 - If the connection drops while a key is pressed, the host assumes `cancel` for that key (press-and-hold actions,
   e.g. push-to-talk, do not stay stuck).
+- Optional `velocity`: how hard an FL Studio pad was struck (7.5 "Pads"), a number 0...1, only on a `down` of a
+  `deckos.flStudio.pad.N` control. On any other event it fails decoding (`bad_message`); out of range or not finite is
+  `bad_message`; on a `down` of any other control the host answers `bad_message` and runs nothing. The host turns it
+  into MIDI velocity 1-127 (none: 100). The remote never sends a note, channel or target (K1).
 - Optional `part`: only for a button inside a tile that carries `media` (7.6),
   `previous` | `playPause` | `next`. Any other value, or `part` on a non-`key` input, is
   `bad_message`. Only `down` runs anything; `up`/`cancel` with `part` are ignored (the button does not enter the
@@ -548,6 +552,20 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   Holding a band's point still on the curve is "listen": a press of `eq.B.solo` when the hold is recognised and
   another when the finger lifts (only if the band was not soloed). Focus (zooming the curve to the selected band)
   is drawing only.
+  **Pads** (FLStudioPads.swift): `deckos.flStudio.pad.N` for N 0-15 (pad 0 at the bottom left) are sixteen pads of the
+  bank shown, which a remote shows as a third area ("Pads"): the channel rack's channels (one per pad, `title` the
+  channel's name, `subtitle` its number, `color` its colour), or, while the selected channel is an FPC, the FPC's pads
+  (`title` "Pad N", `subtitle` the note). `padBank.B` (B 0-3, `title` A-D, `active` on the bank shown) are shown only when
+  there is more than one bank of 16. Everything is `hidden` until the script reports pads. A pad is not `tap`: `down`
+  goes at touch down, with an optional `velocity` (6.1), and the note sounds until `up` or `cancel`; the host binds the
+  note-off to the channel and note of the `down`, ends it when the connection closes (K7), and a second `down` of a
+  pad that sounds does nothing. Wire to FL Studio on channel 10: CC 118 the channel (global index), then note on or
+  off; the script plays it there with `channels.midiNoteOn` (the channel rack at note 60, FPC at the pad's note), which
+  FL Studio records like a keyboard. Back from the script, every fourth update: SysEx 15 (source 0 rack / 1 FPC, the
+  FPC's channel or 127, how many pads, at most 64) and SysEx 16 (source, place, channel, note, RGB as six hex digits,
+  the channel's name as hex digits, at most 32 bytes), only while DeckHost's lease is fresh: every 2 s while any
+  connection shows the FL Studio page, DeckHost sends CC 117 = 127 on channel 10, and the script reads names and colours
+  only within 4 s of the last one (nothing otherwise). When the script stops, it ends the notes it started.
 - **Logic Pro Mixer** (`logic`): Logic Pro through its Mackie Control support (layout B). `deckos.logic.master`
   (Stereo Out: a fader only), eight strips `N.volume` / `N.pan` / `N.mute` / `N.solo` / `N.arm` / `N.select`, `selected`,
   and `group.G` for Logic's bank G (strips 8G+1 to 8G+8). A volume's `value` is the fader's 0...1 (0.75 = 0 dB, 1 =
@@ -1193,6 +1211,7 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-10 | 1 (draft) | First version. |
+| 2026-12-16 | 1 (draft) | FL Studio Pads area (7.5) and the optional `velocity` of a pad's `down` (6.1). |
 | 2026-12-10 | 1 (draft) | Signature format (raw `r ‖ s`) and transcript inputs clarified (security.md 4.2). The host sends `auth.challenge` right after `hello`, to an unpaired device too; a new `auth.challenge` follows `pair.accept`. |
 | 2026-12-10 | 1 (draft) | Section 9 finalized with the Mixr PR: `output.get`, `unknown_type`, `not_supported`, full-list `apps.changed` instead of `app.changed`, state table and input mapping (9.3, 9.4). The host handles fader/rotary input (6.2-6.4) and sends Mixr state with `state.patch`. |
 | 2026-12-10 | 1 | Phase 5: page switching rules (7.3), fixed port 48590 (2), remote access and QR `a` (10). No new messages. |
