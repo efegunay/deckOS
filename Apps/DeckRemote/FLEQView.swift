@@ -88,16 +88,19 @@ struct FLEQView<AreaSwitch: View>: View {
                 } else {
                     // iPad (design "A · Odak"): the whole range, the zoomed curve, band chips, the selected
                     // band's card with large fields, the compare bar.
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         header(t)
                         overview(t, shown)
                         curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .layoutPriority(1)
                         chips(t, shown, current)
                         if let current { bandCard(t, current) }
                         compareBar(t, shown)
                     }
                 }
             }
+            // The curve needs the height: the page title goes to one line on iPad.
+            .preference(key: CompactPageHeaderKey.self, value: true)
             .task(id: showsSpectrum && enabled) {
                 guard showsSpectrum && enabled else { return }
                 let header = DynamicSlot.flStudioPlugin(.eqHeader)
