@@ -69,6 +69,8 @@ struct FLMixerView: View {
     /// The page's second area instead of the strips (remote only, the page has both): Live's clip grid, FL
     /// Studio's plug-in knobs.
     @State private var showsArea = false
+    /// FL Studio's Pads area instead of the strips or the plug-in (FLPadView).
+    @State private var showsPads = false
     /// A finger is on the strips: the Plugin area waits for it to lift (`openPlugin`).
     @GestureState private var touchingStrips = false
     @State private var pluginWaiting = false
@@ -107,6 +109,9 @@ struct FLMixerView: View {
                     AbletonClipsView(view: view, strips: strips, places: places, connected: controller.connected,
                                      press: tap)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if pads {
+                    FLPadView(view: view, connected: controller.connected,
+                              press: { controller.press($0.controlID, $1, velocity: $2, pad: true) }, tap: tap)
                 } else if plugin {
                     FLPluginView(view: view, connected: controller.connected,
                                  onFader: { controller.fader($0.controlID, $1, $2) }, press: tap,
@@ -170,14 +175,16 @@ struct FLMixerView: View {
         .onChange(of: pluginFocused) { if pluginFocused { openPlugin() } }
         .onChange(of: touchingStrips) { if !touchingStrips, pluginWaiting { openPlugin() } }
         // A sideways drag on the window is not a page swipe.
-        .onChange(of: showsDetail) { controller.pageSwipeBlocked = showsDetail }
+        // A finger sliding over the pads is not a page swipe either.
+        .onChange(of: showsDetail || pads, initial: true) { controller.pageSwipeBlocked = showsDetail || pads }
         .onDisappear { controller.pageSwipeBlocked = false }
     }
 
     /// Never while a finger is on a fader or the detail window is open.
     private func openPlugin() {
         pluginWaiting = touchingStrips
-        guard !touchingStrips, !showsDetail, pluginFocused else { return }
+        // Not over the pads either: the page never changes under a playing hand.
+        guard !touchingStrips, !showsDetail, !pads, pluginFocused else { return }
         showsArea = true
     }
 
@@ -216,13 +223,19 @@ struct FLMixerView: View {
     private var hasPlugin: Bool {
         slots.app == .flStudio && view.states[DynamicSlot.flStudioPlugin(.header).controlID].map { $0.hidden != true } == true
     }
-    private var plugin: Bool { hasPlugin && showsArea }
+    private var plugin: Bool { hasPlugin && showsArea && !pads }
+
+    /// FL Studio's Pads area: only while the script reports pads.
+    private var hasPads: Bool {
+        slots.app == .flStudio && view.states[DynamicSlot.flStudioPad(.pad(0)).controlID].map { $0.hidden != true } == true
+    }
+    private var pads: Bool { hasPads && showsPads }
     private var pluginFocused: Bool {
         hasPlugin && view.states[DynamicSlot.flStudioPlugin(.header).controlID]?.active == true
     }
 
     /// The strips' detail window; not over Live's clip grid.
-    private var hasDetail: Bool { !clips && !plugin && slots.app != .logic }
+    private var hasDetail: Bool { !clips && !plugin && !pads && slots.app != .logic }
 
     /// The app's selected track, like the large meter at the left of FL Studio's own mixer.
     private var panel: some View {
@@ -353,7 +366,7 @@ struct FLMixerView: View {
 
     /// Track groups: not over the plug-in knobs.
     @ViewBuilder private var rangeButtons: some View {
-        if !plugin { groupButtons }
+        if !plugin && !pads { groupButtons }
     }
 
     private var groupButtons: some View {
@@ -382,14 +395,27 @@ struct FLMixerView: View {
         .background(Capsule().fill(DeckStyle.surface))
     }
 
-    /// Ableton Live: Mixer or Clips, like the two views of Live itself. FL Studio: Mixer or Plugin.
+    private enum Area: Hashable { case mixer, second, pads }
+
+    /// The areas this page has now: Ableton Live's Clips; FL Studio's Plugin and Pads while FL Studio reports them.
+    private var areas: [Area] {
+        if slots.app == .ableton { return [.mixer, .second] }
+        return [.mixer] + (hasPlugin ? [.second] : []) + (hasPads ? [.pads] : [])
+    }
+
+    private var area: Area { pads ? .pads : (clips || plugin) ? .second : .mixer }
+
+    /// Ableton Live: Mixer or Clips, like the two views of Live itself. FL Studio: Mixer, Plugin, Pads.
     @ViewBuilder private var areaSwitch: some View {
-        if slots.app == .ableton || hasPlugin {
+        if areas.count > 1 {
             HStack(spacing: 2) {
-                ForEach([false, true], id: \.self) { second in
-                    let selected = (slots.app == .ableton ? clips : plugin) == second
-                    Button { showsArea = second } label: {
-                        Text(second ? (slots.app == .ableton ? "Clips" : "Plugin") : "Mixer")
+                ForEach(areas, id: \.self) { item in
+                    let selected = area == item
+                    Button {
+                        showsPads = item == .pads
+                        showsArea = item == .second
+                    } label: {
+                        Text(item == .pads ? "Pads" : item == .mixer ? "Mixer" : slots.app == .ableton ? "Clips" : "Plugin")
                             .font(.subheadline.weight(selected ? .semibold : .medium))
                             .foregroundStyle(selected ? DeckStyle.text : DeckStyle.secondaryText)
                             .padding(.horizontal, 16)
