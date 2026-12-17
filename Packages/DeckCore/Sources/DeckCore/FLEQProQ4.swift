@@ -21,6 +21,8 @@ extension FLEQTemplate {
             .stereo: FLEQParam(name: "Stereo Placement", low: 0, high: 4, scale: .choice(5),
                                labels: ["Left", "Right", "Stereo", "Mid", "Side"]),
             .solo: FLEQParam(name: "Solo", low: 0, high: 1, scale: .choice(2)),
+            .dynamics: FLEQParam(name: "Dynamics Enabled", low: 0, high: 1, scale: .choice(2)),
+            .dynamicRange: FLEQParam(name: "Dynamic Range", low: -30, high: 30, scale: .linear(-30, 30)),
         ],
         gainScale: FLEQParam(name: "Gain Scale", low: 0, high: 2, scale: .linear(0, 2)),
         output: FLEQParam(name: "Output Level", low: -1, high: 1, scale: .linear(-1, 1)),

@@ -11,7 +11,8 @@ public enum FLEQParamKey: Hashable, Sendable {
 
 public enum FLEQCompare {
     /// Band fields a snapshot keeps: what shapes the sound. Solo and `used` are not settings to compare.
-    public static let bandFields: [FLEQField] = [.enabled, .frequency, .gain, .q, .shape, .slope, .stereo]
+    public static let bandFields: [FLEQField] = [.enabled, .frequency, .gain, .q, .shape, .slope, .stereo,
+                                                 .dynamics, .dynamicRange]
     /// Whole plug-in values a snapshot keeps. Bypass and Auto Gain are listening aids, not settings.
     public static let globals: [FLEQGlobal] = [.gainScale, .output]
 
@@ -26,7 +27,8 @@ public enum FLEQCompare {
                 continue
             }
             out[.band(b, .enabled)] = band.enabled ? 1 : 0
-            for field in bandFields where field != .enabled && template.fields[field] != nil {
+            if template.fields[.dynamics] != nil { out[.band(b, .dynamics)] = band.dynamics ? 1 : 0 }
+            for field in bandFields where !FLEQField.toggles.contains(field) && template.fields[field] != nil {
                 if let v = band.values[field] { out[.band(b, field)] = v }
             }
         }
@@ -58,7 +60,7 @@ public enum FLEQCompare {
         let target: Double
         switch field {
         case .frequency: target = x * pow(2, n / 12)
-        case .gain: target = x + 0.5 * n
+        case .gain, .dynamicRange: target = x + 0.5 * n
         case .q: target = x * pow(2, n / 6)
         default: return nil
         }

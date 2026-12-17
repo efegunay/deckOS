@@ -11,6 +11,10 @@ public enum FLEQField: Int, CaseIterable, Hashable, Sendable {
     case used, enabled, frequency, gain, q, shape, slope, stereo
     /// Band solo: only this band's range is heard (Pro-Q's Alt-click). A key, reported as a flag like `enabled`.
     case solo
+    /// Dynamic EQ (Pro-Q's per-band dynamics): on or off, a key reported as a flag like `enabled`.
+    case dynamics
+    /// How far the band's gain moves when its dynamics act, in the plug-in's dB (the curve's dashed line).
+    case dynamicRange
 
     var id: String {
         switch self {
@@ -23,14 +27,16 @@ public enum FLEQField: Int, CaseIterable, Hashable, Sendable {
         case .slope: return "slope"
         case .stereo: return "stereo"
         case .solo: return "solo"
+        case .dynamics: return "dyn"
+        case .dynamicRange: return "dynRange"
         }
     }
 
     /// Fields that are keys: a press turns them on or off.
-    static let toggles: [FLEQField] = [.enabled, .solo]
+    static let toggles: [FLEQField] = [.enabled, .solo, .dynamics]
 
     /// The fields reported as values after a band's flags (SysEx 13), and set from the iPad as values.
-    static let valued: [FLEQField] = [.frequency, .gain, .q, .shape, .slope, .stereo]
+    static let valued: [FLEQField] = [.frequency, .gain, .q, .shape, .slope, .stereo, .dynamicRange]
     /// Fields the iPad may change; `used` (adding a band) is not one of them.
     var isWritable: Bool { self != .used }
 }
@@ -195,19 +201,33 @@ public struct FLEQBand: Equatable, Sendable {
     public var used = false
     public var enabled = true
     public var solo = false
+    /// Dynamic EQ on (`FLEQField.dynamics`).
+    public var dynamics = false
     public var values: [FLEQField: Double] = [:]
 
-    public init(used: Bool = false, enabled: Bool = true, solo: Bool = false, values: [FLEQField: Double] = [:]) {
+    public init(used: Bool = false, enabled: Bool = true, solo: Bool = false, dynamics: Bool = false,
+                values: [FLEQField: Double] = [:]) {
         self.used = used
         self.enabled = enabled
         self.solo = solo
+        self.dynamics = dynamics
         self.values = values
     }
 
-    func isOn(_ field: FLEQField) -> Bool { field == .solo ? solo : enabled }
+    func isOn(_ field: FLEQField) -> Bool {
+        switch field {
+        case .solo: return solo
+        case .dynamics: return dynamics
+        default: return enabled
+        }
+    }
 
     mutating func set(_ field: FLEQField, _ on: Bool) {
-        if field == .solo { solo = on } else { enabled = on }
+        switch field {
+        case .solo: solo = on
+        case .dynamics: dynamics = on
+        default: enabled = on
+        }
     }
 }
 
@@ -395,15 +415,19 @@ public enum FLStudioEQ {
     /// The band sent before a global setting: never a band of a template (`maxBands` is far below).
     static let noBand = 127
 
-    /// SysEx 13: index, slot, band, flags (1 used, 2 enabled, 4 solo), then for each of `FLEQField.valued`: 1 if known
+    /// SysEx 13: index, slot, band, flags (1 used, 2 enabled, 4 solo, 8 dynamics), then for each of `FLEQField.valued`: 1 if known
     /// and the value in two 7-bit parts. An unused band stops after its flags.
     static func band(_ d: [Int]) -> FLStudioFeedback.Event? {
         guard d.count >= 4, let target = FLPluginTarget(index: d[0], slotByte: d[1]),
-              d[2] < FLEQTemplate.maxBands, d[3] < 8 else { return nil }
-        var band = FLEQBand(used: d[3] & 1 != 0, enabled: d[3] & 2 != 0, solo: d[3] & 4 != 0)
+              d[2] < FLEQTemplate.maxBands, d[3] < 16 else { return nil }
+        var band = FLEQBand(used: d[3] & 1 != 0, enabled: d[3] & 2 != 0, solo: d[3] & 4 != 0,
+                            dynamics: d[3] & 8 != 0)
         if band.used {
-            guard d.count == 4 + 3 * FLEQField.valued.count else { return nil }
-            for (i, field) in FLEQField.valued.enumerated() where d[4 + 3 * i] == 1 {
+            // A script installed before Dynamic Range was added stops after Stereo Placement.
+            let parts = (d.count - 4) / 3
+            guard (d.count - 4) % 3 == 0, parts == FLEQField.valued.count || parts == FLEQField.valued.count - 1
+            else { return nil }
+            for (i, field) in FLEQField.valued.prefix(parts).enumerated() where d[4 + 3 * i] == 1 {
                 band.values[field] = Double(min(d[5 + 3 * i] << 7 | d[6 + 3 * i], FLStudioPlugin.maxValue))
                     / Double(FLStudioPlugin.maxValue)
             }
@@ -433,10 +457,10 @@ public enum FLStudioEQ {
         guard let v, let param = template.fields[field], let x = param.scale.real(v) ?? (field == .slope ? nil : 0)
         else { return field == .slope && v != nil ? "Brickwall" : "" }
         switch field {
-        case .used, .enabled, .solo: return x >= 0.5 ? "On" : "Off"
+        case .used, .enabled, .solo, .dynamics: return x >= 0.5 ? "On" : "Off"
         case .frequency: return x >= 1000 ? String(format: x >= 10000 ? "%.1f kHz" : "%.2f kHz", x / 1000)
             : String(format: "%.0f Hz", x)
-        case .gain: return String(format: "%+.1f dB", x)
+        case .gain, .dynamicRange: return String(format: "%+.1f dB", x)
         case .q: return String(format: x < 10 ? "%.2f" : "%.1f", x)
         case .shape, .stereo:
             let i = Int(x)
@@ -463,7 +487,7 @@ extension FLPluginState {
             for (key, at) in eq.moved where key.band == i && now - at < FLStudioState.settle {
                 switch key.field {
                 case .used: break
-                case .enabled, .solo: band.set(key.field, old.isOn(key.field))
+                case .enabled, .solo, .dynamics: band.set(key.field, old.isOn(key.field))
                 default: band.values[key.field] = old.values[key.field]
                 }
             }
@@ -556,7 +580,7 @@ extension HostCore {
             switch field {
             case .used:
                 return DynamicControl(state: ControlState(title: "\(b + 1)", enabled: false), behavior: .none)
-            case .enabled, .solo:
+            case .enabled, .solo, .dynamics:
                 guard t.fields[field] != nil else { return .hidden }
                 return DynamicControl(state: ControlState(title: "\(b + 1)", enabled: enabled,
                                                           active: band.isOn(field) ? true : nil),
@@ -596,7 +620,7 @@ extension HostCore {
         toggleFLEQ(b, .enabled, target, now: now)
     }
 
-    /// A band's on/off or solo key.
+    /// A band's on/off, solo or dynamics key.
     func toggleFLEQ(_ b: Int, _ field: FLEQField, _ target: FLPluginTarget, now: Double) -> [OutputMessage] {
         guard FLEQField.toggles.contains(field), flStudio.plugin.target == target, var eq = flStudio.plugin.eq,
               eq.template.fields[field] != nil, var band = eq.bands[b], band.used else { return [] }

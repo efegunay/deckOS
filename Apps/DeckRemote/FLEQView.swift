@@ -365,6 +365,7 @@ struct FLEQView<AreaSwitch: View>: View {
                     stereo(t, band)
                     Text("·").foregroundStyle(DeckStyle.secondaryText)
                     onOff(band)
+                    dynOnOff(t, band)
                 }
             }
         }
@@ -384,15 +385,21 @@ struct FLEQView<AreaSwitch: View>: View {
                     field(t, band, .gain, usable: enabled && shape?.hasGain != false, large: false)
                     field(t, band, .q, usable: enabled, large: false)
                 }
+                if t.fields[.dynamicRange] != nil {
+                    field(t, band, .dynamicRange, usable: enabled && shape?.hasGain != false, large: false)
+                }
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
         } else {
             HStack(alignment: .center, spacing: 10) {
-                name.frame(width: 190, alignment: .leading)
+                name.frame(width: 170, alignment: .leading)
                 field(t, band, .frequency, usable: enabled, large: true)
                 field(t, band, .gain, usable: enabled && shape?.hasGain != false, large: true)
                 field(t, band, .q, usable: enabled, large: false)
+                if t.fields[.dynamicRange] != nil {
+                    field(t, band, .dynamicRange, usable: enabled && shape?.hasGain != false, large: false)
+                }
                 VStack(spacing: 6) { side }
             }
             .padding(10)
@@ -556,21 +563,36 @@ struct FLEQView<AreaSwitch: View>: View {
 
     /// On/off as a small word under the shape; a tap turns the band on or off.
     private func onOff(_ band: FLEQBandInfo) -> some View {
+        word(band, .enabled, on: band.enabled, title: band.enabled ? "on" : "off", onColor: DeckStyle.ok,
+             label: "Band \(band.id + 1)")
+    }
+
+    /// Dynamic EQ on/off as a small word beside on/off (only if the template has it).
+    @ViewBuilder private func dynOnOff(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        if t.fields[.dynamics] != nil {
+            Text("·").foregroundStyle(DeckStyle.secondaryText)
+            word(band, .dynamics, on: band.dynamics, title: "dyn", onColor: .cyan,
+                 label: "Band \(band.id + 1) dynamics")
+        }
+    }
+
+    /// A band key as a word: records one undo step, then presses the page's own key (K1).
+    private func word(_ band: FLEQBandInfo, _ field: FLEQField, on: Bool, title: String, onColor: Color,
+                      label: String) -> some View {
         Button {
-            history.record([PluginChange(key: .band(band.id, .enabled), old: band.enabled ? 1 : 0,
-                                         new: band.enabled ? 0 : 1)])
-            press(.flStudioPlugin(.eq(band.id, .enabled)))
+            history.record([PluginChange(key: .band(band.id, field), old: on ? 1 : 0, new: on ? 0 : 1)])
+            press(.flStudioPlugin(.eq(band.id, field)))
         } label: {
-            Text(band.enabled ? "on" : "off")
+            Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(band.enabled ? DeckStyle.ok : DeckStyle.secondaryText)
-                .frame(minHeight: 32)
+                .foregroundStyle(on ? onColor : DeckStyle.secondaryText)
+                .frame(minWidth: 32, minHeight: 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel("Band \(band.id + 1)")
-        .accessibilityValue(band.enabled ? "On" : "Off")
+        .accessibilityLabel(label)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     private func field(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ field: FLEQField, usable: Bool,
@@ -578,18 +600,21 @@ struct FLEQView<AreaSwitch: View>: View {
         let v = band.values[field]
         let labels: (down: String, up: String) = switch field {
         case .frequency: ("Down a semitone", "Up a semitone")
-        case .gain: ("Down 0.5 dB", "Up 0.5 dB")
+        case .gain, .dynamicRange: ("Down 0.5 dB", "Up 0.5 dB")
         default: ("Lower Q, wider", "Higher Q, narrower")
         }
         let titles: (down: String, up: String) = switch field {
         case .frequency: ("◀ ½", "½ ▶")
-        case .gain: ("− 0.5", "+ 0.5")
+        case .gain, .dynamicRange: ("− 0.5", "+ 0.5")
         default: ("−", "+")
         }
         return PluginValueField(
-            name: (field == .frequency ? "Freq" : t.fields[field]?.name ?? "").uppercased(), text: FLStudioEQ.text(t, field, v),
-            detail: field == .frequency ? FLEQCompare.note(t, v) : "",
-            value: v, enabled: usable, tint: band.color, large: large,
+            name: (field == .frequency ? "Freq" : field == .dynamicRange ? "Dynamic" : t.fields[field]?.name ?? "")
+                .uppercased(),
+            text: FLStudioEQ.text(t, field, v),
+            detail: field == .frequency ? FLEQCompare.note(t, v)
+                : field == .dynamicRange ? (band.dynamics ? "dynamics on" : "dynamics off") : "",
+            value: v, enabled: usable, tint: field == .dynamicRange ? .cyan : band.color, large: large,
             onChange: { move(band.id, field, $0, $1) },
             nudge: { steps in v.flatMap { FLEQCompare.nudged(t, field, $0, steps: steps) } },
             nudgeLabels: labels, nudgeTitles: titles,
@@ -645,7 +670,7 @@ struct FLEQView<AreaSwitch: View>: View {
 
     private func current(_ t: FLEQTemplate, _ shown: [FLEQBandInfo]) -> [FLEQParamKey: Double] {
         let bands = Dictionary(uniqueKeysWithValues: shown.map {
-            ($0.id, FLEQBand(used: true, enabled: $0.enabled, values: $0.values))
+            ($0.id, FLEQBand(used: true, enabled: $0.enabled, dynamics: $0.dynamics, values: $0.values))
         })
         return FLEQCompare.values(t, bands: bands, gainScale: globalValue(.eqScale), output: globalValue(.eqOutput))
     }
@@ -657,9 +682,9 @@ struct FLEQView<AreaSwitch: View>: View {
         for (key, v) in sendable {
             let old = now[key] ?? v
             switch key {
-            case .band(let b, .enabled):
+            case .band(let b, let field) where field == .enabled || field == .dynamics:
                 guard (old >= 0.5) != (v >= 0.5) else { continue }
-                press(.flStudioPlugin(.eq(b, .enabled)))
+                press(.flStudioPlugin(.eq(b, field)))
             case .band(let b, let field):
                 move(b, field, .begin, v, record: false)
                 move(b, field, .end, v, record: false)

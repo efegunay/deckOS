@@ -675,8 +675,10 @@ public enum FLStudioMixer {
                 continue
             enabled = params.get((band, 1))
             solo = params.get((band, 8))
+            dynamics = params.get((band, 9))
             data = head + [band, 1 | (2 if enabled is None or on(enabled[0]) else 0)
-                           | (4 if solo is not None and on(solo[0]) else 0)]
+                           | (4 if solo is not None and on(solo[0]) else 0)
+                           | (8 if dynamics is not None and on(dynamics[0]) else 0)]
             for f in EQ_VALUED:
                 p = params.get((band, f))
                 data += eq_part(None if p is None else eq_value(*p))
