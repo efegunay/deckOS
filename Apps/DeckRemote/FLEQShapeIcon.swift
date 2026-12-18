@@ -49,6 +49,11 @@ struct FLEQShapeIcon: View {
                 path.move(to: p(0, 0.5))
                 path.addLine(to: p(1, 0.5))
             }
+            let baseline = Path { p in
+                p.move(to: CGPoint(x: 0, y: h * 0.5))
+                p.addLine(to: CGPoint(x: w, y: h * 0.5))
+            }
+            context.stroke(baseline, with: .color(Color.white.opacity(0.16)), lineWidth: 1)
             context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
         .accessibilityHidden(true)

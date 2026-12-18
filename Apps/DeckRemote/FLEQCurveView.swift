@@ -6,7 +6,7 @@ import SwiftUI
 /// be dragged at once. Holding a point still for a moment solos its band while the finger stays down ("listen"),
 /// and the point can then be swept to find a frequency. With a focus window the curve shows only that range.
 /// Display only: moves go out as the page's own controls (security.md K1).
-struct FLEQCurveView: View {
+struct FLEQCurveView<FloatingPanel: View>: View {
     let template: FLEQTemplate
     let bands: [FLEQBandInfo]
     let gainScale: Double
@@ -23,6 +23,8 @@ struct FLEQCurveView: View {
     var listen: (Int, Bool) -> Void = { _, _ in }
     /// The band the page is soloing for a hold, for the headphones mark.
     var listening: Int?
+    /// Optional compact band panel placed near the selected node (Variant B "Full curve").
+    @ViewBuilder let floatingPanel: FloatingPanel
 
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
@@ -39,17 +41,28 @@ struct FLEQCurveView: View {
     @State private var touches: [Int: UUID] = [:]
     /// DYN handles being dragged: where each started, in points of the curve.
     @State private var dynDrags: [Int: CGFloat] = [:]
-    @Environment(\.scenePhase) private var scenePhase
+    /// Measured size of the optional floating band panel, used to place it without hiding the node.
+    @State private var floatingPanelSize: CGSize = .zero
+    /// Holds the floating panel steady while the user scrubs a readout inside it (unless the node approaches).
+    @GestureState private var touchingFloatingPanel = false
+    @State private var frozenPanelCenter: CGPoint?
 
-    static let fullLow = 10.0, fullHigh = 30000.0
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+
+    static var fullLow: Double { FLEQTheme.fullLowHz }
+    static var fullHigh: Double { FLEQTheme.fullHighHz }
     private var shownWindow: ClosedRange<Double> { dragWindow ?? window ?? Self.fullLow...Self.fullHigh }
     private var low: Double { shownWindow.lowerBound }
     private var high: Double { shownWindow.upperBound }
-    private static let gridHz: [Double] = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
-    /// Extra lines when zoomed in.
-    private static let fineHz: [Double] = [30, 40, 70, 150, 300, 400, 700, 1500, 3000, 4000, 7000, 15000]
+    private static var gridHz: [Double] { [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000] }
+    /// Intermediate log-frequency subdivisions.
+    private static var fineHz: [Double] { [30, 40, 70, 150, 300, 400, 700, 1500, 3000, 4000, 7000, 15000] }
     /// How long a point is held still before its band is heard alone.
-    private static let listenDelay = Duration.milliseconds(350)
+    private static var listenDelay: Duration { .milliseconds(350) }
+
+    private var isInteracting: Bool { !drags.isEmpty || !dynDrags.isEmpty }
 
     /// As tall as the bands need: ±6, ±12 or ±30 dB, like Pro-Q's own display ranges. FL Studio does not pass on
     /// Pro-Q's chosen range (tried 2026-12-16), so the bands decide.
@@ -68,12 +81,20 @@ struct FLEQCurveView: View {
                 ForEach(bands) { band in
                     if let dynamic = band.dynamicFilter(template), band.enabled {
                         dynHandle(band, dynamic, size)
+                            .zIndex(band.id == selected ? 2 : 1)
                     }
                 }
                 ForEach(bands) { band in
                     if let filter = band.filter(template) {
                         point(band, filter, size)
+                            .zIndex(band.id == selected ? 4 : 3)
                     }
+                }
+                if FloatingPanel.self != EmptyView.self,
+                   let band = bands.first(where: { $0.id == selected }),
+                   let filter = band.filter(template) {
+                    positionedFloatingPanel(band, filter, size)
+                        .zIndex(5)
                 }
             }
             .coordinateSpace(.named(Self.space))
@@ -91,11 +112,72 @@ struct FLEQCurveView: View {
             let touched = Set(drags.keys).union(still).union(held.map { [$0] } ?? []).union(dynDrags.keys)
             if !touched.isSubset(of: ids) { releaseAll() }
         }
-        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
-        .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius))
+        .onDisappear { releaseAll() }
+        .background {
+            RoundedRectangle(cornerRadius: FLEQTheme.canvasRadius)
+                .fill(FLEQTheme.canvasGradient)
+        }
+        .compositingGroup()
+        .clipShape(.rect(cornerRadius: FLEQTheme.canvasRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: FLEQTheme.canvasRadius)
+                .stroke(FLEQTheme.borderStrong, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
     }
 
-    private static let space = "eqCurve"
+    private func positionedFloatingPanel(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ size: CGSize) -> some View {
+        let nodePoint = CGPoint(
+            x: x(filter.frequency, size.width),
+            y: min(max(y(pointDB(filter), size.height), 0), size.height)
+        )
+        let dynPoint: CGPoint? = band.enabled
+            ? band.dynamicFilter(template).map {
+                CGPoint(x: x($0.frequency, size.width), y: handleY(band, $0, size.height))
+            }
+            : nil
+        let idealCenter = FLEQFloatingPlacement.center(
+            node: nodePoint,
+            dynPoint: dynPoint,
+            panelSize: floatingPanelSize,
+            canvasSize: size
+        )
+        let targetCenter: CGPoint = {
+            if let frozen = frozenPanelCenter,
+               touchingFloatingPanel,
+               FLEQFloatingPlacement.isClear(
+                   center: frozen,
+                   node: nodePoint,
+                   dynPoint: dynPoint,
+                   panelSize: floatingPanelSize,
+                   canvasSize: size
+               ) {
+                return frozen
+            }
+            return idealCenter
+        }()
+        let measured = floatingPanelSize != .zero
+        return floatingPanel
+            .frame(maxWidth: max(240, min(560, size.width - 24)))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { floatingPanelSize = $0 }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($touchingFloatingPanel) { _, state, _ in state = true }
+            )
+            .onChange(of: touchingFloatingPanel) { _, active in
+                frozenPanelCenter = active ? targetCenter : nil
+            }
+            .onChange(of: selected) { _, _ in
+                frozenPanelCenter = nil
+            }
+            .position(targetCenter)
+            .opacity(measured ? (isInteracting ? 0.35 : 1) : 0)
+            .allowsHitTesting(measured && !isInteracting)
+            .animation(reduceMotion || !measured ? nil : .snappy(duration: 0.22), value: targetCenter)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isInteracting)
+    }
+
+    private static var space: String { "eqCurve" }
 
     /// Bands that show a DYN handle.
     private var handleIDs: Set<Int> {
@@ -127,11 +209,11 @@ struct FLEQCurveView: View {
     }
 
     private func y(_ db: Double, _ h: CGFloat) -> CGFloat {
-        h / 2 - CGFloat(db / range) * (h / 2 - 16)
+        h / 2 - CGFloat(db / range) * (h / 2 - 22)
     }
 
     private func db(_ y: CGFloat, _ h: CGFloat) -> Double {
-        Double((h / 2 - y) / max(h / 2 - 16, 1)) * range
+        Double((h / 2 - y) / max(h / 2 - 22, 1)) * range
     }
 
     /// Where a band's point sits: on its gain, on the curve for a cut, on 0 dB otherwise.
@@ -148,61 +230,172 @@ struct FLEQCurveView: View {
 
     private func draw(_ context: inout GraphicsContext, _ size: CGSize) {
         let w = size.width, h = size.height
-        let zoomed = high / low < 300
-        for f in Self.gridHz + (zoomed ? Self.fineHz : []) where f > low && f < high {
-            let px = x(f, w)
-            context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
-                           with: .color(DeckStyle.separator.opacity(0.5)), lineWidth: 1)
-            let label = f >= 1000 ? (f.truncatingRemainder(dividingBy: 1000) == 0 ? "\(Int(f / 1000))k"
-                                                                                   : "\(f / 1000)k") : "\(Int(f))"
-            context.draw(Text(label).font(.caption2).foregroundStyle(DeckStyle.secondaryText),
-                         at: CGPoint(x: px + 3, y: h - 6), anchor: .bottomLeading)
-        }
-        let step = range > 12 ? 10.0 : range / 2
-        for db in stride(from: -range, through: range, by: step) {
-            let py = y(db, h)
-            context.stroke(Path { $0.move(to: CGPoint(x: 0, y: py)); $0.addLine(to: CGPoint(x: w, y: py)) },
-                           with: .color(DeckStyle.separator.opacity(db == 0 ? 1 : 0.35)), lineWidth: 1)
-            if abs(db) < range {
-                context.draw(Text(db > 0 ? "+\(Int(db))" : "\(Int(db))").font(.caption2).foregroundStyle(.yellow),
-                             at: CGPoint(x: w - 6, y: py - 2), anchor: .bottomTrailing)
-            }
-        }
+        guard w > 4, h > 4 else { return }
+        drawGrid(&context, size)
         if let spectrum, spectrum.count > 1 { drawSpectrum(&context, size, spectrum) }
         drawSelectedRange(&context, size)
-        let count = max(Int(w / 3), 2)
+
+        let count = max(Int(w / 2.5), 2)
         let hzs = FLEQCurve.frequencies(count, low: low, high: high)
         let on = bands.filter(\.enabled)
-        // Each band on its own, faint; the selected one stronger.
+
+        // Subtle individual band fills and hairlines; the selected band reads slightly stronger.
+        let zeroY = y(0, h)
         for band in on {
             guard let filter = band.filter(template) else { continue }
+            let isSelected = band.id == selected
+            let isSideChannel = !band.inMainCurve(template)
             let gains = FLEQCurve.response([filter], gainScale: gainScale, at: hzs)
             var fill = Path()
-            fill.move(to: CGPoint(x: 0, y: y(0, h)))
-            for (f, g) in zip(hzs, gains) { fill.addLine(to: CGPoint(x: x(f, w), y: clamp(y(g, h), h))) }
-            fill.addLine(to: CGPoint(x: w, y: y(0, h)))
+            var trace = Path()
+            fill.move(to: CGPoint(x: 0, y: zeroY))
+            for (i, (f, g)) in zip(hzs, gains).enumerated() {
+                let pt = CGPoint(x: x(f, w), y: clamp(y(g, h), h))
+                fill.addLine(to: pt)
+                if i == 0 { trace.move(to: pt) } else { trace.addLine(to: pt) }
+            }
+            fill.addLine(to: CGPoint(x: w, y: zeroY))
             fill.closeSubpath()
-            context.fill(fill, with: .color(band.color.opacity(band.id == selected ? 0.3 : 0.12)))
+            context.fill(fill, with: .color(band.color.opacity(isSelected ? 0.22 : 0.08)))
+            let strokeOpacity = isSelected ? 0.75 : (isSideChannel ? 0.65 : 0.28)
+            let strokeWidth: CGFloat = isSelected ? 1.4 : (isSideChannel ? 1.35 : 0.75)
+            context.stroke(trace, with: .color(band.color.opacity(strokeOpacity)), lineWidth: strokeWidth)
         }
+
+        // Summed main EQ curve: translucent fill to 0 dB, soft outer bloom and crisp primary line.
         let main = on.filter { $0.inMainCurve(template) }.compactMap { $0.filter(template) }
         let total = FLEQCurve.response(main, gainScale: gainScale, outputDB: outputDB, at: hzs)
-        var line = Path()
+        var summedFill = Path()
+        var summedLine = Path()
+        summedFill.move(to: CGPoint(x: 0, y: zeroY))
         for (i, (f, g)) in zip(hzs, total).enumerated() {
-            let p = CGPoint(x: x(f, w), y: clamp(y(g, h), h))
-            if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
+            let pt = CGPoint(x: x(f, w), y: clamp(y(g, h), h))
+            summedFill.addLine(to: pt)
+            if i == 0 { summedLine.move(to: pt) } else { summedLine.addLine(to: pt) }
         }
-        context.stroke(line, with: .color(.yellow), lineWidth: 2.5)
+        summedFill.addLine(to: CGPoint(x: w, y: zeroY))
+        summedFill.closeSubpath()
+
+        let curveGradient = Gradient(stops: [
+            .init(color: FLEQTheme.curveFillTop, location: 0.0),
+            .init(color: FLEQTheme.curveFillMid, location: 0.35),
+            .init(color: FLEQTheme.curveFillBottom, location: 0.5),
+            .init(color: FLEQTheme.curveFillMid, location: 0.65),
+            .init(color: FLEQTheme.curveFillTop, location: 1.0)
+        ])
+        context.fill(
+            summedFill,
+            with: .linearGradient(curveGradient, startPoint: .zero, endPoint: CGPoint(x: 0, y: h))
+        )
+        context.stroke(summedLine, with: .color(FLEQTheme.curveGlow),
+                       style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+        context.stroke(summedLine, with: .color(FLEQTheme.curveStroke),
+                       style: StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round))
+
         drawDynamics(&context, size, hzs, on, total)
     }
 
-    /// Dynamic EQ (design "A · Odak"): where the curve goes when the dynamic bands act fully, dashed, with the
-    /// selected band's dynamic reach shaded.
+    private func drawGrid(_ context: inout GraphicsContext, _ size: CGSize) {
+        let w = size.width, h = size.height
+        let zoomed = high / low < 300
+
+        // Minor logarithmic frequency grid lines.
+        for f in Self.fineHz where f > low && f < high {
+            let px = x(f, w)
+            context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
+                           with: .color(zoomed ? FLEQTheme.gridMajor.opacity(0.65) : FLEQTheme.gridMinor),
+                           lineWidth: 1)
+        }
+        // Major frequency grid lines.
+        for f in Self.gridHz where f > low && f < high {
+            let px = x(f, w)
+            context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
+                           with: .color(FLEQTheme.gridMajor), lineWidth: 1)
+        }
+
+        // Frequency labels along bottom axis, guarded against overlap and edge clipping.
+        let labeledHz = (zoomed ? (Self.gridHz + Self.fineHz).sorted() : Self.gridHz)
+            .filter { $0 > low && $0 < high }
+        var lastLabelX: CGFloat = -.infinity
+        for f in labeledHz {
+            let px = x(f, w)
+            guard px > 12, px < w - 46, px - lastLabelX >= 38 else { continue }
+            lastLabelX = px
+            let label = Self.gridFrequencyLabel(f)
+            let isMajor = Self.gridHz.contains(f)
+            context.draw(
+                Text(label)
+                    .font(.caption2.monospacedDigit().weight(isMajor ? .medium : .regular))
+                    .foregroundStyle(isMajor ? FLEQTheme.textSecondary : FLEQTheme.textMuted),
+                at: CGPoint(x: px + 3, y: h - 5),
+                anchor: .bottomLeading
+            )
+        }
+
+        // Horizontal dB lines (minor half-steps + major labeled divisions + 0 dB reference).
+        let step = range > 12 ? 10.0 : range / 2
+        let minorStep = step / 2
+        for db in stride(from: -range, through: range, by: minorStep) {
+            let isZero = abs(db) < 0.001
+            let isMajor = abs(db.truncatingRemainder(dividingBy: step)) < 0.001
+            let py = y(db, h)
+            let color = isZero ? FLEQTheme.zeroLine : isMajor ? FLEQTheme.gridMajor : FLEQTheme.gridMinor
+            context.stroke(Path { $0.move(to: CGPoint(x: 0, y: py)); $0.addLine(to: CGPoint(x: w, y: py)) },
+                           with: .color(color), lineWidth: 1)
+            if isMajor && py > 12 && py < h - 18 {
+                let text = isZero ? "0" : (db > 0 ? "+\(Int(db))" : "\(Int(db))")
+                context.draw(
+                    Text(text)
+                        .font(.caption2.monospacedDigit().weight(isZero ? .semibold : .regular))
+                        .foregroundStyle(isZero ? FLEQTheme.textSecondary : FLEQTheme.curveStroke.opacity(0.68)),
+                    at: CGPoint(x: w - 6, y: py - 2),
+                    anchor: .bottomTrailing
+                )
+            }
+        }
+
+        // Subtle vertical range readout in bottom-right corner.
+        context.draw(
+            Text("±\(Int(range)) dB")
+                .font(.caption2.monospacedDigit().weight(.medium))
+                .foregroundStyle(FLEQTheme.textMuted),
+            at: CGPoint(x: w - 6, y: h - 5),
+            anchor: .bottomTrailing
+        )
+    }
+
+    private static func gridFrequencyLabel(_ hz: Double) -> String {
+        if hz >= 1000 {
+            return hz.truncatingRemainder(dividingBy: 1000) == 0
+                ? "\(Int(hz / 1000))k"
+                : String(format: "%.1fk", hz / 1000)
+        }
+        return "\(Int(hz))"
+    }
+
+    /// Dynamic EQ: where the curve goes when dynamic bands act fully (dashed), with the selected band's dynamic
+    /// reach shaded and a tether linking each active dynamic band node to its DYN handle.
     private func drawDynamics(_ context: inout GraphicsContext, _ size: CGSize, _ hzs: [Double],
                               _ on: [FLEQBandInfo], _ total: [Double]) {
         guard on.contains(where: { $0.dynamicDB(template) != nil }) else { return }
         let w = size.width, h = size.height
         let main = on.filter { $0.inMainCurve(template) }.compactMap { $0.dynamicFilter(template) ?? $0.filter(template) }
         let moved = FLEQCurve.response(main, gainScale: gainScale, outputDB: outputDB, at: hzs)
+
+        // Vertical dashed tether connecting each dynamic band node to its DYN handle.
+        for band in on {
+            guard let f = band.filter(template), let d = band.dynamicFilter(template),
+                  shownWindow.contains(f.frequency) else { continue }
+            let px = x(f.frequency, w)
+            let fromY = min(max(y(pointDB(f), h), 0), h)
+            let toY = handleY(band, d, h)
+            context.stroke(
+                Path { $0.move(to: CGPoint(x: px, y: fromY)); $0.addLine(to: CGPoint(x: px, y: toY)) },
+                with: .color(FLEQTheme.dynamic.opacity(band.id == selected ? 0.7 : 0.35)),
+                style: StrokeStyle(lineWidth: 1.25, dash: [3, 3])
+            )
+        }
+
         if let band = on.first(where: { $0.id == selected }), let f = band.filter(template),
            let d = band.dynamicFilter(template) {
             let still = FLEQCurve.response([f], gainScale: gainScale, at: hzs)
@@ -212,9 +405,11 @@ struct FLEQCurveView: View {
                 let p = CGPoint(x: x(hz, w), y: clamp(y(g, h), h))
                 if i == 0 { shade.move(to: p) } else { shade.addLine(to: p) }
             }
-            for (hz, g) in zip(hzs, still).reversed() { shade.addLine(to: CGPoint(x: x(hz, w), y: clamp(y(g, h), h))) }
+            for (hz, g) in zip(hzs, still).reversed() {
+                shade.addLine(to: CGPoint(x: x(hz, w), y: clamp(y(g, h), h)))
+            }
             shade.closeSubpath()
-            context.fill(shade, with: .color(Color.cyan.opacity(0.18)))
+            context.fill(shade, with: .color(FLEQTheme.dynamic.opacity(0.2)))
         }
         guard moved != total else { return }
         var line = Path()
@@ -222,31 +417,30 @@ struct FLEQCurveView: View {
             let p = CGPoint(x: x(hz, w), y: clamp(y(g, h), h))
             if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
         }
-        context.stroke(line, with: .color(.cyan), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+        context.stroke(line, with: .color(FLEQTheme.dynamic), style: StrokeStyle(lineWidth: 1.6, dash: [6, 4]))
     }
 
-    /// The selected band's width as a shaded column with dashed edges, and a dashed line through its centre, as
-    /// in the design: where the band acts, at a glance.
+    /// The selected band's width as a subtle shaded column with dashed Q bounds and center frequency guide.
     private func drawSelectedRange(_ context: inout GraphicsContext, _ size: CGSize) {
         guard let band = bands.first(where: { $0.id == selected }), band.enabled,
               let f = band.filter(template), shownWindow.contains(f.frequency) else { return }
         let w = size.width, h = size.height
-        // A bell's bandwidth in octaves from its Q; the cuts and shelves get the same width around their corner.
+        // A bell's bandwidth in octaves from its Q; cuts and shelves get the same width around their corner.
         let octaves = 2 * asinh(1 / (2 * max(f.q, 0.025))) / log(2)
         let half = pow(2, min(octaves, 8) / 2)
         let lo = x(f.frequency / half, w), hi = x(f.frequency * half, w), mid = x(f.frequency, w)
         context.fill(Path(CGRect(x: lo, y: 0, width: max(hi - lo, 1), height: h)),
-                     with: .color(band.color.opacity(0.1)))
-        let dashed = StrokeStyle(lineWidth: 1, dash: [5, 5])
+                     with: .color(band.color.opacity(0.07)))
+        let dashed = StrokeStyle(lineWidth: 1, dash: [4, 5])
         for px in [lo, hi] {
             context.stroke(Path { $0.move(to: CGPoint(x: px, y: 0)); $0.addLine(to: CGPoint(x: px, y: h)) },
-                           with: .color(band.color.opacity(0.6)), style: dashed)
+                           with: .color(band.color.opacity(0.35)), style: dashed)
         }
         context.stroke(Path { $0.move(to: CGPoint(x: mid, y: 0)); $0.addLine(to: CGPoint(x: mid, y: h)) },
-                       with: .color(band.color.opacity(0.45)), style: dashed)
+                       with: .color(band.color.opacity(0.28)), style: dashed)
     }
 
-    /// The spectrum on its own scale, like Pro-Q's analyzer: 0 dBFS at the top, -90 at the bottom.
+    /// The spectrum on its own scale: 0 dBFS at the top, -90 at the bottom, with translucent fill and crisp trace.
     private func drawSpectrum(_ context: inout GraphicsContext, _ size: CGSize, _ levels: [Double]) {
         let w = size.width, h = size.height
         let points = FLEQSpectrum.points(levels).map { p in
@@ -254,12 +448,17 @@ struct FLEQCurveView: View {
         }
         guard let first = points.first, let last = points.last else { return }
         var area = Path()
+        var trace = Path()
         area.move(to: CGPoint(x: first.x, y: h))
-        for p in points { area.addLine(to: p) }
+        for (i, p) in points.enumerated() {
+            area.addLine(to: p)
+            if i == 0 { trace.move(to: p) } else { trace.addLine(to: p) }
+        }
         area.addLine(to: CGPoint(x: last.x, y: h))
         area.closeSubpath()
-        let shade = Gradient(colors: [DeckStyle.text.opacity(0.22), DeckStyle.text.opacity(0.04)])
+        let shade = Gradient(colors: [FLEQTheme.spectrumTop, FLEQTheme.spectrumBottom])
         context.fill(area, with: .linearGradient(shade, startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+        context.stroke(trace, with: .color(FLEQTheme.spectrumLine), lineWidth: 1)
     }
 
     private func clamp(_ y: CGFloat, _ h: CGFloat) -> CGFloat { min(max(y, -40), h + 40) }
@@ -268,26 +467,53 @@ struct FLEQCurveView: View {
 
     private func point(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ size: CGSize) -> some View {
         let isSelected = band.id == selected
+        let isListening = listening == band.id
         let diameter: CGFloat = isSelected ? 34 : 28
+        let strokeColor: Color = isSelected
+            ? Color.white
+            : (band.enabled ? FLEQTheme.darkInk.opacity(0.85) : band.color.opacity(0.5))
+        let strokeStyle = StrokeStyle(lineWidth: isSelected ? 2.5 : 1.5, dash: band.enabled ? [] : [3, 2])
+        let freqText = FLStudioEQ.text(template, .frequency, band.values[.frequency])
+        let gainText = FLStudioEQ.text(template, .gain, band.values[.gain])
+        var accessibilityParts = [freqText, gainText]
+        if !band.enabled { accessibilityParts.append("Off") }
+        if band.solo { accessibilityParts.append("Solo") }
+        let accessibilityValue = accessibilityParts.joined(separator: ", ")
+        let inWindow = shownWindow.contains(filter.frequency)
+
         return Text("\(band.id + 1)")
-            .font(.system(size: isSelected ? 15 : 13, weight: .bold))
-            .foregroundStyle(band.enabled ? Color.black : DeckStyle.secondaryText)
+            .font(.system(size: isSelected ? 14 : 12, weight: .heavy, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(band.enabled ? FLEQTheme.darkInk : band.color.opacity(0.8))
             .frame(width: diameter, height: diameter)
-            .background(Circle().fill(band.enabled ? band.color : DeckStyle.offFill))
-            .overlay(Circle().stroke(isSelected ? Color.white : Color.black, lineWidth: isSelected ? 3 : 2))
+            .background {
+                Circle()
+                    .fill(band.enabled ? band.color : FLEQTheme.well)
+                    .stroke(strokeColor, style: strokeStyle)
+            }
+            .shadow(color: band.enabled ? band.color.opacity(isSelected ? 0.55 : 0.25) : .clear,
+                    radius: isSelected ? 10 : 4)
+            .overlay {
+                if band.solo {
+                    Circle()
+                        .stroke(FLEQTheme.dynamic, lineWidth: 2)
+                        .frame(width: diameter + 8, height: diameter + 8)
+                }
+            }
             .frame(width: 48, height: 48)
             .background {
-                // The selected point's halo, as in the design.
                 if isSelected && band.enabled {
-                    Circle().fill(band.color.opacity(0.25)).frame(width: 80, height: 80)
+                    Circle()
+                        .fill(band.color.opacity(0.18))
+                        .stroke(band.color.opacity(differentiateWithoutColor ? 0.65 : 0.35), lineWidth: 1)
+                        .frame(width: 68, height: 68)
                 }
             }
             .contentShape(Circle())
             .gesture(drag(band, filter, size))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Band \(band.id + 1), \(filter.shape.title)")
-            .accessibilityValue(FLStudioEQ.text(template, .frequency, band.values[.frequency]) + ", "
-                                + FLStudioEQ.text(template, .gain, band.values[.gain]))
+            .accessibilityValue(accessibilityValue)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             .accessibilityAdjustableAction { direction in
                 guard enabled, filter.shape.hasGain, band.values[.gain] != nil,
@@ -296,15 +522,20 @@ struct FLEQCurveView: View {
                 move(band.id, .gain, .begin, next)
                 move(band.id, .gain, .end, next)
             }
-            .scaleEffect(listening == band.id ? 1.25 : 1)
+            .scaleEffect(isListening ? 1.2 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isListening)
             .overlay {
-                if listening == band.id {
-                    Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
+                if isListening {
+                    Image(systemName: "headphones")
+                        .font(.caption.bold())
+                        .foregroundStyle(FLEQTheme.darkInk)
+                        .padding(5)
+                        .background(Circle().fill(FLEQTheme.dynamic))
                         .offset(y: -36)
                 }
             }
-            .opacity(shownWindow.contains(filter.frequency) ? 1 : 0)
-            .allowsHitTesting(shownWindow.contains(filter.frequency) || drags[band.id] != nil)
+            .opacity(inWindow ? 1 : 0)
+            .allowsHitTesting(inWindow || drags[band.id] != nil)
             .position(x: x(filter.frequency, size.width), y: min(max(y(pointDB(filter), size.height), 0), size.height))
     }
 
@@ -312,29 +543,39 @@ struct FLEQCurveView: View {
     /// Dynamic Range (sent as the page's own fader, K1).
     private func dynHandle(_ band: FLEQBandInfo, _ dynamic: FLEQFilter, _ size: CGSize) -> some View {
         let shown = shownWindow.contains(dynamic.frequency)
-        return Text("DYN")
-            .font(.system(size: 10, weight: .heavy))
-            .foregroundStyle(Color.cyan)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.black.opacity(0.75)))
-            .overlay(Capsule().stroke(Color.cyan, lineWidth: 1.5))
-            .frame(width: 48, height: 40)
-            .contentShape(Rectangle())
-            .gesture(dynDrag(band, dynamic, size))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Band \(band.id + 1) dynamic range")
-            .accessibilityValue(FLStudioEQ.text(template, .dynamicRange, band.values[.dynamicRange]))
-            .accessibilityAdjustableAction { direction in
-                guard enabled, let v = band.values[.dynamicRange],
-                      let next = FLEQCompare.nudged(template, .dynamicRange, v, steps: direction == .increment ? 1 : -1)
-                else { return }
-                move(band.id, .dynamicRange, .begin, next)
-                move(band.id, .dynamicRange, .end, next)
-            }
-            .opacity(shown ? 1 : 0)
-            .allowsHitTesting(shown || dynDrags[band.id] != nil)
-            .position(x: x(dynamic.frequency, size.width), y: handleY(band, dynamic, size.height))
+        let dbDelta = band.dynamicDB(template) ?? 0
+        let arrow = dbDelta >= 0 ? "chevron.up" : "chevron.down"
+        return HStack(spacing: 3) {
+            Image(systemName: arrow)
+                .font(.system(size: 8, weight: .bold))
+            Text("DYN")
+                .font(.caption2.weight(.heavy))
+        }
+        .foregroundStyle(FLEQTheme.dynamic)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background {
+            Capsule()
+                .fill(FLEQTheme.well.opacity(0.92))
+                .stroke(FLEQTheme.dynamic, lineWidth: 1.5)
+        }
+        .shadow(color: FLEQTheme.dynamic.opacity(0.35), radius: 5)
+        .frame(minWidth: 52, minHeight: FLEQTheme.minimumTouchTarget)
+        .contentShape(Rectangle())
+        .gesture(dynDrag(band, dynamic, size))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Band \(band.id + 1) dynamic range")
+        .accessibilityValue(FLStudioEQ.text(template, .dynamicRange, band.values[.dynamicRange]))
+        .accessibilityAdjustableAction { direction in
+            guard enabled, let v = band.values[.dynamicRange],
+                  let next = FLEQCompare.nudged(template, .dynamicRange, v, steps: direction == .increment ? 1 : -1)
+            else { return }
+            move(band.id, .dynamicRange, .begin, next)
+            move(band.id, .dynamicRange, .end, next)
+        }
+        .opacity(shown ? 1 : 0)
+        .allowsHitTesting(shown || dynDrags[band.id] != nil)
+        .position(x: x(dynamic.frequency, size.width), y: handleY(band, dynamic, size.height))
     }
 
     /// Where the DYN handle sits: at the dynamic gain, moved off the band's own point when the range is too small
@@ -343,7 +584,7 @@ struct FLEQCurveView: View {
         let at = y(pointDB(dynamic), h)
         guard let f = band.filter(template) else { return min(max(at, 0), h) }
         let point = y(pointDB(f), h)
-        let gap: CGFloat = 38
+        let gap: CGFloat = 40
         guard abs(at - point) < gap else { return min(max(at, 0), h) }
         let down = (band.dynamicDB(template) ?? 0) < 0
         var moved = point + (down ? gap : -gap)
@@ -448,7 +689,6 @@ struct FLEQCurveView: View {
         dragWindow = nil
     }
 
-
     private func send(_ band: FLEQBandInfo, _ filter: FLEQFilter, _ start: CGPoint, _ t: CGSize, _ size: CGSize,
                       _ phase: FaderPhase) {
         guard let fScale = template.fields[.frequency]?.scale, let gScale = template.fields[.gain]?.scale else { return }
@@ -464,8 +704,9 @@ struct FLEQCurveView: View {
     private var pinch: some Gesture {
         MagnifyGesture()
             .onChanged { g in
-                // Two fingers on two points drag them; only a pinch elsewhere is Q.
-                guard enabled, drags.isEmpty, dynDrags.isEmpty, let b = selected, let band = bands.first(where: { $0.id == b }),
+                // Two fingers on two points drag them; only a pinch elsewhere on the curve is Q.
+                guard enabled, drags.isEmpty, dynDrags.isEmpty, !touchingFloatingPanel, let b = selected,
+                      let band = bands.first(where: { $0.id == b }),
                       let scale = template.fields[.q]?.scale else { return }
                 let first = pinchStart == nil
                 if first { pinchStart = band.values[.q].flatMap(scale.real) ?? 1 }
@@ -479,5 +720,36 @@ struct FLEQCurveView: View {
                 guard let start = began, let b = selected, let scale = template.fields[.q]?.scale else { return }
                 move(b, .q, .end, scale.value(ofReal: start * Double(g.magnification)))
             }
+    }
+}
+
+extension FLEQCurveView where FloatingPanel == EmptyView {
+    init(
+        template: FLEQTemplate,
+        bands: [FLEQBandInfo],
+        gainScale: Double,
+        outputDB: Double,
+        spectrum: [Double]?,
+        selected: Int?,
+        enabled: Bool,
+        window: ClosedRange<Double>? = nil,
+        select: @escaping (Int) -> Void,
+        move: @escaping (Int, FLEQField, FaderPhase, Double) -> Void,
+        listen: @escaping (Int, Bool) -> Void = { _, _ in },
+        listening: Int? = nil
+    ) {
+        self.template = template
+        self.bands = bands
+        self.gainScale = gainScale
+        self.outputDB = outputDB
+        self.spectrum = spectrum
+        self.selected = selected
+        self.enabled = enabled
+        self.window = window
+        self.select = select
+        self.move = move
+        self.listen = listen
+        self.listening = listening
+        self.floatingPanel = EmptyView()
     }
 }
