@@ -802,6 +802,8 @@ struct ContentView: View {
     @State private var swipe: (start: CGPoint, allowed: Bool)?
     /// All pages at once, from a long press on the page dots or the iPhone tab bar.
     @State private var showingOverview = false
+    /// The page asks for the one-line header to give its content the height (the FL Studio EQ curve).
+    @State private var compactHeader = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -825,7 +827,7 @@ struct ContentView: View {
                     // keeps this bar (and Settings) while there is no page or no connection.
                     // iPhone sideways: this bar sits in the top inset below instead.
                     if (!phonePortrait || controller.view == nil || !controller.connected) && !phoneSideways {
-                        DeckTopBar(controller: controller, large: !DeckStyle.isPhone,
+                        DeckTopBar(controller: controller, large: !DeckStyle.isPhone && !compactHeader,
                                    onSettings: { showingSettings = true }, onOverview: openOverview)
                             // Keep the header (GroupSwitch, More menu) above any overflow from DeckGrid.
                             .zIndex(1)
@@ -834,6 +836,7 @@ struct ContentView: View {
                              onOverview: openOverview)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .onPreferenceChange(CompactPageHeaderKey.self) { compactHeader = $0 }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
@@ -2270,4 +2273,10 @@ private extension DeckCore.Layout {
 private extension ControlState {
     /// Draws as a card (Now Playing, clock, calendar, weather; protocol.md 7.6).
     var isCard: Bool { media != nil || clock != nil || calendar != nil || weather != nil }
+}
+
+/// A page that needs its height (the FL Studio EQ curve) asks for the one-line page header on iPad.
+struct CompactPageHeaderKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }

@@ -675,10 +675,14 @@ public enum FLStudioMixer {
                 continue
             enabled = params.get((band, 1))
             solo = params.get((band, 8))
+            dynamics = params.get((band, 9))
             data = head + [band, 1 | (2 if enabled is None or on(enabled[0]) else 0)
-                           | (4 if solo is not None and on(solo[0]) else 0)]
+                           | (4 if solo is not None and on(solo[0]) else 0)
+                           | (8 if dynamics is not None and on(dynamics[0]) else 0)]
             for f in EQ_VALUED:
                 p = params.get((band, f))
+                if p is None and f == EQ_VALUED[-1]:
+                    break  # no Dynamic Range in this plug-in: the six-value report (FLStudioEQ.band)
                 data += eq_part(None if p is None else eq_value(*p))
             send_sysex(("eq", band), bytes(data))
         data = [14] + list(plugin_bytes(plugin)) + [(1 if on(bypass) else 0) | (2 if on(auto_gain) else 0)]

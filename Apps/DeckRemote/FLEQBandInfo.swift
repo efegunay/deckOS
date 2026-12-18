@@ -8,6 +8,8 @@ struct FLEQBandInfo: Identifiable, Equatable {
     var enabled: Bool
     /// Band solo (Pro-Q's Alt-click): only this band's range is heard.
     var solo = false
+    /// Dynamic EQ on: the band moves by its Dynamic Range when the audio crosses its threshold.
+    var dynamics = false
     var values: [FLEQField: Double]
 
     var color: Color { Self.colors[id % Self.colors.count] }
@@ -16,6 +18,20 @@ struct FLEQBandInfo: Identifiable, Equatable {
                                   .red, .teal]
 
     func filter(_ template: FLEQTemplate) -> FLEQFilter? { FLEQFilter(template, values: values) }
+
+    /// Dynamic Range in dB while dynamics are on and the shape has a gain; nil otherwise.
+    func dynamicDB(_ template: FLEQTemplate) -> Double? {
+        guard dynamics, let f = filter(template), f.shape.hasGain,
+              let db = values[.dynamicRange].flatMap({ template.fields[.dynamicRange]?.scale.real($0) }) else { return nil }
+        return db
+    }
+
+    /// The filter with its gain moved by the whole Dynamic Range: where the band goes when its dynamics act fully.
+    func dynamicFilter(_ template: FLEQTemplate) -> FLEQFilter? {
+        guard var f = filter(template), let db = dynamicDB(template) else { return nil }
+        f.gain += db
+        return f
+    }
 
     /// Part of the plug-in's main curve (the template decides).
     func inMainCurve(_ template: FLEQTemplate) -> Bool { template.inMainCurve(values) }
@@ -30,7 +46,7 @@ struct FLEQBandInfo: Identifiable, Equatable {
                 if let v = state(field)?.value { values[field] = v }
             }
             return FLEQBandInfo(id: b, enabled: state(.enabled)?.active == true, solo: state(.solo)?.active == true,
-                                values: values)
+                                dynamics: state(.dynamics)?.active == true, values: values)
         }
     }
 }

@@ -102,7 +102,7 @@ struct FLMixerView: View {
                         header(geo.size.width)
                         transport(.compact)
                     }
-                } else {
+                } else if !inlineSwitch(geo.size.width) {
                     header(geo.size.width)
                 }
                 if clips {
@@ -115,7 +115,8 @@ struct FLMixerView: View {
                 } else if plugin {
                     FLPluginView(view: view, connected: controller.connected,
                                  onFader: { controller.fader($0.controlID, $1, $2) }, press: tap,
-                                 hold: { controller.holdSpectrum($0.controlID, $1) }, narrow: halves)
+                                 hold: { controller.holdSpectrum($0.controlID, $1) }, narrow: halves,
+                                 areaSwitch: inlineSwitch(geo.size.width) ? switchAndNote : nil)
                 } else {
                     HStack(spacing: metrics.spacing) {
                         if metrics.panel { panel }
@@ -142,7 +143,8 @@ struct FLMixerView: View {
                     .simultaneousGesture(DragGesture(minimumDistance: 0)
                         .updating($touchingStrips) { _, touching, _ in touching = true })
                 }
-                if !short { transport(FLTransportBar.Style(width: geo.size.width)) }
+                // The EQ curve page needs the height more than the transport (it is on the Mixer side).
+                if !short && !(plugin && showsEQ) { transport(FLTransportBar.Style(width: geo.size.width)) }
             }
             .accessibilityHidden(showsDetail)
             .overlay {
@@ -230,6 +232,9 @@ struct FLMixerView: View {
         slots.app == .flStudio && view.states[DynamicSlot.flStudioPad(.pad(0)).controlID].map { $0.hidden != true } == true
     }
     private var pads: Bool { hasPads && showsPads }
+    private var showsEQ: Bool {
+        state(.flStudioPlugin(.eqHeader)).map { $0.hidden != true } == true
+    }
     private var pluginFocused: Bool {
         hasPlugin && view.states[DynamicSlot.flStudioPlugin(.header).controlID]?.active == true
     }
@@ -341,6 +346,10 @@ struct FLMixerView: View {
         return [Range(group: 0, second: false, title: "1-4"), Range(group: 0, second: true, title: "5-8")]
     }
 
+    /// iPad's Plugin area draws the Mixer | Plugin switch in its own header: the plug-in page then has one header
+    /// row and the curve gets the height (design "A · Odak"). The Plugin area has no track groups to show.
+    private func inlineSwitch(_ width: CGFloat) -> Bool { plugin && !short && !halves && width >= 560 }
+
     @ViewBuilder private func header(_ width: CGFloat) -> some View {
         if halves || width < 560 {
             VStack(spacing: 6) {
@@ -433,6 +442,14 @@ struct FLMixerView: View {
     }
 
     /// The app sends nothing back: closed, or its "deckOS" output is not set up.
+    /// The switch and the note, for the Plugin area's own header row.
+    private var switchAndNote: some View {
+        HStack(spacing: 10) {
+            areaSwitch
+            silentNote
+        }
+    }
+
     @ViewBuilder private var silentNote: some View {
         if let badge = state(slots.master)?.badge { BadgePill(text: badge) }
     }

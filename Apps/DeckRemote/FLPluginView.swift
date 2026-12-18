@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// iPad: four by two knobs with a side column. iPhone upright: two by two knobs, a page at a time, with the
 /// last moved parameter on top.
-struct FLPluginView: View {
+struct FLPluginView<AreaSwitch: View>: View {
     let view: RemoteViewState
     let connected: Bool
     let onFader: (DynamicSlot, FaderPhase, Double) -> Void
@@ -16,6 +16,8 @@ struct FLPluginView: View {
     let hold: (DynamicSlot, Bool) -> Void
     /// iPhone upright: four knobs at a time.
     let narrow: Bool
+    /// iPad: the page's Mixer | Plugin switch, drawn here so the EQ page keeps one header row for its curve.
+    let areaSwitch: AreaSwitch?
     @State private var secondPage = false
     /// The eight knobs instead of the EQ page of a plug-in that has one (FLEQView).
     @State private var showsKnobs = false
@@ -28,7 +30,7 @@ struct FLPluginView: View {
     var body: some View {
         if hasEQ && !showsKnobs {
             FLEQView(view: view, connected: connected, onFader: onFader, press: press, hold: hold, narrow: narrow,
-                     showKnobs: { showsKnobs = true })
+                     showKnobs: { showsKnobs = true }, areaSwitch: areaSwitch)
         } else {
             knobsArea
         }
@@ -36,6 +38,7 @@ struct FLPluginView: View {
 
     private var knobsArea: some View {
         VStack(spacing: DeckStyle.isPhone ? 10 : 14) {
+            if let areaSwitch { areaSwitch }
             chips
             if narrow {
                 pluginCard

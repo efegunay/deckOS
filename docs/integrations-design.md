@@ -73,6 +73,10 @@ Shared, written once:
 - Value scales (`FLEQScale`: log2 Hz, linear, exponential, steps, choices) and their texts.
 - The pages: knobs (`FLPluginView`, `FLKnobDial`), and for an equalizer the curve, its maths (`FLEQCurve`),
   dragging, band chips and band controls (`FLEQView`, `FLEQCurveView`).
+- Any template's page (Efe 2026-12-16, "a better screen than the plug-in's own"): the compare bar (hold for the
+  original, A/B, copy, undo/redo; `PluginCompareBar`, `PluginHoldKey`, with `PluginAB` / `PluginHistory` in
+  DeckCore), large value fields that drag finer off the field, with steps and a frequency's note
+  (`PluginValueField`, `PluginScrub`, `PluginNote`). A template adds only its keys and steps (`FLEQCompare`).
 
 Per plug-in, one template value in its own file (the model: `FLEQProQ4.swift`):
 - names it is matched by, band count and parameter name pattern, each parameter's name and plain range;

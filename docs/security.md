@@ -843,7 +843,7 @@ deckOS does not listen for OSC.
   plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
   previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name); with CC 88-91 on
   channel 11 set a field of an existing band of a plug-in that has an EQ template (Pro-Q 4: on, frequency, gain, Q, shape,
-  slope, stereo placement, band solo), found by the parameter names in the fixed template, never "Used" (no band is
+  slope, stereo placement, band solo, dynamics on/off, dynamic range), found by the parameter names in the fixed template, never "Used" (no band is
   added); with CC 92 set that plug-in's bypass, gain scale, output level or auto gain, again only by the template's
   names; solo the mixer track the EQ is on (the mixer's own solo, tracks 1-32); with CC
   118 and note on/off on channel 10 play a note on a channel that exists (`channels.midiNoteOn`: a channel rack channel
