@@ -28,8 +28,8 @@ page has its own layout for iPad and iPhone, portrait and landscape, and the pag
 
 | Tab | What it holds |
 |---|---|
-| **Home** | Live status: a **Needs You** list (Claude Code and Codex sessions waiting for you), activity rings, Now Playing, Mac stats, calendar and weather |
-| **AI** | Claude Code and Codex: usage rings, sessions, permission prompts, replies and new sessions. With both tools on the Mac a switch flips between them; each keeps its own colours |
+| **Home** | Live status: a **Needs You** list (Claude Code, Codex and Antigravity sessions waiting for you), activity rings, Now Playing, Mac stats, calendar and weather |
+| **AI** | Claude Code, Codex and Antigravity: usage rings, sessions, permission prompts, replies and new sessions (Antigravity: usage rings and sessions only). With two or more on the Mac a switch flips between them; each keeps its own colours |
 | **App** | A page for the app in front on the Mac: FL Studio or Ableton Live mixer, or meeting keys while a call runs. Hidden when there is nothing to show; **Stay on This Page** pins it |
 | **Audio** | Per-app volume, mute and output through Mixr, and the Music card (Mixer is hidden without Mixr) |
 | **Deck** | Your keys: apps, shortcuts, Apple Shortcuts, system and media keys, and the Apps page |
@@ -96,6 +96,11 @@ cells, and several tiles can share one cell as a **smart stack** (swipe to flip,
   default pages).
 - **Codex page:** Codex's rings, sessions and today's tokens, added by itself when the Codex CLI or
   app is on the Mac (sessions need the Codex hooks: Settings → **Integrations** → Codex → **Set Up…**).
+- **Antigravity page:** usage limit rings from the `agy` CLI, sessions and today's tokens and turns.
+  DeckHost adds the page once automatically when it detects Antigravity on the Mac at launch or
+  Reload, unless a dedicated page already exists or you have removed it.
+  Sessions and today's totals need the Antigravity hooks installed through Settings → **Integrations** →
+  Antigravity → **Set Up…**.
 - **Permission prompts (opt-in):** answer Claude Code's permission questions from the iPad or iPhone.
 - **Fixed replies:** send a fixed reply into a Claude Code session over channels.
 - **Write to Claude (opt-in):** type or dictate a message to a Claude Code session, after Face ID or the
@@ -171,7 +176,7 @@ Mixer" and "Meetings".
 | Mac | macOS 14.2 or later. To build from source: Xcode 16+ signed in to a paid Apple Developer team, XcodeGen (`brew install xcodegen`), a Developer ID Application certificate and a `notarytool` profile |
 | iPad / iPhone | iPadOS or iOS 17 or later; for a cable install Developer Mode on, or the TestFlight app instead |
 | Network | Mac and iPad on the same local network; Tailscale on both for remote access |
-| Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, OBS Studio |
+| Optional | [Mixr](https://github.com/efegunay/mixr) for audio, Claude Code CLI, Codex CLI, Google Antigravity app or `agy` CLI, OBS Studio |
 
 One-time signing setup: [docs/release.md](docs/release.md).
 
