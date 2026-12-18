@@ -27,7 +27,7 @@ final class FLStudioMixerTests: XCTestCase {
         XCTAssertEqual(layout.pages[2].controls.count,
                        5 + 8 * 5 + 4 + 7 + FLStudioDetailSlot.all.count + FLPluginSlot.all.count
                        + FLPadSlot.all.count)
-        XCTAssertEqual(Set(layout.pages[2].controls.map(\.controlID)).count, 125 + 33 + 3 + 24 * 8 + 20)
+        XCTAssertEqual(Set(layout.pages[2].controls.map(\.controlID)).count, 125 + 33 + 6 + 24 * 9 + 20)
         // Controllers the user's own pages are likely to use stay free.
         XCTAssertTrue([0, 1, 7, 10, 11, 64].allSatisfy { FLStudioMixer.track($0) == nil })
     }

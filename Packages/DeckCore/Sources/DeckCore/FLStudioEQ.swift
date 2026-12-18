@@ -9,6 +9,8 @@ import Foundation
 /// A field of an EQ band, in the order the wire uses (CC `FLStudioEQ.fieldCC`).
 public enum FLEQField: Int, CaseIterable, Hashable, Sendable {
     case used, enabled, frequency, gain, q, shape, slope, stereo
+    /// Band solo: only this band's range is heard (Pro-Q's Alt-click). A key, reported as a flag like `enabled`.
+    case solo
 
     var id: String {
         switch self {
@@ -20,13 +22,25 @@ public enum FLEQField: Int, CaseIterable, Hashable, Sendable {
         case .shape: return "shape"
         case .slope: return "slope"
         case .stereo: return "stereo"
+        case .solo: return "solo"
         }
     }
+
+    /// Fields that are keys: a press turns them on or off.
+    static let toggles: [FLEQField] = [.enabled, .solo]
 
     /// The fields reported as values after a band's flags (SysEx 13), and set from the iPad as values.
     static let valued: [FLEQField] = [.frequency, .gain, .q, .shape, .slope, .stereo]
     /// Fields the iPad may change; `used` (adding a band) is not one of them.
     var isWritable: Bool { self != .used }
+}
+
+/// A setting of the whole plug-in the iPad may change, in the order the wire uses (CC `FLStudioEQ.globalCC`).
+public enum FLEQGlobal: Int, CaseIterable, Hashable, Sendable {
+    case bypass = 1, gainScale, output, autoGain
+
+    /// Keys; the others are faders.
+    var isToggle: Bool { self == .bypass || self == .autoGain }
 }
 
 /// A filter shape the curve can draw (a template maps its own shape choices to these).
@@ -120,6 +134,8 @@ public struct FLEQTemplate: Equatable, Sendable {
     public var gainScale: FLEQParam
     public var output: FLEQParam
     var bypass: String
+    /// The plug-in's own level matching, if it has one.
+    var autoGain: String?
     /// The plug-in's shape choices in order, as the curve draws them.
     public var shapes: [FLEQShape]
     /// Turns the plug-in's Q into the curve's, where 1 is Butterworth for every shape (`FLEQFilter.q`).
@@ -178,21 +194,48 @@ public struct FLEQTemplate: Equatable, Sendable {
 public struct FLEQBand: Equatable, Sendable {
     public var used = false
     public var enabled = true
+    public var solo = false
     public var values: [FLEQField: Double] = [:]
 
-    public init(used: Bool = false, enabled: Bool = true, values: [FLEQField: Double] = [:]) {
+    public init(used: Bool = false, enabled: Bool = true, solo: Bool = false, values: [FLEQField: Double] = [:]) {
         self.used = used
         self.enabled = enabled
+        self.solo = solo
         self.values = values
+    }
+
+    func isOn(_ field: FLEQField) -> Bool { field == .solo ? solo : enabled }
+
+    mutating func set(_ field: FLEQField, _ on: Bool) {
+        if field == .solo { solo = on } else { enabled = on }
     }
 }
 
 /// The whole plug-in beyond its bands.
 public struct FLEQGlobals: Equatable, Sendable {
     var bypass = false
+    var autoGain = false
     /// 0...1 each, nil while unknown.
     var gainScale: Double?
     var output: Double?
+
+    func value(_ g: FLEQGlobal) -> Double? {
+        switch g {
+        case .bypass: return bypass ? 1 : 0
+        case .autoGain: return autoGain ? 1 : 0
+        case .gainScale: return gainScale
+        case .output: return output
+        }
+    }
+
+    mutating func set(_ g: FLEQGlobal, _ v: Double?) {
+        switch g {
+        case .bypass: bypass = (v ?? 0) >= 0.5
+        case .autoGain: autoGain = (v ?? 0) >= 0.5
+        case .gainScale: gainScale = v
+        case .output: output = v
+        }
+    }
 }
 
 /// What the page shows of the EQ: the template, bands by number, globals.
@@ -202,6 +245,7 @@ public struct FLEQState: Equatable, Sendable {
     var globals = FLEQGlobals()
     /// When a field was last moved from here: a report already on its way does not move it back.
     var moved: [FLEQKey: Double] = [:]
+    var movedGlobals: [FLEQGlobal: Double] = [:]
 }
 
 struct FLEQKey: Hashable, Sendable {
@@ -346,13 +390,17 @@ public enum FLStudioEQ {
     static let fieldCC = 89
     static let valueCC = 90
     static let valueLowCC = 91
+    /// A setting of the whole plug-in (`FLEQGlobal`) instead of a band: the value follows on `valueCC`, `valueLowCC`.
+    static let globalCC = 92
+    /// The band sent before a global setting: never a band of a template (`maxBands` is far below).
+    static let noBand = 127
 
-    /// SysEx 13: index, slot, band, flags (1 used, 2 enabled), then for each of `FLEQField.valued`: 1 if known
+    /// SysEx 13: index, slot, band, flags (1 used, 2 enabled, 4 solo), then for each of `FLEQField.valued`: 1 if known
     /// and the value in two 7-bit parts. An unused band stops after its flags.
     static func band(_ d: [Int]) -> FLStudioFeedback.Event? {
         guard d.count >= 4, let target = FLPluginTarget(index: d[0], slotByte: d[1]),
-              d[2] < FLEQTemplate.maxBands, d[3] < 4 else { return nil }
-        var band = FLEQBand(used: d[3] & 1 != 0, enabled: d[3] & 2 != 0)
+              d[2] < FLEQTemplate.maxBands, d[3] < 8 else { return nil }
+        var band = FLEQBand(used: d[3] & 1 != 0, enabled: d[3] & 2 != 0, solo: d[3] & 4 != 0)
         if band.used {
             guard d.count == 4 + 3 * FLEQField.valued.count else { return nil }
             for (i, field) in FLEQField.valued.enumerated() where d[4 + 3 * i] == 1 {
@@ -365,22 +413,27 @@ public enum FLStudioEQ {
         return .eqBand(target, d[2], band)
     }
 
-    /// SysEx 14: index, slot, flags (1 bypassed), then gain scale and output level, each 1 if known and two parts.
+    /// SysEx 14: index, slot, flags (1 bypassed, 2 auto gain), then gain scale and output level, each 1 if known
+    /// and two parts.
     static func globals(_ d: [Int]) -> FLStudioFeedback.Event? {
-        guard d.count == 9, let target = FLPluginTarget(index: d[0], slotByte: d[1]), d[2] < 2 else { return nil }
+        guard d.count == 9, let target = FLPluginTarget(index: d[0], slotByte: d[1]), d[2] < 4 else { return nil }
         func value(_ i: Int) -> Double? {
             d[i] == 1 ? Double(min(d[i + 1] << 7 | d[i + 2], FLStudioPlugin.maxValue)) / Double(FLStudioPlugin.maxValue)
                 : nil
         }
-        return .eqGlobals(target, FLEQGlobals(bypass: d[2] & 1 != 0, gainScale: value(3), output: value(6)))
+        return .eqGlobals(target, FLEQGlobals(bypass: d[2] & 1 != 0, autoGain: d[2] & 2 != 0, gainScale: value(3),
+                                              output: value(6)))
     }
+
+    /// "-inf dB", "+3.0 dB".
+    static func dbText(_ db: Double) -> String { db.isFinite ? String(format: "%+.1f dB", db) : "-inf dB" }
 
     /// The text a field shows, such as "3.10 kHz".
     public static func text(_ template: FLEQTemplate, _ field: FLEQField, _ v: Double?) -> String {
         guard let v, let param = template.fields[field], let x = param.scale.real(v) ?? (field == .slope ? nil : 0)
         else { return field == .slope && v != nil ? "Brickwall" : "" }
         switch field {
-        case .used, .enabled: return x >= 0.5 ? "On" : "Off"
+        case .used, .enabled, .solo: return x >= 0.5 ? "On" : "Off"
         case .frequency: return x >= 1000 ? String(format: x >= 10000 ? "%.1f kHz" : "%.2f kHz", x / 1000)
             : String(format: "%.0f Hz", x)
         case .gain: return String(format: "%+.1f dB", x)
@@ -410,7 +463,7 @@ extension FLPluginState {
             for (key, at) in eq.moved where key.band == i && now - at < FLStudioState.settle {
                 switch key.field {
                 case .used: break
-                case .enabled: band.enabled = old.enabled
+                case .enabled, .solo: band.set(key.field, old.isOn(key.field))
                 default: band.values[key.field] = old.values[key.field]
                 }
             }
@@ -419,10 +472,13 @@ extension FLPluginState {
         self.eq = eq
     }
 
-    mutating func receive(_ target: FLPluginTarget, globals: FLEQGlobals) {
+    mutating func receive(_ target: FLPluginTarget, globals: FLEQGlobals, now: Double) {
         guard target == self.target,
               var eq = eq ?? header.flatMap({ FLEQTemplate.matching($0.name) }).map({ FLEQState(template: $0) })
         else { return }
+        var globals = globals
+        // Like a band: a report already on its way does not move a setting just moved here back.
+        for (g, at) in eq.movedGlobals where now - at < FLStudioState.settle { globals.set(g, eq.globals.value(g)) }
         eq.globals = globals
         self.eq = eq
     }
@@ -466,20 +522,45 @@ extension HostCore {
                                                       levels: view.showsLevels ? flStudio.spectrum : nil),
                                   behavior: .flStudioEQSpectrum)
         case .eqScale:
-            return DynamicControl(state: ControlState(title: t.gainScale.name, value: eq.globals.gainScale,
-                                                      enabled: false), behavior: .none)
+            let v = eq.globals.gainScale
+            return DynamicControl(state: ControlState(title: t.gainScale.name, value: v, enabled: enabled,
+                                                      subtitle: v.flatMap(t.gainScale.scale.real)
+                                                        .map { String(format: "%.0f %%", $0 * 100) }),
+                                  behavior: .flStudioEQGlobal(.gainScale, target))
         case .eqOutput:
-            return DynamicControl(state: ControlState(title: t.output.name, value: eq.globals.output,
-                                                      enabled: false), behavior: .none)
+            let v = eq.globals.output
+            return DynamicControl(state: ControlState(title: t.output.name, value: v, enabled: enabled,
+                                                      subtitle: v.map { FLStudioEQ.dbText(t.outputDB($0)) }),
+                                  behavior: .flStudioEQGlobal(.output, target))
+        case .eqBypass:
+            return DynamicControl(state: ControlState(title: t.bypass, enabled: enabled,
+                                                      active: eq.globals.bypass ? true : nil),
+                                  behavior: .flStudioEQGlobal(.bypass, target))
+        case .eqAutoGain:
+            guard let name = t.autoGain else { return .hidden }
+            return DynamicControl(state: ControlState(title: name, enabled: enabled,
+                                                      active: eq.globals.autoGain ? true : nil),
+                                  behavior: .flStudioEQGlobal(.autoGain, target))
+        case .eqSolo:
+            // The mixer's own solo key of the track the plug-in is on: the spectrum is FL Studio's whole output,
+            // so this is how it shows one track. The track comes from the script's report, not the iPad (K1).
+            let track = target.index
+            // The mixer page reaches tracks 1-32 (FLStudioMixer.tracks); Master has no solo in FL Studio.
+            guard target.slot >= 0, (1...FLStudioMixer.tracks).contains(track) else { return .hidden }
+            let on = flStudio.isOn(.solo, track)
+            return DynamicControl(state: ControlState(title: DynamicText.solo, enabled: enabled,
+                                                      subtitle: flStudio.title(track), active: on ? true : nil),
+                                  behavior: .flStudioSwitch(.solo, track))
         case .eq(let b, let field):
             guard b < t.bands, let band = eq.bands[b], band.used else { return .hidden }
             switch field {
             case .used:
                 return DynamicControl(state: ControlState(title: "\(b + 1)", enabled: false), behavior: .none)
-            case .enabled:
+            case .enabled, .solo:
+                guard t.fields[field] != nil else { return .hidden }
                 return DynamicControl(state: ControlState(title: "\(b + 1)", enabled: enabled,
-                                                          active: band.enabled ? true : nil),
-                                      behavior: .flStudioEQ(b, .enabled, target))
+                                                          active: band.isOn(field) ? true : nil),
+                                      behavior: .flStudioEQ(b, field, target))
             default:
                 let v = band.values[field]
                 return DynamicControl(state: ControlState(title: t.fields[field]?.name, value: v, enabled: enabled,
@@ -492,7 +573,8 @@ extension HostCore {
 
     /// A field moved on the page: shown at once, sent if it is another step. Choices land on a choice.
     func setFLEQ(_ b: Int, _ field: FLEQField, _ target: FLPluginTarget, _ value: Double, now: Double) -> [OutputMessage] {
-        guard field.isWritable, field != .enabled, flStudio.plugin.target == target, var eq = flStudio.plugin.eq,
+        guard field.isWritable, !FLEQField.toggles.contains(field), flStudio.plugin.target == target,
+              var eq = flStudio.plugin.eq,
               var band = eq.bands[b], band.used, let param = eq.template.fields[field] else { return [] }
         var value = min(max(value.isFinite ? value : 0, 0), 1)
         switch param.scale {
@@ -511,14 +593,51 @@ extension HostCore {
 
     /// The band's on/off key.
     func toggleFLEQ(_ b: Int, _ target: FLPluginTarget, now: Double) -> [OutputMessage] {
-        guard flStudio.plugin.target == target, var eq = flStudio.plugin.eq, var band = eq.bands[b], band.used else {
-            return []
-        }
-        band.enabled.toggle()
+        toggleFLEQ(b, .enabled, target, now: now)
+    }
+
+    /// A band's on/off or solo key.
+    func toggleFLEQ(_ b: Int, _ field: FLEQField, _ target: FLPluginTarget, now: Double) -> [OutputMessage] {
+        guard FLEQField.toggles.contains(field), flStudio.plugin.target == target, var eq = flStudio.plugin.eq,
+              eq.template.fields[field] != nil, var band = eq.bands[b], band.used else { return [] }
+        let on = !band.isOn(field)
+        band.set(field, on)
         eq.bands[b] = band
-        eq.moved[FLEQKey(band: b, field: .enabled)] = now
+        eq.moved[FLEQKey(band: b, field: field)] = now
         flStudio.plugin.eq = eq
-        return Self.eqMessages(target, b, .enabled, band.enabled ? FLStudioPlugin.maxValue : 0)
+        return Self.eqMessages(target, b, field, on ? FLStudioPlugin.maxValue : 0)
+    }
+
+    /// Gain scale or output level moved on the page: shown at once, sent if it is another step.
+    func setFLEQGlobal(_ g: FLEQGlobal, _ target: FLPluginTarget, _ value: Double, now: Double) -> [OutputMessage] {
+        guard !g.isToggle, flStudio.plugin.target == target, var eq = flStudio.plugin.eq else { return [] }
+        let value = min(max(value.isFinite ? value : 0, 0), 1)
+        let step = FLStudioPlugin.step(value)
+        guard eq.globals.value(g).map(FLStudioPlugin.step) != step else { return [] }
+        eq.globals.set(g, value)
+        eq.movedGlobals[g] = now
+        flStudio.plugin.eq = eq
+        return Self.globalMessages(target, g, step)
+    }
+
+    /// The bypass or auto gain key.
+    func toggleFLEQGlobal(_ g: FLEQGlobal, _ target: FLPluginTarget, now: Double) -> [OutputMessage] {
+        guard g.isToggle, flStudio.plugin.target == target, var eq = flStudio.plugin.eq,
+              g != .autoGain || eq.template.autoGain != nil else { return [] }
+        let on = (eq.globals.value(g) ?? 0) < 0.5
+        eq.globals.set(g, on ? 1 : 0)
+        eq.movedGlobals[g] = now
+        flStudio.plugin.eq = eq
+        return Self.globalMessages(target, g, on ? FLStudioPlugin.maxValue : 0)
+    }
+
+    /// Band 127 first: a script from before CC 92 takes the value for a band no template has and sets nothing,
+    /// instead of the band and field it was last given.
+    private static func globalMessages(_ target: FLPluginTarget, _ g: FLEQGlobal, _ step: Int) -> [OutputMessage] {
+        FLStudioPlugin.targetMessages(target)
+            + [FLStudioPlugin.cc(FLStudioEQ.bandCC, FLStudioEQ.noBand),
+               FLStudioPlugin.cc(FLStudioEQ.globalCC, g.rawValue),
+               FLStudioPlugin.cc(FLStudioEQ.valueCC, step >> 7), FLStudioPlugin.cc(FLStudioEQ.valueLowCC, step & 0x7F)]
     }
 
     private static func eqMessages(_ target: FLPluginTarget, _ b: Int, _ field: FLEQField, _ step: Int) -> [OutputMessage] {
@@ -533,14 +652,14 @@ extension FLStudioEQ {
     static var pythonValued: String { "(" + FLEQField.valued.map { "\($0.rawValue), " }.joined() + ")" }
 
     /// The templates for the script, from the fixed table above (never from the network or the config):
-    /// (names, bands, format, fields in wire order as (name, low, high), gain scale, output, bypass).
+    /// (names, bands, format, fields in wire order as (name, low, high), gain scale, output, bypass, auto gain).
     static var pythonTemplates: String {
         func param(_ p: FLEQParam) -> String { "(\"\(p.name)\", \(p.low), \(p.high))" }
         let templates = FLEQTemplate.all.map { t in
             let names = t.names.map { "\"\($0)\", " }.joined()
             let fields = FLEQField.allCases.map { t.fields[$0].map(param) ?? "(\"\", 0, 1)" }.joined(separator: ", ")
             return "((\(names)), \(t.bands), \"\(t.bandFormat)\", (\(fields)), \(param(t.gainScale)), "
-                + "\(param(t.output)), \"\(t.bypass)\")"
+                + "\(param(t.output)), \"\(t.bypass)\", \"\(t.autoGain ?? "")\")"
         }
         return "[" + templates.joined(separator: ", ") + "]"
     }

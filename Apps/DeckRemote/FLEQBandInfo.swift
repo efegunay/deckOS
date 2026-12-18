@@ -6,6 +6,8 @@ struct FLEQBandInfo: Identifiable, Equatable {
     /// 0-based; shown from 1, like the plug-in's own band numbers.
     let id: Int
     var enabled: Bool
+    /// Band solo (Pro-Q's Alt-click): only this band's range is heard.
+    var solo = false
     var values: [FLEQField: Double]
 
     var color: Color { Self.colors[id % Self.colors.count] }
@@ -27,7 +29,8 @@ struct FLEQBandInfo: Identifiable, Equatable {
             for field in FLEQField.allCases {
                 if let v = state(field)?.value { values[field] = v }
             }
-            return FLEQBandInfo(id: b, enabled: state(.enabled)?.active == true, values: values)
+            return FLEQBandInfo(id: b, enabled: state(.enabled)?.active == true, solo: state(.solo)?.active == true,
+                                values: values)
         }
     }
 }

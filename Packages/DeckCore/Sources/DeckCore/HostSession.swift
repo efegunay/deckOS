@@ -1273,9 +1273,14 @@ public final class HostConnection {
         case .flStudioPadBank(let bank):
             view.flStudioPadBank = bank
             return flStudioChanged()
-        case .flStudioEQ(let band, .enabled, let target):
-            return [.runDynamic(.output(core.toggleFLEQ(band, target, now: lastTouch)), inputID: id)] + flStudioChanged()
-        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ:
+        case .flStudioEQ(let band, let field, let target) where FLEQField.toggles.contains(field):
+            return [.runDynamic(.output(core.toggleFLEQ(band, field, target, now: lastTouch)), inputID: id)]
+                + flStudioChanged()
+        case .flStudioEQGlobal(let g, let target) where g.isToggle:
+            return [.runDynamic(.output(core.toggleFLEQGlobal(g, target, now: lastTouch)), inputID: id)]
+                + flStudioChanged()
+        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ,
+             .flStudioEQGlobal:
             return []
         case .logicSwitch(let flag, let strip):
             return [.runDynamic(.output(core.toggleLogic(flag, strip)), inputID: id)]
@@ -1374,11 +1379,18 @@ public final class HostConnection {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setFLPlugin(knob, target, param: param, value, now: self.lastTouch))
             }
-        case .flStudioEQ(let band, let field, let target) where control.isRunnable && field != .enabled:
+        case .flStudioEQ(let band, let field, let target)
+            where control.isRunnable && !FLEQField.toggles.contains(field):
             binding = "flStudio.eq.\(target.index).\(target.slot).\(band).\(field.id)"
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setFLEQ(band, field, target, value, now: self.lastTouch))
+            }
+        case .flStudioEQGlobal(let g, let target) where control.isRunnable && !g.isToggle:
+            binding = "flStudio.eq.\(target.index).\(target.slot).global.\(g.rawValue)"
+            run = {
+                guard case .fader(_, let value) = body.event else { return .output([]) }
+                return .output(self.core.setFLEQGlobal(g, target, value, now: self.lastTouch))
             }
         case .flStudioParameter(let parameter, let track) where control.isRunnable:
             binding = "flStudio.\(track).\(parameter)"

@@ -70,11 +70,16 @@ public enum FLPluginSlot: Hashable, Sendable {
     /// and output level, shown only; a field of a band.
     case eqHeader, eqScale, eqOutput
     case eq(Int, FLEQField)
+    /// Solo of the mixer track the EQ is on, so the spectrum (the whole FL Studio output) shows that track;
+    /// hidden for the channel rack and Master.
+    case eqSolo
+    /// The plug-in's bypass and auto gain keys (FLEQGlobal).
+    case eqBypass, eqAutoGain
 
     public static let all: [FLPluginSlot] = [.header, .lastTouched, .put, .preset(next: false), .preset(next: true)]
         + (0..<FLStudioPlugin.knobs).flatMap { [.knob($0), .learn($0)] }
         + (0..<FLStudioPlugin.maxChips).map { .chip($0) }
-        + [.eqHeader, .eqScale, .eqOutput] + FLEQField.slots
+        + [.eqHeader, .eqScale, .eqOutput, .eqSolo, .eqBypass, .eqAutoGain] + FLEQField.slots
 
     var id: String {
         switch self {
@@ -89,12 +94,15 @@ public enum FLPluginSlot: Hashable, Sendable {
         case .eqScale: return "eq.scale"
         case .eqOutput: return "eq.output"
         case .eq(let b, let field): return "eq.\(b).\(field.id)"
+        case .eqSolo: return "eq.solo"
+        case .eqBypass: return "eq.bypass"
+        case .eqAutoGain: return "eq.autoGain"
         }
     }
 
     var isFader: Bool {
         switch self {
-        case .knob, .lastTouched: return true
+        case .knob, .lastTouched, .eqScale, .eqOutput: return true
         case .eq(_, let field): return FLEQField.valued.contains(field)
         default: return false
         }
@@ -280,7 +288,8 @@ extension HostCore {
         let plugin = flStudio.plugin
         guard let header = plugin.header else { return .hidden }
         switch slot {
-        case .eqHeader, .eqScale, .eqOutput, .eq: return flStudioEQControl(slot, view: view)
+        case .eqHeader, .eqScale, .eqOutput, .eq, .eqSolo, .eqBypass, .eqAutoGain:
+            return flStudioEQControl(slot, view: view)
         default: break
         }
         func knob(_ i: Int) -> DynamicControl {
@@ -312,7 +321,7 @@ extension HostCore {
             return DynamicControl(state: ControlState(title: chip.name, enabled: enabled, subtitle: where_,
                                                       active: chip.target == header.target ? true : nil),
                                   behavior: .flStudioPluginTarget(chip.target))
-        case .eqHeader, .eqScale, .eqOutput, .eq: return .hidden
+        case .eqHeader, .eqScale, .eqOutput, .eq, .eqSolo, .eqBypass, .eqAutoGain: return .hidden
         case .preset(let next):
             guard header.hasPresets else { return .hidden }
             return DynamicControl(state: ControlState(title: next ? DynamicText.nextPreset : DynamicText.previousPreset,
