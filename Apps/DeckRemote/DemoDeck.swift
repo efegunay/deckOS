@@ -82,6 +82,50 @@ enum DemoDeck {
             body.states[DynamicSlot.flStudioGroup(g).controlID] = ControlState(title: title, enabled: true,
                                                                                active: g == 0 ? true : nil)
         }
+        addFLProQ4(&body)
+    }
+
+    /// Sample FabFilter Pro-Q 4 state for simulator previews and screenshots (debug only).
+    private static func addFLProQ4(_ body: inout SnapshotBody) {
+        let t = FLEQTemplate.proQ4
+        func set(_ slot: FLPluginSlot, _ state: ControlState) {
+            body.states[DynamicSlot.flStudioPlugin(slot).controlID] = state
+        }
+        let spectrum: [Double] = [
+            0.34, 0.50, 0.66, 0.72, 0.64, 0.56, 0.53, 0.59,
+            0.55, 0.48, 0.43, 0.51, 0.55, 0.50, 0.46, 0.42,
+            0.38, 0.35, 0.32, 0.28, 0.24, 0.19, 0.15, 0.11
+        ]
+        set(.header, ControlState(title: "Pro-Q 4", enabled: true, subtitle: "580", active: true))
+        set(.chip(0), ControlState(title: "Pro-Q 4", enabled: true, subtitle: "Lead Synth · Slot 1", active: true))
+        set(.eqHeader, ControlState(title: t.title, enabled: true, active: nil, levels: spectrum))
+        set(.eqSolo, ControlState(title: "Solo", enabled: true, subtitle: "Lead Synth Wide", active: false))
+        set(.eqBypass, ControlState(title: "Bypass", enabled: true, active: false))
+        set(.eqAutoGain, ControlState(title: "Auto Gain", enabled: true, active: true))
+        set(.eqScale, ControlState(title: "Gain Scale", value: 0.5, enabled: true))
+        set(.eqOutput, ControlState(title: "Output Level", value: 0.49, enabled: true))
+
+        func band(_ i: Int, enabled: Bool = true, dynamics: Bool = false, hz: Double, gain: Double, q: Double,
+                  shape: FLEQShape, slope: Int = 4, stereo: Int = 2, dynRange: Double = 0) {
+            set(.eq(i, .used), ControlState(enabled: true, active: true))
+            set(.eq(i, .enabled), ControlState(enabled: true, active: enabled))
+            set(.eq(i, .solo), ControlState(enabled: true, active: false))
+            set(.eq(i, .dynamics), ControlState(enabled: true, active: dynamics))
+            if let s = t.fields[.frequency]?.scale { set(.eq(i, .frequency), ControlState(value: s.value(ofReal: hz), enabled: true)) }
+            if let s = t.fields[.gain]?.scale { set(.eq(i, .gain), ControlState(value: s.value(ofReal: gain), enabled: true)) }
+            if let s = t.fields[.q]?.scale { set(.eq(i, .q), ControlState(value: s.value(ofReal: q), enabled: true)) }
+            if let v = t.value(of: shape) { set(.eq(i, .shape), ControlState(value: v, enabled: true)) }
+            if let s = t.fields[.slope]?.scale { set(.eq(i, .slope), ControlState(value: s.value(ofChoice: slope), enabled: true)) }
+            if let s = t.fields[.stereo]?.scale { set(.eq(i, .stereo), ControlState(value: s.value(ofChoice: stereo), enabled: true)) }
+            if let s = t.fields[.dynamicRange]?.scale {
+                set(.eq(i, .dynamicRange), ControlState(value: s.value(ofReal: dynRange), enabled: true))
+            }
+        }
+        band(0, hz: 75, gain: 0, q: 0.71, shape: .lowCut, slope: 4)
+        band(1, hz: 210, gain: -2.4, q: 1.4, shape: .bell)
+        band(2, dynamics: true, hz: 880, gain: -1.8, q: 2.2, shape: .bell, dynRange: -4.2)
+        band(3, hz: 3200, gain: 3.4, q: 1.5, shape: .bell)
+        band(4, hz: 10500, gain: 2.8, q: 0.85, shape: .highShelf, stereo: 4)
     }
 
     private static let json = #"""

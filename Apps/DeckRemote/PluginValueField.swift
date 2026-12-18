@@ -1,20 +1,24 @@
 import DeckCore
 import SwiftUI
 
-/// A plug-in value as a large field (integrations-design.md "Plug-in templates", shared by every template): drag
+/// A plug-in value as a recessed hardware readout field (integrations-design.md "Plug-in templates"): drag
 /// sideways to change it, finer the further the finger moves off the field (`PluginScrub`); step buttons for exact
 /// moves. Sends 0...1 through the page's own control (security.md K1).
 struct PluginValueField: View {
     let name: String
+    /// Optional fuller label announced by VoiceOver when `name` is abbreviated visually.
+    var accessibilityTitle: String?
     let text: String
     /// A second line, such as a frequency's note.
     var detail: String = ""
     let value: Double?
     let enabled: Bool
-    var tint: Color = DeckStyle.accent
+    var tint: Color = FLEQTheme.accent
     var large = false
     /// One line, name and value side by side, for a plug-in's own settings in the compare bar.
     var compact = false
+    /// Compact two-line readout for the floating band panel over the full-range curve.
+    var dense = false
     let onChange: (FaderPhase, Double) -> Void
     /// The value `steps` nudges away (negative is down); nil hides the step buttons.
     var nudge: ((Int) -> Double?)?
@@ -35,34 +39,31 @@ struct PluginValueField: View {
     }
 
     private var shown: Double? { drag?.now ?? sent ?? value }
+    private var isScrubbing: Bool { drag != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 0) {
+        VStack(alignment: .leading, spacing: compact ? 5 : dense ? 3 : 2) {
             if compact {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(name)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(DeckStyle.secondaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(text)
-                        .font(.headline)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
+                compactContent
+            } else if dense {
+                denseContent
             } else {
-                full
+                fullContent
             }
             bar
         }
-        .padding(.horizontal, 12)
-        .padding(.top, compact ? 8 : 2)
-        .padding(.bottom, compact ? 8 : 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(DeckStyle.well))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(tint, lineWidth: drag == nil ? 0 : 2))
+        .padding(.horizontal, dense ? 10 : 12)
+        .padding(.top, compact ? 7 : dense ? 7 : 4)
+        .padding(.bottom, compact ? 7 : dense ? 8 : 10)
+        .frame(maxWidth: .infinity, minHeight: FLEQTheme.minimumTouchTarget, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: FLEQTheme.fieldRadius)
+                .fill(FLEQTheme.well)
+                .stroke(isScrubbing ? tint : FLEQTheme.border, lineWidth: isScrubbing ? 1.5 : 1)
+        }
+        .shadow(color: isScrubbing ? tint.opacity(0.28) : .clear, radius: 8)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .contentShape(Rectangle())
+        .contentShape(.rect(cornerRadius: FLEQTheme.fieldRadius))
         .gesture(DragGesture(minimumDistance: 4)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged(scrub))
@@ -73,26 +74,81 @@ struct PluginValueField: View {
             guard sent != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             sent = nil
         }
-        .opacity(enabled ? 1 : 0.5)
+        .opacity(enabled ? 1 : 0.42)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
+        .accessibilityLabel(accessibilityTitle ?? name)
         .accessibilityValue(detail.isEmpty ? text : "\(text), \(detail)")
         .accessibilityActions {
             if let snap { Button("Snap to note") { send(snap()) } }
         }
         .accessibilityAdjustableAction { direction in
             let steps = direction == .increment ? 1 : -1
-            if let nudge { send(nudge(steps)) } else if let shown { send(min(1, max(0, shown + Double(steps) * 0.02))) }
+            if let nudge {
+                send(nudge(steps))
+            } else if let shown {
+                send(min(1, max(0, shown + Double(steps) * 0.02)))
+            }
         }
     }
 
+    private var compactContent: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(name.uppercased())
+                .font(.caption.weight(.semibold))
+                .tracking(0.5)
+                .foregroundStyle(FLEQTheme.textMuted)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(text)
+                .font(.subheadline.bold())
+                .foregroundStyle(FLEQTheme.textPrimary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    private var denseContent: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(name)
+                        .font(.caption.weight(.semibold))
+                        .tracking(0.5)
+                        .foregroundStyle(FLEQTheme.textMuted)
+                        .lineLimit(1)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(tint.opacity(0.9))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                }
+                Text(text)
+                    .font(.callout.bold())
+                    .foregroundStyle(FLEQTheme.textPrimary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+            if snap != nil {
+                Button("Snap to note", systemImage: "music.note") { send(snap?()) }
+                    .labelStyle(.iconOnly)
+                    .modifier(StepStyle(enabled: enabled, tint: tint))
+            }
+        }
+    }
 
     /// Name and step buttons, the value, then the detail line.
-    @ViewBuilder private var full: some View {
+    @ViewBuilder private var fullContent: some View {
         HStack(alignment: .center, spacing: 4) {
             Text(name)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(DeckStyle.secondaryText)
+                .tracking(0.6)
+                .foregroundStyle(FLEQTheme.textMuted)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if nudge != nil {
@@ -102,41 +158,43 @@ struct PluginValueField: View {
             if snap != nil {
                 Button("Snap to note", systemImage: "music.note") { send(snap?()) }
                     .labelStyle(.iconOnly)
-                    .modifier(StepStyle(enabled: enabled))
+                    .modifier(StepStyle(enabled: enabled, tint: tint))
             }
         }
         Text(text)
-            .font(large ? .title2.weight(.bold) : .title3.weight(.bold))
+            .font(large ? .title2.bold() : .title3.bold())
+            .foregroundStyle(FLEQTheme.textPrimary)
             .monospacedDigit()
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(0.65)
         Text(detail.isEmpty ? " " : detail)
             .font(.caption)
-            .foregroundStyle(DeckStyle.secondaryText)
+            .foregroundStyle(detail.isEmpty ? Color.clear : tint.opacity(0.85))
             .monospacedDigit()
             .lineLimit(1)
     }
 
-    /// How far along the value is.
+    /// Precision illuminated meter track along the bottom of the readout.
     private var bar: some View {
         Capsule()
-            .fill(DeckStyle.surface)
-            .frame(height: 4)
+            .fill(Color.white.opacity(0.08))
+            .frame(height: 3.5)
             .overlay(alignment: .leading) {
                 if let shown {
                     GeometryReader { g in
                         Capsule()
-                            .fill(enabled ? tint : DeckStyle.offFill)
-                            .frame(width: g.size.width * shown)
+                            .fill(enabled ? tint : FLEQTheme.textMuted)
+                            .frame(width: max(3, g.size.width * shown))
+                            .shadow(color: enabled ? tint.opacity(0.55) : .clear, radius: 3)
                     }
                 }
             }
-            .padding(.top, compact ? 0 : 4)
+            .padding(.top, compact || dense ? 2 : 4)
     }
 
     private func stepButton(_ steps: Int, _ title: String, _ label: String) -> some View {
         Button { send(nudge?(steps)) } label: { Text(title).monospacedDigit() }
-            .modifier(StepStyle(enabled: enabled))
+            .modifier(StepStyle(enabled: enabled, tint: tint))
             .accessibilityLabel(label)
     }
 
@@ -167,19 +225,24 @@ struct PluginValueField: View {
     }
 }
 
-/// The small step and snap buttons of a value field: a 44 pt target around a small chip.
+/// The small step and snap buttons of a value field: a 44 pt touch target around a crisp recessed keycap.
 private struct StepStyle: ViewModifier {
     let enabled: Bool
+    let tint: Color
 
     func body(content: Content) -> some View {
         content
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(DeckStyle.text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(FLEQTheme.textPrimary)
             .lineLimit(1)
             .padding(.horizontal, 8)
-            .frame(minWidth: 28, minHeight: 28)
-            .background(RoundedRectangle(cornerRadius: 8).fill(DeckStyle.surface))
-            .frame(minHeight: 44)
+            .frame(minWidth: 30, minHeight: 28)
+            .background {
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(FLEQTheme.control)
+                    .stroke(FLEQTheme.border, lineWidth: 1)
+            }
+            .frame(minWidth: FLEQTheme.minimumTouchTarget, minHeight: FLEQTheme.minimumTouchTarget)
             .contentShape(Rectangle())
             .buttonStyle(.plain)
             .disabled(!enabled)

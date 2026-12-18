@@ -14,8 +14,22 @@ struct FLEQBandInfo: Identifiable, Equatable {
 
     var color: Color { Self.colors[id % Self.colors.count] }
 
-    static let colors: [Color] = [.orange, .yellow, .green, .cyan, .purple, .pink, .blue, .brown, .mint, .indigo,
-                                  .red, .teal]
+    /// Distinct studio palette calibrated for high contrast against both the dark analyzer canvas and dark ink
+    /// band numerals (used consistently on nodes, chips, cards and floating HUD).
+    static let colors: [Color] = [
+        Color(rgb: 0xFF8A3D), // Amber coral
+        Color(rgb: 0x3FE09B), // Electric mint
+        Color(rgb: 0x4CB8FF), // Sky cerulean
+        Color(rgb: 0xFF6B9D), // Rose magenta
+        Color(rgb: 0xF5C842), // Studio gold
+        Color(rgb: 0xB587FF), // Orchid lavender
+        Color(rgb: 0x38D9D9), // Seafoam cyan
+        Color(rgb: 0xFFA95C), // Warm apricot
+        Color(rgb: 0x9EE048), // Volt lime
+        Color(rgb: 0x7C9BFF), // Periwinkle blue
+        Color(rgb: 0xFF7B6B), // Coral vermilion
+        Color(rgb: 0x5CE0C8)  // Glacial teal
+    ]
 
     func filter(_ template: FLEQTemplate) -> FLEQFilter? { FLEQFilter(template, values: values) }
 
