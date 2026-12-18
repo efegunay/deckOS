@@ -1099,6 +1099,11 @@ final class HostServer {
                 driver.cancel()
             }
         }
+        // The FL Studio pads' names and colours, only while an iPad shows the page (FLStudioPads.leaseCC).
+        if ticks % FLStudioPads.leaseInterval == 0, core.config.hasFLStudioPage,
+           connections.values.contains(where: { $0.session?.showsFLStudioPage == true }) {
+            _ = outputs.send(FLStudioPads.leaseMessages)
+        }
         let studioEnded = core.expireFLStudio(now: now)
         let spectrumEnded = core.expireFLSpectrum(now: now)
         if studioEnded || spectrumEnded { broadcastFLStudio() }
@@ -1410,6 +1415,9 @@ final class ConnectionDriver {
         // A Logic fader this connection still touched is let go (security.md K7).
         let logic = core.takeLogicOutput()
         if !logic.isEmpty { _ = runner.sendMessages?(logic) }
+        // FL Studio pads it still held end too (security.md K7, 5.13).
+        let pads = core.takeFLPadOutput()
+        if !pads.isEmpty { _ = runner.sendMessages?(pads) }
         onClose()
     }
 }

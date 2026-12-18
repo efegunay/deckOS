@@ -202,7 +202,8 @@ final class RemoteController {
         pairingCode = nil
     }
 
-    func press(_ controlID: String, _ event: KeyEvent, t: Double? = nil) {
+    /// `velocity`: an FL Studio pad (FLPadView), which also plays without the key click: FL Studio sounds.
+    func press(_ controlID: String, _ event: KeyEvent, t: Double? = nil, velocity: Double? = nil, pad: Bool = false) {
         if event == .down {
             // The card blocks the deck: no new presses under it.
             guard prompts.current == nil else { return }
@@ -211,12 +212,12 @@ final class RemoteController {
             heldKeys.insert(controlID)
             lastTouchAt = Self.uptime
             lastControlAt = Self.uptime
-            DeckSounds.click()
+            if !pad { DeckSounds.click() }
         } else {
             // Released or cancelled already (prompt card, stack turned): nothing more to send.
             guard heldKeys.remove(controlID) != nil else { return }
         }
-        connection?.press(controlID: controlID, event: event, t: t)
+        connection?.press(controlID: controlID, event: event, t: t, velocity: velocity)
     }
 
     /// Holds or lets go of FL Studio's spectrum (the EQ header, protocol.md 7.5). Not a tap: no
