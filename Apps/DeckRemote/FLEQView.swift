@@ -310,7 +310,6 @@ struct FLEQView<AreaSwitch: View>: View {
                     tag((focus ?? "") + "hold a point to listen · double tap: 0 dB", color: DeckStyle.secondaryText)
                 }
             }
-            }
     }
 
     /// The whole plug-in beside the curve (iPad): gain scale ("how much EQ") and output level as tall faders.
