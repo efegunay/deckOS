@@ -19,13 +19,6 @@ public struct FLStudioFeedback: Equatable, Sendable {
         case detail(FLStudioDetail)
         case sends(track: Int, [Int: Int])
         case effect(track: Int, slot: Int, name: String)
-        /// The Plugin area (FLStudioPlugin.swift): the plug-in shown, one of its knobs, the plug-ins offered.
-        case pluginHeader(FLPluginHeader?)
-        case pluginKnob(FLPluginTarget, Int, FLPluginKnob?)
-        case pluginChips(count: Int, place: Int, FLPluginChip?)
-        /// The EQ page (FLStudioEQ.swift): one band, and the plug-in's global values.
-        case eqBand(FLPluginTarget, Int, FLEQBand)
-        case eqGlobals(FLPluginTarget, FLEQGlobals)
         /// The Pads area (FLStudioPads.swift): where the pads come from and how many, then one pad.
         case padHeader(FLPadSource, fpcChannel: Int?, count: Int)
         case pad(FLPadSource, place: Int, FLPad)
@@ -38,7 +31,6 @@ public struct FLStudioFeedback: Equatable, Sendable {
     static let sysExHeader: [UInt8] = [0x7D, 0x64, 0x4F]
     static let maxNameBytes = 48
     static let maxPosition = 16
-    /// The levels are the longest; a plug-in knob (kind 9) is at most 3 + 9 + 64 + 1 + 32.
     static let maxSysEx = 3 + 1 + 4 * (FLStudioMixer.tracks + 1)
     /// +6 dB, the top of the meters.
     static let maxLevel = 660
@@ -118,11 +110,6 @@ public struct FLStudioFeedback: Equatable, Sendable {
                   let name = hexDecoded(data.dropFirst(6)) else { return nil }
             return .effect(track: Int(data[4]), slot: Int(data[5]), name: Self.name(name[...]))
         case 7: return sends(data.dropFirst(4))
-        case 8: return FLStudioPlugin.header(data.dropFirst(4).map(Int.init))
-        case 9: return FLStudioPlugin.knob(data.dropFirst(4).map(Int.init))
-        case 12: return FLStudioPlugin.chip(data.dropFirst(4).map(Int.init))
-        case 13: return FLStudioEQ.band(data.dropFirst(4).map(Int.init))
-        case 14: return FLStudioEQ.globals(data.dropFirst(4).map(Int.init))
         case 15: return FLStudioPads.header(data.dropFirst(4).map(Int.init))
         case 16: return FLStudioPads.pad(data.dropFirst(4).map(Int.init))
         // Tracks above 32 only as the target of a send.
@@ -181,14 +168,8 @@ public struct FLStudioState: Equatable, Sendable {
     var detail: FLStudioDetail?
     var movedDetail: [FLStudioParameter: Double] = [:]
     var effectNames: [Int: String] = [:]
-    /// The Plugin area.
-    var plugin = FLPluginState()
     /// The Pads area.
     var pads = FLPadState()
-    /// FL Studio's output spectrum from Mixr while an iPad shows it (protocol.md 9.2 `spectrum.*`):
-    /// 0...1 per band, and when it last came.
-    var spectrum: [Double]?
-    var spectrumAt: Double?
 
     var connected: Bool { lastHeard != nil }
     /// Tracks without Master; all of them until FL Studio says how many it has.
@@ -256,13 +237,6 @@ extension HostCore {
             case .detail(let detail): new.receive(detail, now: now)
             case .sends(let track, let levels): new.receive(sends: levels, track: track, now: now)
             case .effect(let track, let slot, let name) where new.detail?.track == track: new.effectNames[slot] = name
-            case .pluginHeader(let header):
-                applyFLPluginKnobs(header, previous: new.plugin.header)
-                new.plugin.receive(header)
-            case .pluginKnob(let target, let i, let knob): new.plugin.receive(target, i, knob, now: now)
-            case .pluginChips(let count, let place, let chip): new.plugin.receive(chips: count, place, chip)
-            case .eqBand(let target, let i, let band): new.plugin.receive(target, band: i, band, now: now)
-            case .eqGlobals(let target, let globals): new.plugin.receive(target, globals: globals, now: now)
             case .padHeader(let source, let fpc, let count): new.pads.receive(source: source, fpcChannel: fpc, count: count)
             case .pad(let source, let place, let pad): new.pads.receive(source: source, place: place, pad)
             case .volume, .flag, .effect: break
@@ -322,7 +296,6 @@ extension HostCore {
                                     levels: view.showsLevels ? flStudio.level(track) : nil, color: flStudio.colors[track]),
                 behavior: .none)
         case .flStudioDetail(let part): return flStudioDetailControl(part)
-        case .flStudioPlugin(let part): return flStudioPluginControl(part, view: view)
         case .flStudioPad(let part): return flStudioPadControl(part, view: view)
         case .flStudioMasterSwitch(let f): return flag(f, 0)
         case .flStudioVolume(let i): return flStudioTrack(i, view).map(volume) ?? hidden

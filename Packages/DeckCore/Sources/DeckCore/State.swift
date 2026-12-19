@@ -134,8 +134,7 @@ public struct ControlState: Codable, Equatable, Sendable {
     /// the controlIDs of fixed `claude.reply` keys offered as chips, at most
     /// `ClaudeCompose.maxChips` (protocol.md 7.8, security.md 5.16).
     public var compose: [String]?
-    /// Left and right level of a mixer strip, or the EQ page's 48 spectrum bands, 0...1 (protocol.md 7.5,
-    /// FL Studio only).
+    /// Left and right level of a mixer strip, 0...1 (protocol.md 7.5, FL Studio Mixer only).
     public var levels: [Double]?
     /// The strip's colour in FL Studio, `0xRRGGBB` (protocol.md 7.5).
     public var color: UInt32?

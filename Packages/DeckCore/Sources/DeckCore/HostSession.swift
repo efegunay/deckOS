@@ -41,11 +41,6 @@ public final class HostCore {
     /// FL Studio's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var flStudio = FLStudioState()
     var flStudioFeedback = FLStudioFeedback()
-    /// Knobs the user put on FL Studio plug-ins, by plug-in name (FLStudioPlugin.swift); DeckHost stores them.
-    public var flPluginKnobs = FLPluginKnobs()
-    var flPluginKnobsChanged = false
-    /// Messages for FL Studio waiting for `takeFLPluginMessages`.
-    var flPluginPending: [OutputMessage] = []
     /// Ableton Live's mixer and the reader of what its script sends (security.md 5.13).
     public internal(set) var ableton = AbletonState()
     var abletonFeedback = AbletonFeedback()
@@ -559,9 +554,6 @@ public final class HostConnection {
     private var lastPing: Double
     private var nextID = 1
     private var pressed: Set<String> = []
-    /// The remote holds the EQ header to ask for FL Studio's spectrum (protocol.md 7.5). Kept out of
-    /// `pressed` so page swipes, auto pages and config changes are not held up by it.
-    private var spectrumHeld = false
     /// FL Studio pads held down on this connection, with the note-off each one sends on `up`, `cancel` or a
     /// closed connection (FLStudioPads.swift, K7). Bound at `down`: a bank or FL Studio change meanwhile does
     /// not move the note-off to another channel.
@@ -921,14 +913,6 @@ public final class HostConnection {
     /// (FLStudioPads.leaseCC) while any connection does.
     public var showsFLStudioPage: Bool { isAuthenticated && shownView.showsLevels }
 
-    /// The EQ page on this connection shows FL Studio's spectrum: it holds the EQ header
-    /// (protocol.md 7.5), shows the FL Studio page, and is not over VPN (security.md 8). DeckHost
-    /// keeps Mixr's spectrum lease while any connection does.
-    public var holdsSpectrumKey: Bool {
-        guard isAuthenticated, !overVPN, shownView.showsLevels else { return false }
-        return spectrumHeld && core.dynamicControl(.flStudioPlugin(.eqHeader), view: shownView).isRunnable
-    }
-
     /// True while this connection holds `controlID` down. DeckHost ends a shared held output
     /// (a MIDI note) only when no other connection still holds that key (K7).
     public func isPressing(_ controlID: String) -> Bool {
@@ -1071,7 +1055,6 @@ public final class HostConnection {
             // Finishing events are never rate limited or revision checked (K7). A card
             // button is never recorded as pressed (protocol.md 6.1).
             guard body.part == nil else { return [] }
-            if body.controlID == DynamicSlot.flStudioPlugin(.eqHeader).controlID { spectrumHeld = false }
             if let pad = heldPads.removeValue(forKey: body.controlID) {
                 let off = core.releaseFLPad(pad)
                 return off.isEmpty ? [] : [.runDynamic(.output(off), inputID: nil)]
@@ -1253,19 +1236,8 @@ public final class HostConnection {
             return [.runDynamic(.output(core.flStudioTransportMessage(key)), inputID: id)]
         case .flStudioParameter(let parameter, let track):
             return [.runDynamic(.output(core.toggleFLStudio(parameter, track, now: lastTouch)), inputID: id)]
-        case .flStudioPluginLearn(let knob, let target):
-            return [.runDynamic(.output(core.learnFLPlugin(knob, target)), inputID: id)] + flStudioChanged()
-        case .flStudioPluginTarget(let target):
-            return [.runDynamic(.output(core.selectFLPlugin(target)), inputID: id)]
-        case .flStudioPluginPreset(let target, let next):
-            return [.runDynamic(.output(core.flPluginPreset(target, next: next)), inputID: id)]
-        case .flStudioEQSpectrum:
-            // Held, not run: DeckHost asks Mixr for the spectrum while a connection holds it
-            // (`holdsSpectrumKey`); `up`, `cancel` and a closed connection end it (K7).
-            spectrumHeld = true
-            return []
         case .flStudioPad(let pad):
-            // Held, like the EQ header: the note sounds until `up`, `cancel` or a closed connection (K7).
+            // Held: the note sounds until `up`, `cancel` or a closed connection (K7).
             guard heldPads[slot.controlID] == nil else { return [] }
             heldPads[slot.controlID] = pad
             core.flPadHolders[FLPadNote(pad), default: 0] += 1
@@ -1273,14 +1245,7 @@ public final class HostConnection {
         case .flStudioPadBank(let bank):
             view.flStudioPadBank = bank
             return flStudioChanged()
-        case .flStudioEQ(let band, let field, let target) where FLEQField.toggles.contains(field):
-            return [.runDynamic(.output(core.toggleFLEQ(band, field, target, now: lastTouch)), inputID: id)]
-                + flStudioChanged()
-        case .flStudioEQGlobal(let g, let target) where g.isToggle:
-            return [.runDynamic(.output(core.toggleFLEQGlobal(g, target, now: lastTouch)), inputID: id)]
-                + flStudioChanged()
-        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan, .flStudioPluginKnob, .flStudioEQ,
-             .flStudioEQGlobal:
+        case .flStudioVolume, .abletonVolume, .logicVolume, .logicPan:
             return []
         case .logicSwitch(let flag, let strip):
             return [.runDynamic(.output(core.toggleLogic(flag, strip)), inputID: id)]
@@ -1372,25 +1337,6 @@ public final class HostConnection {
             run = {
                 guard case .fader(_, let value) = body.event else { return .output([]) }
                 return .output(self.core.setAbleton(parameter, track, value, now: self.lastTouch))
-            }
-        case .flStudioPluginKnob(let knob, let target, let param) where control.isRunnable:
-            binding = "flStudio.plugin.\(target.index).\(target.slot).\(knob).\(param)"
-            run = {
-                guard case .fader(_, let value) = body.event else { return .output([]) }
-                return .output(self.core.setFLPlugin(knob, target, param: param, value, now: self.lastTouch))
-            }
-        case .flStudioEQ(let band, let field, let target)
-            where control.isRunnable && !FLEQField.toggles.contains(field):
-            binding = "flStudio.eq.\(target.index).\(target.slot).\(band).\(field.id)"
-            run = {
-                guard case .fader(_, let value) = body.event else { return .output([]) }
-                return .output(self.core.setFLEQ(band, field, target, value, now: self.lastTouch))
-            }
-        case .flStudioEQGlobal(let g, let target) where control.isRunnable && !g.isToggle:
-            binding = "flStudio.eq.\(target.index).\(target.slot).global.\(g.rawValue)"
-            run = {
-                guard case .fader(_, let value) = body.event else { return .output([]) }
-                return .output(self.core.setFLEQGlobal(g, target, value, now: self.lastTouch))
             }
         case .flStudioParameter(let parameter, let track) where control.isRunnable:
             binding = "flStudio.\(track).\(parameter)"
@@ -1680,7 +1626,6 @@ public final class HostConnection {
         phase = .closed
         shownPrompts.removeAll()
         pressed.removeAll()
-        spectrumHeld = false
         dragging.removeAll()
         dragBinding.removeAll()
         // A Logic fader still touched from here is let go (K7).

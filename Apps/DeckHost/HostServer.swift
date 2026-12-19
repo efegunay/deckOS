@@ -103,7 +103,8 @@ final class HostServer {
             guard let self else { return quit() }
             self.nowPlaying.quit(bundleID: bundleID, then: quit)
         }
-        core.flPluginKnobs = Self.loadFLPluginKnobs()
+        // The FL Studio Plugin area was removed (2026-12-19): the knobs it kept in the preferences go too.
+        UserDefaults.standard.removeObject(forKey: "flStudioPluginKnobs")
         runner.output = { [weak self] controlID, event in
             guard let self else { return false }
             let messages = self.core.outputMessages(controlID: controlID, event: event)
@@ -114,7 +115,6 @@ final class HostServer {
         runner.sendMessages = { [weak self] messages in
             guard let self else { return false }
             let ok = self.outputs.send(messages)
-            self.saveFLPluginKnobs()
             self.broadcastFLStudio()
             self.broadcastAbleton()
             self.broadcastLogic()
@@ -169,10 +169,6 @@ final class HostServer {
             self.loadIcons()
             self.broadcastStates()
         }
-        mixr.onSpectrum = { [weak self] app, levels in
-            guard let self, self.core.receiveFLSpectrum(appID: app, levels: levels, now: Self.now) else { return }
-            self.scheduleFLStudioBroadcast()
-        }
         updateMixrInstalled()
         mixr.start()
         // DAWs list the "deckOS" source before the first key is pressed (security.md 5.13).
@@ -181,13 +177,21 @@ final class HostServer {
             // Both readers see every message: each takes only its own SysEx header or channels.
             let fl = self.core.receiveFLStudio(words, now: Self.now)
             let live = self.core.receiveAbleton(words, now: Self.now)
-            // A plug-in shown again gets the knobs the user put on it (FLStudioPlugin.swift).
-            let plugin = self.core.takeFLPluginMessages()
-            if !plugin.isEmpty { _ = self.outputs.send(plugin) }
             // Live just started answering: it reports the clips deckOS shows, not its first ones.
             if self.core.takeAbletonWindowRequest() { _ = self.outputs.send(self.core.abletonWindowMessages()) }
             guard fl || live else { return }
-            self.scheduleFLStudioBroadcast()
+            // One update of the script is several MIDI messages: they become one patch. Any app on this
+            // Mac can write here, so the rate is kept here too (protocol.md 7.5: 20 a second).
+            guard !self.flStudioPending else { return }
+            self.flStudioPending = true
+            let wait = max(0.008, self.flStudioSentAt + 0.045 - Self.now)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self else { return }
+                self.flStudioPending = false
+                self.flStudioSentAt = Self.now
+                self.broadcastFLStudio()
+                self.broadcastAbleton()
+            }
         }
         // Logic's Mackie Control: handshake answers go straight back; the page updates like FL Studio's.
         outputs.onLogicReceive = { [weak self] words in
@@ -792,40 +796,9 @@ final class HostServer {
         broadcastStates()
     }
 
-    static let flPluginKnobsKey = "flStudioPluginKnobs"
-
-    /// Knobs the user put on FL Studio plug-ins; a stored copy is checked like FL's own reports.
-    private static func loadFLPluginKnobs() -> FLPluginKnobs {
-        guard let data = UserDefaults.standard.data(forKey: flPluginKnobsKey),
-              let stored = try? JSONDecoder().decode(FLPluginKnobs.self, from: data) else { return FLPluginKnobs() }
-        return FLPluginKnobs(checking: stored)
-    }
-
-    private func saveFLPluginKnobs() {
-        guard let knobs = core.takeFLPluginKnobsChange(),
-              let data = try? JSONEncoder().encode(knobs) else { return }
-        UserDefaults.standard.set(data, forKey: Self.flPluginKnobsKey)
-    }
-
     /// A broadcast of FL Studio's mixer is on its way.
     private var flStudioPending = false
     private var flStudioSentAt: Double = 0
-
-    /// One update of the script is several MIDI messages: they become one patch. Any app on this
-    /// Mac can write there, and the spectrum comes 20 times a second too, so the rate is kept here
-    /// (protocol.md 7.5: 20 a second).
-    private func scheduleFLStudioBroadcast() {
-        guard !flStudioPending else { return }
-        flStudioPending = true
-        let wait = max(0.008, flStudioSentAt + 0.045 - Self.now)
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self else { return }
-            self.flStudioPending = false
-            self.flStudioSentAt = Self.now
-            self.broadcastFLStudio()
-            self.broadcastAbleton()
-        }
-    }
 
     /// FL Studio's mixer moved (protocol.md 7.5): only to iPads that show it.
     private func broadcastFLStudio() {
@@ -1077,14 +1050,6 @@ final class HostServer {
     private func updateTalk() {
         let holding = connections.values.contains { $0.session?.holdsTalkKey == true }
         mixr.setTalking(holding)
-        updateSpectrum()
-    }
-
-    /// FL Studio's spectrum (protocol.md 9.2 `spectrum.*`, security.md 8): Mixr taps FL Studio only
-    /// while an iPad holds the EQ page's header and FL Studio plays; checked with push-to-talk.
-    private func updateSpectrum() {
-        let wanted = connections.values.contains { $0.session?.holdsSpectrumKey == true }
-        mixr.setSpectrum(wanted ? core.flStudioMixrAppID : nil)
     }
 
     private func tick() {
@@ -1104,9 +1069,7 @@ final class HostServer {
            connections.values.contains(where: { $0.session?.showsFLStudioPage == true }) {
             _ = outputs.send(FLStudioPads.leaseMessages)
         }
-        let studioEnded = core.expireFLStudio(now: now)
-        let spectrumEnded = core.expireFLSpectrum(now: now)
-        if studioEnded || spectrumEnded { broadcastFLStudio() }
+        if core.expireFLStudio(now: now) { broadcastFLStudio() }
         if core.expireAbleton(now: now) { broadcastAbleton() }
         if core.expireLogic() { broadcastLogic() }
         if core.expirePairing(now: now) {

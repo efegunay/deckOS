@@ -13,9 +13,6 @@ final class MixrClient {
     private(set) var state = MixrState()
     /// Called after `state` changed (connect, disconnect, reply or event).
     var onChange: () -> Void = {}
-    /// A spectrum frame arrived (app ID, levels 0...255; protocol.md 9.2). Not part of `state`, so
-    /// 20 frames a second do not refresh every control.
-    var onSpectrum: (String, [Int]) -> Void = { _, _ in }
 
     private let socketPath = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(MixrAPI.socketPathInHome).path
@@ -41,12 +38,6 @@ final class MixrClient {
     /// The Mixr connection dropped during this press: a reconnect does not reopen the microphone
     /// until the key is pressed again (security.md 8, K7).
     private var talkInterrupted = false
-    /// The app whose spectrum an iPad shows; the lease is renewed while it is set (security.md 8).
-    private var spectrumApp: String?
-    private var spectrumTimer: Timer?
-    /// Mixr refused `spectrum.start` (an older Mixr, no permission): no more tries until the page
-    /// asks again.
-    private var spectrumRefused = false
     /// The `input.get` sent after `hello`; its answer shows Mixr knows `input.*`.
     private var inputProbeID: Int?
 
@@ -120,37 +111,6 @@ final class MixrClient {
         send(.inputSetMuted(muted: false, holdSeconds: MixrAPI.talkLeaseSeconds, holdID: talkHoldID))
     }
 
-    // MARK: Spectrum (protocol.md 9.2 `spectrum.*`, security.md 8)
-
-    /// Asks Mixr for this app's spectrum while set (a short lease, renewed), nil stops it. The app
-    /// ID comes from Mixr's own app list, never from an iPad.
-    func setSpectrum(_ appID: String?) {
-        guard appID != spectrumApp else { return }
-        let old = spectrumApp
-        spectrumApp = appID
-        spectrumRefused = false
-        spectrumTimer?.invalidate()
-        spectrumTimer = nil
-        guard appID != nil else {
-            if old != nil, state.connected { send(.spectrumStop) }
-            return
-        }
-        renewSpectrum()
-        let timer = Timer(timeInterval: MixrAPI.spectrumRenewSeconds, repeats: true) { [weak self] _ in
-            self?.renewSpectrum()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        spectrumTimer = timer
-    }
-
-    private func renewSpectrum() {
-        guard let app = spectrumApp, !spectrumRefused, state.connected else { return }
-        send(.spectrumStart(appID: app, leaseSeconds: MixrAPI.spectrumLeaseSeconds)) { [weak self] ok in
-            guard !ok, let self, self.state.connected else { return }
-            self.spectrumRefused = true
-        }
-    }
-
     // MARK: Connection
 
     private func connect() {
@@ -213,8 +173,6 @@ final class MixrClient {
         inputProbeID = nil
         // Mixr muted the microphone when the connection closed; a held key stays muted (K7).
         if talking { talkInterrupted = true }
-        // A Mixr started again (or updated) is asked for the spectrum afresh.
-        spectrumRefused = false
         let waiting = pending
         pending.removeAll()
         for completion in waiting.values { completion(false) }
@@ -308,10 +266,6 @@ final class MixrClient {
             } else {
                 completion(true)
             }
-        }
-        if case .spectrumFrame(let app, let levels) = message {
-            if app == spectrumApp { onSpectrum(app, levels) }
-            return
         }
         let before = state
         state.apply(message)

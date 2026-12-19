@@ -510,52 +510,8 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the track does not have, and everything but `volume` before FL Studio's script has answered, is `hidden`. A drag is bound to the
   track at `begin`. There is no menu page. The page has more strips than the grid has columns, so its
   cells overlap: a remote draws it as channel strips (an iPhone in portrait four at a time), not as a grid.
-  `deckos.flStudio.plugin.X` are the knobs of one plug-in (FLStudioPlugin.swift), which a remote shows as a second area
-  ("Plugin") next to the strips: `header` (`title` the plug-in's name, `subtitle` how many parameters it names, `active`
-  while its window is in front in FL Studio), `knob.K` for knobs 0-7 and `last` for the parameter moved last in FL Studio
-  (faders: `title` the parameter's name, `subtitle` FL Studio's text for its value, `value` 0...1 or none while FL Studio
-  does not say where a VST parameter is), `knob.K.learn` (a key on an empty knob: puts the last moved parameter on it),
-  `put` (the same for the first empty knob, `title` its number), `chip.C` for up to 12 plug-ins of the selected channel
-  and mixer track (a key that shows that plug-in; `subtitle` "Channel" or "Slot N", `active` on the one shown) and
-  `preset.previous` / `preset.next`. Everything is `hidden` until the script reports a plug-in. A drag is bound to the
-  plug-in and parameter at `begin`. Which parameters are on the knobs is kept per plug-in name on the Mac.
-  When the plug-in shown has an EQ template (FLStudioEQ.swift; for now FabFilter Pro-Q 4, matched by the plug-in's name and
-  its parameters' names, never their numbers) and the script reports its bands, `eq` is shown (`title` the template,
-  `active` while the plug-in is bypassed) with the faders `eq.scale` and `eq.output` (Pro-Q's gain scale and output
-  level, `value` 0...1, `subtitle` "150 %" or "+3.0 dB"), the keys `eq.bypass` and `eq.autoGain` (`active` while on;
-  auto gain hidden for a template without it), and for each band B (0-23) in use: `eq.B.used` (display only),
-  `eq.B.on`, `eq.B.solo` and `eq.B.dyn` (keys: turn the band on or off, solo it so only its range is heard, or turn
-  its dynamic EQ on or off; `active` while on) and the faders `eq.B.freq`, `eq.B.gain`, `eq.B.q`, `eq.B.shape`,
-  `eq.B.slope`, `eq.B.stereo` and `eq.B.dynRange` (Dynamic Range, how far the gain moves when the dynamics act) (`value` 0...1 as FL Studio has it, none while unknown; `subtitle` the value in Hz, dB, Q, or the
-  choice's name). Bands not in use are `hidden`. A remote draws the curve from these values with `FLEQCurve` and
-  sends a band's fields as its faders (choices as a `begin` and an `end` with the choice's value; the host rounds to a
-  choice). `eq.solo` is the mixer's solo key of the track the plug-in is on (`subtitle` the track's name, `active`
-  while soloed; hidden for the channel rack, Master and tracks past 32): the spectrum is FL Studio's whole output, so
-  soloing is how it shows that track. A press sends the mixer's own solo message for the track the script reported.
-  Adding or removing a band is not offered. Wire to FL Studio on channel 11: the plug-in (CC 118, 119), the
-  band (CC 88), the field (CC 89, `FLEQField`: 1 on, 2 frequency, 3 gain, 4 Q, 5 shape, 6 slope, 7 stereo, 8 solo,
-  9 dynamics, 10 dynamic range; 0 "used" is never written) and the 14-bit value (CC 90 high, 91 low). A setting of the whole plug-in goes as CC 92
-  (`FLEQGlobal`: 1 bypass, 2 gain scale, 3 output level, 4 auto gain) after CC 88 = 127 (no band, so a script from
-  before CC 92 sets nothing), then the same value; the next CC 88 below 127 is for a band again. Back from the script: SysEx 13 (index, slot, band, flags 1 used 2 on 4 solo 8 dynamics, then for frequency, gain, Q, shape, slope, stereo and dynamic range: 1 if known
-  and two 7-bit parts; an unused band stops after its flags; a script from before dynamic range stops after stereo) and SysEx 14 (index, slot, flags 1 bypassed 2 auto gain, gain scale and output level the same way).
-  Spectrum: while the EQ page shows FL Studio's spectrum, the remote holds `eq` (`down` when the curve appears,
-  `up` when it goes; nothing runs, K1). While any connection that shows the FL Studio page, is not over VPN and can
-  run `eq` holds it, DeckHost keeps a Mixr `spectrum.start` lease on FL Studio (9.2, security.md 8). The frames
-  become `levels` of `eq` (48 numbers 0...1 for -90...0 dBFS, bands spaced evenly in octaves over 20 Hz-20 kHz), sent
-  like the mixer's levels only to connections that show the page, at most about 20 times a second; a second
-  without frames removes them. The remote draws them behind the curve with 4.5 dB per octave added around 1 kHz
-  (`FLEQSpectrum`).
-  Compare and undo (2026-12-16) are the remote's own, with no new messages: "hear original" is a press of
-  `eq.bypass` when the finger lands and another when it lifts (only if bypass was off); A/B snapshots and undo are
-  copies of the 0...1 values above kept on the remote (`PluginAB`, `PluginHistory`, `FLEQCompare`), sent back as
-  the same faders (`begin` and `end`) and `eq.B.on` presses, only for bands in use now (K1).
-  Holding a band's point still on the curve is "listen": a press of `eq.B.solo` when the hold is recognised and
-  another when the finger lifts (only if the band was not soloed). Focus (zooming the curve to the selected band)
-  is drawing only. Dynamic EQ (2026-12-17): a band with `eq.B.dyn` on draws a dashed curve where the gain goes with
-  its Dynamic Range and a DYN handle there; dragging the handle sends `eq.B.dynRange` as a fader. Threshold, attack
-  and release are not on the page (no live level to set them by).
   **Pads** (FLStudioPads.swift): `deckos.flStudio.pad.N` for N 0-15 (pad 0 at the bottom left) are sixteen pads of the
-  bank shown, which a remote shows as a third area ("Pads"): the channel rack's channels (one per pad, `title` the
+  bank shown, which a remote shows as a second area ("Pads"): the channel rack's channels (one per pad, `title` the
   channel's name, `subtitle` its number, `color` its colour), or, while the selected channel is an FPC, the FPC's pads
   (`title` "Pad N", `subtitle` the note). `padBank.B` (B 0-3, `title` A-D, `active` on the bank shown) are shown only when
   there is more than one bank of 16. Everything is `hidden` until the script reports pads. A pad is not `tap`: `down`
@@ -1065,15 +1021,14 @@ Events (Mixr → DeckHost, only for subscribed topics): `apps.changed { apps }`,
 `output.changed { output }`, `devices.changed { devices }`, `input.changed { input }`. Mixr sends a
 topic only when its content changes.
 
-Spectrum (2026-12-16, the EQ page's spectrum, 7.5): while a connection holds a lease, Mixr sends it
+Spectrum (2026-12-16, Mixr's API; DeckHost no longer asks for it since the FL Studio EQ page was removed on
+2026-12-19): while a connection holds a lease, Mixr sends it
 `spectrum.frame { "appID", "levels": [48 integers 0...255] }` about 20 times a second: `floorDB` (-90)...0 dBFS per
 band, bands spaced evenly in octaves over `lowHz`...`highHz` (20 Hz-20 kHz). Mixr reads the app with an unmuted
 process tap (the app is still heard as before; Mixr plays nothing for it), a Hann window and a 4096-point FFT.
 The lease ends when it is not renewed within `leaseSeconds`, on `spectrum.stop` or when the connection closes;
 with no lease left the tap is removed. Like other taps it needs a playing app (`app_not_running`) and the audio
-capture permission (`permission_denied`); `not_supported` if the tap cannot start. DeckHost asks with
-`leaseSeconds: 4` and renews every 2 s; it drops a frame with another band count or a level outside 0...255. An
-older Mixr answers `unknown_type`; DeckHost then stops asking until the page asks again.
+capture permission (`permission_denied`); `not_supported` if the tap cannot start.
 
 Push-to-talk hold (`input.setMuted` + `holdSeconds`): Mixr unmutes the microphone and mutes it again if no new hold
 arrives from the same client within `holdSeconds` (clamped to 0.5...10).
@@ -1268,4 +1223,4 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-13 | 1 | Logic Pro Mixer page (7.5): dynamic kind `logic`, controls `deckos.logic.*`, shown in the App tab. No new messages or fields. An old remote draws the page as an overlapping grid: update the iPad app. |
 | 2026-12-13 | 1 | Dashboard: `antigravity.rings` tile (7.6, security.md 5.21) and `ControlState.theme` `"antigravity"`. No new messages or fields; older remotes ignore `theme` and draw `subtitle`/`value`. |
 | 2026-12-13 | 1 | Final Cut Pro (7.5): dynamic kind `finalCut`, controls `deckos.finalCut.*` in the App tab. No new messages or fields. |
-| 2026-12-16 | 1 | FL Studio EQ spectrum (7.5, 9.2): the remote holds `deckos.flStudio.plugin.eq` while the curve shows; its state gets `levels` (48 bands). Mixr `spectrum.start`/`spectrum.stop`, event `spectrum.frame`. No new remote messages; an old remote ignores `levels`. |
+| 2026-12-19 | 1 | FL Studio Plugin area and EQ page removed (7.5): no `deckos.flStudio.plugin.*` controls; the script no longer uses channel 11 or SysEx 8, 9 and 12-14, and DeckHost drops them from an older script. DeckHost no longer asks Mixr for `spectrum.*`. No new messages; an old remote hides its Plugin area. |

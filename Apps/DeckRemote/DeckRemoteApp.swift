@@ -220,13 +220,6 @@ final class RemoteController {
         connection?.press(controlID: controlID, event: event, t: t, velocity: velocity)
     }
 
-    /// Holds or lets go of FL Studio's spectrum (the EQ header, protocol.md 7.5). Not a tap: no
-    /// sound, not in `heldKeys`, so page swipes and the prompt card do not wait on it or cancel it.
-    func holdSpectrum(_ controlID: String, _ on: Bool) {
-        guard connected else { return }
-        connection?.press(controlID: controlID, event: on ? .down : .up)
-    }
-
     /// A button inside a Now Playing card (protocol.md 6.1): one `down` with a fixed `part`;
     /// the Mac never records it as held, so no `up` follows.
     func mediaPress(_ controlID: String, _ part: MediaPart, t: Double? = nil) {
@@ -802,8 +795,6 @@ struct ContentView: View {
     @State private var swipe: (start: CGPoint, allowed: Bool)?
     /// All pages at once, from a long press on the page dots or the iPhone tab bar.
     @State private var showingOverview = false
-    /// The page asks for the one-line header to give its content the height (the FL Studio EQ curve).
-    @State private var compactHeader = false
     @AppStorage(DeckAppearance.storageKey) private var appearance = DeckAppearance.dark.rawValue
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -827,7 +818,7 @@ struct ContentView: View {
                     // keeps this bar (and Settings) while there is no page or no connection.
                     // iPhone sideways: this bar sits in the top inset below instead.
                     if (!phonePortrait || controller.view == nil || !controller.connected) && !phoneSideways {
-                        DeckTopBar(controller: controller, large: !DeckStyle.isPhone && !compactHeader,
+                        DeckTopBar(controller: controller, large: !DeckStyle.isPhone,
                                    onSettings: { showingSettings = true }, onOverview: openOverview)
                             // Keep the header (GroupSwitch, More menu) above any overflow from DeckGrid.
                             .zIndex(1)
@@ -836,7 +827,6 @@ struct ContentView: View {
                              onOverview: openOverview)
                         // Cells have a fixed size; text grows with Dynamic Type up to a point.
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .onPreferenceChange(CompactPageHeaderKey.self) { compactHeader = $0 }
                 }
                 // Horizontal swipe asks the Mac for the next/previous page (protocol.md 7.3).
                 .contentShape(Rectangle())
@@ -2273,10 +2263,4 @@ private extension DeckCore.Layout {
 private extension ControlState {
     /// Draws as a card (Now Playing, clock, calendar, weather; protocol.md 7.6).
     var isCard: Bool { media != nil || clock != nil || calendar != nil || weather != nil }
-}
-
-/// A page that needs its height (the FL Studio EQ curve) asks for the one-line page header on iPad.
-struct CompactPageHeaderKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
