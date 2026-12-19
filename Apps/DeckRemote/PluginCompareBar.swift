@@ -53,7 +53,11 @@ struct PluginCompareBar<Trailing: View>: View {
     @ViewBuilder private var compareControls: some View {
         let iconsOnly = compact || narrowActions
         if canBypass {
-            PluginHoldKey(title: iconsOnly ? "Original" : "Hear original", enabled: enabled, onChange: original)
+            PluginHoldKey(title: iconsOnly ? "Original" : "Hold for original",
+                          showHoldSubtitle: iconsOnly,
+                          outlined: !compact,
+                          enabled: enabled,
+                          onChange: original)
         }
         slots
         if iconsOnly {
@@ -72,14 +76,9 @@ struct PluginCompareBar<Trailing: View>: View {
             }
         }
         .modifier(BarButton(enabled: enabled && canUndo))
-        Group {
-            if iconsOnly {
-                Button("Redo", systemImage: "arrow.uturn.forward", action: redo).labelStyle(.iconOnly)
-            } else {
-                Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
-            }
-        }
-        .modifier(BarButton(enabled: enabled && canRedo))
+        Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
+            .labelStyle(.iconOnly)
+            .modifier(BarButton(enabled: enabled && canRedo))
     }
 
     private var slots: some View {

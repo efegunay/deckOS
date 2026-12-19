@@ -27,6 +27,8 @@ struct FLEQCurveView: View {
     var fine = false
     /// Draws its own card background and rounded corners; false when nested inside a curve card.
     var framed = true
+    /// Space reserved at the top for floating range/readout pills so the plot and points never sit under them.
+    var topInset: CGFloat = 0
 
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
@@ -137,11 +139,15 @@ struct FLEQCurveView: View {
     }
 
     private func y(_ db: Double, _ h: CGFloat) -> CGFloat {
-        h / 2 - CGFloat(db / range) * (h / 2 - 16)
+        let usable = max(h - topInset, 32)
+        let mid = topInset + usable / 2
+        return mid - CGFloat(db / range) * max(usable / 2 - 16, 1)
     }
 
     private func db(_ y: CGFloat, _ h: CGFloat) -> Double {
-        Double((h / 2 - y) / max(h / 2 - 16, 1)) * range
+        let usable = max(h - topInset, 32)
+        let mid = topInset + usable / 2
+        return Double((mid - y) / max(usable / 2 - 16, 1)) * range
     }
 
     /// Where a band's point sits: on its gain, on the curve for a cut, on 0 dB otherwise.
@@ -259,8 +265,9 @@ struct FLEQCurveView: View {
     /// The spectrum on its own scale, like Pro-Q's analyzer: 0 dBFS at the top, -90 at the bottom.
     private func drawSpectrum(_ context: inout GraphicsContext, _ size: CGSize, _ levels: [Double]) {
         let w = size.width, h = size.height
+        let usable = max(h - topInset, 1)
         let points = FLEQSpectrum.points(levels).map { p in
-            CGPoint(x: x(p.hz, w), y: min(max(CGFloat(p.db / FLEQSpectrum.floorDB) * h, 0), h))
+            CGPoint(x: x(p.hz, w), y: topInset + min(max(CGFloat(p.db / FLEQSpectrum.floorDB) * usable, 0), usable))
         }
         guard let first = points.first, let last = points.last else { return }
         var area = Path()
@@ -269,7 +276,7 @@ struct FLEQCurveView: View {
         area.addLine(to: CGPoint(x: last.x, y: h))
         area.closeSubpath()
         let shade = Gradient(colors: [DeckStyle.text.opacity(0.22), DeckStyle.text.opacity(0.04)])
-        context.fill(area, with: .linearGradient(shade, startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
+        context.fill(area, with: .linearGradient(shade, startPoint: CGPoint(x: 0, y: topInset), endPoint: CGPoint(x: 0, y: h)))
     }
 
     private func clamp(_ y: CGFloat, _ h: CGFloat) -> CGFloat { min(max(y, -40), h + 40) }
@@ -316,7 +323,8 @@ struct FLEQCurveView: View {
             .opacity(shownWindow.contains(filter.frequency) ? 1 : 0)
             .allowsHitTesting(shownWindow.contains(filter.frequency) || drags[band.id] != nil)
             .position(x: x(filter.frequency, size.width),
-                      y: min(max(y(pointDB(filter), size.height), 18), max(18, size.height - 18)))
+                      y: min(max(y(pointDB(filter), size.height), topInset + 18),
+                             max(topInset + 18, size.height - 18)))
     }
 
     /// A dynamic band's DYN handle where its gain goes when the dynamics act fully; dragged up or down it sets the
@@ -351,15 +359,17 @@ struct FLEQCurveView: View {
     /// Where the DYN handle sits: at the dynamic gain, moved off the band's own point when the range is too small
     /// to tell them apart (the point is on top and would hide it).
     private func handleY(_ band: FLEQBandInfo, _ dynamic: FLEQFilter, _ h: CGFloat) -> CGFloat {
+        let minY = topInset + 18
+        let maxY = max(minY, h - 18)
         let at = y(pointDB(dynamic), h)
-        guard let f = band.filter(template) else { return min(max(at, 0), h) }
+        guard let f = band.filter(template) else { return min(max(at, minY), maxY) }
         let point = y(pointDB(f), h)
         let gap: CGFloat = 38
-        guard abs(at - point) < gap else { return min(max(at, 0), h) }
+        guard abs(at - point) < gap else { return min(max(at, minY), maxY) }
         let down = (band.dynamicDB(template) ?? 0) < 0
         var moved = point + (down ? gap : -gap)
-        if moved < 0 || moved > h { moved = point + (down ? -gap : gap) }
-        return min(max(moved, 0), h)
+        if moved < minY || moved > maxY { moved = point + (down ? -gap : gap) }
+        return min(max(moved, minY), maxY)
     }
 
     private func dynDrag(_ band: FLEQBandInfo, _ dynamic: FLEQFilter, _ size: CGSize) -> some Gesture {

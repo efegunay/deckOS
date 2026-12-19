@@ -171,10 +171,10 @@ struct FLEQView<AreaSwitch: View>: View {
             let h = geo.size.height
             let spacing: CGFloat = h < 720 ? 6 : 8
             let sideBySide = w >= 880
-            let curveRatio: CGFloat = sideBySide ? (h < 720 ? 0.29 : 0.28) : 0.24
-            let curveMin: CGFloat = sideBySide ? (h < 720 ? 192 : 210) : 186
-            let curveHeight = min(max(h * curveRatio, curveMin), 300)
-            let listWidth: CGFloat = w >= 1240 ? 304 : 292
+            let curveRatio: CGFloat = sideBySide ? (h < 720 ? 0.31 : 0.32) : 0.26
+            let curveMin: CGFloat = sideBySide ? (h < 720 ? 200 : 220) : 204
+            let curveHeight = min(max(h * curveRatio, curveMin), 310)
+            let listWidth: CGFloat = w >= 1240 ? 296 : 288
 
             VStack(spacing: spacing) {
                 wideHeader(t, width: w)
@@ -255,11 +255,14 @@ struct FLEQView<AreaSwitch: View>: View {
                                width: CGFloat) -> some View {
         let output = globalValue(.eqOutput).map(t.outputDB) ?? 0
         let spectrum = showsSpectrum ? state(.eqHeader)?.levels : nil
+        let overlaysHeader = FLEQCurveHeader.overlaysCurve(width: width)
 
         return VStack(spacing: 0) {
-            FLEQCurveHeader(template: t, band: current, focuses: $focuses, fine: $fine,
-                            window: window, availableWidth: width)
-            Divider().overlay(DeckStyle.separator.opacity(0.4))
+            if !overlaysHeader {
+                FLEQCurveHeader(template: t, band: current, focuses: $focuses, fine: $fine,
+                                window: window, availableWidth: width)
+                Divider().overlay(DeckStyle.separator.opacity(0.4))
+            }
             if let window {
                 FLEQOverview(template: t, bands: shown, gainScale: scale(t), window: window,
                              select: { selected = $0 })
@@ -270,10 +273,17 @@ struct FLEQView<AreaSwitch: View>: View {
             FLEQCurveView(template: t, bands: shown, gainScale: scale(t), outputDB: output,
                           spectrum: spectrum, selected: current?.id, enabled: enabled, window: window,
                           select: { selected = $0 }, move: move, listen: listen, listening: listening,
-                          fine: fine, framed: false)
+                          fine: fine, framed: false, topInset: overlaysHeader ? 58 : 0)
+                .overlay(alignment: .top) {
+                    if overlaysHeader {
+                        FLEQCurveHeader(template: t, band: current, focuses: $focuses, fine: $fine,
+                                        window: window, availableWidth: width)
+                    }
+                }
                 .overlay(alignment: .topTrailing) {
                     if let b = listening {
                         tag("Band \(b + 1) solo while held · slide to sweep", color: .cyan)
+                            .padding(.top, overlaysHeader ? 54 : 0)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,8 +1,8 @@
 import DeckCore
 import SwiftUI
 
-/// Left panel of the wide EQ page (FLStudioEQ.swift, protocol.md 7.5): lists every used band
-/// reported by the host ("Active bands N / 24") with selection, per-row DYN and ON toggles.
+/// Left panel of the wide EQ page (variant A, FLStudioEQ.swift, protocol.md 7.5): lists every used band
+/// reported by the host ("ACTIVE BANDS · N / 24") with selection, per-row DYN and ON toggles.
 /// Does not add or remove bands because `FLEQField.used` is not writable (FLStudioEQ.swift, security.md K1).
 struct FLEQBandListView: View {
     let template: FLEQTemplate
@@ -18,17 +18,22 @@ struct FLEQBandListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("Active bands")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DeckStyle.text)
-                Spacer(minLength: 4)
-                Text("\(bands.count) / \(template.bands)")
-                    .font(.subheadline.weight(.semibold))
+                Text("ACTIVE BANDS · \(bands.count) / \(template.bands)")
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.secondaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                if !bands.isEmpty {
+                    Text("TAP ROW TO EDIT")
+                        .font(.caption)
+                        .foregroundStyle(DeckStyle.secondaryText.opacity(0.8))
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
             .padding(.horizontal, 4)
             .accessibilityElement(children: .combine)
+            .accessibilityLabel("Active bands, \(bands.count) of \(template.bands)")
             .accessibilityAddTraits(.isHeader)
 
             if bands.isEmpty {

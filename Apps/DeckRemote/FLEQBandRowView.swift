@@ -1,9 +1,9 @@
 import DeckCore
 import SwiftUI
 
-/// One row of the wide EQ page's Active Bands panel (FLStudioEQ.swift, protocol.md 7.5):
-/// band number badge, frequency, gain or slope, shape icon and name, stereo tag, plus per-row
-/// DYN and ON toggles. Display only: every press sends the page's own control ID (security.md K1).
+/// One row of the wide EQ page's Active Bands panel (variant A, FLStudioEQ.swift, protocol.md 7.5):
+/// band number badge, frequency, gain or slope, shape, Q and stereo tag, plus per-row DYN and ON toggles.
+/// Display only: every press sends the page's own control ID (security.md K1).
 struct FLEQBandRowView: View {
     let template: FLEQTemplate
     let band: FLEQBandInfo
@@ -54,7 +54,7 @@ struct FLEQBandRowView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(band.color, lineWidth: isSelected ? 2 : 0)
+                .stroke(Color.white, lineWidth: isSelected ? 2 : 0)
         )
     }
 
@@ -63,29 +63,30 @@ struct FLEQBandRowView: View {
             .font(.subheadline.weight(.bold))
             .monospacedDigit()
             .foregroundStyle(Color.black)
-            .frame(width: 26, height: 26)
-            .background(RoundedRectangle(cornerRadius: 7).fill(band.color))
+            .frame(width: 28, height: 28)
+            .background(RoundedRectangle(cornerRadius: 8).fill(band.color))
             .accessibilityHidden(true)
     }
 
-    /// Two-line info block for the sidebar column, avoiding truncation at any supported Dynamic Type size.
+    /// Two-line info block for the sidebar column, matching variant A without truncation.
     private func compactInfo(shape: FLEQShape?) -> some View {
         let freq = FLStudioEQ.text(template, .frequency, band.values[.frequency])
         let valueText = gainOrSlopeText(shape: shape)
         let stereo = FLStudioEQ.text(template, .stereo, band.values[.stereo])
+        let subtitle = shapeSummary(shape: shape)
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(freq.isEmpty ? "—" : freq)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(DeckStyle.text)
                     .fixedSize(horizontal: true, vertical: false)
                 if !valueText.isEmpty {
                     Text(valueText)
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.medium))
                         .monospacedDigit()
-                        .foregroundStyle(band.color)
+                        .foregroundStyle(DeckStyle.secondaryText)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 if band.solo {
@@ -96,12 +97,10 @@ struct FLEQBandRowView: View {
                 }
             }
             HStack(spacing: 5) {
-                if let shape {
-                    FLEQShapeIcon(shape: shape)
-                        .foregroundStyle(band.color)
-                        .frame(width: 15, height: 10)
-                    Text(shape.title)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(DeckStyle.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -117,10 +116,11 @@ struct FLEQBandRowView: View {
         let freq = FLStudioEQ.text(template, .frequency, band.values[.frequency])
         let valueText = gainOrSlopeText(shape: shape)
         let stereo = FLStudioEQ.text(template, .stereo, band.values[.stereo])
+        let subtitle = shapeSummary(shape: shape)
 
         return HStack(spacing: 10) {
             Text(freq.isEmpty ? "—" : freq)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(DeckStyle.text)
                 .fixedSize(horizontal: true, vertical: false)
@@ -128,7 +128,7 @@ struct FLEQBandRowView: View {
                 Text(valueText)
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()
-                    .foregroundStyle(band.color)
+                    .foregroundStyle(DeckStyle.secondaryText)
                     .fixedSize(horizontal: true, vertical: false)
             }
             if let shape {
@@ -136,8 +136,9 @@ struct FLEQBandRowView: View {
                     FLEQShapeIcon(shape: shape)
                         .foregroundStyle(band.color)
                         .frame(width: 16, height: 11)
-                    Text(shape.title)
+                    Text(subtitle)
                         .font(.footnote)
+                        .monospacedDigit()
                         .foregroundStyle(DeckStyle.secondaryText)
                         .fixedSize(horizontal: true, vertical: false)
                 }
@@ -154,26 +155,62 @@ struct FLEQBandRowView: View {
         }
     }
 
-    private func stereoBadge(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(DeckStyle.secondaryText)
-            .padding(.horizontal, 5)
+    /// Shape title, plus Q for peaking/resonant shapes as in variant A ("Bell · Q 1.80").
+    private func shapeSummary(shape: FLEQShape?) -> String {
+        guard let shape else { return "" }
+        if shape == .bell || shape == .notch || shape == .bandPass {
+            let qText = FLStudioEQ.text(template, .q, band.values[.q])
+            if !qText.isEmpty { return "\(shape.title) · Q \(qText)" }
+        }
+        return shape.title
+    }
+
+    /// Tinted stereo placement tag (St, Mid, Side, L, R) matching variant A.
+    private func stereoBadge(_ full: String) -> some View {
+        let short: String
+        let fg: Color
+        let bg: Color
+        switch full {
+        case "Stereo":
+            short = "St"; fg = DeckStyle.text.opacity(0.85); bg = DeckStyle.surface
+        case "Mid":
+            short = "Mid"; fg = .yellow; bg = Color.yellow.opacity(0.18)
+        case "Side":
+            short = "Side"; fg = .cyan; bg = Color.cyan.opacity(0.18)
+        case "Left":
+            short = "L"; fg = .indigo; bg = Color.indigo.opacity(0.22)
+        case "Right":
+            short = "R"; fg = .pink; bg = Color.pink.opacity(0.22)
+        default:
+            short = full; fg = DeckStyle.secondaryText; bg = DeckStyle.surface
+        }
+        return Text(short)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(fg)
+            .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 5).fill(DeckStyle.surface))
+            .background(RoundedRectangle(cornerRadius: 5).fill(bg))
             .fixedSize(horizontal: true, vertical: false)
     }
 
+    /// Tinted pill toggle matching variant A's DYN and ON row controls (>= 44x44 pt).
     private func togglePill(title: String, active: Bool, activeColor: Color, label: String,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.bold))
                 .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(active ? Color.black : DeckStyle.secondaryText)
+                .foregroundStyle(active ? activeColor : DeckStyle.secondaryText)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 10).fill(active ? activeColor : DeckStyle.well))
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(active ? activeColor.opacity(0.2) : DeckStyle.well)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(activeColor.opacity(active ? 0.8 : 0), lineWidth: 1.5)
+                )
                 .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)

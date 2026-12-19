@@ -1,8 +1,8 @@
 import DeckCore
 import SwiftUI
 
-/// Right / main panel of the wide EQ page (FLStudioEQ.swift, protocol.md 7.5):
-/// band title and ON / Listen / DYN ON toggles, vertical faders for FREQ, GAIN, Q and RANGE
+/// Right / main panel of the wide EQ page (variant A, FLStudioEQ.swift, protocol.md 7.5):
+/// band title and Band ON / Listen / DYN ON toggles, vertical faders for FREQ, GAIN, Q and RANGE
 /// with step buttons, plus filter shape, slope, stereo placement and precision controls.
 /// Display only: every move or tap sends the page's own control ID (security.md K1).
 struct FLEQBandEditorView: View {
@@ -32,9 +32,9 @@ struct FLEQBandEditorView: View {
             editorHeader(shape: shape)
 
             if sideBySide {
-                let paramsWidth: CGFloat = innerWidth >= 940 ? 370 : 292
+                let paramsWidth: CGFloat = innerWidth >= 940 ? 364 : 292
                 let fadersWidth = max(innerWidth - paramsWidth - 10, 0)
-                let compactButtons = fadersWidth < (hasDynamicRange ? 620 : 500)
+                let compactButtons = fadersWidth < (hasDynamicRange ? 596 : 460)
 
                 HStack(alignment: .top, spacing: 10) {
                     fadersStrip(shape: shape, hasDynamicRange: hasDynamicRange,
@@ -53,7 +53,7 @@ struct FLEQBandEditorView: View {
                 let wrapFaders = innerWidth < (hasDynamicRange ? 490 : 370)
                 let compactButtons = wrapFaders
                     ? innerWidth < 370
-                    : innerWidth < (hasDynamicRange ? 620 : 500)
+                    : innerWidth < (hasDynamicRange ? 596 : 460)
                 let inScroll = unboundedHeight || wrapFaders
                 let singleRowHeight: CGFloat = inScroll
                     ? (compactButtons ? 256 : 204)
@@ -101,7 +101,7 @@ struct FLEQBandEditorView: View {
     // MARK: Band title & toggles
 
     @ViewBuilder private func editorHeader(shape: FLEQShape?) -> some View {
-        let wraps = innerWidth < 530
+        let wraps = innerWidth < 580
         if wraps {
             VStack(alignment: .leading, spacing: 6) {
                 titleBlock(shape: shape)
@@ -123,31 +123,35 @@ struct FLEQBandEditorView: View {
     private func titleBlock(shape: FLEQShape?) -> some View {
         let stereoText = FLStudioEQ.text(template, .stereo, band.values[.stereo])
         let hasDynamics = template.fields[.dynamics] != nil
+        let dynRangeText = FLStudioEQ.text(template, .dynamicRange, band.values[.dynamicRange])
+        let dynStatus = band.dynamics
+            ? (dynRangeText.isEmpty ? "Dynamic EQ Active" : "Dynamic EQ Active (\(dynRangeText))")
+            : "Dynamic EQ Off"
 
         return HStack(spacing: 10) {
             Text("\(band.id + 1)")
                 .font(.headline.weight(.heavy))
                 .monospacedDigit()
                 .foregroundStyle(Color.black)
-                .frame(width: 34, height: 34)
+                .frame(width: 36, height: 36)
                 .background(RoundedRectangle(cornerRadius: 10).fill(band.color.opacity(band.enabled ? 1 : 0.4)))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text("Band \(band.id + 1)")
-                        .font(.headline)
+                        .font(.headline.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(DeckStyle.text)
                     if let shape {
                         Text("· \(shape.title)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(band.color)
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(DeckStyle.text)
                     }
                 }
                 .fixedSize(horizontal: true, vertical: false)
 
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     if !stereoText.isEmpty {
                         Text(stereoText)
                             .font(.caption.weight(.medium))
@@ -157,8 +161,9 @@ struct FLEQBandEditorView: View {
                         Text("·")
                             .font(.caption)
                             .foregroundStyle(DeckStyle.secondaryText)
-                        Text(band.dynamics ? "Dynamic" : "Static")
-                            .font(.caption.weight(.semibold))
+                        Text(dynStatus)
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
                             .foregroundStyle(band.dynamics ? Color.cyan : DeckStyle.secondaryText)
                     }
                 }
@@ -171,8 +176,34 @@ struct FLEQBandEditorView: View {
 
     private var togglesRow: some View {
         HStack(spacing: 6) {
-            stateToggle(title: "Band ON", on: band.enabled, onColor: DeckStyle.ok,
-                        label: "Band \(band.id + 1)", action: onToggleEnabled)
+            Button(action: onToggleEnabled) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(band.enabled ? DeckStyle.ok : DeckStyle.secondaryText)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    Text(band.enabled ? "Band ON" : "Band OFF")
+                }
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(band.enabled ? DeckStyle.ok : DeckStyle.secondaryText)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 11)
+                        .fill(band.enabled ? DeckStyle.ok.opacity(0.18) : DeckStyle.well)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11)
+                        .stroke(band.enabled ? DeckStyle.ok : Color.clear, lineWidth: 1.5)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 11))
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.45)
+            .accessibilityLabel("Band \(band.id + 1)")
+            .accessibilityValue(band.enabled ? "On" : "Off")
 
             if soloVisible {
                 Button(action: onToggleListen) {
@@ -182,7 +213,10 @@ struct FLEQBandEditorView: View {
                         .foregroundStyle(band.solo ? Color.black : Color.cyan)
                         .padding(.horizontal, 12)
                         .frame(minWidth: 44, minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 11).fill(band.solo ? Color.cyan : DeckStyle.well))
+                        .background(
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(band.solo ? Color.cyan : Color.cyan.opacity(0.14))
+                        )
                         .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.cyan, lineWidth: 1.5))
                         .contentShape(RoundedRectangle(cornerRadius: 11))
                 }
@@ -194,29 +228,26 @@ struct FLEQBandEditorView: View {
             }
 
             if template.fields[.dynamics] != nil {
-                stateToggle(title: "DYN ON", on: band.dynamics, onColor: .cyan,
-                            label: "Band \(band.id + 1) dynamics", action: onToggleDynamics)
+                Button(action: onToggleDynamics) {
+                    Text(band.dynamics ? "DYN ON" : "DYN OFF")
+                        .font(.subheadline.weight(.bold))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(band.dynamics ? Color.black : DeckStyle.secondaryText)
+                        .padding(.horizontal, 14)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(band.dynamics ? Color.cyan : DeckStyle.well)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 11))
+                }
+                .buttonStyle(.plain)
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.45)
+                .accessibilityLabel("Band \(band.id + 1) dynamics")
+                .accessibilityValue(band.dynamics ? "On" : "Off")
             }
         }
-    }
-
-    private func stateToggle(title: String, on: Bool, onColor: Color, label: String,
-                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: on ? "checkmark.circle.fill" : "circle")
-                .font(.subheadline.weight(.semibold))
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(on ? Color.black : DeckStyle.text)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 44, minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 11).fill(on ? onColor : DeckStyle.well))
-                .contentShape(RoundedRectangle(cornerRadius: 11))
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
-        .accessibilityLabel(label)
-        .accessibilityValue(on ? "On" : "Off")
     }
 
     // MARK: Vertical faders
@@ -275,7 +306,7 @@ struct FLEQBandEditorView: View {
                       accessibilityLabel: "Down half an octave",
                       target: { v.flatMap { FLEQCompare.nudged(template, .frequency, $0, steps: -6) } }),
                 .init(id: "snap", title: "", expandedTitle: "Snap", systemImage: "music.note",
-                      accessibilityLabel: "Snap to note",
+                      accessibilityLabel: "Snap to note", accentTint: band.color,
                       target: { v.flatMap { FLEQCompare.snappedToNote(template, $0) } }),
                 .init(id: "up", title: "½ oct▶", systemImage: nil,
                       accessibilityLabel: "Up half an octave",
@@ -293,7 +324,7 @@ struct FLEQBandEditorView: View {
         return FLEQVerticalFader(
             title: "GAIN",
             valueText: hasGain ? FLStudioEQ.text(template, .gain, v) : "—",
-            detail: hasGain ? "" : "No gain",
+            detail: hasGain ? "±30 dB" : "No gain",
             value: hasGain ? v : nil,
             enabled: enabled && hasGain,
             tint: band.color,
@@ -321,10 +352,15 @@ struct FLEQBandEditorView: View {
     private func qFader(compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.q]
         let butterworth = template.fields[.q]?.scale.value(ofReal: 1)
+        let qDetail: String = {
+            guard let q = v.flatMap({ template.fields[.q]?.scale.real($0) }) else { return "" }
+            let octaves = 2 * asinh(1 / (2 * max(q * template.qToCurve, 0.025))) / log(2)
+            return String(format: "%.2f oct", octaves)
+        }()
         return FLEQVerticalFader(
-            title: "Q",
+            title: "Q (WIDTH)",
             valueText: FLStudioEQ.text(template, .q, v),
-            detail: "",
+            detail: qDetail,
             value: v,
             enabled: enabled,
             tint: band.color,
@@ -348,16 +384,20 @@ struct FLEQBandEditorView: View {
     private func rangeFader(shape: FLEQShape?, compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.dynamicRange]
         // Dynamic range only works while DYN is on and the filter shape has gain (FLStudioEQ.swift).
-        let usable = enabled && band.dynamics && shape?.hasGain != false
+        let active = band.dynamics && shape?.hasGain != false
+        let usable = enabled && active
         let zero = template.fields[.dynamicRange]?.scale.value(ofReal: 0)
-        let detail = shape?.hasGain == false ? "No gain" : (band.dynamics ? "DYN on" : "DYN off")
         return FLEQVerticalFader(
             title: "RANGE",
+            badgeTitle: band.dynamics ? "DYN ON" : "DYN OFF",
+            badgeActive: active,
             valueText: shape?.hasGain != false ? FLStudioEQ.text(template, .dynamicRange, v) : "—",
-            detail: detail,
+            detail: shape?.hasGain == false ? "No gain" : "Range",
             value: shape?.hasGain != false ? v : nil,
             enabled: usable,
             tint: .cyan,
+            cardOutline: active ? Color.cyan.opacity(0.7) : nil,
+            thumbOutline: .cyan,
             fine: fine,
             bipolarCenter: zero,
             referenceValue: zero,

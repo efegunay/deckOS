@@ -1,7 +1,7 @@
 import DeckCore
 import SwiftUI
 
-/// Right/bottom parameter controls of the wide EQ band editor (FLStudioEQ.swift, protocol.md 7.5):
+/// Right/bottom parameter controls of the wide EQ band editor (variant A, FLStudioEQ.swift, protocol.md 7.5):
 /// all filter shapes with icons, slope grid (enabled only where the template's shape allows slope),
 /// stereo placement segmented control, and Normal 1x / Fine 1/4x fader precision.
 /// Display only: every pick sends the page's own control ID (security.md K1).
@@ -21,7 +21,7 @@ struct FLEQBandParametersView: View {
 
     var body: some View {
         let shape = band.values[.shape].flatMap(template.shape(value:))
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             shapeSection(current: shape)
             if let slopeParam = template.fields[.slope], !slopeParam.labels.isEmpty {
                 slopeSection(param: slopeParam, allowsSlope: shape?.hasSlope == true)
@@ -32,7 +32,7 @@ struct FLEQBandParametersView: View {
                         stereoSection(param: stereoParam)
                     }
                     precisionSection
-                        .frame(width: 240)
+                        .frame(width: 244)
                 }
             } else {
                 if let stereoParam = template.fields[.stereo], !stereoParam.labels.isEmpty {
@@ -48,9 +48,10 @@ struct FLEQBandParametersView: View {
 
     private func shapeSection(current: FLEQShape?) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 4),
-                            count: panelWidth >= 355 ? 5 : 3)
+                            count: panelWidth >= 350 ? 5 : 3)
         return VStack(alignment: .leading, spacing: 4) {
-            sectionTitle("FILTER SHAPE")
+            sectionHeader("FILTER SHAPE",
+                          hint: panelWidth >= 320 ? "1-tap · \(template.shapes.count) shapes" : nil)
             LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(template.shapes, id: \.self) { shape in
                     let selected = shape == current
@@ -70,14 +71,14 @@ struct FLEQBandParametersView: View {
                         }
                         .padding(.horizontal, 4)
                         .padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .frame(maxWidth: .infinity, minHeight: 48)
                         .background(
                             RoundedRectangle(cornerRadius: 10)
-                                .fill(selected ? band.color.opacity(0.18) : DeckStyle.well)
+                                .fill(selected ? band.color.opacity(0.2) : DeckStyle.well)
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: 10)
-                                .stroke(band.color, lineWidth: selected ? 2 : 0)
+                                .stroke(band.color, lineWidth: selected ? 1.5 : 0)
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 10))
                     }
@@ -101,12 +102,7 @@ struct FLEQBandParametersView: View {
         let usable = enabled && allowsSlope
 
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                sectionTitle("SLOPE")
-                Text(allowsSlope ? "dB/oct" : "Cuts & Band Pass only")
-                    .font(.caption)
-                    .foregroundStyle(DeckStyle.secondaryText)
-            }
+            sectionHeader("SLOPE (DB/OCT)", hint: "Active on Cut / Band Pass")
             if choices.count == 11 && panelWidth >= 288 {
                 // Six-column two-row grid: 0..30 on top, 36..96 + 2-column Brickwall below.
                 Grid(horizontalSpacing: 4, verticalSpacing: 4) {
@@ -133,7 +129,7 @@ struct FLEQBandParametersView: View {
                 }
             }
         }
-        .opacity(allowsSlope ? 1 : 0.4)
+        .opacity(allowsSlope ? 1 : 0.45)
     }
 
     private func slopeButton(_ choice: Choice, param: FLEQParam, selected: Bool, usable: Bool) -> some View {
@@ -152,6 +148,10 @@ struct FLEQBandParametersView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .fill(selected && usable ? band.color : DeckStyle.well)
                 )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(selected && !usable ? DeckStyle.secondaryText.opacity(0.6) : Color.clear, lineWidth: 1)
+                )
                 .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
@@ -167,7 +167,7 @@ struct FLEQBandParametersView: View {
         let selectedIndex = band.values[.stereo].flatMap { param.scale.real($0) }.map { Int($0.rounded()) }
 
         return VStack(alignment: .leading, spacing: 4) {
-            sectionTitle("STEREO PLACEMENT")
+            sectionHeader("STEREO PLACEMENT", hint: panelWidth >= 300 ? "1-tap" : nil)
             HStack(spacing: 2) {
                 ForEach(choices) { choice in
                     let selected = choice.index == selectedIndex
@@ -199,13 +199,15 @@ struct FLEQBandParametersView: View {
 
     private var precisionSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            sectionTitle("FADER PRECISION")
+            sectionHeader("FADER PRECISION", hint: nil)
             HStack(spacing: 2) {
-                precisionButton(title: "Normal 1×", active: !fine, activeFill: DeckStyle.accent, activeText: .white,
+                precisionButton(title: "Normal · 1×", active: !fine, activeFill: DeckStyle.surface,
+                                activeText: DeckStyle.text, inactiveText: DeckStyle.secondaryText,
                                 label: "Normal precision, 1x speed") {
                     fine = false
                 }
-                precisionButton(title: "Fine 1/4×", active: fine, activeFill: .cyan, activeText: .black,
+                precisionButton(title: "Fine · 1/4×", active: fine, activeFill: Color.yellow,
+                                activeText: .black, inactiveText: .yellow,
                                 label: "Fine precision, one quarter speed") {
                     fine = true
                 }
@@ -216,13 +218,13 @@ struct FLEQBandParametersView: View {
     }
 
     private func precisionButton(title: String, active: Bool, activeFill: Color, activeText: Color,
-                                 label: String, action: @escaping () -> Void) -> some View {
+                                 inactiveText: Color, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(active ? activeText : DeckStyle.secondaryText)
+                .foregroundStyle(active ? activeText : inactiveText)
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 9).fill(active ? activeFill : .clear))
@@ -233,10 +235,20 @@ struct FLEQBandParametersView: View {
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(DeckStyle.secondaryText)
-            .accessibilityAddTraits(.isHeader)
+    private func sectionHeader(_ title: String, hint: String?) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(DeckStyle.secondaryText)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityAddTraits(.isHeader)
+            if let hint {
+                Spacer(minLength: 4)
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(DeckStyle.secondaryText.opacity(0.75))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 import DeckCore
 import SwiftUI
 
-/// Vertical fader column for the wide EQ band editor (FLStudioEQ.swift, protocol.md 6.2, 7.5):
+/// Vertical fader column for the wide EQ band editor (variant A, FLStudioEQ.swift, protocol.md 6.2, 7.5):
 /// value readout on top, relative vertical fader track in the middle (scaled by Fine 1/4x),
 /// and step buttons underneath. Display only: sends 0...1 through the page's own control ID (security.md K1).
 struct FLEQVerticalFader: View {
@@ -12,16 +12,25 @@ struct FLEQVerticalFader: View {
         var expandedTitle: String?
         let systemImage: String?
         let accessibilityLabel: String
+        /// Optional tinted style (e.g. the snap-to-note button in variant A).
+        var accentTint: Color? = nil
         let target: () -> Double?
     }
 
     let title: String
+    /// Optional pill badge replacing the plain uppercase title (e.g. RANGE's "DYN ON" header badge).
+    var badgeTitle: String? = nil
+    var badgeActive = false
     let valueText: String
-    /// Second line under the value (e.g. musical note for frequency, DYN state for range).
+    /// Second line under the value (e.g. musical note for frequency, octave width for Q, "Range" for dynamic range).
     let detail: String
     let value: Double?
     let enabled: Bool
     let tint: Color
+    /// Optional persistent outline around the whole fader card (cyan on active RANGE).
+    var cardOutline: Color? = nil
+    /// Outline of the fader cap (white for FREQ/GAIN/Q, cyan for RANGE).
+    var thumbOutline: Color = .white
     /// Scales drag deltas to 1/4x when active.
     let fine: Bool
     /// Normalized 0...1 center for bipolar fill (0 dB on Gain / Dynamic Range); nil fills from bottom.
@@ -39,6 +48,7 @@ struct FLEQVerticalFader: View {
     @State private var sent: Double?
     @State private var vertical: Bool?
     @GestureState private var touching = false
+    @Environment(\.colorScheme) private var colorScheme
 
     private struct Drag: Equatable {
         var start: Double
@@ -46,8 +56,8 @@ struct FLEQVerticalFader: View {
         var scale: Double
     }
 
-    private static let knobWidth: CGFloat = 44
-    private static let knobHeight: CGFloat = 28
+    private static let knobWidth: CGFloat = 50
+    private static let knobHeight: CGFloat = 32
 
     private var shown: Double? { drag?.now ?? sent ?? value }
 
@@ -57,13 +67,14 @@ struct FLEQVerticalFader: View {
             track
             stepButtons
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14).fill(DeckStyle.well.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(DeckStyle.groove.opacity(0.65)))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .stroke(tint, lineWidth: drag != nil ? 2 : 0)
+                .stroke(drag != nil ? tint : (cardOutline ?? Color.clear),
+                        lineWidth: drag != nil ? 2 : (cardOutline != nil ? 1.5 : 0))
         )
         .opacity(enabled || drag != nil ? 1 : 0.45)
         .onChange(of: touching) { if !touching { finish() } }
@@ -85,22 +96,37 @@ struct FLEQVerticalFader: View {
 
     private var header: some View {
         VStack(spacing: 2) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(DeckStyle.secondaryText)
-                .fixedSize(horizontal: true, vertical: false)
+            if let badgeTitle {
+                Text(badgeTitle)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(badgeActive ? Color.black : DeckStyle.secondaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(badgeActive ? tint : DeckStyle.well))
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
             Text(valueText.isEmpty ? "—" : valueText)
                 .font(.headline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(enabled ? DeckStyle.text : DeckStyle.secondaryText)
+                .foregroundStyle(enabled ? (badgeTitle != nil && badgeActive ? tint : DeckStyle.text) : DeckStyle.secondaryText)
                 .fixedSize(horizontal: true, vertical: false)
             Text(detail.isEmpty ? " " : detail)
                 .font(.caption.weight(.medium))
                 .monospacedDigit()
-                .foregroundStyle(detail == "DYN on" ? Color.cyan : DeckStyle.secondaryText)
+                .foregroundStyle(DeckStyle.secondaryText)
                 .fixedSize(horizontal: true, vertical: false)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var thumbFill: Color {
+        if !enabled { return DeckStyle.offFill }
+        return colorScheme == .dark ? Color(white: 0.2) : Color.white
     }
 
     private var track: some View {
@@ -109,20 +135,19 @@ struct FLEQVerticalFader: View {
             let level = shown ?? referenceValue ?? 0.5
             let thumbY = (1 - level) * travel
             let thumbCenterY = thumbY + Self.knobHeight / 2
-
             let trackHeight = max(geo.size.height - Self.knobHeight, 8)
 
             ZStack(alignment: .top) {
                 ForEach([0.25, 0.5, 0.75], id: \.self) { mark in
                     Capsule()
-                        .fill(DeckStyle.separator.opacity(0.45))
+                        .fill(DeckStyle.separator.opacity(0.4))
                         .frame(width: 24, height: 1)
                         .offset(y: (1 - mark) * travel + Self.knobHeight / 2)
                 }
 
                 Capsule()
-                    .fill(DeckStyle.groove)
-                    .overlay(Capsule().stroke(DeckStyle.separator.opacity(0.5), lineWidth: 1))
+                    .fill(DeckStyle.well.opacity(0.65))
+                    .overlay(Capsule().stroke(DeckStyle.separator.opacity(0.35), lineWidth: 1))
                     .frame(width: 10, height: trackHeight)
                     .offset(y: Self.knobHeight / 2)
 
@@ -139,13 +164,17 @@ struct FLEQVerticalFader: View {
                 }
 
                 if shown != nil {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(enabled ? Color.white : DeckStyle.offFill)
-                        .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(thumbFill)
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(enabled ? thumbOutline : DeckStyle.separator, lineWidth: 1.5)
+                        )
                         .overlay {
                             Capsule()
                                 .fill(enabled ? tint : DeckStyle.secondaryText)
-                                .frame(width: 20, height: 3)
+                                .frame(width: 22, height: 3)
                         }
                         .frame(width: Self.knobWidth, height: Self.knobHeight)
                         .offset(y: thumbY)
@@ -234,7 +263,7 @@ struct FLEQVerticalFader: View {
                 }
             }
         } else {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 ForEach(steps) { step in
                     stepButton(step, expanded: false)
                 }
@@ -244,6 +273,7 @@ struct FLEQVerticalFader: View {
 
     private func stepButton(_ step: StepAction, expanded: Bool) -> some View {
         let shownTitle = expanded ? (step.expandedTitle ?? step.title) : step.title
+        let accent = enabled ? step.accentTint : nil
         return Button {
             sendSingle(step.target())
         } label: {
@@ -262,10 +292,13 @@ struct FLEQVerticalFader: View {
             .font(.caption.weight(.semibold))
             .monospacedDigit()
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(enabled ? DeckStyle.text : DeckStyle.secondaryText)
-            .padding(.horizontal, 6)
+            .foregroundStyle(accent ?? (enabled ? DeckStyle.text : DeckStyle.secondaryText))
+            .padding(.horizontal, 4)
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.surface))
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(accent.map { $0.opacity(0.2) } ?? DeckStyle.surface)
+            )
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
