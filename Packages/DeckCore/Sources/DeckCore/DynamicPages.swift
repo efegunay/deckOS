@@ -55,22 +55,9 @@ public enum DynamicBehavior: Equatable, Sendable {
     /// A value of the detail window, and its track.
     case flStudioParameter(FLStudioParameter, Int)
     case flStudioGroup(Int)
-    /// A knob of the Plugin area (8: the last moved parameter), bound to its plug-in and parameter.
-    case flStudioPluginKnob(Int, FLPluginTarget, param: Int)
-    /// Puts the last moved parameter on a knob of this plug-in.
-    case flStudioPluginLearn(Int, FLPluginTarget)
-    /// Shows another plug-in of the selected channel or mixer track.
-    case flStudioPluginTarget(FLPluginTarget)
-    case flStudioPluginPreset(FLPluginTarget, next: Bool)
     /// A pad of the Pads area, bound to the channel and note it showed: held from `down` to `up` (FLStudioPads.swift).
     case flStudioPad(FLPad)
     case flStudioPadBank(Int)
-    /// A field of an EQ band (FLStudioEQ.swift), bound to its plug-in: a fader, or the on/off key.
-    case flStudioEQ(Int, FLEQField, FLPluginTarget)
-    /// A setting of the whole EQ plug-in, bound to it: gain scale and output faders, bypass and auto gain keys.
-    case flStudioEQGlobal(FLEQGlobal, FLPluginTarget)
-    /// Held while the EQ page shows the spectrum (protocol.md 7.5, 9.2 `spectrum.*`).
-    case flStudioEQSpectrum
     /// A meeting key (security.md 5.20).
     case meeting(MeetingKey)
     /// A mixer track of Ableton Live (0 = Master).
@@ -129,12 +116,8 @@ public enum DynamicText {
     public static let solo = "Solo"
     public static let arm = "Record Arm"
     public static let select = "Select"
-    /// The Plugin area of the FL Studio page.
-    public static let learn = "Learn"
+    /// The Pads area of the FL Studio page: a bank of channel rack pads.
     public static let channelRack = "Channel"
-    public static let slot = "Slot"
-    public static let nextPreset = "Next Preset"
-    public static let previousPreset = "Previous Preset"
     public static let pan = "Pan"
     public static let stereoWidth = "Stereo Width"
     public static let flStudioSilent = "No signal from FL Studio"
@@ -320,8 +303,6 @@ extension HostCore {
         case .flStudioMaster, .flStudioMasterSwitch, .flStudioVolume, .flStudioSwitch, .flStudioGroup,
              .flStudioTransport, .flStudioMasterSelect, .flStudioSelect, .flStudioSelected, .flStudioDetail:
             return flStudioControl(slot, view: view)
-        case .flStudioPlugin(let part):
-            return flStudioPluginControl(part, view: view)
         case .flStudioPad(let part):
             return flStudioPadControl(part, view: view)
         case .meeting(let k):

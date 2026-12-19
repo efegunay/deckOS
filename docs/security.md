@@ -839,13 +839,7 @@ deckOS does not listen for OSC.
   Python; it has no text from the network or the configuration, handles only CC 20-52 on channels
   13 to 16, CC 102-108 and 110 on channel 13 and CC 20, 21, 30-54, 60-84 and 117-119 on channel 12, and can only select a
   track, set the volume, mute, solo, record arm, pan, stereo width, level of existing sends and the mix and on/off of effects of
-  Master and mixer tracks 1-32, and, with CC 20-28, 52-60, 85-87, 102-119 on channel 11, set the value of a parameter of a
-  plug-in that exists (a channel's instrument or a mixer effect, parameters 0-4095 the plug-in names), go to its next or
-  previous preset, and choose which of its parameters the knobs show (kept in memory per plug-in name); with CC 88-91 on
-  channel 11 set a field of an existing band of a plug-in that has an EQ template (Pro-Q 4: on, frequency, gain, Q, shape,
-  slope, stereo placement, band solo, dynamics on/off, dynamic range), found by the parameter names in the fixed template, never "Used" (no band is
-  added); with CC 92 set that plug-in's bypass, gain scale, output level or auto gain, again only by the template's
-  names; solo the mixer track the EQ is on (the mixer's own solo, tracks 1-32); with CC
+  Master and mixer tracks 1-32; with CC
   118 and note on/off on channel 10 play a note on a channel that exists (`channels.midiNoteOn`: a channel rack channel
   at note 60, an FPC pad at its note; the Mac chooses the channel and note, the iPad only the pad and a velocity 1-127,
   protocol.md 6.1; CC 117 only asks for the pads' names and colours for 4 s; notes it started end when the script
@@ -855,14 +849,10 @@ deckOS does not listen for OSC.
   there is kept as `device_deckOS.py.bak` (then `.bak2` and so on). macOS asks for Documents access the first time.
 - **From FL Studio:** if the configuration has the FL Studio Mixer page, DeckHost also opens a
   virtual MIDI destination named "deckOS". It is local to the Mac (no network), but any app on the
-  Mac can write to it, so the data is untrusted: only CC 20-52 on channels 13 to 16 and eleven SysEx
+  Mac can write to it, so the data is untrusted: only CC 20-52 on channels 13 to 16 and eight SysEx
   messages with a fixed size limit are read (a track's colour and name and an effect's name, at most 48 bytes, control and format
-  characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position; for the plug-in shown its name and
-  number of parameters, for 9 knobs a parameter number, a 14-bit value and a name (at most 32 bytes) and value text (at most 16
-  bytes), and at most 12 plug-in names, same cleaning; for a plug-in with an EQ template, bands 0-23 with two flags and six
-  14-bit values, and its bypass flag, gain scale and output level, each message of a fixed length; for the Pads area at most
-  64 pads, each a channel number, a note, a colour and a name of at most 32 bytes, same cleaning), everything else is dropped. The knobs a user puts on plug-ins are
-  stored in DeckHost's preferences and checked when read back (at most 256 plug-ins, names of at most 32 bytes, parameters 0-4095). It changes only what that
+  characters removed; pan, stereo width, at most 25 effects and 16 sends of one track; levels of at most 33 tracks; transport flags, tempo, selected track and at most 16 printable ASCII characters of position; for the Pads area at most
+  64 pads, each a channel number, a note, a colour and a name of at most 32 bytes, same cleaning), everything else is dropped. It changes only what that
   page shows on the iPad; it never runs an action.
 - **Ableton Live script:** the same way, only on "Add Page and Install Script" or "Install Script", DeckHost writes
   one fixed file (`AbletonLive.script`), `__init__.py`, to `~/Music/Ableton/User Library/Remote Scripts/deckOS/`
@@ -1566,15 +1556,11 @@ cannot choose the target, shortcut, or repeat count (K1, K3). Input uses the exi
 - Mixr-side limits: line 64 KiB, at most 4 clients, a client that does not read is closed at 1 MiB,
   if `hello` does not come first the connection closes. Another live socket or a file that is not a
   socket is not deleted.
-- Spectrum (2026-12-16, Efe): the API can return the spectrum of one playing app (protocol.md 9.2 `spectrum.*`).
-  This is data derived from audio leaving Mixr, so it is kept narrow: only 48 band levels (one byte each), never
-  samples; about 20 frames a second, only to the connection that holds the lease; a lease of at most 10 s that
-  must be renewed, ends with the connection, and with none left the tap is removed (nothing runs while no iPad
-  shows the page). Same gates as other taps: a playing app and the audio capture permission. DeckHost asks only
-  for FL Studio (its app ID from Mixr's own list, matched by FL Studio's bundle ID, never a value from the
-  network), only while a connection that shows the FL Studio page holds the EQ header (protocol.md 7.5), and
-  never for a connection over VPN. On the iPad the levels are display only (K1); Mixr's frames are untrusted
-  (count and range checked, else dropped).
+- Spectrum (2026-12-16, Efe): Mixr's API can return the spectrum of one playing app (protocol.md 9.2 `spectrum.*`):
+  only 48 band levels (one byte each), never samples; about 20 frames a second, only to the connection that holds
+  the lease; a lease of at most 10 s that must be renewed, ends with the connection, and with none left the tap is
+  removed. Same gates as other taps: a playing app and the audio capture permission. DeckHost does not ask for it
+  since the FL Studio EQ page was removed (2026-12-19).
 - Microphone (2026-12-11): the API can mute and unmute the system input device. A process of the
   same user can do this; it cannot read the microphone's audio, only change its mute setting. A
   push-to-talk hold is a lease: at most 10 s; the microphone is muted again if it is not renewed,

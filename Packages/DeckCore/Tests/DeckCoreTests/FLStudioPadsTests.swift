@@ -229,6 +229,5 @@ final class FLStudioPadsTests: XCTestCase {
         XCTAssertEqual(FLStudioPads.leaseMessages, [.midi([0xB9, 117, 127])])
         XCTAssertTrue(script.contains("channels.midiNoteOn(channel, event.data1, velocity)"))
         XCTAssertFalse(FLStudioSwitch.allCases.contains { $0.channel == FLStudioPads.channel })
-        XCTAssertNotEqual(FLStudioPlugin.channel, FLStudioPads.channel)
     }
 }

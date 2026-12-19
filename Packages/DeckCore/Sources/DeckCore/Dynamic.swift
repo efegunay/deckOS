@@ -213,8 +213,6 @@ public enum DynamicSlot: Hashable, Sendable {
     case flStudioMaster, flStudioMasterSwitch(FLStudioSwitch), flStudioVolume(Int)
     case flStudioSwitch(FLStudioSwitch, Int), flStudioGroup(Int), flStudioTransport(FLStudioTransport)
     case flStudioMasterSelect, flStudioSelect(Int), flStudioSelected, flStudioDetail(FLStudioDetailSlot)
-    /// The Plugin area of the FL Studio page (FLStudioPlugin.swift).
-    case flStudioPlugin(FLPluginSlot)
     /// The Pads area of the FL Studio page (FLStudioPads.swift).
     case flStudioPad(FLPadSlot)
     case meeting(MeetingKey)
@@ -253,7 +251,6 @@ public enum DynamicSlot: Hashable, Sendable {
         case .flStudioSelect(let i): return "\(p)flStudio.\(i).select"
         case .flStudioSelected: return "\(p)flStudio.selected"
         case .flStudioDetail(let d): return "\(p)flStudio.detail.\(d.id)"
-        case .flStudioPlugin(let d): return "\(p)flStudio.plugin.\(d.id)"
         case .flStudioPad(let d): return "\(p)flStudio.\(d.id)"
         case .flStudioVolume(let i): return "\(p)flStudio.\(i).volume"
         case .flStudioSwitch(let f, let i): return "\(p)flStudio.\(i).\(f)"
@@ -361,10 +358,6 @@ public enum DynamicLayout {
             for d in FLStudioDetailSlot.all {
                 slots.append(d.isKey ? key(.flStudioDetail(d), cell: last)
                     : fader(.flStudioDetail(d), col: cols - 1, rows: grid.rows - 1))
-            }
-            for d in FLPluginSlot.all {
-                slots.append(d.isFader ? fader(.flStudioPlugin(d), col: cols - 1, rows: grid.rows - 1)
-                    : key(.flStudioPlugin(d), cell: last))
             }
             // Pads play on `down` and end on `up`: never `tap` (protocol.md 6.1), so not `key(...)`.
             for d in FLPadSlot.all {
