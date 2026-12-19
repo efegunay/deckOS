@@ -4,7 +4,8 @@ import SwiftUI
 /// The curve of the EQ page (FLStudioEQ.swift): drawn here from the bands' values, a point per band. Dragging a
 /// point moves its frequency and gain, two fingers on the curve change the selected band's Q, and two points can
 /// be dragged at once. Holding a point still for a moment solos its band while the finger stays down ("listen"),
-/// and the point can then be swept to find a frequency. With a focus window the curve shows only that range.
+/// and the point can then be swept to find a frequency. A double tap on a point asks the page to reset it (its
+/// gain to 0 dB). With a focus window the curve shows only that range.
 /// Display only: moves go out as the page's own controls (security.md K1).
 struct FLEQCurveView: View {
     let template: FLEQTemplate
@@ -23,6 +24,8 @@ struct FLEQCurveView: View {
     var listen: (Int, Bool) -> Void = { _, _ in }
     /// The band the page is soloing for a hold, for the headphones mark.
     var listening: Int?
+    /// A point was tapped twice: the page sets its gain to 0 dB.
+    var reset: (Int) -> Void = { _ in }
 
     /// Where each dragged point started, by band: frequency in Hz and gain in dB.
     @State private var drags: [Int: CGPoint] = [:]
@@ -39,6 +42,8 @@ struct FLEQCurveView: View {
     @State private var touches: [Int: UUID] = [:]
     /// DYN handles being dragged: where each started, in points of the curve.
     @State private var dynDrags: [Int: CGFloat] = [:]
+    /// The last point tapped (touched and lifted without moving or listening), for the double tap.
+    @State private var lastTap: (band: Int, at: Date)?
     @Environment(\.scenePhase) private var scenePhase
 
     static let fullLow = 10.0, fullHigh = 30000.0
@@ -50,6 +55,8 @@ struct FLEQCurveView: View {
     private static let fineHz: [Double] = [30, 40, 70, 150, 300, 400, 700, 1500, 3000, 4000, 7000, 15000]
     /// How long a point is held still before its band is heard alone.
     private static let listenDelay = Duration.milliseconds(350)
+    /// How close together two taps on a point are a double tap, in seconds.
+    private static let doubleTap = 0.35
 
     /// As tall as the bands need: ±6, ±12 or ±30 dB, like Pro-Q's own display ranges. FL Studio does not pass on
     /// Pro-Q's chosen range (tried 2026-12-16), so the bands decide.
@@ -413,6 +420,18 @@ struct FLEQCurveView: View {
                 send(band, filter, start, g.translation, size, first ? .begin : .change)
             }
             .onEnded { g in
+                // A tap: down and up without a move or a listen. Two on the same point reset it.
+                if still.contains(band.id) && held != band.id {
+                    let now = Date.now
+                    if let last = lastTap, last.band == band.id, now.timeIntervalSince(last.at) < Self.doubleTap {
+                        lastTap = nil
+                        reset(band.id)
+                    } else {
+                        lastTap = (band.id, now)
+                    }
+                } else {
+                    lastTap = nil
+                }
                 still.remove(band.id)
                 touches[band.id] = nil
                 if held == band.id {

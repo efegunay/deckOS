@@ -551,7 +551,8 @@ The host generates the controls of a page that has `"dynamic": "apps"`, `"audio"
   the same faders (`begin` and `end`) and `eq.B.on` presses, only for bands in use now (K1).
   Holding a band's point still on the curve is "listen": a press of `eq.B.solo` when the hold is recognised and
   another when the finger lifts (only if the band was not soloed). Focus (zooming the curve to the selected band)
-  is drawing only. Dynamic EQ (2026-12-17): a band with `eq.B.dyn` on draws a dashed curve where the gain goes with
+  is drawing only. A double tap on a point (gain to 0 dB) and "Flip" (gain turned upside down) are `eq.B.gain`
+  faders with a value worked out on the remote (2026-12-19). Dynamic EQ (2026-12-17): a band with `eq.B.dyn` on draws a dashed curve where the gain goes with
   its Dynamic Range and a DYN handle there; dragging the handle sends `eq.B.dynRange` as a fader. Threshold, attack
   and release are not on the page (no live level to set them by).
   **Pads** (FLStudioPads.swift): `deckos.flStudio.pad.N` for N 0-15 (pad 0 at the bottom left) are sixteen pads of the

@@ -5,10 +5,12 @@ import SwiftUI
 /// template (Pro-Q 4 so far, FLEQProQ4.swift), a large curve to drag, and the selected band's shape, slope,
 /// stereo placement, on/off and value fields. Display only: every part sends the page's own control IDs (K1).
 ///
-/// Focus layout ("A · Odak"): the curve zooms to two octaves around the selected band, with the whole range above
-/// it; holding a point still solos its band until the finger lifts. iPad: the band's fields in one strip under the
-/// curve; iPhone: stacked under it. Both: the compare bar (hold for the original, A/B, undo) at the bottom, kept on
-/// this device (`PluginCompareBar`, `FLEQCompare`).
+/// Layout (draft 2, 2026-12-19): what the plug-in keeps in menus is one tap here. The curve shows the whole
+/// range; Focus zooms it to two octaves around the selected band, with the whole range above it. Holding a point
+/// still solos its band until the finger lifts; a double tap on it sets its gain to 0 dB. iPad: gain scale and
+/// output as tall faders beside the curve, under it the band's shapes, slope and placement laid open, then its
+/// value fields. iPhone: the same in tabs under the curve. Both: the compare bar (hold for the original, A/B,
+/// undo) at the bottom, kept on this device (`PluginCompareBar`, `FLEQCompare`).
 struct FLEQView<AreaSwitch: View>: View {
     let view: RemoteViewState
     let connected: Bool
@@ -39,8 +41,16 @@ struct FLEQView<AreaSwitch: View>: View {
     @State private var pending: [PluginChange<FLEQParamKey>] = []
     /// Bypass was turned on by the hold key, so its release turns it off again.
     @State private var holdingOriginal = false
-    /// Focus: the curve shows two octaves each side of the selected band (the whole range is above it).
-    private let focuses = true
+    /// Focus: the curve shows two octaves each side of the selected band (the whole range is above it);
+    /// off, the whole range. Remembered on this device.
+    @AppStorage("flEQFocus") private var focuses = false
+    /// iPhone: which of the band's panels shows under the curve.
+    @State private var panel = Panel.band
+
+    private enum Panel: String, CaseIterable, Identifiable {
+        case band = "Band", shape = "Shape", dynamics = "Dynamics", global = "Global"
+        var id: Self { self }
+    }
     @State private var focusCenter: Double?
     /// A band soloed by holding its point (only if it was not soloed already).
     @State private var listening: Int?
@@ -75,26 +85,30 @@ struct FLEQView<AreaSwitch: View>: View {
                         overview(t, shown)
                         curve(t, shown, current).frame(maxHeight: .infinity).layoutPriority(1)
                         chips(t, shown, current)
-                        ScrollView {
-                            VStack(spacing: 8) {
-                                if let current { bandCard(t, current) }
-                                globals(t)
+                        Picker("Panel", selection: $panel) {
+                            ForEach(Panel.allCases.filter { $0 != .dynamics || t.fields[.dynamics] != nil }) {
+                                Text($0.rawValue).tag($0)
                             }
                         }
-                        .scrollIndicators(.hidden)
-                        .frame(maxHeight: 300)
+                        .pickerStyle(.segmented)
+                        ScrollView { phonePanel(t, current) }
+                            .scrollIndicators(.hidden)
+                            .frame(maxHeight: 230)
                         compareBar(t, shown)
                     }
                 } else {
-                    // iPad (design "A · Odak"): the whole range, the zoomed curve, band chips, the selected
-                    // band's card with large fields, the compare bar.
+                    // iPad: the curve with the whole plug-in's faders beside it, band chips, the selected
+                    // band laid open, the compare bar.
                     VStack(spacing: 6) {
                         header(t)
                         overview(t, shown)
-                        curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .layoutPriority(1)
+                        HStack(spacing: 6) {
+                            curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            rail(t)
+                        }
+                        .layoutPriority(1)
                         chips(t, shown, current)
-                        if let current { bandCard(t, current) }
+                        if let current { inspector(t, current) }
                         compareBar(t, shown)
                     }
                 }
@@ -281,18 +295,80 @@ struct FLEQView<AreaSwitch: View>: View {
         let spectrum = showsSpectrum ? state(.eqHeader)?.levels : nil
         return FLEQCurveView(template: t, bands: bands, gainScale: scale(t), outputDB: output, spectrum: spectrum,
                              selected: current?.id, enabled: enabled, window: window,
-                             select: { selected = $0 }, move: move, listen: listen, listening: listening)
+                             select: { selected = $0 }, move: move, listen: listen, listening: listening,
+                             reset: { b in
+                                 if let band = bands.first(where: { $0.id == b }) { setGain(t, band, toDB: 0) }
+                             })
             .overlay(alignment: .topLeading) {
-                if let window, !narrow {
-                    tag("Focus · \(Self.hzText(window.lowerBound)) – \(Self.hzText(window.upperBound)) · "
-                        + "hold a point to listen", color: DeckStyle.secondaryText)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
                 if let b = listening {
                     tag("Band \(b + 1) solo while held · slide to sweep", color: .cyan)
+                } else if !narrow {
+                    let focus = window.map { "Focus · \(Self.hzText($0.lowerBound)) – \(Self.hzText($0.upperBound)) · " }
+                    tag((focus ?? "") + "two fingers: Q · hold a point to listen · double tap: 0 dB",
+                        color: DeckStyle.secondaryText)
                 }
             }
+            .overlay(alignment: .topTrailing) { focusButton(current) }
+    }
+
+    /// Focus on or off: the whole range, or two octaves each side of the selected band.
+    private func focusButton(_ current: FLEQBandInfo?) -> some View {
+        Button { focuses.toggle() } label: {
+            Label(focuses ? "Full range" : "Focus band \(current.map { "\($0.id + 1)" } ?? "")",
+                  systemImage: focuses ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                .labelStyle(FocusLabel(iconOnly: narrow))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(DeckStyle.text)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 44, minHeight: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.offFill))
+        }
+        .buttonStyle(.plain)
+        .disabled(current == nil)
+        .padding(8)
+    }
+
+    private struct FocusLabel: LabelStyle {
+        let iconOnly: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 6) {
+                configuration.icon
+                if !iconOnly { configuration.title }
+            }
+        }
+    }
+
+    /// The whole plug-in beside the curve (iPad): gain scale ("how much EQ") and output level as tall faders.
+    private func rail(_ t: FLEQTemplate) -> some View {
+        HStack(spacing: 4) {
+            ForEach([FLPluginSlot.eqScale, .eqOutput], id: \.self) { slot in
+                let s = state(slot)
+                let v = globalValue(slot)
+                FLEQRailFader(name: slot == .eqScale ? "EQ AMT" : "OUT", text: globalText(t, slot, v), value: v,
+                              enabled: enabled && s?.enabled == true,
+                              mark: slot == .eqScale ? t.gainScale.scale.value(ofReal: 1) : t.output.scale.value(ofReal: 0),
+                              onChange: { moveGlobal(slot, $0, $1) })
+                    .accessibilityLabel(s?.title ?? "")
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 10)
+        .frame(width: 112)
+        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+    }
+
+    private func globalText(_ t: FLEQTemplate, _ slot: FLPluginSlot, _ v: Double?) -> String {
+        slot == .eqScale
+            ? v.flatMap(t.gainScale.scale.real).map { String(format: "%.0f %%", $0 * 100) } ?? ""
+            : v.map { t.outputDB($0) }.map { $0.isFinite ? String(format: "%+.1f dB", $0) : "-inf dB" } ?? ""
+    }
+
+    /// A band's gain set to `db`, or turned upside down: one undo step, sent as the band's own gain fader (K1).
+    private func setGain(_ t: FLEQTemplate, _ band: FLEQBandInfo, toDB db: Double? = nil) {
+        guard enabled, band.values[.shape].flatMap(t.shape(value:))?.hasGain != false,
+              let scale = t.fields[.gain]?.scale, let now = band.values[.gain].flatMap(scale.real) else { return }
+        pick(band.id, .gain, scale.value(ofReal: db ?? -now))
     }
 
     private func tag(_ text: String, color: Color) -> some View {
@@ -333,6 +409,11 @@ struct FLEQView<AreaSwitch: View>: View {
                                 Text(FLStudioEQ.text(t, .frequency, band.values[.frequency]))
                                     .font(.footnote.weight(isCurrent ? .semibold : .regular))
                                     .monospacedDigit()
+                                if band.dynamics { badge("DYN", .cyan) }
+                                // A band outside the main curve (Mid, Side, Left, Right) says which.
+                                if !band.inMainCurve(t), let place = placement(t, band).label {
+                                    badge(String(place.prefix(1)), band.color)
+                                }
                             }
                         }
                         .padding(.horizontal, 8)
@@ -352,62 +433,278 @@ struct FLEQView<AreaSwitch: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The selected band (design "A · Odak"): its number, shape, placement and on/off, large frequency, gain
-    /// and Q fields, then the shape menu and Listen. iPhone: stacked.
-    @ViewBuilder private func bandCard(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
-        let shape = band.values[.shape].flatMap(t.shape(value:))
-        let name = HStack(spacing: 10) {
+    private func badge(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.heavy))
+            .foregroundStyle(color)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 5).fill(DeckStyle.offFill))
+    }
+
+    // MARK: The selected band
+
+    private func shape(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> FLEQShape? {
+        band.values[.shape].flatMap(t.shape(value:))
+    }
+
+    /// The band's stereo placement: its choice and that choice's name.
+    private func placement(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> (index: Int?, label: String?) {
+        let param = t.fields[.stereo]
+        let i = band.values[.stereo].flatMap { param?.scale.real($0) }.map { Int($0) }
+        return (i, i.flatMap { i in param.flatMap { $0.labels.indices.contains(i) ? $0.labels[i] : nil } })
+    }
+
+    /// The band's number, shape and placement.
+    private func name(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        HStack(spacing: 10) {
             Text("\(band.id + 1)")
                 .font(.title3.weight(.heavy))
                 .foregroundStyle(Color.black)
                 .frame(width: 44, height: 44)
                 .background(RoundedRectangle(cornerRadius: 12).fill(band.color.opacity(band.enabled ? 1 : 0.4)))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(shape?.title ?? "").font(.headline).lineLimit(1)
-                HStack(spacing: 4) {
-                    stereo(t, band)
-                    Text("·").foregroundStyle(DeckStyle.secondaryText)
-                    onOff(band)
-                    dynOnOff(t, band)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shape(t, band)?.title ?? "").font(.headline).lineLimit(1)
+                Text([placement(t, band).label, band.enabled ? "on" : "off"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(DeckStyle.secondaryText)
+                    .lineLimit(1)
             }
         }
-        let side = Group {
-            shapeMenu(t, band, shape)
-            listenButton(band)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A part of the band with its name above it.
+    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(DeckStyle.secondaryText)
+                .lineLimit(1)
+            content()
         }
-        if narrow {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    name
+    }
+
+    /// The selected band on iPad: shapes, slope, placement and on/off laid open, then the value fields with
+    /// Listen, Flip and Dyn.
+    private func inspector(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        let hasGain = shape(t, band)?.hasGain != false
+        let shapes = labeled("SHAPE") { shapeStrip(t, band) }
+        let slope = labeled("SLOPE") { slopeStepper(t, band) }
+        let place = labeled("PLACEMENT") { placementBar(t, band, fills: false) }
+        let on = labeled("BAND") { onKey(band).frame(width: 64) }
+        return VStack(spacing: 8) {
+            // Narrow iPad windows: the choices on a line of their own, scrolling sideways.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .bottom, spacing: 10) {
+                    name(t, band).frame(width: 150, alignment: .leading)
+                    shapes
+                    slope
+                    place
                     Spacer(minLength: 0)
-                    side
+                    on
                 }
-                field(t, band, .frequency, usable: enabled, large: true)
-                HStack(spacing: 8) {
-                    field(t, band, .gain, usable: enabled && shape?.hasGain != false, large: false)
-                    field(t, band, .q, usable: enabled, large: false)
-                }
-                if t.fields[.dynamicRange] != nil {
-                    field(t, band, .dynamicRange, usable: enabled && shape?.hasGain != false, large: false)
+                VStack(spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 10) {
+                        name(t, band)
+                        Spacer(minLength: 0)
+                        on
+                    }
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .bottom, spacing: 10) {
+                            shapes
+                            slope
+                            place
+                        }
+                    }
+                    .scrollIndicators(.hidden)
                 }
             }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
-        } else {
             HStack(alignment: .center, spacing: 10) {
-                name.frame(width: 170, alignment: .leading)
                 field(t, band, .frequency, usable: enabled, large: true)
-                field(t, band, .gain, usable: enabled && shape?.hasGain != false, large: true)
+                field(t, band, .gain, usable: enabled && hasGain, large: true)
                 field(t, band, .q, usable: enabled, large: false)
                 if t.fields[.dynamicRange] != nil {
-                    field(t, band, .dynamicRange, usable: enabled && shape?.hasGain != false, large: false)
+                    field(t, band, .dynamicRange, usable: enabled && hasGain, large: false)
                 }
-                VStack(spacing: 6) { side }
+                VStack(spacing: 6) {
+                    listenButton(band)
+                    HStack(spacing: 6) {
+                        flipKey(t, band)
+                        dynKey(t, band)
+                    }
+                }
+                .frame(width: 170)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+    }
+
+    /// The selected band on iPhone, a panel at a time: values, shape and placement, dynamics, the whole plug-in.
+    @ViewBuilder private func phonePanel(_ t: FLEQTemplate, _ band: FLEQBandInfo?) -> some View {
+        if panel == .global {
+            globals(t)
+        } else if let band {
+            let hasGain = shape(t, band)?.hasGain != false
+            VStack(alignment: .leading, spacing: 8) {
+                switch panel {
+                case .band, .global:
+                    field(t, band, .frequency, usable: enabled, large: true)
+                    HStack(spacing: 8) {
+                        field(t, band, .gain, usable: enabled && hasGain, large: false)
+                        field(t, band, .q, usable: enabled, large: false)
+                    }
+                    HStack(spacing: 8) {
+                        onKey(band)
+                        listenButton(band)
+                        flipKey(t, band)
+                    }
+                case .shape:
+                    labeled("SHAPE") { shapeGrid(t, band) }
+                    if shape(t, band)?.hasSlope == true { labeled("SLOPE") { slopeStepper(t, band) } }
+                    labeled("PLACEMENT") { placementBar(t, band, fills: true) }
+                case .dynamics:
+                    HStack(spacing: 8) {
+                        dynKey(t, band).frame(width: 96)
+                        if t.fields[.dynamicRange] != nil {
+                            field(t, band, .dynamicRange, usable: enabled && hasGain, large: false)
+                        }
+                    }
+                }
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
         }
+    }
+
+    /// One shape, a tap to choose it.
+    private func shapeButton(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ s: FLEQShape, titled: Bool) -> some View {
+        let on = s == shape(t, band)
+        return Button {
+            if let value = t.value(of: s) { pick(band.id, .shape, value) }
+        } label: {
+            VStack(spacing: 3) {
+                FLEQShapeIcon(shape: s).frame(width: 26, height: 16)
+                if titled {
+                    Text(s.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(on ? Color.black : DeckStyle.text)
+            .frame(minWidth: 42, maxWidth: titled ? .infinity : 42, minHeight: titled ? 50 : 44)
+            .background(RoundedRectangle(cornerRadius: 10).fill(on ? band.color : DeckStyle.well))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(s.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Every shape in a row (iPad).
+    private func shapeStrip(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        HStack(spacing: 4) {
+            ForEach(t.shapes, id: \.self) { shapeButton(t, band, $0, titled: false) }
+        }
+    }
+
+    /// Every shape with its name, five to a row (iPhone).
+    private func shapeGrid(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+            ForEach(t.shapes, id: \.self) { shapeButton(t, band, $0, titled: true) }
+        }
+    }
+
+    /// A cut's slope, a step at a time; dimmed for shapes without one.
+    private func slopeStepper(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        let param = t.fields[.slope]
+        let labels = param?.labels ?? []
+        let usable = enabled && shape(t, band)?.hasSlope == true && labels.count > 1
+        let i = band.values[.slope].map { Int(($0 * Double(max(labels.count - 1, 1))).rounded()) }
+        let text = i.flatMap { labels.indices.contains($0) ? labels[$0] : nil }
+            .map { $0 == "Brickwall" ? $0 : "\($0) dB/oct" } ?? ""
+        func step(_ by: Int, _ title: String, _ symbol: String) -> some View {
+            Button(title, systemImage: symbol) {
+                if let param, let i { pick(band.id, .slope, param.scale.value(ofChoice: i + by)) }
+            }
+            .labelStyle(.iconOnly)
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(DeckStyle.text)
+            .frame(width: 38, height: 38)
+            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .disabled(!usable || i.map { !labels.indices.contains($0 + by) } ?? true)
+        }
+        return HStack(spacing: 2) {
+            step(-1, "Gentler slope", "minus")
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(minWidth: 78)
+            step(1, "Steeper slope", "plus")
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 11).fill(DeckStyle.well))
+        .opacity(usable ? 1 : 0.4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Slope")
+        .accessibilityValue(text)
+    }
+
+    private func placementBar(_ t: FLEQTemplate, _ band: FLEQBandInfo, fills: Bool) -> some View {
+        let param = t.fields[.stereo]
+        return FLEQChoiceBar(name: "Stereo placement", labels: param?.labels ?? [], selected: placement(t, band).index,
+                             enabled: enabled, fills: fills) { i in
+            if let param { pick(band.id, .stereo, param.scale.value(ofChoice: i)) }
+        }
+    }
+
+    /// A band key as a large key: records one undo step, then presses the page's own key (K1).
+    private func bandKey(_ band: FLEQBandInfo, _ field: FLEQField, on: Bool, title: String, onColor: Color,
+                         label: String) -> some View {
+        Button {
+            history.record([PluginChange(key: .band(band.id, field), old: on ? 1 : 0, new: on ? 0 : 1)])
+            press(.flStudioPlugin(.eq(band.id, field)))
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(on ? Color.black : DeckStyle.text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(on ? onColor : DeckStyle.well))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    private func onKey(_ band: FLEQBandInfo) -> some View {
+        bandKey(band, .enabled, on: band.enabled, title: band.enabled ? "On" : "Off", onColor: DeckStyle.ok,
+                label: "Band \(band.id + 1)")
+    }
+
+    /// Dynamic EQ on or off (only if the template has it).
+    @ViewBuilder private func dynKey(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        if t.fields[.dynamics] != nil {
+            bandKey(band, .dynamics, on: band.dynamics, title: "Dyn", onColor: .cyan,
+                    label: "Band \(band.id + 1) dynamics")
+        }
+    }
+
+    /// Turns the band's gain upside down (a boost becomes the same cut).
+    private func flipKey(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
+        Button { setGain(t, band) } label: {
+            Label("Flip", systemImage: "arrow.up.arrow.down")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(DeckStyle.text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.well))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled || shape(t, band)?.hasGain == false)
+        .accessibilityLabel("Flip the gain of band \(band.id + 1)")
     }
 
     /// Band solo as a latch ("Listen"); holding a point on the curve does the same while held.
@@ -418,8 +715,8 @@ struct FLEQView<AreaSwitch: View>: View {
                 Label("Listen", systemImage: "headphones")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(band.solo ? Color.black : Color.cyan)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 40)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 40)
                     .background(RoundedRectangle(cornerRadius: 10).fill(band.solo ? Color.cyan : DeckStyle.well))
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.cyan, lineWidth: 2))
             }
@@ -428,93 +725,6 @@ struct FLEQView<AreaSwitch: View>: View {
             .accessibilityLabel("Listen to band \(band.id + 1) alone")
             .accessibilityValue(band.solo ? "On" : "Off")
         }
-    }
-
-    /// Shape (and slope for cuts) in one menu; the label is the shape's curve.
-    private func shapeMenu(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ shape: FLEQShape?) -> some View {
-        Menu {
-            Section("Shape") {
-                ForEach(t.shapes, id: \.self) { s in
-                    Button {
-                        if let value = t.value(of: s) { pick(band.id, .shape, value) }
-                    } label: {
-                        if s == shape { Label(s.title, systemImage: "checkmark") } else { Text(s.title) }
-                    }
-                }
-            }
-            if shape?.hasSlope == true, let param = t.fields[.slope] {
-                Section("Slope") {
-                    ForEach(param.labels.indices, id: \.self) { i in
-                        Button(param.labels[i] == "Brickwall" ? "Brickwall" : "\(param.labels[i]) dB/oct") {
-                            pick(band.id, .slope, param.scale.value(ofChoice: i))
-                        }
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let shape {
-                    FLEQShapeIcon(shape: shape).frame(width: 26, height: 16)
-                }
-                if shape?.hasSlope == true {
-                    Text(FLStudioEQ.text(t, .slope, band.values[.slope])).font(.caption.weight(.semibold))
-                }
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(DeckStyle.text)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-            .frame(minWidth: 96)
-            .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.well))
-        }
-        .disabled(!enabled)
-        .accessibilityLabel("Shape")
-        .accessibilityValue(shape?.title ?? "")
-    }
-
-    private func slope(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
-        Menu {
-            if let param = t.fields[.slope] {
-                ForEach(param.labels.indices, id: \.self) { i in
-                    Button(param.labels[i] == "Brickwall" ? "Brickwall" : "\(param.labels[i]) dB/oct") {
-                        pick(band.id, .slope, param.scale.value(ofChoice: i))
-                    }
-                }
-            }
-        } label: {
-            Text(FLStudioEQ.text(t, .slope, band.values[.slope]))
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.well))
-        }
-        .disabled(!enabled)
-        .accessibilityLabel("Slope")
-    }
-
-    private func stereo(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
-        let param = t.fields[.stereo]
-        let current = band.values[.stereo].flatMap { param?.scale.real($0) }.map(Int.init)
-        let labels = param?.labels ?? []
-        return Menu {
-            ForEach(labels.indices, id: \.self) { i in
-                Button {
-                    if let param { pick(band.id, .stereo, param.scale.value(ofChoice: i)) }
-                } label: {
-                    if i == current { Label(labels[i], systemImage: "checkmark") } else { Text(labels[i]) }
-                }
-            }
-        } label: {
-            Text(current.flatMap { labels.indices.contains($0) ? labels[$0] : nil } ?? "Stereo")
-                .font(.caption)
-                .foregroundStyle(DeckStyle.secondaryText)
-                .lineLimit(1)
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
-        }
-        .disabled(!enabled)
-        .accessibilityLabel("Stereo placement")
     }
 
     private func globalValue(_ slot: FLPluginSlot) -> Double? { liveGlobal[slot] ?? state(slot)?.value }
@@ -540,17 +750,14 @@ struct FLEQView<AreaSwitch: View>: View {
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
     }
 
-    /// Gain scale ("how much EQ") and output level as value fields; one line each in the compare bar.
-    private func globalFields(_ t: FLEQTemplate, compact: Bool = false) -> some View {
+    /// Gain scale ("how much EQ") and output level as value fields (iPhone; iPad has them beside the curve).
+    private func globalFields(_ t: FLEQTemplate) -> some View {
         HStack(spacing: 8) {
             ForEach([FLPluginSlot.eqScale, .eqOutput], id: \.self) { slot in
                 let s = state(slot)
                 let v = globalValue(slot)
-                let text = slot == .eqScale
-                    ? v.flatMap(t.gainScale.scale.real).map { String(format: "%.0f %%", $0 * 100) } ?? ""
-                    : v.map { t.outputDB($0) }.map { $0.isFinite ? String(format: "%+.1f dB", $0) : "-inf dB" } ?? ""
-                PluginValueField(name: s?.title ?? "", text: text, value: v, enabled: enabled && s?.enabled == true,
-                                 tint: .yellow, compact: compact,
+                PluginValueField(name: s?.title ?? "", text: globalText(t, slot, v), value: v,
+                                 enabled: enabled && s?.enabled == true, tint: .yellow,
                                  onChange: { moveGlobal(slot, $0, $1) })
                     .id("eq.global.\(slot)")
             }
@@ -562,40 +769,6 @@ struct FLEQView<AreaSwitch: View>: View {
             switchButton(name, symbol, on: s.active == true, onColor: slot == .eqBypass ? DeckStyle.warn : DeckStyle.ok,
                          enabled: enabled && s.enabled == true) { press(.flStudioPlugin(slot)) }
         }
-    }
-
-    /// On/off as a small word under the shape; a tap turns the band on or off.
-    private func onOff(_ band: FLEQBandInfo) -> some View {
-        word(band, .enabled, on: band.enabled, title: band.enabled ? "on" : "off", onColor: DeckStyle.ok,
-             label: "Band \(band.id + 1)")
-    }
-
-    /// Dynamic EQ on/off as a small word beside on/off (only if the template has it).
-    @ViewBuilder private func dynOnOff(_ t: FLEQTemplate, _ band: FLEQBandInfo) -> some View {
-        if t.fields[.dynamics] != nil {
-            Text("·").foregroundStyle(DeckStyle.secondaryText)
-            word(band, .dynamics, on: band.dynamics, title: "dyn", onColor: .cyan,
-                 label: "Band \(band.id + 1) dynamics")
-        }
-    }
-
-    /// A band key as a word: records one undo step, then presses the page's own key (K1).
-    private func word(_ band: FLEQBandInfo, _ field: FLEQField, on: Bool, title: String, onColor: Color,
-                      label: String) -> some View {
-        Button {
-            history.record([PluginChange(key: .band(band.id, field), old: on ? 1 : 0, new: on ? 0 : 1)])
-            press(.flStudioPlugin(.eq(band.id, field)))
-        } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(on ? onColor : DeckStyle.secondaryText)
-                .frame(minWidth: 32, minHeight: 32)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
-        .accessibilityValue(on ? "On" : "Off")
     }
 
     private func field(_ t: FLEQTemplate, _ band: FLEQBandInfo, _ field: FLEQField, usable: Bool,
@@ -724,11 +897,8 @@ struct FLEQView<AreaSwitch: View>: View {
                 if let w = history.redo() { apply(w, t, shown) }
             },
             trailing: {
-                // iPad: the whole plug-in's settings at the end of the bar; iPhone has them under the band.
-                if !narrow {
-                    globalFields(t, compact: true).frame(width: 340)
-                    autoGainSwitch
-                }
+                // iPad: auto gain at the end of the bar; iPhone has it in the Global panel.
+                if !narrow { autoGainSwitch }
             })
     }
 
