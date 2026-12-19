@@ -1,20 +1,18 @@
 #!/bin/bash
-# One command for the whole deckOS setup on a Mac: DeckHost, Mixr, the Dashboard pages, Claude
-# Code and the iPad app. Run it again at any time; every step checks first and redoes only what
-# is needed.
+# One command for the whole deckOS setup on a Mac: DeckHost, Mixr, Claude Code and the iPad app.
+# Run it again at any time; every step checks first and redoes only what is needed.
 #
 #   git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/setup.sh
-#   ~/deckOS/scripts/setup.sh                     first setup (old configs: redo the Dashboard pages)
+#   ~/deckOS/scripts/setup.sh                     first setup
 #   ~/deckOS/scripts/setup.sh --update            later: pull main and update everything
 #   ~/deckOS/scripts/setup.sh --dry-run           show what would happen, change nothing
 #
 # Options:
-#   --update              keep the pages as they are (no layout step)
+#   --update              the same as no option (kept for old commands)
 #   --dry-run             only look and print the steps
-#   --yes                 do not ask before changing ~/.claude/settings.json, Claude Code's MCP
-#                         list and ~/.zshrc (the changes are still printed)
-#   --restore-config FILE put your own config.json backup back (no layout step after it)
-#   --layout              lay out the Dashboard pages even with --update or --restore-config
+#   --yes                 do not ask before changing Claude Code's MCP list and ~/.zshrc (the
+#                         changes are still printed)
+#   --restore-config FILE put your own config.json backup back
 #   --reset-permissions   reset DeckHost's macOS permissions (done anyway on a first install)
 #   --new-identity        passed to install-host.sh (moving from an Apple Development build)
 #   --skip-notarize       passed to install-host.sh
@@ -24,8 +22,8 @@
 # name, see install-remote.sh), DECKOS_TEAM, DECKOS_NOTARY_PROFILE, DECKOS_INSTALL_DIR.
 #
 # Things only a person can do (macOS permission dialogs, pairing on the iPad) are listed at the
-# end. Security: security.md 4.1 and 14 (signing), 5.2-5.5 and 5.16 (Claude Code). Nothing in
-# ~/.claude is changed without showing the change and a "y".
+# end. Security: security.md 4.1 and 14 (signing), 5.2-5.5 and 5.16 (Claude Code).
+# ~/.claude/settings.json is not changed here: Set Up… in the app shows the change and writes it.
 set -euo pipefail
 
 # Everything runs inside main, called on the last line, so a download cut off midway runs nothing.
@@ -45,27 +43,26 @@ HOST_BIN="$HOST_APP/Contents/MacOS/DeckHost"
 SUPPORT="$HOME/Library/Application Support/deckOS"
 CONFIG="$SUPPORT/config.json"
 
-dry=0; yes=0; layout=1; force_layout=0; reset_tcc=0; restore=""
+dry=0; yes=0; reset_tcc=0; restore=""
 mixr=1; ipad=1; claude=1
 host_args=()
 all_args=("$@")
 while [ $# -gt 0 ]; do
     case "$1" in
-        --update) layout=0 ;;
+        --update) ;;
         --dry-run) dry=1 ;;
         --yes) yes=1 ;;
-        --layout) force_layout=1 ;;
         --reset-permissions) reset_tcc=1 ;;
         --restore-config)
             [ $# -ge 2 ] || die "--restore-config needs a file."
-            restore="$2"; layout=0; shift ;;
+            restore="$2"; shift ;;
         --new-identity|--skip-notarize) host_args+=("$1") ;;
         --no-mixr) mixr=0 ;;
         --no-ipad) ipad=0 ;;
         --no-claude) claude=0 ;;
         -h|--help)
             if [ -f "${BASH_SOURCE[0]:-}" ]; then
-                sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+                sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             else
                 echo "See scripts/setup.sh in the deckOS repository."
             fi
@@ -74,8 +71,6 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-# An explicit --layout wins over --update and --restore-config, in any order.
-[ "$force_layout" -eq 0 ] || layout=1
 
 # Runs a command, or in --dry-run only prints it.
 run() {
@@ -236,17 +231,16 @@ if [ "$mixr" -eq 1 ]; then
     fi
 fi
 
-# 5. config.json: restore a backup, then the Dashboard layout, then Reload. -----------------
-if [ "$dry" -eq 0 ]; then
-    # A first launch writes the example config.json; wait for it.
-    for _ in $(seq 1 20); do [ -f "$CONFIG" ] && break; sleep 0.5; done
-fi
-changed_config=0
+# 5. config.json: restore a backup, then Reload. ----------------------------------------------
 if [ -n "$restore" ]; then
     [ -f "$restore" ] || die "--restore-config: $restore not found."
     python3 -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$restore" \
         || die "--restore-config: $restore is not valid JSON."
     say "Restoring config.json from $restore"
+    if [ "$dry" -eq 0 ]; then
+        # A first launch writes the example config.json; wait for it, so it is not written over ours.
+        for _ in $(seq 1 20); do [ -f "$CONFIG" ] && break; sleep 0.5; done
+    fi
     if [ -f "$CONFIG" ]; then
         backup="$CONFIG.backup-$(date +%Y%m%d-%H%M%S)"
         run cp -p "$CONFIG" "$backup"
@@ -255,67 +249,21 @@ if [ -n "$restore" ]; then
     run mkdir -p "$SUPPORT"
     run cp "$restore" "$CONFIG"
     run chmod 600 "$CONFIG"
-    changed_config=1
-fi
-# pano-layout.py writes the old layout 3 pages. A config already on the five-tab layout (layoutVersion 4
-# or later: a new install, or Use New Layout) must not go back to it (docs/config.md "Use New Layout").
-if [ "$layout" -eq 1 ] && [ -f "$CONFIG" ] && python3 -c '
-import json, sys
-v = json.load(open(sys.argv[1], encoding="utf-8")).get("layoutVersion")
-sys.exit(0 if isinstance(v, int) and not isinstance(v, bool) and v >= 4 else 1)' "$CONFIG" 2>/dev/null; then
-    say "Dashboard pages: already on the five-tab layout, nothing to lay out"
-    echo "   (an edited config moves to it with Settings > General > Layout > Use New Layout...)"
-    layout=0
-fi
-if [ "$layout" -eq 1 ]; then
-    say "Laying out the Dashboard pages (scripts/pano-layout.py)"
-    if [ "$dry" -eq 1 ]; then
-        if [ -f "$CONFIG" ]; then
-            python3 "$root/scripts/pano-layout.py" --dry-run "$CONFIG" || true
-        else
-            echo "   would run: python3 scripts/pano-layout.py (config.json is written at first launch)"
-        fi
-    elif [ -f "$CONFIG" ]; then
-        if python3 "$root/scripts/pano-layout.py" "$CONFIG"; then
-            changed_config=1
-        else
-            failed "pano-layout.py failed (above); config.json not changed."
-        fi
-    else
-        failed "No config.json yet (DeckHost did not start?); run this again later."
-    fi
-fi
-if [ "$changed_config" -eq 1 ]; then
     say "Reloading DeckHost"
     restart_host
 fi
 
-# 6. Claude Code: bridge scripts and settings, then the reply channel. -----------------------
+# 6. Claude Code: bridge scripts, then the reply channel. -----------------------------------
 if [ "$claude" -eq 1 ]; then
     say "Claude Code bridge (limits, tokens, sessions, permission card)"
-    bridge_json="$(temp)"
-    bridge_arg="--install-claude-bridge"
-    [ "$dry" -eq 0 ] || bridge_arg="--claude-bridge-settings"
-    # An old DeckHost would open its menu instead of printing: check the binary knows the flag.
-    if [ ! -x "$HOST_BIN" ] || ! grep -aq -- "--claude-bridge-settings" "$HOST_BIN"; then
-        if [ "$dry" -eq 1 ]; then
-            echo "   would write the bridge scripts and add them to ~/.claude/settings.json (after the install)"
-        else
-            failed "This DeckHost cannot set up the bridge from Terminal; use Set Up… in the panel."
-        fi
-    elif "$HOST_BIN" "$bridge_arg" > "$bridge_json"; then
-        settings_args=("$bridge_json")
-        [ "$dry" -eq 0 ] || settings_args=(--dry-run "$bridge_json")
-        [ "$yes" -eq 0 ] || settings_args=(--yes "${settings_args[@]}")
-        set +e
-        python3 "$root/scripts/claude-settings.py" "${settings_args[@]}"
-        status=$?
-        set -e
-        case "$status" in
-            0) [ "$dry" -eq 1 ] || todo "Restart Claude Code so new sessions use the bridge." ;;
-            3) skipped+=("Claude Code settings.json not changed (you said no); Set Up… in the panel copies it.") ;;
-            *) failed "Could not update ~/.claude/settings.json (above)." ;;
-        esac
+    # An old DeckHost would open its menu instead: check the binary knows the flag.
+    if [ "$dry" -eq 1 ]; then
+        echo "   would write the bridge scripts (DeckHost --install-claude-bridge)"
+    elif [ ! -x "$HOST_BIN" ] || ! grep -aq -- "--install-claude-bridge" "$HOST_BIN"; then
+        failed "This DeckHost cannot write the bridge scripts from Terminal; use Set Up… in the panel."
+    elif "$HOST_BIN" --install-claude-bridge > /dev/null; then
+        todo "Claude Code: if the Claude Code Bridge row in deckOS Settings > Claude does not say Connected,
+     press Set Up… there (it shows the change to ~/.claude/settings.json first), then restart Claude Code."
     else
         failed "DeckHost could not write the bridge scripts (above)."
     fi

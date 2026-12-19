@@ -74,9 +74,9 @@ App integrations (FL Studio, Logic…) follow `docs/integrations-design.md`.
   `DeckCore/ClaudeSessions.swift` (Claude Code hook events, untrusted, security.md 5.4);
   `DeckCore/Push.swift` and the push route in `OTLPReceiver.swift` (token, untrusted pushed values,
   security.md 5.11).
-- `DeckCore/ClaudeSettings.swift`, `Apps/DeckHost/SetupAssistant.swift`, `scripts/claude-settings.py`:
-  first-run setup window, writes `~/.claude/settings.json` after a shown diff (backup, same rules
-  in Swift and Python), permission requests (security.md 5.2, 10).
+- `DeckCore/ClaudeSettings.swift`, `Apps/DeckHost/SetupAssistant.swift`:
+  first-run setup window, writes `~/.claude/settings.json` after a shown diff (backup),
+  permission requests (security.md 5.2, 10).
 - `DeckCore/ClaudePermission.swift` (permission prompt rules, prompt registry, hook script and its
   fixed output), `prompt.*` handling in `HostSession.swift`/`RemoteSession.swift`,
   `Apps/DeckHost/ClaudePermissionServer.swift` (Unix socket, peer uid, stale socket),

@@ -290,7 +290,7 @@ extension SetupState {
 }
 
 /// The Claude Code part: reads `~/.claude/settings.json`, plans the merge (DeckCore
-/// `ClaudeSettings`, the same rules as scripts/claude-settings.py) and writes it on request.
+/// `ClaudeSettings`, security.md 5.2) and writes it on request.
 enum ClaudeSetup {
     struct Check: Equatable {
         var plan: ClaudeSettings.Plan?
@@ -357,7 +357,7 @@ enum ClaudeSetup {
         return text
     }
 
-    /// Writes the scripts, then the planned settings (claude-settings.py does the same): only if
+    /// Writes the scripts, then the planned settings: only if
     /// the file still has the text the user saw, a 0600 backup first (never over an older one),
     /// the file's mode kept, a symlinked file kept a symlink. Returns the backup path, if any.
     static func apply(_ plan: ClaudeSettings.Plan) throws -> String? {
