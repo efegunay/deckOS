@@ -692,7 +692,7 @@ with `state.patch`.
   ahead of pace or full (the remote draws `text` red). The remote clamps what it decodes. Display
   only. An old remote draws `value`/`mark` (the outer ring) and `subtitle`.
 - New optional field `ControlState.active` (bool, Phase C): the thing the key is bound to is currently
-  on (the current scene in OBS, recording/streaming in progress; a HomeKit light on; a MIDI/OSC `toggle` key on).
+  on (the current scene in OBS, recording/streaming in progress; a MIDI/OSC `toggle` key on).
   The remote draws the key highlighted (filled, colored); normal if `false` or absent. The host sends the badge separately
   ("Recording", "On"); a new remote draws both together, an old remote ignores `active` and
   sees only the badge.
@@ -1128,40 +1128,7 @@ DeckCore in Phase 1.
 
 ## 12. DeckHome local API (DeckHost → DeckHome, Phase C)
 
-DeckHome is the Mac Catalyst helper that accesses HomeKit (security.md 5.14). Transport and framing
-are the same as the Mixr API (9.1, 9.2): socket `~/Library/Application Support/deckOS/home/control.sock`,
-JSON Lines, `{ "type", "id", "body" }` request, reply carrying `re`, first message `hello`
-(`{"api":{"min":1,"max":1},"client":"DeckHost/…"}` → `{"api":1,"server":"DeckHome/…"}`).
-
-| Request | `body` | Reply `body` / note |
-|---|---|---|
-| `home.list` | `{}` | `{ "authorized": bool, "services": [ { "id", "accessory", "name", "room"?, "kind", "on"?, "brightness"?, "reachable" } ], "scenes": [ { "id", "name" } ] }`. The list is per service, not per accessory (a ceiling fan + light is two rows, a multi-outlet power strip is one row per outlet). `kind` is `light`, `outlet`, `switch` or `fan` (security.md 5.14 allow list); `on` is `PowerState` for light/outlet/switch and `Active` for fan (`PowerState` on an old fan service); `brightness` 0-100 only for lights. No other kind is ever listed. At most 256 services and 128 scenes; the excess is skipped. |
-| `service.setOn` | `{ "id", "on": bool }` | `{ "service" }`. Absolute value (not toggle). |
-| `service.setBrightness` | `{ "id", "brightness" }` | `{ "service" }`. Integer, DeckHome clamps to 0-100. |
-| `scene.run` | `{ "id" }` | `{}`. A scene that touches a secure accessory is `not_allowed`. |
-| `subscribe` | `{ "topics": ["home"] }` | Afterwards `home.changed { services, scenes }` events (only on change). |
-
-- `id` is the UUID of the HomeKit service or scene (36 characters); `accessory`, `name` and `room` are at most 64
-  characters, no control characters. DeckHost also checks these and `brightness` (0-100) itself,
-  drops a row that does not comply, and does not trust DeckHome either.
-- Only the primary home in the Home app is listed.
-- Error codes: `bad_message`, `unknown_type`, `not_found`, `not_allowed` (outside the allow list),
-  `unreachable` (the accessory is not responding), `not_authorized` (no Home permission), `version_unsupported`.
-- State and input mapping:
-
-| Action | State | Key `down` | Fader / rotary |
-|---|---|---|---|
-| All, DeckHome off | `enabled: false`, badge "Home off" | - | - |
-| All, no Home permission | `enabled: false`, badge "Permission needed" | - | - |
-| `home.toggle` | `active` = on; if unreachable `enabled: false`, badge "No response" | `service.setOn(!on)` | - |
-| `home.brightness` | `value` = brightness/100, `active` = on | if `step` is set, current + `step`, otherwise does nothing (as in 9.4) | fader value; rotary current + `delta` × `step` (0.05 if absent) |
-| `home.scene` | if the scene does not exist `enabled: false`, badge "Not found" | `scene.run` | - |
-
-Name resolution (the name in the configuration → `id`) is on DeckHost: `accessory` matches the accessory name; if the accessory has
-more than one suitable service, it is chosen with `service` (the service name, e.g. "Light"), otherwise the first suitable service is
-used (the first light for `home.brightness`). If a name matches more than one accessory it is narrowed with `room`
-(`"room": "Living Room"`), and if still more than one, the badge is "Not found". As soon as a brightness request
-is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real value.
+HomeKit control is shelved and not implemented; the number is kept so later sections keep theirs.
 
 ## 13. Changelog
 
@@ -1187,7 +1154,7 @@ is sent the local copy is updated (as in 9.4); DeckHome's reply writes the real 
 | 2026-12-11 | 1 | The circle of symbol icons is filled with the table's color (7.4). Messages and fields do not change. |
 | 2026-12-11 | 1 | Dashboard: `clock` and `mac.topApps` tiles, optional `ControlState.clock`, `raise`, `bars`, `TileRow.info` and `ControlLayout.stack` in the layout (7.6). No new messages. |
 | 2026-12-11 | 1 | Swiping over a key: optional `ControlLayout.tap` (6.1 "Tap", 7.1). No new messages. |
-| 2026-12-11 | 1 | Phase C: optional `ControlState.active`, `push` tile (7.6); DeckHome local API (12). OBS, MIDI and OSC work only on the Mac, no remote message is added. |
+| 2026-12-11 | 1 | Phase C: optional `ControlState.active`, `push` tile (7.6). OBS, MIDI and OSC work only on the Mac, no remote message is added. |
 | 2026-12-11 | 1 | Dashboard: `codex.fiveHour` and `codex.sevenDay` tiles (7.6, security.md 5.15). No new messages or fields. |
 | 2026-12-11 | 1 | Page pinning (7.3 "Pinning"): optional `pin` in `page.request`; capability `pagePin.v1`. No new messages. |
 | 2026-12-11 | 1 | `claude.reply` and `claude.target` actions (security.md 5.16): a fixed reply to Claude with a normal `input`; the key's `subtitle` is the target folder, `note` the queue warning, `enabled: false` if there is no target; state is the same for all connections. No new messages. |

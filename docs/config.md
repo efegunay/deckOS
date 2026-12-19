@@ -6,8 +6,7 @@ file; the host sends it only the layout and the key states (protocol.md 7.1, sec
 - Location: `~/Library/Application Support/deckOS/config.json` (file `0600`, folder `0700`,
   security.md 6).
 - On first launch the default layout is written: the Home, Claude, Mixer, Music, Deck and Apps
-  pages with their own layouts (`docs/examples/default-config.json`, written by
-  `scripts/default-layout.py`); the remote shows them as the Home, AI, Audio and Deck tabs
+  pages with their own layouts (`docs/examples/default-config.json`); the remote shows them as the Home, AI, Audio and Deck tabs
   (protocol.md 7.3). Home has the Needs You tile, the Claude rings, a stack with Now Playing,
   weather and the calendar, and a stack with the Mac's CPU, memory, GPU, network and top apps;
   your app keys and shortcuts are on Deck. When DeckHost finds Codex it adds the Codex page next to
@@ -74,7 +73,7 @@ the middle and the selected key on the right.
 | `enabled` | Optional, default `true`. |
 | `vpn` | Optional, only on a `push` tile: if `"hide"`, an iPad connected over VPN sees only the title and the text "Hidden" (security.md 5.11). |
 | `confirmOnMac` | Optional. If `true`, the action runs when you choose "Run" on the Mac (K8). If omitted, it is `true` for system actions that cannot be undone and `false` for the others. `key` only: if it is `true` on a fader or rotary control, the configuration is invalid (no prompt is opened on the Mac for every value). |
-| `layoutVersion` | Top level, optional. Written by DeckHost and `pano-layout.py`: the newest layout update already in the file ("Layouts after an update"). |
+| `layoutVersion` | Top level, optional. Written by DeckHost: the newest layout update already in the file ("Layouts after an update"). |
 
 `pages` can hold several pages; the iPad shows the first page first. You move between pages with
 page keys (below). Every page uses the same 5 × 3 grid.
@@ -93,7 +92,7 @@ page keys (below). Every page uses the same 5 × 3 grid.
 
 In an imported configuration, `allowScripts`, `allowVPN`, `allowScriptsOverVPN` and `claudeApprovals` always come in turned off (K4).
 
-## Pages (Stage 5)
+## Pages
 
 ```json
 { "controlID": "medya", "kind": "key", "col": 0, "row": 2, "title": "Media ›",
@@ -171,12 +170,12 @@ version this build ships (now `4`), DeckHost:
    and sends it to connected devices.
 
 The versions: `1` adds the iPad portrait and iPhone portrait layouts of Home, Claude, Mac and Music
-(as `scripts/pano-layout.py` writes them). `2` is for a file that is still the sample earlier
+("Phonebox layout" below). `2` is for a file that is still the sample earlier
 versions wrote at first launch (Home with apps, shortcuts and page keys, Media, Apps, Audio), with
 not one page, key or title changed: its pages become the default above (the apps move to the Home
-Dock, the shortcuts and system keys to Deck, Media and the page keys go, as the script does).
+Dock, the shortcuts and system keys to Deck, Media and the page keys go).
 Settings and automatic page rules stay; a rule to the old Media page counts as an edit. A file you
-changed in any way keeps its pages; run `scripts/pano-layout.py` for the Dashboard pages then.
+changed in any way keeps its pages ("Use New Layout" below moves it on request).
 `3` adds the **New Session** key (`claude.newSession`, "New Claude session" below) to a Claude page
 that is still exactly version 2's default (same tiles, places, layouts and title): the page becomes
 today's default, where the token and off-Mac tiles are narrower to make room. A Claude page you
@@ -241,7 +240,7 @@ goes into the file.
 - The iPad also shows a dimmed night clock between 22:00 and 07:00 after 2 minutes without a touch;
   a touch dismisses it. While charging and connected to the Mac, the iPad screen does not turn off.
 
-## Dynamic Pages (Stage 6)
+## Dynamic Pages
 
 Pages whose controls deckOS generates from the Mac's current state. `controls` is not written:
 
@@ -318,7 +317,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `clock` | Lock screen clock: date, large time (the iPad's own clock) and, next to the date, a short status summary: Claude 5-hour usage, a pending permission prompt or session, the song playing (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` is recommended |
 | `mac.topApps` | The 5 apps at most that used the most processor in the last 1 minute, with their icons and percentages (like Screen Time). Only apps visible in the Dock are counted, not background processes (security.md 5.8). `rowSpan: 2` is recommended |
 | `claude.tokenRate` | The tokens spent by Claude Code sessions on the Mac in the last 60 seconds (total; output and cache reads separately) and a small graph of the last 10 minutes |
-| `push` | A value pushed by a script on the Mac to `127.0.0.1:4318`; the name is in the `"push": "<name>"` field (below, Home and Studio Tools) |
+| `push` | A value pushed by a script on the Mac to `127.0.0.1:4318`; the name is in the `"push": "<name>"` field (below, Studio Tools) |
 
 **Smart Stack:** to put several tiles in the same cell, give them the same `stack` name and write the
 same `col`, `row`, `colSpan`, `rowSpan` on all of them. The iPad shows one of them; swiping up /
@@ -443,13 +442,8 @@ missing).
 
 ### Phonebox layout
 
-To arrange the Dashboard pages in the phonebox order, in Terminal on the Mac, in the repo folder:
-
-```sh
-python3 scripts/pano-layout.py            # to see it first: --dry-run
-```
-
-Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes:
+The default before layout version 4 (`docs/examples/phonebox-config.json`); new installs start
+with the five-tab default ("Format"). Its page order:
 
 | Page | Contents |
 |---|---|
@@ -460,14 +454,10 @@ Then in the menu bar choose deckOS → **Reload** (⌘R). The page order becomes
 | Deck | Your key page (`main`, or the first non-dynamic page if there is none) |
 | … | Your other pages, then Apps and Audio (dynamic) |
 
-The four Dashboard pages also get their own iPad portrait and iPhone portrait layouts (`layouts`,
-widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A layout you made
-for one of these pages in the Mac page editor is kept on later runs. This was the default
-before layout version 4; new installs now start with the five-tab default ("Format"), and the
-script writes `layoutVersion` 3, so a file it leaves exactly as the old default moves to the new
-default at the next launch or Reload. The command is for a config you edited before the Dashboard
-pages existed, or to put the pages back in this order; after an app update DeckHost adds
-new layouts itself ("Layouts after an update" above), so you do not need to run it again. On
+The four Dashboard pages also have their own iPad portrait and iPhone portrait layouts (`layouts`,
+widget sizes on the 3 × 5 and 4 × 6 grids; iPhone landscape uses the base grid). A file that is
+still exactly this default moves to the five-tab default at the next launch or Reload, and DeckHost
+adds new layouts itself ("Layouts after an update" above). On
 iPhone portrait the Dock is the bottom row. The layout names its first 4 keys and hides a 5th, and
 the iPhone draws all 5 evenly spaced in that row, like its own Dock (protocol.md 7.1 "Dock row").
 
@@ -496,7 +486,7 @@ Stack (which raises them when music plays or a session waits) and on their own p
 - A full file generated from the sample layout: `docs/examples/phonebox-config.json` (the default
   before layout version 4; today's default is `docs/examples/default-config.json`).
 
-## Actions (Stage 3)
+## Actions
 
 ### Open app / switch to app
 
@@ -507,7 +497,7 @@ Stack (which raises them when music plays or a session waits) and on their own p
 If the app is closed it opens it, if it is open it brings it to the front (shows it if hidden). To
 find the `bundleID`, in Terminal: `osascript -e 'id of app "Safari"'`.
 
-With the optional `display`, the app's window is moved to that display (Stage 6):
+With the optional `display`, the app's window is moved to that display:
 
 ```json
 { "type": "app.open", "bundleID": "com.apple.Safari", "display": "LG" }
@@ -568,7 +558,7 @@ With the optional `display`, the app's window is moved to that display (Stage 6)
 
 - It must match the name in the Shortcuts app exactly. The host runs `/usr/bin/shortcuts run <name>`
   without a shell, via argv (security.md 5). The name cannot start with `-`.
-- For Home (HomeKit) scenes and devices, create a shortcut in Shortcuts and write its name here.
+- For Home scenes and devices, create a shortcut in Shortcuts and write its name here.
   The shortcut runs on the Mac; Home accessories are controlled from the Home account on the Mac.
 - The output is not sent to the iPad; the `shortcuts` command is stopped after 30 s (work already
   handed off to Shortcuts may still finish). Pressing the same key again while it is running is
@@ -662,7 +652,7 @@ Opens a new Terminal window on the Mac in `folder` and starts `claude-deck` ther
 - One new session per 5 s at most. It comes in turned off in an imported configuration; `show` cannot
   be used on it.
 
-## Mixr actions (Stage 4)
+## Mixr actions
 
 Per-app volume, muting and output device work through [Mixr](https://github.com/efegunay/mixr);
 Mixr must be open (its local API, protocol.md 9). When Mixr is off, these controls say "Mixr off" on
@@ -693,7 +683,7 @@ DeckHost looks for Mixr again every 5 s.
 - The fader and rotary show the current value in Mixr on the iPad; they update even when the volume
   is changed from the Mixr menu.
 
-## Media keys (Stage 5)
+## Media keys
 
 ```json
 { "controlID": "oynat", "kind": "key", "col": 2, "row": 1, "title": "Play/Pause",
@@ -712,7 +702,7 @@ DeckHost looks for Mixr again every 5 s.
 - Needs the Accessibility permission (security.md 10); without it the key says "Permission needed".
 - If you want a fader or rotary for volume, use `mixr.output.volume` (Mixr must be open).
 
-## Remote Access (Stage 5)
+## Remote Access
 
 When you are away from home, the iPad can connect to the Mac only over your own VPN (e.g. Tailscale;
 both devices must be on the same tailnet). There is no port forwarding or port open to the internet
@@ -732,11 +722,9 @@ both devices must be on the same tailnet). There is no port forwarding or port o
 - When the setting is turned off, VPN connections close immediately. If port 48590 is taken by
   another app Settings says so; the local network still works, remote access does not.
 
-## Home and Studio Tools (Stage C)
+## Studio Tools
 
-**Status: design.** The actions in this section arrive in separate PRs; each subsection works once its
-code is merged. Until then, writing these types makes the configuration invalid (Settings → General shows the
-error). Things that are on/off (an OBS scene, recording, a light) are drawn highlighted on the iPad.
+Things that are on/off (an OBS scene, recording) are drawn highlighted on the iPad.
 
 ### Pushed Values (`push` tile)
 
@@ -994,37 +982,6 @@ Check the actual focus, selection, playhead position, and playback state on the 
 - `toggle: true` (key only): on each press it appends `true` / `false` at the end and alternates
   (highlighted = `true`).
 
-### HomeKit (Home)
-
-Home accessories work through the DeckHome helper (security.md 5.14); `scripts/install-home.sh`
-(coming with the HomeKit PR) installs it, and it asks for Home permission on first launch. Accessory
-and scene names are written the same as in the Home app.
-
-```json
-{ "controlID": "salon", "kind": "key", "col": 0, "row": 0, "title": "Living Room",
-  "action": { "type": "home.toggle", "accessory": "Ceiling Light", "room": "Living Room" } },
-{ "controlID": "salon-parlaklik", "kind": "fader", "col": 4, "row": 0, "rowSpan": 3, "title": "Brightness",
-  "action": { "type": "home.brightness", "accessory": "Ceiling Light", "room": "Living Room" } },
-{ "controlID": "aksam", "kind": "key", "col": 1, "row": 0, "title": "Evening",
-  "action": { "type": "home.scene", "scene": "Evening" } }
-```
-
-| `type` | Fields | Control | What it does |
-|---|---|---|---|
-| `home.toggle` | `accessory`, `room`?, `service`? | `key` | Turns a light, outlet, switch or fan on / off (highlighted = on) |
-| `home.brightness` | `accessory`, `room`?, `service`?, `step`? | `key`, `fader`, `rotary` | Light brightness; the key changes it by `step` (e.g. `0.1`), and does nothing if `step` is absent |
-| `home.scene` | `scene` | `key` | Runs a Home scene |
-
-- Locks, garage doors, curtain/door motors, alarms and cameras do not exist in deckOS; scenes that
-  touch them do not run either (for safety, security.md 5.14).
-- If two accessories have the same name, add `room`; if there are still several, the key says "Not found".
-- If an accessory has more than one service (a ceiling fan with a light, a power strip with several
-  outlets), write the service name with `service` (the name shown in Home, e.g. `"Light"`); if you
-  do not, the first suitable service is used.
-- Only the primary home in the Home app is visible. Names are 1-64 characters.
-- If DeckHome is off the keys say "Home off". If you only want to run scenes, Shortcuts
-  (`shortcuts.run`) also works, but it does not show state.
-
 ### Meetings (Zoom, Teams, Meet, Discord)
 
 Page editor → ready-made pages → "Meeting Keys" adds the page (`"dynamic": "meeting"`, one at most). It has
@@ -1056,7 +1013,7 @@ does not come to the front; only when it finds none does it send the shortcut ab
 presses. Needs the Accessibility permission (security.md 5.20). State is read
 from English labels only; with the app in another language the keys work but show "Unknown".
 
-## Not Working at This Stage
+## Not Supported Yet
 
 The configuration model already recognizes the following but the host does not run them yet; the
 control appears disabled:

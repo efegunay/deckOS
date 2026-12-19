@@ -2,10 +2,10 @@ import Foundation
 
 // The layout a new config.json starts with (config.md "Format"), and the layout update for a file
 // that is still the sample of earlier versions (config.md "Layouts after an update"). The default
-// is docs/examples/default-config.json, written by scripts/default-layout.py and copied here byte
-// for byte (DefaultConfigTests checks it; after changing the script, regenerate the example and
-// paste it below). The default of versions 2 and 3, what scripts/pano-layout.py makes of the old
-// sample (docs/examples/phonebox-config.json), is kept to recognise an untouched file.
+// is docs/examples/default-config.json, copied here byte
+// for byte (DefaultConfigTests checks it; change the example and this copy together).
+// The default of versions 2 and 3 (docs/examples/phonebox-config.json), made from the old
+// sample, is kept to recognise an untouched file.
 
 extension HostConfig {
     /// A new install's config.json: Home, Claude, Mixer, Music, Deck and Apps with their own
@@ -62,7 +62,7 @@ extension HostConfig {
     }
 }
 
-/// docs/examples/default-config.json, written by scripts/default-layout.py.
+/// docs/examples/default-config.json, byte for byte.
 let defaultConfigJSON = #"""
 {
   "schemaVersion": 1,

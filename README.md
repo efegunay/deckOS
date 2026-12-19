@@ -145,7 +145,7 @@ front (meetings: while a call runs). Design rules: [docs/integrations-design.md]
 Setup steps and MIDI tables: [docs/config.md](docs/config.md), "FL Studio Mixer", "Ableton Live
 Mixer" and "Meetings".
 
-### Mixr, studio and home tools
+### Mixr and studio tools
 
 ![Audio page: per-app volume through Mixr](docs/images/audio.webp)
 
@@ -156,7 +156,6 @@ Mixer" and "Meetings".
 - **MIDI:** DeckHost opens a "deckOS" MIDI source for your DAW: notes, CC from keys and faders,
   program changes.
 - **OSC:** send OSC messages to this Mac or to devices on your home network.
-- **HomeKit:** lights, brightness and scenes (in progress; see [docs/config.md](docs/config.md)).
 
 ### Remote access and security
 
@@ -185,7 +184,7 @@ One-time signing setup: [docs/release.md](docs/release.md).
 **Easiest (Mac):** download the latest `deckOS-<version>.dmg` from the
 [Releases](https://github.com/efegunay/deckOS/releases) page, drag DeckHost to Applications and open
 it. It updates itself through Sparkle (Settings → **General** → **Check for Updates…**; pairings and permissions
-are kept). The iPad or iPhone app comes from TestFlight or the cable install below
+are kept). The iPad or iPhone app comes from TestFlight or a cable install
 ([docs/release.md](docs/release.md)).
 
 **From source:** one command sets up everything on the Mac: it pulls the latest main, builds, signs, notarizes and
@@ -199,42 +198,13 @@ git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/se
 ~/deckOS/scripts/setup.sh --update    # later: update everything, keep pages and permissions
 ```
 
-Running it again is safe: each step checks first and updates what changed (without `--update` it
-also lays out the Dashboard pages again, unless the config is already on the five-tab layout). With more than one iPad in reach it installs
+Running it again is safe: each step checks first and updates what changed. With more than one iPad in reach it installs
 only on the one on the cable, or the one in `DECKOS_DEVICE=<identifier>`. When it finishes it lists
 what only you can do: allow the macOS permission dialogs, allow audio capture in Mixr, pair the iPad
 (on the Mac **Pair Device…**, on the iPad **Scan Code**, check the 6 digits, **Add**) and restart
 Claude Code. Options (`--restore-config FILE`, `--no-ipad`, `--yes`, …): `scripts/setup.sh --help`.
-The full guide is [docs/setup-and-testing.md](docs/setup-and-testing.md), section 1.
-
-The steps it runs can also be run one by one:
-
-1. **Mac:** `~/deckOS/scripts/install-host.sh [--update]` builds, signs with Developer ID,
-   notarizes, installs `/Applications/DeckHost.app` and opens it in the menu bar. Turn on
-   **Open at Login** in Settings → **General** to start DeckHost with the Mac. Updates keep the pairing and
-   the macOS permissions.
-2. **iPad or iPhone:** connect and unlock the device, then `~/deckOS/scripts/install-remote.sh [--update] [--iphone]`.
-   It signs with the paid team (the app runs for a year), installs and opens DeckRemote. Allow
-   **Local Network** (and **Camera** for pairing) when asked. Without a cable:
-   `~/deckOS/scripts/testflight.sh --update` uploads a build to TestFlight and the iPad installs
-   and updates deckOS from the TestFlight app (one-time setup: [docs/release.md](docs/release.md) 5).
-3. **Mixr (optional):** `curl -fsSL https://raw.githubusercontent.com/efegunay/mixr/main/scripts/install.sh | bash`,
-   then allow audio capture in its menu.
-4. **Pair:** on the Mac, **Pair Device…** shows a QR code. On the iPad, **Scan Code**, check that
-   both screens show the same 6 digits, then **Add** on the Mac.
-5. **Claude Code (optional):** the setup window's **Claude Code** step (also **Set Up…** on the
-   **Claude Code Bridge** row in Settings → **Claude**) shows the change to `~/.claude/settings.json` as a diff and
-   writes it, with a backup, when you press **Add to settings.json** (`setup.sh` does the same with
-   `scripts/claude-settings.py` after asking). Then restart Claude Code. Permission
-   prompts on the iPad are a separate switch, off by default.
-6. **Dashboard pages:** a new install starts with the five tabs (Home, AI, Audio, Deck; App appears
-   by itself) and their iPad/iPhone layouts, and updates add new layouts by themselves (backup first;
-   docs/config.md "Layouts after an update"); an earlier default you never edited moves by itself.
-   A config you edited moves to the five tabs with Settings → **General** → **Layout** →
-   **Use New Layout…**: your own keys move to Deck, other pages stay.
-7. **Remote access (optional, not in setup.sh):** install Tailscale on both devices, turn on
-   **Allow Access over VPN** in Settings → **Devices** and enter the shown address on the iPad under
-   **Remote Access**.
+The full guide, with each step run by hand (DeckHost, iPad or iPhone, TestFlight, Mixr, pairing, Claude
+Code, remote access over Tailscale), is [docs/setup-and-testing.md](docs/setup-and-testing.md), section 1.
 
 ## Usage
 
@@ -297,7 +267,7 @@ common cases:
 | `Packages/DeckCore/` | Swift package: protocol messages, input validation, config and action models (builds and tests on Linux) |
 | `Apps/DeckHost/` | Mac menu bar app |
 | `Apps/DeckRemote/` | iPad and iPhone app |
-| `scripts/` | Install and release scripts, `pano-layout.py` |
+| `scripts/` | Install and release scripts |
 | `project.yml` | XcodeGen spec (the `.xcodeproj` is generated) |
 
 Build and test DeckCore: `swift test --package-path Packages/DeckCore`. Build the apps on macOS:

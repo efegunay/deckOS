@@ -2,7 +2,7 @@ import Foundation
 
 // Page layouts that arrive with an app update (config.md "Layouts after an update"). When DeckHost
 // starts or reloads a `config.json` whose `layoutVersion` is older than this build's, it adds the
-// layouts this build ships for the Dashboard pages, as scripts/pano-layout.py writes them. It only
+// layouts this build ships for the Dashboard pages (config.md "Phonebox layout"). It only
 // adds: a layout a page already has (made in the Mac page editor or by hand) is never replaced, no
 // page, control or action is added, moved or removed, and a layout the user resets afterwards stays
 // automatic, because the file then carries the new `layoutVersion`. Layouts only change where a
@@ -17,7 +17,7 @@ import Foundation
 extension HostConfig {
     /// The newest layout update this build knows.
     /// 1: iPad portrait and iPhone portrait layouts of the four Dashboard pages
-    ///    (scripts/pano-layout.py `PANO_LAYOUTS`).
+    ///    (`DashboardLayouts`).
     /// 2: a config.json that is still the sample of earlier versions, never edited, gets the
     ///    default pages (`defaultConfig`, DefaultConfig.swift).
     /// 3: a Claude page that is still version 2's default, never edited, gets today's default
@@ -115,9 +115,9 @@ extension HostConfig {
     }
 }
 
-/// The layouts scripts/pano-layout.py writes for the Dashboard pages (config.md "Phonebox
-/// layout"). Keep the two in step: LayoutMigrationTests checks them against
-/// docs/examples/phonebox-config.json, which the script generates.
+/// The layouts of the Dashboard pages before layout version 4 (config.md "Phonebox
+/// layout"). LayoutMigrationTests checks them against
+/// docs/examples/phonebox-config.json.
 enum DashboardLayouts {
     private static func at(_ col: Int, _ row: Int, _ colSpan: Int = 1, _ rowSpan: Int = 1) -> VariantSlot {
         .at(GridSlot(col: col, row: row, colSpan: colSpan, rowSpan: rowSpan))
@@ -129,8 +129,8 @@ enum DashboardLayouts {
         Dictionary(uniqueKeysWithValues: stackIDs.map { ($0, slot) })
     }
 
-    /// Home's Dock: one-cell keys in base row 2 (pano-layout.py `DOCK_ROW`). On iPhone portrait the
-    /// first 4 by column go to the bottom row, a 5th is hidden there only (`layouts_for`).
+    /// Home's Dock: one-cell keys in base row 2. On iPhone portrait the
+    /// first 4 by column go to the bottom row, a 5th is hidden there only.
     static let dockPage = "ana"
     static let dockRow = 2
     static let phoneDockRow = 5
@@ -170,8 +170,7 @@ enum DashboardLayouts {
 
     static let claudePageID = "claude"
 
-    /// The Claude page of layout version 2, before the New Session key (pano-layout.py
-    /// `PREVIOUS_LAYOUTS`, first entry).
+    /// The Claude page of layout version 2, before the New Session key.
     static let claudeV2: [LayoutVariant: [String: VariantSlot]] = [
         .padPortrait: [
             "claudeHalkalar": at(0, 0, 3, 2), "claudeOturumlar": at(0, 2, 3, 1),
@@ -199,8 +198,8 @@ enum DashboardLayouts {
 
     /// Earlier Claude pages whose layouts a file may still need: version 2's (before the New
     /// Session key) and the one before the rings tile (`claude5Saat`, `claudeHafta`,
-    /// `claudeBaglam`). A file not laid out again since then gets the layouts the script wrote for
-    /// that page (pano-layout.py `PREVIOUS_LAYOUTS`), not the new ones cut to its shared tiles.
+    /// `claudeBaglam`). A file not laid out again since then gets the layouts written for
+    /// that page then, not the new ones cut to its shared tiles.
     static let olderPages: [String: [[LayoutVariant: [String: VariantSlot]]]] = [
         "claude": [claudeV2, [
             .padPortrait: [
@@ -257,7 +256,7 @@ enum DashboardLayouts {
         return layout
     }
 
-    /// pano-layout.py `is_dock_key`: a plain one-cell key in the Dock row, not a tile, a stack
+    /// A Dock key: a plain one-cell key in the Dock row, not a tile, a stack
     /// member or a page key.
     static func isDockKey(_ c: ControlConfig) -> Bool {
         guard c.kind == .key, c.row == dockRow, c.show == nil, c.stack == nil,

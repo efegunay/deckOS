@@ -1,8 +1,7 @@
 import Foundation
 
 /// Adds deckOS's Claude Code bridge to `~/.claude/settings.json` from the Mac setup assistant
-/// (security.md 5.2). The same rules as `scripts/claude-settings.py`, so the assistant and
-/// `scripts/setup.sh` write the same file:
+/// (security.md 5.2). The rules:
 ///
 /// - statusLine: set when there is none. A status line command of the user's own is kept and passed
 ///   to the bridge as its argument. One that already runs the bridge is kept.
@@ -78,7 +77,7 @@ public enum ClaudeSettings {
         }
     }
 
-    /// The merge itself (claude-settings.py `merge`). Returns the new settings and the notes.
+    /// The merge itself. Returns the new settings and the notes.
     static func merge(_ settings: JSONValue, bridge: JSONValue) -> (JSONValue, [String]) {
         var out = settings
         var notes: [String] = []
@@ -240,7 +239,7 @@ public enum ClaudeSettings {
         return parts
     }
 
-    /// The backup's file name next to `name` (claude-settings.py): `settings.json.deckos-backup-
+    /// The backup's file name next to `name`: `settings.json.deckos-backup-
     /// YYYYmmdd-HHMMSS`, local time.
     public static func backupName(_ name: String, date: Date, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()

@@ -14,7 +14,7 @@ Check in this order:
 3. Scope: files touched that should not have been, or unrequested changes. A changed existing
    test file without "Tests: may change" in the brief is BLOCKING.
 4. Bugs and regressions: logic errors, edge cases (units, sign, off-by-one, empty/NaN), broken behavior.
-5. Project rules in CLAUDE.md, especially "Rules that are easy to get wrong".
+5. Project rules in CLAUDE.md, especially "Done means" and "Code style".
 6. Security: secrets, unsafe input handling, anything under "Risky areas".
 7. Test gap: changed logic without a test is a finding.
 
