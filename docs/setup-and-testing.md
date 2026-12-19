@@ -19,9 +19,8 @@ git clone https://github.com/efegunay/deckOS.git ~/deckOS && ~/deckOS/scripts/se
 ~/deckOS/scripts/setup.sh --update    # later: update everything, keep pages and permissions
 ```
 
-`scripts/setup.sh` runs sections 1.2 to 1.4, 1.6 and the Dashboard layout in order. Each step
-checks first, so a second run only updates what changed (and lays out the pages again without
-`--update`):
+`scripts/setup.sh` runs sections 1.2 to 1.4 and the Terminal part of 1.6 in order. Each step
+checks first, so a second run only updates what changed (`--update` is the same as no option):
 
 1. Pulls the clone to the latest `main` (the tree must be clean) and runs the pulled script.
 2. DeckHost: `install-host.sh`. If the installed copy is signed another way, it asks before running
@@ -31,17 +30,13 @@ checks first, so a second run only updates what changed (and lays out the pages 
    stay. Updates keep the permissions.
 4. Mixr: downloads and runs Mixr's `install.sh` (installs or updates).
 5. `--restore-config FILE` puts your own `config.json` backup back (the current file is kept as
-   `config.json.backup-<time>`). Otherwise `scripts/pano-layout.py` lays out the Dashboard pages
-   (not with `--update` or `--restore-config`, unless `--layout`; a new install already
-   has them and an update adds new layouts itself, docs/config.md "Layouts after an update"; the
-   run then leaves the pages as they are, after writing its backup). DeckHost is then restarted to
-   load the file (as **Reload**).
+   `config.json.backup-<time>`); DeckHost is then restarted to load the file (as **Reload**).
+   The pages need no step: a new install has the Dashboard pages and an update adds new layouts
+   itself (docs/config.md "Layouts after an update").
 6. Claude Code: `DeckHost --install-claude-bridge` writes the three bridge scripts (as **Set Up…**
-   does), then `scripts/claude-settings.py` shows the change to `~/.claude/settings.json` as a diff
-   and asks. It adds only the deckOS entries: a `statusLine` command of your own is kept and run by
-   the bridge, `env` keys you set to another value are left alone (and reported), deckOS hooks
-   replace older deckOS hooks, your own hooks stay. A backup `settings.json.deckos-backup-<time>`
-   is written first. Then, again after asking, it registers the `deckos` channel (`claude mcp add`)
+   does). It does not change `~/.claude/settings.json`: finish with **Set Up…** in the app (1.6),
+   which shows the change as a diff and writes a backup first. Then, after asking, it registers
+   the `deckos` channel (`claude mcp add`)
    and adds the `claude-deck` alias to `~/.zshrc` ("Allow Replies to Claude").
 7. iPad: `install-remote.sh` only on the iPad in `DECKOS_DEVICE`, or on the only iPad on a cable.
    iPads that are only on Wi-Fi (for example the family's) are listed but never chosen. To pin
@@ -148,7 +143,7 @@ The Claude tiles on the Dashboard (limits, tokens, sessions, permission card) co
    `~/Library/Application Support/deckOS/bin/` (`deckos-claude-bridge`, `deckos-claude-hook`,
    `deckos-claude-permission`, all `-rwx------`), backs the file up to
    `~/.claude/settings.json.deckos-backup-<date>` and writes it. Expected: "Claude Code is connected"; the
-   Settings row says "Connected". The rules are the same as `scripts/setup.sh` (`scripts/claude-settings.py`).
+   Settings row says "Connected".
    - To edit the file yourself instead: **Copy Settings Instead** writes the scripts and copies the settings;
      paste them inside the outermost `{ }` (add to an existing `env` or `hooks` block, never a second one).
 3. Restart Claude Code (`env` applies only to new sessions). If the scripts change (after an update), the
@@ -492,7 +487,7 @@ The "Clock" page: the clock tile on the left, the stack on the right (Music, Cla
 Add the `autoPages` and `idleHomeMinutes: 1` settings from 1.8, **Reload**. The iPad on the first page,
 no touch for 15 s.
 
-1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page (titled "Mac" after scripts/pano-layout.py) and a short "tink" plays.
+1. Switch to Safari on the Mac. Expected: within 1-2 s the iPad switches to the "Status" page (titled "Mac" in the default before layout version 4) and a short "tink" plays.
    Switch to Finder: it returns to the previous page.
 2. Touch the iPad, immediately switch to Safari. Expected: the iPad does not switch right away, it switches 15 s after the last touch.
    If you switch to another page yourself while Safari is in front, when you switch to Finder it stays on your page.

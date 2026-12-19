@@ -19,7 +19,7 @@ Specs: `docs/security.md`, `docs/protocol.md`, `docs/config.md`, `docs/integrati
 
 - **`Packages/DeckCore/`:** Pure Foundation, builds and tests on Linux (`XCTest`). No third-party dependencies on Apple platforms (`apple/swift-crypto` is Linux-only). Public model types are `Codable`, `Equatable`, `Sendable`.
 - **`Apps/DeckHost/` & `Apps/DeckRemote/`:** Use `@Observable` for state objects. The two app targets do not share UI code.
-- **Responsive layout:** Handle iPad, compact iPad windows (Slide Over, Split View, small Stage Manager windows), and iPhone via `horizontalSizeClass` and available width — not device idiom or `#if os()`. Respect Dynamic Type, VoiceOver, Reduce Motion, and >= 44 pt touch targets.
+- **Responsive layout:** Handle iPad, compact iPad windows (Slide Over, Split View, small Stage Manager windows), and iPhone via `horizontalSizeClass` and available width — not device idiom. Code that differs between macOS and iOS goes behind `#if os()` (`CLAUDE.md` "UI work"). Respect Dynamic Type, VoiceOver, Reduce Motion, and >= 44 pt touch targets.
 - **Generated files:** Do not hand-edit `deckOS.xcodeproj`, `Apps/*/Info.plist`, or `Apps/*/*.entitlements`; edit `project.yml` and regenerate with `xcodegen generate`.
 - **Style:** Match surrounding Swift code (4-space indent, ~110-col lines).
 

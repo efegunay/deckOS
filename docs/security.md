@@ -37,7 +37,7 @@ of the app.
 | T9 | Another user account on the Mac | Connects to the Mixr socket | Socket permissions and uid check (section 8) |
 | T10 | Delayed packets, dropped connection | An old press runs late or a key stays held | Delivery without queuing, and `cancel` on disconnect (K7) |
 | T11 | Denial of service (connection or message flood) | Keeps the host busy | Connection, size, rate and time limits (section 7) |
-| T12 | A web page running on the Mac or another user's process (Phase C) | Pushes a fake value to `127.0.0.1:4318`; while OBS is off, holds 4455 and captures the challenge response for the OBS password; connects to the DeckHome socket and tries to change home accessories | Push token and `Host` check (5.11); the response is only a salted digest of the password, the offline guessing risk is accepted, a strong password is recommended (5.12); socket permissions, uid and signature check, no safety-critical accessories (5.14) |
+| T12 | A web page running on the Mac or another user's process (Phase C) | Pushes a fake value to `127.0.0.1:4318`; while OBS is off, holds 4455 and captures the challenge response for the OBS password | Push token and `Host` check (5.11); the response is only a salted digest of the password, the offline guessing risk is accepted, a strong password is recommended (5.12) |
 
 ### Out of scope
 
@@ -286,7 +286,6 @@ By action type:
 | Dynamic: app volume, mute, output device | Press or a 0...1 number | Through Mixr (section 8); `appID` and `outputUID` come from Mixr's own list |
 | OBS (scene, record, stream, virtual camera, input mute) | Only "pressed" | Section 5.12; scene/input name is on the Mac, `127.0.0.1` only |
 | MIDI note/CC, OSC message | Press or a 0...1 number | Section 5.13; the number is converted to 0-127 or to `f`, it does not enter text; the OSC target is a local address only |
-| HomeKit (on/off, brightness, scene) | Press or a 0...1 number | Section 5.14; through DeckHome, except locks/garage/security |
 | Fixed reply to Claude (`claude.reply`, `claude.target`) | Only "pressed" | Section 5.16; text is on the Mac, the host chooses the target session (`claude.select` from a session's detail only picks a host-given id, 5.16 "From a session"), `settings.claudeReplies`, marked device, off over VPN, off on import; the sent text also appears in the chat view of devices that may see it (5.16) |
 
 ### 5.1 Dynamic pages (Phase 6)
@@ -328,17 +327,17 @@ normal `input`.
   window's "Claude Code" step (also "Set Up…" on the "Claude Code Bridge" row in Settings → Claude) shows the
   change to `~/.claude/settings.json` as a diff. Only when the user presses "Add to settings.json"
   does DeckHost write the script `~/Library/Application Support/deckOS/bin/deckos-claude-bridge`
-  (0700) and the settings, with the same rules as `scripts/claude-settings.py` below (DeckCore
-  `ClaudeSettings`, tested against that script's output): a 0600 backup first, never over an older
+  (0700) and the settings, with these rules (DeckCore
+  `ClaudeSettings`): a 0600 backup first, never over an older
   backup; only if the file still has the text that was shown; at most 1 MiB, UTF-8, a regular file
   (a symlink is followed and kept); the file's mode kept; written through a temporary file and
   `rename`. Nothing from the network reaches this step (K1): it runs only from the Mac's own window.
   "Copy Settings Instead" writes the script and copies the settings to the clipboard for the user to
   add by hand.
-- `scripts/setup.sh` may add it instead, only after the user agrees: `DeckHost
-  --install-claude-bridge` writes the same scripts and prints the same settings (it opens no menu
-  and listens on nothing), and `scripts/claude-settings.py` shows the change as a diff, asks y/N on
-  the terminal, writes a backup first and adds only entries whose commands are under
+- `scripts/setup.sh` does not change `settings.json`: it runs `DeckHost
+  --install-claude-bridge`, which writes the same scripts and prints the same settings (it opens no
+  menu, listens on nothing and writes no settings), and leaves the settings to the step above.
+  That step adds only entries whose commands are under
   `deckOS/bin/`. Settings it does not own (the user's `env` values, hooks, other keys) are never
   changed; a user's own status line command is kept as the bridge's argument.
 - The script writes the JSON that Claude Code gives on stdin, without interpreting it, at most 64
@@ -918,60 +917,7 @@ deckOS does not listen for OSC.
 
 ### 5.14 HomeKit (DeckHome helper)
 
-On macOS, HomeKit is open only to Mac Catalyst apps. Because DeckHost is an AppKit app, it reaches
-accessories through a small Catalyst helper named "DeckHome"; the architecture is the same as
-Mixr's (section 8).
-
-- **Signing:** Apple does not give the HomeKit entitlement to Developer ID profiles for Mac
-  Catalyst (only App Store and development). So DeckHome is signed with the team's development
-  profile, for this Mac registered in the profile (like DeckRemote, section 14);
-  `scripts/install-home.sh` installs it. The profile expires in 1 year; the script warns if less
-  than 30 days remain. DeckHost's Developer ID signature does not change.
-- **Appearance and launch:** DeckHome does not appear in the Dock (`LSUIElement`) and has no window;
-  on first launch it shows macOS's Home permission prompt (`NSHomeKitUsageDescription`). Because
-  development-signed code cannot be placed inside the notarized DeckHost, it is a separate app
-  (`/Applications/DeckHome.app`): it makes itself a login item with `SMAppService.mainApp`; and when
-  the configuration has a `home.*` action and DeckHome is not running, DeckHost opens it with
-  `NSWorkspace`.
-- **App Sandbox is off:** the socket sits in `~/Library/Application Support/deckOS/home/` and
-  DeckHost (without sandbox) connects to it. No entitlement other than HomeKit is requested.
-- **Feasibility (verified in the first HomeKit PR):** on iOS, HomeKit serves only the foreground
-  app. Whether a windowless `LSUIElement` Catalyst app can write and read characteristics is first
-  tested with a small experiment on Efe's Mac. If it cannot, DeckHome stays visible in the menu bar
-  with a small icon and this section is updated.
-- **Local API:** DeckHome is the server, DeckHost is the client. Unix socket
-  `~/Library/Application Support/deckOS/home/control.sock` (folder 0700, socket 0600); the `getpeereid`
-  uid check, the `lstat` ownership check, the 64 KiB line, at most 4 clients and the dead socket
-  rules in section 8 apply as they are. There is no network port. The messages are in protocol.md
-  12.
-- **Signature check:** because DeckHome controls physical devices, it does not rely on the "same
-  user is out of scope" reasoning of section 8 (Mixr only changes audio): in addition to the uid
-  check, it reads the peer process's audit token (`LOCAL_PEERTOKEN`) and, with
-  `SecCodeCopyGuestWithAttributes`, verifies that the peer is DeckHost
-  (`com.efegunay.deckos.host`, team id) carrying the team's signature; if it does not match, it
-  closes the connection. Code of the same user can drive DeckHost in another way; this is the
-  out-of-scope rule in section 2, and the check only closes a plain socket connection.
-- **Scope (v1), allow list:** only the on/off (`PowerState`, `Active` for fans) of light, outlet,
-  switch and fan services, and the brightness (`Brightness`) characteristic of lights. Control is
-  per service, not per accessory. Everything not on the list (lock, garage door, door/window/curtain
-  motor, security system, camera, thermostat, valve…) is not listed and cannot be changed. A scene
-  (`HMActionSet`) is listed and run only if **all** of its actions write to service types and
-  characteristics on the allow list (DeckHome checks again on every run). The fixed list is in
-  DeckCore (`HomeServiceKind`), with Linux tests. HomeKit automations triggered by an allowed change
-  (for example "unlock the lock when the light turns on") are the user's own rule in Home and are out
-  of scope.
-- Only the primary home in the Home app is used.
-- **Identities:** the configuration writes the accessory and scene by name (`"Living room lamp"`;
-  1-64 characters, no control characters); DeckHost resolves the name from DeckHome's list to the
-  service's HomeKit UUID. If the name is not found or more than one matches, the key is disabled
-  with a "Not found" badge. Neither the UUID nor a home/room/accessory list goes to the iPad; only
-  the title in the configuration, on/off (`active`) and brightness (`value`).
-- The only value from the network is the brightness number, clamped to 0...1 and converted to a
-  0-100 integer (K3). Before writing the request to HomeKit, DeckHome checks the service type again
-  against the allow list (it does not trust DeckHost either).
-- HomeKit remote access (the Home hub) is independent of deckOS; DeckHome sees only the home in the
-  Mac's Home account. It also works over VPN (typed action, section 9). "Ask for confirmation on
-  Mac" is off by default.
+HomeKit control is shelved and not implemented; the number is kept so later sections keep theirs.
 
 ### 5.15 Codex usage limits
 
@@ -1619,8 +1565,6 @@ against loginwindow with `AEDeterminePermissionToAutomateTarget` (asking only on
 
 DeckHost does not ask for audio capture permission; audio is in Mixr.
 
-DeckHost does not ask for the Home (HomeKit) permission; that is in DeckHome (section 5.14):
-`NSHomeKitUsageDescription`, the `com.apple.developer.homekit` entitlement, development profile.
 MIDI and OSC ask for no extra permission (if OSC goes to a local network address, DeckHost already
 has the macOS 15+ Local Network permission).
 
@@ -1742,9 +1686,8 @@ Source: "deckOS: brief review and development plan", Security and Permissions se
   denied from the iPad (Efe, 2026-12-10); no "Allow" for a truncated request or one that contains
   non-ASCII characters; routing only in `default` and `acceptEdits` modes; the devices that can
   answer are marked one by one on the Mac.
-- Phase C (2026-12-11): Efe uses HomeKit; Home Assistant, Spotify Web API and Plex are outside the
-  plan for now. Because HomeKit cannot be signed with Developer ID, DeckHome is signed with the
-  development profile (section 5.14). Pushed Values, OBS and OSC connect only to this Mac or to local
+- Phase C (2026-12-11): Home Assistant, Spotify Web API and Plex are outside the plan for now.
+  Pushed Values, OBS and OSC connect only to this Mac or to local
   addresses; there is no new listener open to the local network.
 - Fixed reply from the iPad to Claude (section 5.16, Efe 2026-12-11): through Claude Code channels;
   the replies are `claude.reply` actions defined on the Mac (K1 does not change), free text later and

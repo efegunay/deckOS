@@ -50,22 +50,11 @@ The script builds, signs with Developer ID, creates `build/deckOS-<version>-<com
 
 ## 4. iPad (DeckRemote)
 
-DeckRemote is signed with the paid team's development profile: it works for the life of the profile
-(one year), not 7 days. Connect the iPad by cable or on the same Wi-Fi and unlock it (Developer Mode must be on):
-
-```sh
-cd ~/deckOS && ./scripts/install-remote.sh
-```
-
-The script finds the iPad, builds with the team's account, checks the profile's team and expiry date
-(if it is under 30 days, it treats it as a free-account profile and stops), installs and opens the app.
-Later updates: `./scripts/install-remote.sh --update`. Updates with the same team keep the pairing.
-
-If deckOS on the iPad was installed earlier with a different team (a free account), the install is
-rejected: delete deckOS on the iPad, run the script again and pair once more (steps 2 and 3 in section 2).
-If more than one iPad is reachable, it picks the one connected by cable; otherwise it lists their names and IDs:
-`DECKOS_DEVICE=<id> ./scripts/install-remote.sh` (a name works too, but the apostrophe in an iPad name
-is often the ’ character).
+Install steps: [setup-and-testing.md](setup-and-testing.md) 1.3 (`scripts/install-remote.sh [--update]`).
+Signing notes: DeckRemote is signed with the paid team's development profile, so it works for one year,
+not 7 days (with under 30 days left the script treats it as a free-account profile and stops). If deckOS
+on the iPad was installed earlier with a different team (a free account), the install is rejected: delete
+deckOS on the iPad, run the script again and pair once more (steps 2 and 3 in section 2).
 
 ## 5. iPad and iPhone via TestFlight (no cable)
 
