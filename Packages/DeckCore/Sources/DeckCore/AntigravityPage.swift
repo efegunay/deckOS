@@ -64,44 +64,27 @@ extension HostConfig {
     }
 
     /// True when a page shows any Antigravity tile (the user already has Antigravity on the iPad).
-    public var hasAntigravityTile: Bool {
-        pages.contains { $0.controls.contains { $0.show?.rawValue.hasPrefix("antigravity.") == true } }
-    }
+    public var hasAntigravityTile: Bool { hasTile("antigravity.") }
 
     /// True when a dedicated Antigravity page or non-Home page with an Antigravity tile already exists.
     /// Summary tiles on Home (`ana`) do not block adding the Antigravity page under the AI tab.
     public var hasDedicatedAntigravityPage: Bool {
-        hasAntigravityPage || pages.contains { page in
-            page.pageID != DashboardLayouts.dockPage
-                && page.controls.contains { $0.show?.rawValue.hasPrefix("antigravity.") == true }
-        }
+        hasAntigravityPage || hasTile("antigravity.", offHome: true)
     }
+
+    private var antigravityIndex: Int { insertionIndex(after: CodexPage.pageID, fallback: "claude") }
 
     /// The config with the Antigravity page added right after the Codex page (or Claude, or the
     /// last non-dynamic page), or nil when it should not be added: an Antigravity tile already
     /// exists, the page ID or one of its control IDs is taken, or the result would not validate.
     public func addingAntigravityPage(grid: Grid) -> HostConfig? {
-        guard !hasAntigravityTile else { return nil }
-        let page = AntigravityPage.page
-        let ids = Set(page.controls.map(\.controlID))
-        guard !pages.contains(where: { $0.pageID == page.pageID }),
-              !pages.contains(where: { $0.controls.contains { ids.contains($0.controlID) } }) else { return nil }
-        var copy = self
-        copy.pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
-        guard (try? copy.validate(grid: grid)) != nil else { return nil }
-        return copy
+        adding(AntigravityPage.page, tiles: "antigravity.", at: antigravityIndex, grid: grid)
     }
 
     /// Adds the Antigravity page right after Codex (or Claude) unless a dedicated Antigravity page
     /// already exists. Summary tiles on Home do not block this, and colliding control IDs are deduplicated.
     public func ensuringAntigravityPage(grid: Grid) -> HostConfig? {
-        guard !hasDedicatedAntigravityPage else { return nil }
-        let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
-        let page = AntigravityPage.page.withUniqueControlIDs(avoiding: used)
-        var copy = self
-        copy.pages.insert(page, at: insertionIndex(after: CodexPage.pageID, fallback: "claude"))
-        guard (try? copy.validate(grid: grid)) != nil else { return nil }
-        return copy
+        ensuring(AntigravityPage.page, tiles: "antigravity.", at: antigravityIndex, grid: grid)
     }
 
     /// Upgrades an untouched `AntigravityPage.pageV1` to today's `AntigravityPage.page` (with

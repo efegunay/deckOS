@@ -94,16 +94,18 @@ extension HostConfig {
     }
 
     /// True when a page shows any Codex tile (the user already has Codex on the iPad).
-    public var hasCodexTile: Bool {
-        pages.contains { $0.controls.contains { $0.show?.rawValue.hasPrefix("codex.") == true } }
-    }
+    public var hasCodexTile: Bool { hasTile("codex.") }
 
     /// True when a dedicated Codex page or non-Home page with a Codex tile already exists.
     /// Summary tiles on Home (`ana`) do not block adding the Codex page under the AI tab.
-    public var hasDedicatedCodexPage: Bool {
-        hasCodexPage || pages.contains { page in
-            page.pageID != DashboardLayouts.dockPage
-                && page.controls.contains { $0.show?.rawValue.hasPrefix("codex.") == true }
+    public var hasDedicatedCodexPage: Bool { hasCodexPage || hasTile("codex.", offHome: true) }
+
+    /// True when a page (with `offHome`: a page other than Home, `ana`) shows a tile whose source
+    /// starts with `prefix` ("codex.", "antigravity.").
+    func hasTile(_ prefix: String, offHome: Bool = false) -> Bool {
+        pages.contains { page in
+            (!offHome || page.pageID != DashboardLayouts.dockPage)
+                && page.controls.contains { $0.show?.rawValue.hasPrefix(prefix) == true }
         }
     }
 
@@ -123,25 +125,37 @@ extension HostConfig {
     /// that is not dynamic), or nil when it should not be added: a Codex tile already exists, the
     /// page ID or one of its control IDs is taken, or the result would not validate.
     public func addingCodexPage(grid: Grid) -> HostConfig? {
-        guard !hasCodexTile else { return nil }
-        let page = CodexPage.page
-        let ids = Set(page.controls.map(\.controlID))
-        guard !pages.contains(where: { $0.pageID == page.pageID }),
-              !pages.contains(where: { $0.controls.contains { ids.contains($0.controlID) } }) else { return nil }
-        var copy = self
-        copy.pages.insert(page, at: insertionIndex(after: "claude"))
-        guard (try? copy.validate(grid: grid)) != nil else { return nil }
-        return copy
+        adding(CodexPage.page, tiles: "codex.", at: insertionIndex(after: "claude"), grid: grid)
     }
 
     /// Adds the Codex page right after Claude unless a dedicated Codex page already exists.
     /// Summary Codex tiles on Home do not block this, and colliding control IDs are deduplicated.
     public func ensuringCodexPage(grid: Grid) -> HostConfig? {
-        guard !hasDedicatedCodexPage else { return nil }
+        ensuring(CodexPage.page, tiles: "codex.", at: insertionIndex(after: "claude"), grid: grid)
+    }
+
+    /// `page` inserted at `index`, or nil when a tile with the `tiles` prefix already exists, the
+    /// page ID or one of its control IDs is taken, or the result would not validate.
+    func adding(_ page: PageConfig, tiles: String, at index: Int, grid: Grid) -> HostConfig? {
+        let ids = Set(page.controls.map(\.controlID))
+        guard !hasTile(tiles), !pages.contains(where: { $0.pageID == page.pageID }),
+              !pages.contains(where: { $0.controls.contains { ids.contains($0.controlID) } }) else { return nil }
+        return inserting(page, at: index, grid: grid)
+    }
+
+    /// `page` inserted at `index` with colliding control IDs renamed, or nil when the page or a
+    /// page other than Home with such a tile already exists, or the result would not validate.
+    func ensuring(_ page: PageConfig, tiles: String, at index: Int, grid: Grid) -> HostConfig? {
+        guard !pages.contains(where: { $0.pageID == page.pageID }), !hasTile(tiles, offHome: true) else {
+            return nil
+        }
         let used = Set(pages.flatMap { $0.controls.map(\.controlID) })
-        let page = CodexPage.page.withUniqueControlIDs(avoiding: used)
+        return inserting(page.withUniqueControlIDs(avoiding: used), at: index, grid: grid)
+    }
+
+    private func inserting(_ page: PageConfig, at index: Int, grid: Grid) -> HostConfig? {
         var copy = self
-        copy.pages.insert(page, at: insertionIndex(after: "claude"))
+        copy.pages.insert(page, at: index)
         guard (try? copy.validate(grid: grid)) != nil else { return nil }
         return copy
     }

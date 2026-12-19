@@ -8,20 +8,10 @@ import Foundation
 // the model name and the token counts of a model invocation are sent; prompts, tool arguments,
 // assistant messages and `transcriptPath` are never read by the script.
 
-/// One Antigravity hook call, reduced to what the Antigravity page needs (security.md 5.21).
-public struct AntigravityHook: Equatable, Sendable {
-    /// The session list event, with Antigravity's events mapped onto the Claude session states:
-    /// `PreInvocation` starts a turn (`running`), `PostToolUse` and `PostInvocation` keep it
-    /// running (with late-arrival handling), `Stop` ends the turn (`idle`).
-    public var event: ClaudeHookEvent
-    /// Model name, cleaned like a folder name (at most `TileRowInfo.maxModelLength`).
-    public var model: String?
-    /// Token counts of one model invocation (`PostInvocation`); nil otherwise.
-    public var usage: AntigravityTokenUsage?
-    /// A finished turn (`Stop`): counts as one turn for `antigravity.today`.
-    public var completesTurn: Bool { event.kind == .stop }
-
-    /// Antigravity hook event names this page uses, and what they mean for the session list.
+/// Antigravity's events mapped onto the Claude session states: `PreInvocation` starts a turn
+/// (`running`), `PostToolUse` and `PostInvocation` keep it running (with late-arrival handling),
+/// `Stop` ends the turn (`idle`) and counts as one turn for `antigravity.today`.
+public enum AntigravityAgent: HookAgent {
     public static let kinds: [String: ClaudeHookEvent.Kind] = [
         "SessionStart": .sessionStart,
         "PreInvocation": .userPromptSubmit,
@@ -29,87 +19,21 @@ public struct AntigravityHook: Equatable, Sendable {
         "PostInvocation": .postToolUse,
         "Stop": .stop,
     ]
-
-    public init(event: ClaudeHookEvent, model: String? = nil, usage: AntigravityTokenUsage? = nil) {
-        self.event = event
-        self.model = model
-        self.usage = usage
-    }
-
-    /// Nil for a body that is not JSON, has no valid session id, or an event this page does not
-    /// use. Fields of the wrong type or out of range are dropped (any local process can post).
-    public static func parse(_ data: Data) -> AntigravityHook? {
-        guard data.count <= LocalHTTP.maxBodyBytes,
-              let raw = try? JSONDecoder().decode(RawAntigravityHook.self, from: data),
-              let id = raw.session_id?.value, ClaudeHookEvent.isValidSessionID(id),
-              let name = raw.hook_event_name?.value, let kind = kinds[name] else { return nil }
-        let folder = raw.cwd?.value.flatMap { cwd -> String? in
-            ClaudeHookEvent.clean(cwd.split(separator: "/").last.map(String.init) ?? "")
-        }
-        let time = raw.time?.value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        let event = ClaudeHookEvent(sessionID: id, kind: kind, folder: folder, time: time)
-        let model = raw.model?.value.flatMap(ClaudeHookEvent.clean)
-            .map { String($0.prefix(TileRowInfo.maxModelLength)) }
-        var usage: AntigravityTokenUsage?
-        if name == "PostInvocation" {
-            func count(_ v: Lossy<Double>?) -> Double? {
-                guard let d = v?.value, d.isFinite, d >= 0, d <= TileRowInfo.maxTokens else { return nil }
-                return d.rounded()
-            }
-            let input = count(raw.input_tokens)
-            let output = count(raw.output_tokens)
-            if input != nil || output != nil {
-                let cached = count(raw.cached_input_tokens).map { min($0, input ?? 0) }
-                usage = AntigravityTokenUsage(
-                    input: input ?? 0, cached: cached ?? 0, output: output ?? 0,
-                    contextWindow: count(raw.context_window).flatMap { $0 > 0 ? $0 : nil })
-            }
-        }
-        return AntigravityHook(event: event, model: model, usage: usage)
-    }
+    public static let usageEvent = "PostInvocation"
+    public static let permissionEvent: String? = nil
+    public static let turnKind = ClaudeHookEvent.Kind.stop
+    public static let series = "antigravity"
 }
 
+/// One Antigravity hook call, reduced to what the Antigravity page needs (security.md 5.21).
+public typealias AntigravityHook = AgentHook<AntigravityAgent>
 /// Tokens of one Antigravity model invocation. `input` includes `cached`; `output` is generated
 /// tokens.
-public struct AntigravityTokenUsage: Equatable, Sendable {
-    public var input: Double
-    public var cached: Double
-    public var output: Double
-    /// The model's context window, when reported.
-    public var contextWindow: Double?
+public typealias AntigravityTokenUsage = AgentTokenUsage<AntigravityAgent>
 
-    public init(input: Double, cached: Double, output: Double, contextWindow: Double? = nil) {
-        self.input = input
-        self.cached = min(cached, input)
-        self.output = output
-        self.contextWindow = contextWindow
-    }
-
-    /// As delta points for the token rate and the session totals.
-    public var points: [ClaudeTokenPoint] {
-        [ClaudeTokenPoint(seriesKey: "antigravity.input", type: .input, value: input - cached, cumulative: false),
-         ClaudeTokenPoint(seriesKey: "antigravity.cached", type: .cacheRead, value: cached, cumulative: false),
-         ClaudeTokenPoint(seriesKey: "antigravity.output", type: .output, value: output, cumulative: false)]
-    }
-
-    /// Context use of this invocation, 0...1, if the window is known.
-    public var contextShare: Double? {
-        guard let w = contextWindow, w > 0 else { return nil }
-        return min(max(input / w, 0), 1)
-    }
-}
-
-// What the script sends; nothing else is decoded.
-private struct RawAntigravityHook: Decodable {
-    var session_id: Lossy<String>?
-    var hook_event_name: Lossy<String>?
-    var cwd: Lossy<String>?
-    var model: Lossy<String>?
-    var time: Lossy<Double>?
-    var input_tokens: Lossy<Double>?
-    var cached_input_tokens: Lossy<Double>?
-    var output_tokens: Lossy<Double>?
-    var context_window: Lossy<Double>?
+extension AgentHook where Agent == AntigravityAgent {
+    /// A finished turn (`Stop`): counts as one turn for `antigravity.today`.
+    public var completesTurn: Bool { event.kind == Agent.turnKind }
 }
 
 // MARK: - hooks.json
@@ -121,7 +45,7 @@ private struct RawAntigravityHook: Decodable {
 public enum AntigravityHooks {
     public static let marker = "/deckOS/bin/deckos-antigravity-"
     /// A larger hooks.json is not read.
-    public static let maxBytes = ClaudeSettings.maxBytes
+    public static let maxBytes = CodexHooks.maxBytes
     /// The script's file name next to the Claude and Codex scripts (`deckOS/bin`).
     public static let scriptName = "deckos-antigravity-hook"
     /// Route on DeckHost's local listener (security.md 5.21).
@@ -160,26 +84,11 @@ public enum AntigravityHooks {
         return .object(pairs)
     }
 
-    static func isOurs(_ command: JSONValue?) -> Bool {
-        if case .string(let s)? = command { return s.contains(marker) }
-        return false
-    }
+    static func isOurs(_ command: JSONValue?) -> Bool { CodexHooks.isOurs(command, marker: marker) }
 
     /// Plans the merge into the `~/.gemini/config/hooks.json` text `current` (nil when missing).
     public static func plan(current: String?, scriptPath: String) throws -> ClaudeSettings.Plan {
-        let text = current ?? ""
-        guard text.utf8.count <= maxBytes else { throw ClaudeSettings.MergeError.tooLarge }
-        let file: JSONValue
-        if current == nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            file = .object([])
-        } else {
-            do { file = try JSONValue.parse(text) } catch { throw ClaudeSettings.MergeError.badJSON }
-        }
-        guard case .object = file else { throw ClaudeSettings.MergeError.notAnObject }
-        let (merged, notes) = merge(file, wanted: wanted(scriptPath: scriptPath))
-        let unchanged = merged == file && current != nil
-        return ClaudeSettings.Plan(oldText: text, newText: unchanged ? text : merged.encoded() + "\n",
-                                   unchanged: unchanged, notes: notes)
+        try CodexHooks.plan(current: current) { merge($0, wanted: wanted(scriptPath: scriptPath)) }
     }
 
     /// Keeps every other group, strips any earlier deckOS handlers from existing groups, and
