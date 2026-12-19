@@ -55,7 +55,11 @@ struct FLEQBandEditorView: View {
                     ? innerWidth < 370
                     : innerWidth < (hasDynamicRange ? 596 : 460)
                 let inScroll = unboundedHeight || wrapFaders
-                let singleRowHeight: CGFloat = inScroll
+                // In the outer scroll (11" portrait, half-width window) height is free: give the
+                // faders real travel instead of the 204 pt that left ~25 pt of throw.
+                let singleRowHeight: CGFloat = unboundedHeight
+                    ? (compactButtons ? 340 : 300)
+                    : inScroll
                     ? (compactButtons ? 256 : 204)
                     : min(max(availableSize.height * 0.42, compactButtons ? 248 : 204), 276)
 

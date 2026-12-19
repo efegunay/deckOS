@@ -21,7 +21,7 @@ struct FLEQBandParametersView: View {
 
     var body: some View {
         let shape = band.values[.shape].flatMap(template.shape(value:))
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             shapeSection(current: shape)
             if let slopeParam = template.fields[.slope], !slopeParam.labels.isEmpty {
                 slopeSection(param: slopeParam, allowsSlope: shape?.hasSlope == true)

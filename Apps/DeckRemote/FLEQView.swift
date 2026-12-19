@@ -171,7 +171,8 @@ struct FLEQView<AreaSwitch: View>: View {
             let h = geo.size.height
             let spacing: CGFloat = h < 720 ? 6 : 8
             let sideBySide = w >= 880
-            let curveRatio: CGFloat = sideBySide ? (h < 720 ? 0.31 : 0.32) : 0.26
+            // 0.30 leaves room for the whole parameter column (down to Fader precision) on a 13" iPad.
+            let curveRatio: CGFloat = sideBySide ? (h < 720 ? 0.29 : 0.30) : 0.26
             let curveMin: CGFloat = sideBySide ? (h < 720 ? 200 : 220) : 204
             let curveHeight = min(max(h * curveRatio, curveMin), 310)
             let listWidth: CGFloat = w >= 1240 ? 296 : 288
@@ -190,9 +191,10 @@ struct FLEQView<AreaSwitch: View>: View {
                                                         height: ws.size.height),
                                            unboundedHeight: false)
                         }
-                    } else if ws.size.height < 520 {
-                        // Compact stacked window (Split View / Stage Manager): scroll Active bands and
-                        // the full Band editor together so faders and parameter grids never get crushed.
+                    } else if ws.size.height < 640 {
+                        // Compact stacked window (11" portrait, Split View / Stage Manager): scroll Active
+                        // bands and the full Band editor together so faders and parameter grids never get
+                        // crushed (below ~640 pt the fixed split left the faders ~25 pt of travel).
                         ScrollView {
                             VStack(spacing: spacing) {
                                 bandList(t, shown, current, wideRows: true)
