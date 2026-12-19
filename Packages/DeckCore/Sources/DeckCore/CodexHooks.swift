@@ -7,21 +7,25 @@ import Foundation
 // the token counts of a model request are sent; prompts, tool input, the last assistant message and
 // `transcript_path` are never read by the script.
 
-/// One Codex hook call, reduced to what the Codex page needs (security.md 5.15).
-public struct CodexHook: Equatable, Sendable {
-    /// The session list event, with Codex's event mapped onto the Claude session states:
-    /// `PermissionRequest` waits for the user, `PostToolUse` and `PostModelRequest` run (async, like
-    /// Claude's tool hooks),
-    /// `Stop` and `Interrupt` end the turn.
-    public var event: ClaudeHookEvent
-    /// Model name, cleaned like a folder name (at most `TileRowInfo.maxModelLength`).
-    public var model: String?
-    /// Token counts of one model request (`PostModelRequest` `token_usage`); nil otherwise.
-    public var usage: CodexTokenUsage?
-    /// A new prompt (`UserPromptSubmit`): counts as one turn for `codex.today`.
-    public var startsTurn: Bool { event.kind == .userPromptSubmit }
+/// What differs between the agents whose hooks feed a page (Codex, Antigravity): event names
+/// and token series. Parsing, token usage and activity are shared (`AgentHook`, `AgentActivity`).
+public protocol HookAgent: Sendable {
+    /// Hook event names the page uses, and what they mean for the session list.
+    static var kinds: [String: ClaudeHookEvent.Kind] { get }
+    /// The event that carries the token counts of one model request.
+    static var usageEvent: String { get }
+    /// The event that waits for the user (Claude's `permission_prompt`), if the agent has one.
+    static var permissionEvent: String? { get }
+    /// The event kind that counts as one turn for the today tile.
+    static var turnKind: ClaudeHookEvent.Kind { get }
+    /// Token series prefix: "codex" gives `codex.input`, `codex.cached`, `codex.output`.
+    static var series: String { get }
+}
 
-    /// Codex hook event names this page uses, and what they mean for the session list.
+/// Codex's events mapped onto the Claude session states: `PermissionRequest` waits for the user,
+/// `PostToolUse` and `PostModelRequest` run (async, like Claude's tool hooks), `Stop` and
+/// `Interrupt` end the turn. A new prompt (`UserPromptSubmit`) counts as one turn for `codex.today`.
+public enum CodexAgent: HookAgent {
     public static let kinds: [String: ClaudeHookEvent.Kind] = [
         "SessionStart": .sessionStart,
         "UserPromptSubmit": .userPromptSubmit,
@@ -33,8 +37,35 @@ public struct CodexHook: Equatable, Sendable {
         "Interrupt": .stop,
         "SessionEnd": .sessionEnd,
     ]
+    public static let usageEvent = "PostModelRequest"
+    public static let permissionEvent: String? = "PermissionRequest"
+    public static let turnKind = ClaudeHookEvent.Kind.userPromptSubmit
+    public static let series = "codex"
+}
 
-    public init(event: ClaudeHookEvent, model: String? = nil, usage: CodexTokenUsage? = nil) {
+/// One Codex hook call, reduced to what the Codex page needs (security.md 5.15).
+public typealias CodexHook = AgentHook<CodexAgent>
+/// Tokens of one Codex model request. `input` includes `cached` (Codex's `input_tokens` counts
+/// cached input too); `output` includes reasoning.
+public typealias CodexTokenUsage = AgentTokenUsage<CodexAgent>
+
+extension AgentHook where Agent == CodexAgent {
+    /// A new prompt (`UserPromptSubmit`): counts as one turn for `codex.today`.
+    public var startsTurn: Bool { event.kind == Agent.turnKind }
+}
+
+/// One hook call of an agent, reduced to what its page needs (security.md 5.15, 5.21).
+public struct AgentHook<Agent: HookAgent>: Equatable, Sendable {
+    /// The session list event, with the agent's event mapped onto the Claude session states.
+    public var event: ClaudeHookEvent
+    /// Model name, cleaned like a folder name (at most `TileRowInfo.maxModelLength`).
+    public var model: String?
+    /// Token counts of one model request (`Agent.usageEvent`); nil otherwise.
+    public var usage: AgentTokenUsage<Agent>?
+
+    public static var kinds: [String: ClaudeHookEvent.Kind] { Agent.kinds }
+
+    public init(event: ClaudeHookEvent, model: String? = nil, usage: AgentTokenUsage<Agent>? = nil) {
         self.event = event
         self.model = model
         self.usage = usage
@@ -42,9 +73,9 @@ public struct CodexHook: Equatable, Sendable {
 
     /// Nil for a body that is not JSON, has no valid session id, or an event this page does not
     /// use. Fields of the wrong type or out of range are dropped (any local process can post).
-    public static func parse(_ data: Data) -> CodexHook? {
+    public static func parse(_ data: Data) -> Self? {
         guard data.count <= LocalHTTP.maxBodyBytes,
-              let raw = try? JSONDecoder().decode(RawCodexHook.self, from: data),
+              let raw = try? JSONDecoder().decode(RawAgentHook.self, from: data),
               let id = raw.session_id?.value, ClaudeHookEvent.isValidSessionID(id),
               let name = raw.hook_event_name?.value, let kind = kinds[name] else { return nil }
         let folder = raw.cwd?.value.flatMap { cwd -> String? in
@@ -52,11 +83,12 @@ public struct CodexHook: Equatable, Sendable {
         }
         let time = raw.time?.value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         let event = ClaudeHookEvent(sessionID: id, kind: kind, folder: folder,
-                                    notificationType: name == "PermissionRequest" ? "permission_prompt" : nil,
+                                    notificationType: name == Agent.permissionEvent ? "permission_prompt" : nil,
                                     time: time)
-        let model = raw.model?.value.flatMap(ClaudeHookEvent.clean).map { String($0.prefix(TileRowInfo.maxModelLength)) }
-        var usage: CodexTokenUsage?
-        if name == "PostModelRequest" {
+        let model = raw.model?.value.flatMap(ClaudeHookEvent.clean)
+            .map { String($0.prefix(TileRowInfo.maxModelLength)) }
+        var usage: AgentTokenUsage<Agent>?
+        if name == Agent.usageEvent {
             func count(_ v: Lossy<Double>?) -> Double? {
                 guard let d = v?.value, d.isFinite, d >= 0, d <= TileRowInfo.maxTokens else { return nil }
                 return d.rounded()
@@ -64,17 +96,16 @@ public struct CodexHook: Equatable, Sendable {
             let input = count(raw.input_tokens), output = count(raw.output_tokens)
             if input != nil || output != nil {
                 let cached = count(raw.cached_input_tokens).map { min($0, input ?? 0) }
-                usage = CodexTokenUsage(input: input ?? 0, cached: cached ?? 0, output: output ?? 0,
+                usage = AgentTokenUsage(input: input ?? 0, cached: cached ?? 0, output: output ?? 0,
                                         contextWindow: count(raw.context_window).flatMap { $0 > 0 ? $0 : nil })
             }
         }
-        return CodexHook(event: event, model: model, usage: usage)
+        return Self(event: event, model: model, usage: usage)
     }
 }
 
-/// Tokens of one Codex model request. `input` includes `cached` (Codex's `input_tokens` counts
-/// cached input too); `output` includes reasoning.
-public struct CodexTokenUsage: Equatable, Sendable {
+/// Tokens of one model request. `input` includes `cached`.
+public struct AgentTokenUsage<Agent: HookAgent>: Equatable, Sendable {
     public var input: Double
     public var cached: Double
     public var output: Double
@@ -88,12 +119,12 @@ public struct CodexTokenUsage: Equatable, Sendable {
         self.contextWindow = contextWindow
     }
 
-    /// As delta points for the token rate and the session totals (no session id: Codex sessions
-    /// get their totals through `CodexActivity`).
+    /// As delta points for the token rate and the session totals (no session id: the sessions
+    /// get their totals through `AgentActivity`).
     public var points: [ClaudeTokenPoint] {
-        [ClaudeTokenPoint(seriesKey: "codex.input", type: .input, value: input - cached, cumulative: false),
-         ClaudeTokenPoint(seriesKey: "codex.cached", type: .cacheRead, value: cached, cumulative: false),
-         ClaudeTokenPoint(seriesKey: "codex.output", type: .output, value: output, cumulative: false)]
+        [ClaudeTokenPoint(seriesKey: "\(Agent.series).input", type: .input, value: input - cached, cumulative: false),
+         ClaudeTokenPoint(seriesKey: "\(Agent.series).cached", type: .cacheRead, value: cached, cumulative: false),
+         ClaudeTokenPoint(seriesKey: "\(Agent.series).output", type: .output, value: output, cumulative: false)]
     }
 
     /// Context use of this request, 0...1, if the window is known.
@@ -103,8 +134,8 @@ public struct CodexTokenUsage: Equatable, Sendable {
     }
 }
 
-// What the script sends; nothing else is decoded.
-private struct RawCodexHook: Decodable {
+// What the scripts send; nothing else is decoded.
+private struct RawAgentHook: Decodable {
     var session_id: Lossy<String>?
     var hook_event_name: Lossy<String>?
     var cwd: Lossy<String>?
@@ -151,13 +182,14 @@ public enum CodexHooks {
         })
     }
 
-    static func isOurs(_ command: JSONValue?) -> Bool {
-        if case .string(let s)? = command { return s.contains(marker) }
-        return false
-    }
-
     /// Plans the merge into the hooks.json text `current` (nil when the file does not exist).
     public static func plan(current: String?, scriptPath: String) throws -> ClaudeSettings.Plan {
+        try plan(current: current) { merge($0, wanted: wanted(scriptPath: scriptPath)) }
+    }
+
+    /// The plan for a hooks.json text and one agent's `merge` (also `AntigravityHooks`).
+    static func plan(current: String?,
+                     merge: (JSONValue) -> (JSONValue, [String])) throws -> ClaudeSettings.Plan {
         let text = current ?? ""
         guard text.utf8.count <= maxBytes else { throw ClaudeSettings.MergeError.tooLarge }
         let file: JSONValue
@@ -167,10 +199,16 @@ public enum CodexHooks {
             do { file = try JSONValue.parse(text) } catch { throw ClaudeSettings.MergeError.badJSON }
         }
         guard case .object = file else { throw ClaudeSettings.MergeError.notAnObject }
-        let (merged, notes) = merge(file, wanted: wanted(scriptPath: scriptPath))
+        let (merged, notes) = merge(file)
         let unchanged = merged == file && current != nil
         return ClaudeSettings.Plan(oldText: text, newText: unchanged ? text : merged.encoded() + "\n",
                                    unchanged: unchanged, notes: notes)
+    }
+
+    /// True for a hook command that runs a deckOS script whose path contains `marker`.
+    static func isOurs(_ command: JSONValue?, marker: String = CodexHooks.marker) -> Bool {
+        if case .string(let s)? = command { return s.contains(marker) }
+        return false
     }
 
     /// Drops every deckOS handler (a group left empty goes too), then appends the wanted groups.

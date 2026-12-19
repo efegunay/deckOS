@@ -1435,7 +1435,7 @@ same display-only model as the Codex page (5.15, K1):
   keys stay, and earlier deckOS entries (commands under `deckOS/bin/deckos-antigravity-`) are
   replaced.
 - The Antigravity page is added to `config.json` once, when DeckHost finds Antigravity at fixed
-  install paths (`AntigravitySetup.installCandidates`: `/Applications/Antigravity.app`,
+  install paths (`HookSetup.antigravityCandidates`: `/Applications/Antigravity.app`,
   `/Applications/Antigravity IDE.app`, `~/.gemini/antigravity`, Homebrew/local `agy`; no shell,
   no PATH search, K3), with a backup first (config.md "Antigravity page"); it adds display tiles
   only, no action. An untouched earlier Antigravity page (`antigravity.tokenRate`) is upgraded

@@ -1,10 +1,13 @@
 import Foundation
 
-/// Codex sessions, tokens per minute and today's totals from Codex hooks (security.md 5.15). Kept
-/// by DeckHost in memory only; the session ids stay on the Mac. Reuses the Claude
+/// Codex sessions, tokens per minute and today's totals from Codex hooks (security.md 5.15).
+public typealias CodexActivity = AgentActivity<CodexAgent>
+
+/// An agent's sessions, tokens per minute and today's totals from its hooks (security.md 5.15,
+/// 5.21). Kept by DeckHost in memory only; the session ids stay on the Mac. Reuses the Claude
 /// session and token trackers: the states (waiting, running, idle), staleness, late async events
 /// and the 10-minute rate work the same way.
-public struct CodexActivity: Equatable, Sendable {
+public struct AgentActivity<Agent: HookAgent>: Equatable, Sendable {
     public private(set) var sessions = ClaudeSessionTracker()
     public private(set) var tokens = ClaudeTokenTracker()
     /// Model and last context share per listed session (`TileRowInfo`, the context ring).
@@ -13,18 +16,18 @@ public struct CodexActivity: Equatable, Sendable {
     /// Model and context share of the newest model request of any session.
     public private(set) var latestModel: String?
     public private(set) var latestContext: Double?
-    /// When `latestContext` arrived, so the ring empties when Codex has been quiet.
+    /// When `latestContext` arrived, so the ring empties when the agent has been quiet.
     public private(set) var latestAt: Double?
     public private(set) var today = CodexDay()
 
     public init() {}
 
-    public mutating func apply(_ hook: CodexHook, at now: Double, timeZone: TimeZone) {
+    public mutating func apply(_ hook: AgentHook<Agent>, at now: Double, timeZone: TimeZone) {
         let id = hook.event.sessionID
         sessions.apply(hook.event, at: now)
         let listed = sessions.sessions[id] != nil
         today.roll(now: now, timeZone: timeZone)
-        if hook.startsTurn { today.turns = min(today.turns + 1, CodexDay.maxTurns) }
+        if hook.event.kind == Agent.turnKind { today.turns = min(today.turns + 1, CodexDay.maxTurns) }
         if listed, let model = hook.model { models[id] = model }
         if let usage = hook.usage {
             let points = usage.points
@@ -42,7 +45,7 @@ public struct CodexActivity: Equatable, Sendable {
         contexts = contexts.filter { sessions.sessions[$0.key] != nil }
     }
 
-    /// What the Codex tiles read, at `now`.
+    /// What the agent's tiles read, at `now`.
     public func snapshot(now: Double, timeZone: TimeZone) -> CodexActivitySnapshot {
         var day = today
         day.roll(now: now, timeZone: timeZone)
@@ -79,9 +82,10 @@ public struct CodexDay: Equatable, Sendable {
     }
 }
 
-/// The Codex page's data at one moment (`DashboardState.codexActivity`).
+/// The Codex or Antigravity page's data at one moment (`DashboardState.codexActivity`,
+/// `antigravityActivity`).
 public struct CodexActivitySnapshot: Equatable, Sendable {
-    /// Nil until the first Codex hook arrived; then the current list (may be empty).
+    /// Nil until the agent's first hook arrived; then the current list (may be empty).
     public var sessions: [ClaudeSessionInfo]?
     /// Nil until the first model request with token counts.
     public var tokens: ClaudeTokenRate?
@@ -89,7 +93,7 @@ public struct CodexActivitySnapshot: Equatable, Sendable {
     public var models: [String: String]
     public var contexts: [String: Double]
     public var latestModel: String?
-    /// Context share of the newest request in the last 10 minutes, if Codex gave the window.
+    /// Context share of the newest request in the last 10 minutes, if the agent gave the window.
     public var latestContext: Double?
 
     public init(sessions: [ClaudeSessionInfo]? = nil, tokens: ClaudeTokenRate? = nil, today: CodexDay = CodexDay(),

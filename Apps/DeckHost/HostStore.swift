@@ -103,12 +103,12 @@ enum HostStore {
         let config = try readConfigFile()
         var result = try config.usingNewLayout(grid: grid)
         let defaults = UserDefaults.standard
-        if !defaults.bool(forKey: codexPageDismissedKey), CodexSetup.isInstalled(),
+        if !defaults.bool(forKey: codexPageDismissedKey), HookSetup.codex.isInstalled(),
            let withCodex = result.config.ensuringCodexPage(grid: grid) {
             result.config = withCodex
             defaults.set(aiPageOfferVersion, forKey: codexPageOfferedVersionKey)
         }
-        if !defaults.bool(forKey: antigravityPageDismissedKey), AntigravitySetup.isInstalled(),
+        if !defaults.bool(forKey: antigravityPageDismissedKey), HookSetup.antigravity.isInstalled(),
            let withAntigravity = result.config.ensuringAntigravityPage(grid: grid) {
             result.config = withAntigravity
             defaults.set(aiPageOfferVersion, forKey: antigravityPageOfferedVersionKey)
@@ -132,7 +132,7 @@ enum HostStore {
     static func addCodexPageIfFound(to config: HostConfig) throws -> HostConfig {
         try addAIPageIfFound(to: config, dismissedKey: codexPageDismissedKey,
                              offeredVersionKey: codexPageOfferedVersionKey,
-                             isInstalled: CodexSetup.isInstalled,
+                             isInstalled: HookSetup.codex.isInstalled,
                              hasDedicatedPage: { $0.hasDedicatedCodexPage },
                              ensuring: { $0.ensuringCodexPage(grid: $1) })
     }
@@ -141,7 +141,7 @@ enum HostStore {
     static func addAntigravityPageIfFound(to config: HostConfig) throws -> HostConfig {
         try addAIPageIfFound(to: config, dismissedKey: antigravityPageDismissedKey,
                              offeredVersionKey: antigravityPageOfferedVersionKey,
-                             isInstalled: AntigravitySetup.isInstalled,
+                             isInstalled: HookSetup.antigravity.isInstalled,
                              hasDedicatedPage: { $0.hasDedicatedAntigravityPage },
                              ensuring: { $0.ensuringAntigravityPage(grid: $1) })
     }

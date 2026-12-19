@@ -6,16 +6,17 @@ import Foundation
 // its own sign-in: DeckHost never reads `~/.codex/auth.json` or calls ChatGPT itself. Everything
 // the app-server prints is untrusted input and is parsed here.
 
-/// One Codex usage limit window (`primary` or `secondary` in `account/rateLimits/read`).
+/// One usage limit window: Codex's `primary` or `secondary` in `account/rateLimits/read`, or an
+/// Antigravity 5-hour or weekly bucket (`AntigravityRateWindow`).
 public struct CodexRateWindow: Equatable, Sendable {
     /// 0...100.
     public var usedPercent: Double
-    /// Unix seconds; nil when Codex did not say (the tile then shows no reset time or pace).
+    /// Unix seconds; nil when the CLI did not say (the tile then shows no reset time or pace).
     public var resetsAt: Double?
     /// Window length in minutes (`windowDurationMins`); nil when Codex did not say.
     public var windowMinutes: Int?
 
-    public init(usedPercent: Double, resetsAt: Double?, windowMinutes: Int? = nil) {
+    public init(usedPercent: Double, resetsAt: Double? = nil, windowMinutes: Int? = nil) {
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
         self.windowMinutes = windowMinutes

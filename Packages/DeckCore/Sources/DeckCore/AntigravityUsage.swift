@@ -4,27 +4,9 @@ import Foundation
 // DeckHost runs the user's own Antigravity CLI with fixed arguments (K3) and parses only the
 // documented `command.data.groups` buckets; everything the command prints is untrusted.
 
-/// One Antigravity usage limit window (5-hour or weekly bucket from `agy usage --json`).
-public struct AntigravityRateWindow: Equatable, Sendable {
-    /// 0...100.
-    public var usedPercent: Double
-    /// Unix seconds; nil when `reset_time` is absent or invalid (the tile shows no reset or pace).
-    public var resetsAt: Double?
-    /// Window length in minutes (300 for 5-hour, 10080 for weekly); nil if unknown.
-    public var windowMinutes: Int?
-
-    public init(usedPercent: Double, resetsAt: Double? = nil, windowMinutes: Int? = nil) {
-        self.usedPercent = usedPercent
-        self.resetsAt = resetsAt
-        self.windowMinutes = windowMinutes
-    }
-
-    /// Window length in seconds for the pace forecast; the usual 5 hours or 7 days if unknown.
-    func length(long: Bool) -> Double {
-        if let m = windowMinutes { return Double(m) * 60 }
-        return long ? DashboardState.sevenDayWindow : DashboardState.fiveHourWindow
-    }
-}
+/// One Antigravity usage limit window (5-hour or weekly bucket from `agy usage --json`):
+/// `windowMinutes` is 300 or 10080.
+public typealias AntigravityRateWindow = CodexRateWindow
 
 /// One model pool's 5-hour and weekly quota windows (e.g. Gemini Models, or Claude and GPT models).
 public struct AntigravityQuotaGroup: Equatable, Sendable {
