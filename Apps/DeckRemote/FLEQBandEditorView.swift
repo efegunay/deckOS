@@ -38,7 +38,7 @@ struct FLEQBandEditorView: View {
 
                 HStack(alignment: .top, spacing: 10) {
                     fadersStrip(shape: shape, hasDynamicRange: hasDynamicRange,
-                                compactButtons: compactButtons, scrollable: false)
+                                compactButtons: compactButtons, inVerticalScroll: false)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     ScrollView {
                         FLEQBandParametersView(template: template, band: band, enabled: enabled,
@@ -50,22 +50,38 @@ struct FLEQBandEditorView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                let compactButtons = innerWidth < (hasDynamicRange ? 620 : 500)
-                let scrollableFaders = innerWidth < (hasDynamicRange ? 490 : 370)
-                let faderHeight: CGFloat = unboundedHeight
-                    ? (compactButtons ? 256 : 210)
+                let wrapFaders = innerWidth < (hasDynamicRange ? 490 : 370)
+                let compactButtons = wrapFaders
+                    ? innerWidth < 370
+                    : innerWidth < (hasDynamicRange ? 620 : 500)
+                let inScroll = unboundedHeight || wrapFaders
+                let singleRowHeight: CGFloat = inScroll
+                    ? (compactButtons ? 256 : 204)
                     : min(max(availableSize.height * 0.42, compactButtons ? 248 : 204), 276)
 
                 if unboundedHeight {
-                    fadersStrip(shape: shape, hasDynamicRange: hasDynamicRange,
-                                compactButtons: compactButtons, scrollable: scrollableFaders)
-                        .frame(height: faderHeight)
+                    fadersSection(shape: shape, hasDynamicRange: hasDynamicRange,
+                                  compactButtons: compactButtons, wrapped: wrapFaders,
+                                  rowHeight: singleRowHeight, inVerticalScroll: true)
                     FLEQBandParametersView(template: template, band: band, enabled: enabled,
                                            fine: $fine, panelWidth: innerWidth, onPick: onPick)
+                } else if wrapFaders {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            fadersSection(shape: shape, hasDynamicRange: hasDynamicRange,
+                                          compactButtons: compactButtons, wrapped: true,
+                                          rowHeight: singleRowHeight, inVerticalScroll: true)
+                            FLEQBandParametersView(template: template, band: band, enabled: enabled,
+                                                   fine: $fine, panelWidth: innerWidth, onPick: onPick)
+                        }
+                    }
+                    .scrollIndicators(.visible)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: .infinity)
                 } else {
                     fadersStrip(shape: shape, hasDynamicRange: hasDynamicRange,
-                                compactButtons: compactButtons, scrollable: scrollableFaders)
-                        .frame(height: faderHeight)
+                                compactButtons: compactButtons, inVerticalScroll: false)
+                        .frame(height: singleRowHeight)
 
                     ScrollView {
                         FLEQBandParametersView(template: template, band: band, enabled: enabled,
@@ -206,40 +222,43 @@ struct FLEQBandEditorView: View {
     // MARK: Vertical faders
 
     @ViewBuilder
-    private func fadersStrip(shape: FLEQShape?, hasDynamicRange: Bool, compactButtons: Bool,
-                             scrollable: Bool) -> some View {
-        if scrollable {
-            ScrollView(.horizontal) {
+    private func fadersSection(shape: FLEQShape?, hasDynamicRange: Bool, compactButtons: Bool,
+                               wrapped: Bool, rowHeight: CGFloat, inVerticalScroll: Bool) -> some View {
+        if wrapped {
+            VStack(spacing: 6) {
                 HStack(spacing: 6) {
-                    faderColumns(shape: shape, hasDynamicRange: hasDynamicRange,
-                                 compactButtons: compactButtons, minColumnWidth: 132)
+                    freqFader(compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+                    gainFader(shape: shape, compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
                 }
+                .frame(height: rowHeight)
+                HStack(spacing: 6) {
+                    qFader(compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+                    if hasDynamicRange {
+                        rangeFader(shape: shape, compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+                    }
+                }
+                .frame(height: rowHeight)
             }
-            .scrollIndicators(.visible)
         } else {
-            HStack(spacing: 6) {
-                faderColumns(shape: shape, hasDynamicRange: hasDynamicRange,
-                             compactButtons: compactButtons, minColumnWidth: nil)
+            fadersStrip(shape: shape, hasDynamicRange: hasDynamicRange,
+                        compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+                .frame(height: rowHeight)
+        }
+    }
+
+    private func fadersStrip(shape: FLEQShape?, hasDynamicRange: Bool, compactButtons: Bool,
+                             inVerticalScroll: Bool) -> some View {
+        HStack(spacing: 6) {
+            freqFader(compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+            gainFader(shape: shape, compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+            qFader(compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
+            if hasDynamicRange {
+                rangeFader(shape: shape, compactButtons: compactButtons, inVerticalScroll: inVerticalScroll)
             }
         }
     }
 
-    @ViewBuilder
-    private func faderColumns(shape: FLEQShape?, hasDynamicRange: Bool, compactButtons: Bool,
-                              minColumnWidth: CGFloat?) -> some View {
-        freqFader(compactButtons: compactButtons)
-            .frame(minWidth: minColumnWidth)
-        gainFader(shape: shape, compactButtons: compactButtons)
-            .frame(minWidth: minColumnWidth)
-        qFader(compactButtons: compactButtons)
-            .frame(minWidth: minColumnWidth)
-        if hasDynamicRange {
-            rangeFader(shape: shape, compactButtons: compactButtons)
-                .frame(minWidth: minColumnWidth)
-        }
-    }
-
-    private func freqFader(compactButtons: Bool) -> some View {
+    private func freqFader(compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.frequency]
         return FLEQVerticalFader(
             title: "FREQ",
@@ -250,6 +269,7 @@ struct FLEQBandEditorView: View {
             tint: band.color,
             fine: fine,
             compactButtons: compactButtons,
+            inVerticalScroll: inVerticalScroll,
             steps: [
                 .init(id: "down", title: "◀½ oct", systemImage: nil,
                       accessibilityLabel: "Down half an octave",
@@ -266,7 +286,7 @@ struct FLEQBandEditorView: View {
         .id("eq.\(band.id).freq")
     }
 
-    private func gainFader(shape: FLEQShape?, compactButtons: Bool) -> some View {
+    private func gainFader(shape: FLEQShape?, compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.gain]
         let hasGain = shape?.hasGain != false
         let zero = template.fields[.gain]?.scale.value(ofReal: 0)
@@ -281,6 +301,7 @@ struct FLEQBandEditorView: View {
             bipolarCenter: zero,
             referenceValue: zero,
             compactButtons: compactButtons,
+            inVerticalScroll: inVerticalScroll,
             steps: [
                 .init(id: "down", title: "−0.5", systemImage: nil,
                       accessibilityLabel: "Down 0.5 dB",
@@ -297,7 +318,7 @@ struct FLEQBandEditorView: View {
         .id("eq.\(band.id).gain")
     }
 
-    private func qFader(compactButtons: Bool) -> some View {
+    private func qFader(compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.q]
         let butterworth = template.fields[.q]?.scale.value(ofReal: 1)
         return FLEQVerticalFader(
@@ -310,6 +331,7 @@ struct FLEQBandEditorView: View {
             fine: fine,
             referenceValue: butterworth,
             compactButtons: compactButtons,
+            inVerticalScroll: inVerticalScroll,
             steps: [
                 .init(id: "wide", title: "Wide", systemImage: nil,
                       accessibilityLabel: "Lower Q, wider",
@@ -323,7 +345,7 @@ struct FLEQBandEditorView: View {
         .id("eq.\(band.id).q")
     }
 
-    private func rangeFader(shape: FLEQShape?, compactButtons: Bool) -> some View {
+    private func rangeFader(shape: FLEQShape?, compactButtons: Bool, inVerticalScroll: Bool) -> some View {
         let v = band.values[.dynamicRange]
         // Dynamic range only works while DYN is on and the filter shape has gain (FLStudioEQ.swift).
         let usable = enabled && band.dynamics && shape?.hasGain != false
@@ -340,6 +362,7 @@ struct FLEQBandEditorView: View {
             bipolarCenter: zero,
             referenceValue: zero,
             compactButtons: compactButtons,
+            inVerticalScroll: inVerticalScroll,
             steps: [
                 .init(id: "down", title: "−0.5", systemImage: nil,
                       accessibilityLabel: "Dynamic range down 0.5 dB",

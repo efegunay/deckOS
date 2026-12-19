@@ -30,6 +30,8 @@ struct FLEQVerticalFader: View {
     var referenceValue: Double?
     /// True puts step buttons on two aligned rows so narrower columns never truncate text.
     var compactButtons = false
+    /// True when a parent vertical ScrollView wraps the fader (Split View), scoping high-priority drag to the track.
+    var inVerticalScroll = false
     let steps: [StepAction]
     let onChange: (FaderPhase, Double) -> Void
 
@@ -149,16 +151,18 @@ struct FLEQVerticalFader: View {
                         .offset(y: thumbY)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: inVerticalScroll ? 60 : .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .onTapGesture(count: 2) {
                 guard enabled, let ref = referenceValue else { return }
                 sendSingle(ref)
             }
             // Relative vertical drag: resting on the fader never jumps the parameter.
-            // High priority keeps vertical fader drags responsive even when a compact Split View scrolls.
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 4)
+            // Uses `.gesture` normally; only prioritizes vertical drag on the 60 pt track column when
+            // enclosed in a Split View vertical ScrollView (no horizontal ScrollView wraps faders).
+            .modifier(FaderTrackGesture(
+                highPriority: inVerticalScroll,
+                gesture: DragGesture(minimumDistance: 4)
                     .updating($touching) { _, touching, _ in touching = true }
                     .onChanged { g in
                         if vertical == nil {
@@ -173,7 +177,8 @@ struct FLEQVerticalFader: View {
                         drag = Drag(start: start, now: v, scale: scale)
                         onChange(first ? .begin : .change, v)
                     }
-            )
+            ))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: Self.knobWidth, minHeight: 56, maxHeight: .infinity)
         .allowsHitTesting(enabled || drag != nil)
@@ -282,5 +287,18 @@ struct FLEQVerticalFader: View {
         sent = v
         drag = nil
         onChange(.end, v)
+    }
+}
+
+private struct FaderTrackGesture<G: Gesture>: ViewModifier {
+    let highPriority: Bool
+    let gesture: G
+
+    func body(content: Content) -> some View {
+        if highPriority {
+            content.highPriorityGesture(gesture)
+        } else {
+            content.gesture(gesture)
+        }
     }
 }
