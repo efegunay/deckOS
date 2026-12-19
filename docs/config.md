@@ -317,7 +317,7 @@ With `colSpan: 2` it can be two cells wide. If `title` is not written, the defau
 | `clock` | Lock screen clock: date, large time (the iPad's own clock) and, next to the date, a short status summary: Claude 5-hour usage, a pending permission prompt or session, the song playing (protocol.md 7.6). `colSpan: 2`, `rowSpan: 2` is recommended |
 | `mac.topApps` | The 5 apps at most that used the most processor in the last 1 minute, with their icons and percentages (like Screen Time). Only apps visible in the Dock are counted, not background processes (security.md 5.8). `rowSpan: 2` is recommended |
 | `claude.tokenRate` | The tokens spent by Claude Code sessions on the Mac in the last 60 seconds (total; output and cache reads separately) and a small graph of the last 10 minutes |
-| `push` | A value pushed by a script on the Mac to `127.0.0.1:4318`; the name is in the `"push": "<name>"` field (below, Home and Studio Tools) |
+| `push` | A value pushed by a script on the Mac to `127.0.0.1:4318`; the name is in the `"push": "<name>"` field (below, Studio Tools) |
 
 **Smart Stack:** to put several tiles in the same cell, give them the same `stack` name and write the
 same `col`, `row`, `colSpan`, `rowSpan` on all of them. The iPad shows one of them; swiping up /

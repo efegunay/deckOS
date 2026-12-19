@@ -130,7 +130,7 @@ enum DashboardLayouts {
     }
 
     /// Home's Dock: one-cell keys in base row 2. On iPhone portrait the
-    /// first 4 by column go to the bottom row, a 5th is hidden there only (`layouts_for`).
+    /// first 4 by column go to the bottom row, a 5th is hidden there only.
     static let dockPage = "ana"
     static let dockRow = 2
     static let phoneDockRow = 5
