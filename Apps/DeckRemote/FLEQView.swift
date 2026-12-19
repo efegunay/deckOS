@@ -78,7 +78,7 @@ struct FLEQView<AreaSwitch: View>: View {
             let current = shown.first { $0.id == selected } ?? shown.first
             Group {
                 if narrow {
-                    // iPhone upright (design "A · Odak", iPhone): the curve on top, the band under it, compare
+                    // iPhone upright: the curve on top, the band under it, compare
                     // at the thumb.
                     VStack(spacing: 8) {
                         header(t)
@@ -194,6 +194,8 @@ struct FLEQView<AreaSwitch: View>: View {
                              enabled: connected && solo.enabled == true) { press(.flStudioPlugin(.eqSolo)) }
                     .accessibilityLabel("Solo \(solo.subtitle ?? "")")
             }
+            // Focus: the curve zooms to the selected band. In the header, so it covers no point of the curve.
+            switchButton("Focus", "arrow.up.left.and.arrow.down.right", on: focuses) { focuses.toggle() }
             switchButton("Spectrum", "waveform.path.ecg", on: showsSpectrum) { showsSpectrum.toggle() }
             switchButton("Knobs", "dial.medium", on: false, action: showKnobs)
         }
@@ -303,40 +305,12 @@ struct FLEQView<AreaSwitch: View>: View {
                 if let b = listening {
                     tag("Band \(b + 1) solo while held · slide to sweep", color: .cyan)
                 } else if !narrow {
+                    // The tag takes no touches: points under it stay reachable.
                     let focus = window.map { "Focus · \(Self.hzText($0.lowerBound)) – \(Self.hzText($0.upperBound)) · " }
-                    tag((focus ?? "") + "two fingers: Q · hold a point to listen · double tap: 0 dB",
-                        color: DeckStyle.secondaryText)
+                    tag((focus ?? "") + "hold a point to listen · double tap: 0 dB", color: DeckStyle.secondaryText)
                 }
             }
-            .overlay(alignment: .topTrailing) { focusButton(current) }
-    }
-
-    /// Focus on or off: the whole range, or two octaves each side of the selected band.
-    private func focusButton(_ current: FLEQBandInfo?) -> some View {
-        Button { focuses.toggle() } label: {
-            Label(focuses ? "Full range" : "Focus band \(current.map { "\($0.id + 1)" } ?? "")",
-                  systemImage: focuses ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                .labelStyle(FocusLabel(iconOnly: narrow))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(DeckStyle.text)
-                .padding(.horizontal, 12)
-                .frame(minWidth: 44, minHeight: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(DeckStyle.offFill))
-        }
-        .buttonStyle(.plain)
-        .disabled(current == nil)
-        .padding(8)
-    }
-
-    private struct FocusLabel: LabelStyle {
-        let iconOnly: Bool
-
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 6) {
-                configuration.icon
-                if !iconOnly { configuration.title }
             }
-        }
     }
 
     /// The whole plug-in beside the curve (iPad): gain scale ("how much EQ") and output level as tall faders.
@@ -347,7 +321,9 @@ struct FLEQView<AreaSwitch: View>: View {
                 let v = globalValue(slot)
                 FLEQRailFader(name: slot == .eqScale ? "EQ AMT" : "OUT", text: globalText(t, slot, v), value: v,
                               enabled: enabled && s?.enabled == true,
-                              mark: slot == .eqScale ? t.gainScale.scale.value(ofReal: 1) : t.output.scale.value(ofReal: 0),
+                              // The marks: 100 % and the output's own zero (0 dB for Pro-Q 4).
+                              mark: slot == .eqScale ? t.gainScale.scale.value(ofReal: 1)
+                                  : t.output.scale.value(ofReal: 0),
                               onChange: { moveGlobal(slot, $0, $1) })
                     .accessibilityLabel(s?.title ?? "")
             }
@@ -497,7 +473,7 @@ struct FLEQView<AreaSwitch: View>: View {
             // Narrow iPad windows: the choices on a line of their own, scrolling sideways.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom, spacing: 10) {
-                    name(t, band).frame(width: 150, alignment: .leading)
+                    name(t, band).frame(width: 130, alignment: .leading)
                     shapes
                     slope
                     place
@@ -591,7 +567,7 @@ struct FLEQView<AreaSwitch: View>: View {
                 }
             }
             .foregroundStyle(on ? Color.black : DeckStyle.text)
-            .frame(minWidth: 42, maxWidth: titled ? .infinity : 42, minHeight: titled ? 50 : 44)
+            .frame(minWidth: 38, maxWidth: titled ? .infinity : 38, minHeight: titled ? 50 : 44)
             .background(RoundedRectangle(cornerRadius: 10).fill(on ? band.color : DeckStyle.well))
         }
         .buttonStyle(.plain)
@@ -640,7 +616,7 @@ struct FLEQView<AreaSwitch: View>: View {
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .frame(minWidth: 78)
+                .frame(minWidth: 70)
             step(1, "Steeper slope", "plus")
         }
         .padding(3)

@@ -2,7 +2,7 @@ import DeckCore
 import SwiftUI
 
 /// The whole range above a focused curve (FLEQCurveView `window`): the total curve, a dot per band and a frame
-/// around the part shown. A tap picks the band nearest to it; the button beside it shows everything again.
+/// around the part shown. A tap picks the band nearest to it; the page's Focus switch shows everything again.
 /// Display only.
 struct FLEQOverview: View {
     let template: FLEQTemplate
