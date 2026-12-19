@@ -16,13 +16,17 @@ enum DemoDeck {
         return args[i + 1]
     }
 
+    /// Opens FL Studio's Plugin area directly when launching `-DeckDemo fleq`.
+    static var showsFLPlugin: Bool { pageID == "fleq" }
+
     static func snapshot() -> SnapshotBody? {
         guard var body = try? JSONDecoder().decode(SnapshotBody.self, from: Data(json.utf8)) else {
             return nil
         }
         addFLMixer(&body)
-        if let pageID, body.layout.pages.contains(where: { $0.pageID == pageID }) {
-            body.layout.currentPageID = pageID
+        let targetPage = pageID == "fleq" ? "flmixer" : pageID
+        if let targetPage, body.layout.pages.contains(where: { $0.pageID == targetPage }) {
+            body.layout.currentPageID = targetPage
         }
         return body
     }
@@ -81,6 +85,58 @@ enum DemoDeck {
             let title = "\(g * 8 + 1)-\(g * 8 + 8)"
             body.states[DynamicSlot.flStudioGroup(g).controlID] = ControlState(title: title, enabled: true,
                                                                                active: g == 0 ? true : nil)
+        }
+        addFLProQ(&body)
+    }
+
+    /// Sample FabFilter Pro-Q 4 state for simulator EQ layout checks (FLStudioEQ.swift, display only).
+    private static func addFLProQ(_ body: inout SnapshotBody) {
+        let t = FLEQTemplate.proQ4
+        func eq(_ slot: FLPluginSlot, _ state: ControlState) {
+            body.states[DynamicSlot.flStudioPlugin(slot).controlID] = state
+        }
+        eq(.header, ControlState(title: t.title, enabled: true, subtitle: "580", active: true))
+        eq(.chip(0), ControlState(title: t.title, enabled: true, subtitle: "Insert 5 · Slot 1", active: true))
+        let spectrum: [Double] = [
+            0.28, 0.42, 0.56, 0.68, 0.74, 0.70, 0.65, 0.60, 0.58, 0.62, 0.66, 0.64, 0.59, 0.54, 0.57, 0.61,
+            0.63, 0.58, 0.52, 0.48, 0.50, 0.53, 0.49, 0.44, 0.40, 0.36, 0.33, 0.30, 0.26, 0.22, 0.18, 0.14,
+        ]
+        eq(.eqHeader, ControlState(title: t.title, enabled: true, levels: spectrum))
+        eq(.eqSolo, ControlState(title: "Solo", enabled: true, subtitle: "Lead Synth Wide"))
+        eq(.eqBypass, ControlState(title: "Bypass", enabled: true))
+        eq(.eqAutoGain, ControlState(title: "Auto Gain", enabled: true, active: true))
+        eq(.eqScale, ControlState(title: t.gainScale.name, value: t.gainScale.scale.value(ofReal: 1),
+                                  enabled: true, subtitle: "100 %"))
+        eq(.eqOutput, ControlState(title: t.output.name, value: t.output.scale.value(ofReal: 0),
+                                   enabled: true, subtitle: "+0.0 dB"))
+
+        let samples: [(hz: Double, gain: Double, q: Double, shape: FLEQShape, slope: Int, stereo: Int,
+                       on: Bool, dyn: Bool, dynRange: Double)] = [
+            (1200, 3.5, 1.15, .bell, 2, 2, true, true, -4.5),
+            (85, 0, 0.71, .lowCut, 4, 2, true, false, 0),
+            (260, -3.0, 2.4, .bell, 2, 3, true, true, -3.5),
+            (6500, 4.0, 0.85, .highShelf, 2, 4, true, false, 0),
+            (3800, -2.5, 4.2, .notch, 2, 2, false, false, 0),
+            (18000, 0, 0.71, .highCut, 10, 2, true, false, 0),
+        ]
+        for (i, s) in samples.enumerated() {
+            eq(.eq(i, .used), ControlState(title: "\(i + 1)", enabled: false))
+            eq(.eq(i, .enabled), ControlState(title: "\(i + 1)", enabled: true, active: s.on ? true : nil))
+            eq(.eq(i, .solo), ControlState(title: "\(i + 1)", enabled: true))
+            eq(.eq(i, .dynamics), ControlState(title: "\(i + 1)", enabled: true, active: s.dyn ? true : nil))
+            let values: [(FLEQField, Double)] = [
+                (.frequency, t.fields[.frequency]!.scale.value(ofReal: s.hz)),
+                (.gain, t.fields[.gain]!.scale.value(ofReal: s.gain)),
+                (.q, t.fields[.q]!.scale.value(ofReal: s.q)),
+                (.shape, t.value(of: s.shape) ?? 0),
+                (.slope, t.fields[.slope]!.scale.value(ofChoice: s.slope)),
+                (.stereo, t.fields[.stereo]!.scale.value(ofChoice: s.stereo)),
+                (.dynamicRange, t.fields[.dynamicRange]!.scale.value(ofReal: s.dynRange)),
+            ]
+            for (field, v) in values {
+                eq(.eq(i, field), ControlState(title: t.fields[field]?.name, value: v, enabled: true,
+                                               subtitle: FLStudioEQ.text(t, field, v)))
+            }
         }
     }
 

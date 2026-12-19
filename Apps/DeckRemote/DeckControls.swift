@@ -13,6 +13,8 @@ enum DeckStyle {
     static let pressedOverlay = Color(uiColor: .systemFill)
     /// Empty part of a meter, ring or track.
     static let well = Color(uiColor: .tertiarySystemFill)
+    /// Recessed fader groove, darker than a card surface.
+    static let groove = Color(uiColor: .systemGroupedBackground)
     static let separator = Color(uiColor: .separator)
     static let text = Color.primary
     static let secondaryText = Color.secondary

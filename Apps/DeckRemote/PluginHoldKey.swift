@@ -11,11 +11,12 @@ struct PluginHoldKey: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(title).font(.subheadline.weight(.bold))
-            Text("hold").font(.caption2).foregroundStyle(DeckStyle.secondaryText)
+            Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
+            Text("hold").font(.caption).foregroundStyle(down ? Color.black.opacity(0.75) : DeckStyle.secondaryText)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, 14)
-        .frame(minHeight: 44)
+        .frame(minWidth: 44, minHeight: 44)
         .background(RoundedRectangle(cornerRadius: 11).fill(down ? DeckStyle.warn : DeckStyle.well))
         .foregroundStyle(down ? Color.black : DeckStyle.text)
         .opacity(enabled ? 1 : 0.5)
