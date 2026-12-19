@@ -68,7 +68,11 @@ struct FLMixerView: View {
     @State private var showsDetail = false
     /// The page's second area instead of the strips (remote only, the page has both): Live's clip grid, FL
     /// Studio's plug-in knobs.
+    #if DEBUG
+    @State private var showsArea = DemoDeck.requested
+    #else
     @State private var showsArea = false
+    #endif
     /// FL Studio's Pads area instead of the strips or the plug-in (FLPadView).
     @State private var showsPads = false
     /// A finger is on the strips: the Plugin area waits for it to lift (`openPlugin`).
