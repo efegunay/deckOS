@@ -3,11 +3,11 @@ import SwiftUI
 
 /// The EQ page of FL Studio's Plugin area (FLStudioEQ.swift, protocol.md 7.5): when the plug-in in front has a
 /// template (Pro-Q 4 so far, FLEQProQ4.swift), a large curve to drag, and the selected band's shape, slope,
-/// stereo placement, on/off and value fields. Display only: every part sends the page's own control IDs (K1).
+/// stereo placement, on/off and value controls. Display only: every part sends the page's own control IDs (K1).
 ///
-/// Focus layout ("A · Odak"): the curve zooms to two octaves around the selected band, with the whole range above
-/// it; holding a point still solos its band until the finger lifts. iPad: the band's fields in one strip under the
-/// curve; iPhone: stacked under it. Both: the compare bar (hold for the original, A/B, undo) at the bottom, kept on
+/// Wide (iPad, variant A): full-width curve with Full/Focus and Fine 1/4x toggles plus selected band readout,
+/// Active bands list on the left, vertical-fader band editor on the right, and compare bar at the bottom.
+/// Narrow (iPhone): focus layout ("A · Odak") kept as-is for a separate pass. Both keep compare and undo on
 /// this device (`PluginCompareBar`, `FLEQCompare`).
 struct FLEQView<AreaSwitch: View>: View {
     let view: RemoteViewState
@@ -39,11 +39,16 @@ struct FLEQView<AreaSwitch: View>: View {
     @State private var pending: [PluginChange<FLEQParamKey>] = []
     /// Bypass was turned on by the hold key, so its release turns it off again.
     @State private var holdingOriginal = false
-    /// Focus: the curve shows two octaves each side of the selected band (the whole range is above it).
-    private let focuses = true
+    /// Wide iPad: Full (10 Hz - 30 kHz) by default, toggleable to 4-octave Focus around the selected band.
+    /// Narrow iPhone keeps its fixed Focus layout (`usesFocus`).
+    @State private var focuses = false
+    /// Fine 1/4x drag precision shared by the wide curve and vertical faders.
+    @State private var fine = false
     @State private var focusCenter: Double?
     /// A band soloed by holding its point (only if it was not soloed already).
     @State private var listening: Int?
+
+    private var usesFocus: Bool { narrow || focuses }
 
     private struct LiveKey: Hashable {
         var band: Int
@@ -86,17 +91,9 @@ struct FLEQView<AreaSwitch: View>: View {
                         compareBar(t, shown)
                     }
                 } else {
-                    // iPad (design "A · Odak"): the whole range, the zoomed curve, band chips, the selected
-                    // band's card with large fields, the compare bar.
-                    VStack(spacing: 6) {
-                        header(t)
-                        overview(t, shown)
-                        curve(t, shown, current).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .layoutPriority(1)
-                        chips(t, shown, current)
-                        if let current { bandCard(t, current) }
-                        compareBar(t, shown)
-                    }
+                    // Wide iPad (variant A): header, full-width curve with Full/Focus & Fine 1/4x,
+                    // Active bands panel + vertical-fader band editor, and compare bar at the bottom.
+                    wideLayout(t, shown, current)
                 }
             }
             // The curve needs the height: the page title goes to one line on iPad.
@@ -129,6 +126,7 @@ struct FLEQView<AreaSwitch: View>: View {
             }
             .onChange(of: current?.id, initial: true) { recenter(current, t, force: true) }
             .onChange(of: current?.values[.frequency]) { recenter(current, t, force: false) }
+            .onChange(of: focuses) { if focuses { recenter(current, t, force: true) } }
             .task(id: ended) {
                 guard !ended.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                 for key in ended { live[key] = nil }
@@ -157,6 +155,186 @@ struct FLEQView<AreaSwitch: View>: View {
     private func pick(_ band: Int, _ field: FLEQField, _ value: Double) {
         move(band, field, .begin, value)
         move(band, field, .end, value)
+    }
+
+    /// Toggles a band's enabled or dynamics key, recording one undo step (security.md K1).
+    private func toggleBand(_ band: Int, _ field: FLEQField, currentlyOn: Bool) {
+        history.record([PluginChange(key: .band(band, field), old: currentlyOn ? 1 : 0, new: currentlyOn ? 0 : 1)])
+        press(.flStudioPlugin(.eq(band, field)))
+    }
+
+    // MARK: Wide iPad layout (variant A)
+
+    private func wideLayout(_ t: FLEQTemplate, _ shown: [FLEQBandInfo], _ current: FLEQBandInfo?) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let spacing: CGFloat = h < 720 ? 6 : 8
+            let sideBySide = w >= 880
+            let curveRatio: CGFloat = sideBySide ? (h < 720 ? 0.31 : 0.32) : 0.26
+            let curveMin: CGFloat = sideBySide ? (h < 720 ? 200 : 220) : 204
+            let curveHeight = min(max(h * curveRatio, curveMin), 310)
+            let listWidth: CGFloat = w >= 1240 ? 296 : 288
+
+            VStack(spacing: spacing) {
+                wideHeader(t, width: w)
+                wideCurveCard(t, shown, current, width: w)
+                    .frame(height: curveHeight)
+                GeometryReader { ws in
+                    if sideBySide {
+                        HStack(spacing: spacing) {
+                            bandList(t, shown, current, wideRows: false)
+                                .frame(width: listWidth)
+                            bandEditorSlot(t, current,
+                                           size: CGSize(width: max(ws.size.width - listWidth - spacing, 0),
+                                                        height: ws.size.height),
+                                           unboundedHeight: false)
+                        }
+                    } else if ws.size.height < 520 {
+                        // Compact stacked window (Split View / Stage Manager): scroll Active bands and
+                        // the full Band editor together so faders and parameter grids never get crushed.
+                        ScrollView {
+                            VStack(spacing: spacing) {
+                                bandList(t, shown, current, wideRows: true)
+                                    .frame(height: 150)
+                                bandEditorSlot(t, current,
+                                               size: CGSize(width: ws.size.width, height: ws.size.height),
+                                               unboundedHeight: true)
+                            }
+                        }
+                        .scrollIndicators(.visible)
+                        .scrollBounceBehavior(.basedOnSize)
+                    } else {
+                        let listHeight = min(max(ws.size.height * 0.26, 136), 160)
+                        VStack(spacing: spacing) {
+                            bandList(t, shown, current, wideRows: true)
+                                .frame(height: listHeight)
+                            bandEditorSlot(t, current,
+                                           size: CGSize(width: ws.size.width,
+                                                        height: max(ws.size.height - listHeight - spacing, 0)),
+                                           unboundedHeight: false)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                compareBar(t, shown, width: w)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func wideHeader(_ t: FLEQTemplate, width: CGFloat) -> some View {
+        let place = (0..<FLStudioPlugin.maxChips).lazy
+            .compactMap { view.states[DynamicSlot.flStudioPlugin(.chip($0)).controlID] }
+            .first { $0.active == true && $0.hidden != true }
+        let solo = state(.eqSolo)
+        let bypass = state(.eqBypass)
+
+        return FLEQWideHeader(
+            areaSwitch: areaSwitch,
+            pluginTitle: t.title,
+            placeSubtitle: place?.subtitle,
+            soloVisible: solo != nil && solo?.hidden != true,
+            soloActive: solo?.active == true,
+            soloEnabled: connected && solo?.enabled == true,
+            soloTrackName: solo?.subtitle ?? "",
+            showsSpectrum: showsSpectrum,
+            bypassVisible: bypass != nil && bypass?.hidden != true,
+            bypassActive: bypass?.active == true,
+            bypassEnabled: enabled && bypass?.enabled == true,
+            headerBypassed: state(.eqHeader)?.active == true,
+            availableWidth: width,
+            onSolo: { press(.flStudioPlugin(.eqSolo)) },
+            onToggleSpectrum: { showsSpectrum.toggle() },
+            onBypass: { press(.flStudioPlugin(.eqBypass)) },
+            onShowKnobs: showKnobs
+        )
+    }
+
+    private func wideCurveCard(_ t: FLEQTemplate, _ shown: [FLEQBandInfo], _ current: FLEQBandInfo?,
+                               width: CGFloat) -> some View {
+        let output = globalValue(.eqOutput).map(t.outputDB) ?? 0
+        let spectrum = showsSpectrum ? state(.eqHeader)?.levels : nil
+        let overlaysHeader = FLEQCurveHeader.overlaysCurve(width: width)
+
+        return VStack(spacing: 0) {
+            if !overlaysHeader {
+                FLEQCurveHeader(template: t, band: current, focuses: $focuses, fine: $fine,
+                                window: window, availableWidth: width)
+                Divider().overlay(DeckStyle.separator.opacity(0.4))
+            }
+            if let window {
+                FLEQOverview(template: t, bands: shown, gainScale: scale(t), window: window,
+                             select: { selected = $0 })
+                    .frame(height: 30)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+            }
+            FLEQCurveView(template: t, bands: shown, gainScale: scale(t), outputDB: output,
+                          spectrum: spectrum, selected: current?.id, enabled: enabled, window: window,
+                          select: { selected = $0 }, move: move, listen: listen, listening: listening,
+                          fine: fine, framed: false, topInset: overlaysHeader ? 58 : 0)
+                .overlay(alignment: .top) {
+                    if overlaysHeader {
+                        FLEQCurveHeader(template: t, band: current, focuses: $focuses, fine: $fine,
+                                        window: window, availableWidth: width)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if let b = listening {
+                        tag("Band \(b + 1) solo while held · slide to sweep", color: .cyan)
+                            .padding(.top, overlaysHeader ? 54 : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+        .clipShape(RoundedRectangle(cornerRadius: DeckStyle.keyRadius))
+    }
+
+    private func bandList(_ t: FLEQTemplate, _ shown: [FLEQBandInfo], _ current: FLEQBandInfo?,
+                          wideRows: Bool) -> some View {
+        FLEQBandListView(
+            template: t,
+            bands: shown,
+            selectedID: current?.id,
+            enabled: enabled,
+            wideRows: wideRows,
+            onSelect: { selected = $0 },
+            onToggleDynamics: { toggleBand($0.id, .dynamics, currentlyOn: $0.dynamics) },
+            onToggleEnabled: { toggleBand($0.id, .enabled, currentlyOn: $0.enabled) }
+        )
+    }
+
+    @ViewBuilder
+    private func bandEditorSlot(_ t: FLEQTemplate, _ current: FLEQBandInfo?, size: CGSize,
+                                unboundedHeight: Bool) -> some View {
+        if let current {
+            let soloState = state(.eq(current.id, .solo))
+            FLEQBandEditorView(
+                template: t,
+                band: current,
+                enabled: enabled,
+                soloVisible: soloState != nil && soloState?.hidden != true,
+                fine: $fine,
+                availableSize: size,
+                unboundedHeight: unboundedHeight,
+                onMove: { move(current.id, $0, $1, $2) },
+                onPick: { pick(current.id, $0, $1) },
+                onToggleEnabled: { toggleBand(current.id, .enabled, currentlyOn: current.enabled) },
+                onToggleListen: { press(.flStudioPlugin(.eq(current.id, .solo))) },
+                onToggleDynamics: { toggleBand(current.id, .dynamics, currentlyOn: current.dynamics) }
+            )
+        } else {
+            ContentUnavailableView(
+                "No Band Selected",
+                systemImage: "slider.vertical.3",
+                description: Text("Add a band in \(t.title) on your Mac to edit it here.")
+            )
+            .frame(maxWidth: .infinity, minHeight: unboundedHeight ? 220 : nil,
+                   maxHeight: unboundedHeight ? nil : .infinity)
+            .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+        }
     }
 
     // MARK: Parts
@@ -235,7 +413,7 @@ struct FLEQView<AreaSwitch: View>: View {
 
     /// Two octaves each side of the focus, kept inside the curve's range.
     private var window: ClosedRange<Double>? {
-        guard focuses, let c = focusCenter else { return nil }
+        guard usesFocus, let c = focusCenter else { return nil }
         let full = FLEQCurveView.fullLow...FLEQCurveView.fullHigh
         var lo = c / 4, hi = c * 4
         if lo < full.lowerBound { hi *= full.lowerBound / lo; lo = full.lowerBound }
@@ -699,8 +877,10 @@ struct FLEQView<AreaSwitch: View>: View {
         }
     }
 
-    private func compareBar(_ t: FLEQTemplate, _ shown: [FLEQBandInfo]) -> some View {
+    private func compareBar(_ t: FLEQTemplate, _ shown: [FLEQBandInfo], width: CGFloat? = nil) -> some View {
         let bypass = state(.eqBypass)
+        let stackTrailing = !narrow && (width ?? 1200) < 1100
+        let narrowActions = !narrow && (width ?? 1200) < 570
         return PluginCompareBar(
             compact: narrow, enabled: enabled,
             canBypass: bypass != nil && bypass?.hidden != true,
@@ -723,10 +903,16 @@ struct FLEQView<AreaSwitch: View>: View {
                 settle()
                 if let w = history.redo() { apply(w, t, shown) }
             },
+            stackTrailing: stackTrailing,
+            narrowActions: narrowActions,
             trailing: {
                 // iPad: the whole plug-in's settings at the end of the bar; iPhone has them under the band.
                 if !narrow {
-                    globalFields(t, compact: true).frame(width: 340)
+                    if stackTrailing {
+                        globalFields(t, compact: true)
+                    } else {
+                        globalFields(t, compact: true).frame(width: 380)
+                    }
                     autoGainSwitch
                 }
             })
@@ -738,7 +924,10 @@ struct FLEQView<AreaSwitch: View>: View {
             let on = s.active == true
             Button { press(.flStudioPlugin(.eqAutoGain)) } label: {
                 HStack(spacing: 8) {
-                    Text("Auto Gain").font(.footnote).foregroundStyle(DeckStyle.text)
+                    Text("Auto Gain")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(DeckStyle.text)
+                        .fixedSize(horizontal: true, vertical: false)
                     Capsule()
                         .fill(on ? DeckStyle.ok : DeckStyle.offFill)
                         .frame(width: 40, height: 24)

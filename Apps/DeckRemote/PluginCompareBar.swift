@@ -19,39 +19,66 @@ struct PluginCompareBar<Trailing: View>: View {
     let copy: () -> Void
     let undo: () -> Void
     let redo: () -> Void
+    /// Puts `trailing` on a second row when width is tight (portrait iPad, Split View) so nothing truncates.
+    var stackTrailing = false
+    /// Shows compact icon-only action buttons on the compare row when even a dedicated row is narrow.
+    var narrowActions = false
     /// The template's own switches at the end of the bar (an EQ's auto gain, say).
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: compact ? 6 : 10) {
-            if canBypass {
-                PluginHoldKey(title: compact ? "Original" : "Hear original", enabled: enabled, onChange: original)
-            }
-            slots
-            if compact {
-                Button("Copy to \(onB ? "A" : "B")", systemImage: "doc.on.doc", action: copy)
-                    .labelStyle(.iconOnly)
-                    .modifier(BarButton(enabled: enabled))
+        Group {
+            if !compact && stackTrailing {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        compareControls
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        trailing
+                    }
+                }
             } else {
-                Button("Copy \(onB ? "B → A" : "A → B")", action: copy)
-                    .modifier(BarButton(enabled: enabled))
-            }
-            Group {
-                if compact {
-                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo).labelStyle(.iconOnly)
-                } else {
-                    Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                HStack(spacing: compact ? 6 : 8) {
+                    compareControls
+                    Spacer(minLength: 0)
+                    trailing
                 }
             }
-            .modifier(BarButton(enabled: enabled && canUndo))
-            Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
-                .labelStyle(.iconOnly)
-                .modifier(BarButton(enabled: enabled && canRedo))
-            Spacer(minLength: 0)
-            trailing
         }
         .padding(compact ? 6 : 8)
         .background(RoundedRectangle(cornerRadius: DeckStyle.keyRadius).fill(DeckStyle.surface))
+    }
+
+    @ViewBuilder private var compareControls: some View {
+        let iconsOnly = compact || narrowActions
+        if canBypass {
+            PluginHoldKey(title: iconsOnly ? "Original" : "Hold for original",
+                          showHoldSubtitle: iconsOnly,
+                          outlined: !compact,
+                          enabled: enabled,
+                          onChange: original)
+        }
+        slots
+        if iconsOnly {
+            Button("Copy to \(onB ? "A" : "B")", systemImage: "doc.on.doc", action: copy)
+                .labelStyle(.iconOnly)
+                .modifier(BarButton(enabled: enabled))
+        } else {
+            Button("Copy \(onB ? "B → A" : "A → B")", action: copy)
+                .modifier(BarButton(enabled: enabled))
+        }
+        Group {
+            if iconsOnly {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo).labelStyle(.iconOnly)
+            } else {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+            }
+        }
+        .modifier(BarButton(enabled: enabled && canUndo))
+        Button("Redo", systemImage: "arrow.uturn.forward", action: redo)
+            .labelStyle(.iconOnly)
+            .modifier(BarButton(enabled: enabled && canRedo))
     }
 
     private var slots: some View {
@@ -62,7 +89,7 @@ struct PluginCompareBar<Trailing: View>: View {
                     Text(slot == .a ? "A" : "B")
                         .font(.headline)
                         .foregroundStyle(on ? Color.black : DeckStyle.secondaryText)
-                        .frame(width: 44, height: 40)
+                        .frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: 9).fill(on ? Color.yellow : .clear))
                         // A dot on the other slot when switching would change something.
                         .overlay(alignment: .topTrailing) {
@@ -88,6 +115,8 @@ private struct BarButton: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(enabled ? DeckStyle.text : DeckStyle.secondaryText)
             .padding(.horizontal, 12)
             .frame(minWidth: 44, minHeight: 44)
