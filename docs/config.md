@@ -864,7 +864,7 @@ Then, once, in FL Studio: Options → MIDI Settings (F10):
 | Transport | channel 13, CC 102-108, 127 | Play/pause, stop, record, pattern/song, metronome, count-in, loop recording |
 | Pads | channel 10: CC 118 the channel, then note on / off | Plays a channel rack channel at C5 (60), or an FPC pad at its note; recorded like a keyboard |
 
-**Pads** (the third area next to Mixer and Plugin): sixteen pads, pad 1 at the bottom left. Each plays one channel of the
+**Pads** (the second area next to Mixer): sixteen pads, pad 1 at the bottom left. Each plays one channel of the
 channel rack with its name and colour (banks A-D for up to 64 channels); while the selected channel is an FPC, the pads are
 the FPC's. A pad sounds from touch down until the finger lifts, several at once. Where the finger lands sets the velocity
 (top loud, bottom soft), or **Fixed 100**. Channels 10-16 are the FL Studio page's: give your own MIDI keys channels 1-9.
