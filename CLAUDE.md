@@ -107,6 +107,14 @@ App integrations (FL Studio, Logic…) follow `docs/integrations-design.md`.
   fixed shortcuts scoped to the frontmost Final Cut process (security.md 5.21, K1 and K8).
 - Network, pairing, auth and action code must follow `docs/security.md` (wire format: `docs/protocol.md`).
 
+## Code map
+- `demo/index.html` is a clickable map of the code. Its text is Turkish on purpose; content lives only in `demo/harita.js`.
+- At the end of every task, before the commit: update only the entries your change affects and add the task first in
+  `gorevler` (`node demo/denetle.mjs gorev` prints it; `commit` = the subject main gets: commit subject,
+  same as the PR title, + ` (#N)`; fix N once the PR is open).
+- `node demo/denetle.mjs | grep -v '^UYARI'` must end with "Harita güncel" (warnings about unlisted functions <!-- tr-ok -->
+  are expected). No secrets or personal data in the map.
+
 ## Compact instructions
 When compacting, keep: the brief and its acceptance command, the latest failing test output,
 the current diff summary and open review findings. Drop file dumps already acted on.
