@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Kod haritası</title>
+<meta name="claude:search" content="Bir yazılım projesinin tıklanabilir kod haritası. Genel bakış sayfası yapıyı diyagramla gösterir, arama dosya ve fonksiyon bulur. Dosya ağacından açılan her fonksiyon kutucuğunda sözde kod, kod parçası ve bağlantı diyagramı var. Ayrı sekmelerde örnek akışlar ve görev görev değişiklik geçmişi bulunur. Kod gezgini, code explorer, changelog.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1013);--panel:light-dark(#f6f6f8,#17181d);--ink:light-dark(#17181c,#e9e9ee);--soft:light-dark(#5f616b,#a0a2ad);--line:light-dark(#dfe0e6,#2b2d35);--wire:light-dark(#a9abb8,#5a5d6b);--blue:light-dark(#2f3bd0,#9aa4ff);--tint:light-dark(#eceefe,#20233f);--ok:light-dark(#18703f,#7ccf9d);--okbg:light-dark(#e3f4ea,#15291e);--wait:light-dark(#8a5200,#e7b566);--waitbg:light-dark(#fbeed8,#2e2413);--red:light-dark(#b3261e,#ff9d94);--k:light-dark(#9b2393,#e59be0);--s:light-dark(#a5341a,#f0a58c);--t:light-dark(#0b5f86,#86c8e8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4,p,ol,ul{margin:0;padding:0}
+a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.m,code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-variant-ligatures:none}
+.soft{color:var(--soft)}
+header{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:28px;height:60px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
+h1{font-size:16px;font-weight:600;display:flex;align-items:center;gap:10px;white-space:nowrap}h1 svg{color:var(--blue)}
+.pill{display:inline-block;font-size:13px;font-weight:500;line-height:1;padding:5px 8px;border-radius:5px;background:var(--panel);color:var(--soft);white-space:nowrap}.pill.calisiyor{background:var(--okbg);color:var(--ok)}.pill.bekliyor{background:var(--waitbg);color:var(--wait)}
+nav{display:flex;gap:4px;align-self:stretch}
+nav a{display:flex;align-items:center;padding:0 12px;color:var(--soft);text-decoration:none;font-size:15px;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:500;border-color:var(--blue)}
+#find{position:relative;flex:0 1 320px;margin-left:auto}#q{width:100%;height:40px;font:16px Inter,sans-serif;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink)}#q::placeholder{color:var(--soft);opacity:1}
+#hits{position:absolute;top:46px;right:0;width:max(100%,340px);background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 10px 30px #0003;max-height:60vh;overflow-y:auto}#hits:empty{display:none}
+#hits a,#hits p{display:block;padding:9px 14px;color:inherit;text-decoration:none;font-size:14px}#hits a:hover,#hits a:focus{background:var(--tint)}#hits b{font-weight:500}#hits small{display:block;color:var(--soft);font-size:13px}#hits :focus-visible{outline-offset:-2px}
+#files{display:grid;grid-template-columns:312px minmax(0,1fr)}
+#tree{position:sticky;top:60px;height:calc(100vh - 60px);overflow-y:auto;padding:16px 12px 32px;border-right:1px solid var(--line);background:var(--panel);font-size:14px}
+#tree a{display:block;padding:5px 9px;color:inherit;text-decoration:none;border-radius:6px;line-height:1.4;overflow-wrap:anywhere}#tree a:hover{background:var(--line)}#tree a[aria-current]{background:var(--tint);color:var(--blue)}
+#tree small{display:block;color:var(--soft);font-size:13px}#tree summary{cursor:pointer;padding:6px 8px;font-weight:500}#tree details>div{margin-left:12px;border-left:1px solid var(--line);padding-left:6px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--blue);margin-left:6px;vertical-align:1px}.key{color:var(--soft);font-size:13px;padding:14px 8px}.key .dot{margin:0 7px 0 0}
+main,.page{padding:32px clamp(16px,3vw,44px) 80px;max-width:1120px}.page{margin:auto}
+h2{font-size:28px;font-weight:600;line-height:1.2;letter-spacing:-.015em;overflow-wrap:anywhere}.lead{color:var(--soft);font-size:17px;max-width:64ch;margin:8px 0 28px}
+.sub{font-size:16px;font-weight:600;margin:32px 0 12px}h4{font-size:14px;font-weight:500;color:var(--soft);margin:0 0 8px}
+.path{color:var(--soft);font-size:13px;margin-bottom:6px;overflow-wrap:anywhere}
+.bar{display:flex;gap:8px;margin-bottom:16px}.bar:empty{display:none}#all{display:none}
+button,#all,.btn{font:500 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-align:left;text-decoration:none;align-items:center}.btn{display:inline-flex}button:hover,.btn:hover{background:var(--panel)}
+button[aria-pressed=true]{background:var(--tint);border-color:var(--blue);color:var(--blue)}
+/* genel yapı diyagramı */
+.arch{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.lane{padding:18px 20px 22px;border-bottom:1px solid var(--line)}.lane>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:14px}.lane h3{font-size:16px;font-weight:600}.lane .soft{font-size:14px}
+.row{display:grid;grid-template-columns:var(--g);align-items:center}
+.node{display:block;padding:11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-decoration:none;font-size:15px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}a.node:hover{border-color:var(--blue);background:var(--tint)}.node small{display:block;font:13px/1.4 "JetBrains Mono",ui-monospace,monospace;color:var(--soft);margin-top:3px}
+.node.sys{background:var(--panel);border-style:dotted;border-color:var(--wire)}.row>*{grid-column:var(--c,auto)}
+.wire{height:0;border-top:2px solid var(--wire);position:relative;margin-right:7px}.wire::after,.focus .to::after{content:"";position:absolute;right:-8px;top:-6px;border:5px solid transparent;border-left:8px solid var(--wire);border-right:0}
+.wire.cut{border-top-style:dashed;border-color:var(--wait)}.wire.cut::after{border-left-color:var(--wait)}
+.base{padding:18px 20px 22px;background:var(--panel)}.base h3{font-size:16px;font-weight:600}.base>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 24px;margin:12px 0 0;font-size:14px;color:var(--soft)}.legend span{display:flex;align-items:center;gap:10px}.legend .wire{width:34px}
+/* kutucuklar */
+.boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.list{display:grid;gap:10px}
+.box{border:1px solid var(--line);border-radius:10px;background:var(--bg);scroll-margin-top:76px}.box:hover{border-color:var(--wire)}.box[open]{grid-column:1/-1;border-color:var(--blue)}
+.box summary{cursor:pointer;list-style:none;padding:14px 44px 14px 16px;position:relative;border-radius:10px}.box summary::-webkit-details-marker{display:none}
+.box h3{font-size:15px;font-weight:500;display:flex;flex-wrap:wrap;gap:4px 9px;align-items:center;overflow-wrap:anywhere}.box summary p{margin-top:5px;font-size:15px;color:var(--soft)}
+.box summary::after{content:"";position:absolute;right:19px;top:20px;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}.box[open]>summary::after{transform:rotate(-135deg);top:24px}
+.in{padding:4px 16px 18px}.in>p{margin-bottom:14px;max-width:68ch}.in>h4{margin-top:20px}
+.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px}.two.eq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+pre{margin:0;padding:14px;border-radius:8px;background:var(--panel);font-size:13px;line-height:1.65;overflow-x:auto}pre.p{background:none;border:1px solid var(--line);white-space:pre-wrap;font-family:Inter,sans-serif;font-size:14px}
+pre i{font-style:normal}.k{color:var(--k)}.s{color:var(--s)}.t{color:var(--t)}.c{color:var(--soft)}
+/* odak diyagramı: sol = kullananlar, orta = seçili, sağ = kullandıkları. Çizgiler yalnızca ortada buluşur. */
+.focus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);align-items:center;padding:18px;border-radius:8px;background:var(--panel)}
+.focus ul{list-style:none}.focus li{position:relative;padding:5px 0}
+.focus .l li{padding-right:24px}.focus .r li{padding-left:30px}
+.focus .l li::before,.focus .r li::before{content:"";position:absolute;top:50%;width:24px;border-top:2px solid var(--wire);margin-top:-1px}.focus .l li::before{right:0}.focus .r li::before{left:0}
+.focus li::after{content:"";position:absolute;top:0;bottom:0;border-left:2px solid var(--wire)}.focus .l li::after{right:0}.focus .r li::after{left:0}
+.focus li:first-child::after{top:calc(50% - 1px)}.focus li:last-child::after{bottom:calc(50% - 1px)}.focus li:only-child::after{display:none}
+.focus .r .to{position:absolute;left:30px;top:50%}.focus .to::after{right:0;top:-5px}
+.focus .mid{position:relative;padding:0 30px 0 24px;margin-right:-6px}.focus .mid::before,.focus .mid::after{content:"";position:absolute;top:50%;margin-top:-1px;border-top:2px solid var(--wire)}.focus .mid::before{left:0;width:24px}.focus .mid::after{right:6px;width:24px}
+.focus .mid .to{position:absolute;left:24px;top:50%}
+.focus li:has(.none)::before,.focus li:has(.none) .to,.focus:has(.l .none) .mid::before,.focus:has(.l .none) .mid .to,.focus:has(.r .none) .mid::after{display:none}
+.focus .mid .node{background:var(--tint);border-color:var(--blue);color:var(--blue);text-align:center;font-size:14px}
+.grp{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 11px;font-size:13px;line-height:1.5}.grp>span{display:block;color:var(--soft)}.grp a{display:inline-block;padding:3px 0;margin-right:12px;text-decoration:none;overflow-wrap:anywhere}.grp a:hover{text-decoration:underline}.grp.none{border-style:dashed;color:var(--soft)}
+.note{font-size:14px;color:var(--soft);margin-top:12px}
+.mini{display:none}
+/* akış */
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
+.stage{border:1px solid var(--line);border-radius:10px;overflow:hidden}.stage>div{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:11px 16px;background:var(--panel);border-bottom:1px solid var(--line);font-weight:500}.stage>div a{font-size:13px;font-weight:400}
+.stage ol{list-style:none}.stage li{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(0,1fr);gap:4px 14px;padding:12px 16px;align-items:center;border-bottom:1px solid var(--line)}.stage li:last-child{border:0}
+.stage li>b{font-size:13px;font-weight:500;color:var(--soft)}.stage li a{text-decoration:none;font-size:14px}.stage li p{font-size:15px}.val{justify-self:start;font-size:13px;padding:7px 10px;border-radius:6px;background:var(--panel);overflow-wrap:anywhere}.val.nil{background:none;padding-left:0;color:var(--soft)}
+.down{width:0;height:26px;border-left:2px solid var(--wire);margin:0 0 7px 30px;position:relative}.down::after{content:"";position:absolute;left:-6px;bottom:-7px;border:5px solid transparent;border-top:8px solid var(--wire);border-bottom:0}
+.down.cut{height:auto;width:auto;border-left:2px dashed var(--wait);padding:14px 0 14px 18px;color:var(--wait);font-size:14px}.down.cut::after{border-top-color:var(--wait)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font:13px/1.4 "JetBrains Mono",ui-monospace,monospace;padding:6px 9px;border-radius:6px;background:var(--panel);color:var(--ink);text-decoration:none;overflow-wrap:anywhere}a.chip:hover{background:var(--tint)}.add{color:var(--ok)}.del{color:var(--red)}
+.plain{padding-left:20px;font-size:15px}
+@media(max-width:860px){.row{grid-template-columns:minmax(0,1fr)}.row>*{grid-column:auto}.row .wire{height:20px;width:0;border-top:0;border-left:2px solid var(--wire);margin:0 0 7px 24px}.row .wire.cut{border-left:2px dashed var(--wait)}.row .wire::after,.row .wire.cut::after{left:-6px;right:auto;top:auto;bottom:-7px;border:5px solid transparent;border-top:8px solid var(--wire);border-bottom:0}.row .wire.cut::after{border-top-color:var(--wait)}
+.boxes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1000px){html{scroll-padding-top:12px}.box{scroll-margin-top:12px}
+header{flex-wrap:wrap;height:auto;gap:0 12px;padding:10px 16px 0;position:static}#find{order:3;margin:10px 0}nav{order:4;width:100%;height:44px;overflow:auto hidden}nav a{padding:0 10px}#tree{top:0;height:100vh}
+.two,.two.eq{grid-template-columns:minmax(0,1fr)}
+.focus{grid-template-columns:minmax(0,1fr);gap:24px}.focus>.hd{display:none}.focus .mini{display:block}.focus li,.focus .l li,.focus .r li{padding:4px 0}.focus li::before,.focus li::after,.focus .to,.focus .mid::after{display:none!important}.focus .mid{padding:0;margin:0}
+.focus .mid::before{left:50%;top:-20px;width:0;height:16px;border:0;border-left:2px solid var(--wire);margin:0}.focus .r{position:relative}.focus .r:not(:has(.none))::before{content:"";position:absolute;left:50%;top:-20px;height:16px;border-left:2px solid var(--wire)}}
+@media(max-width:760px){#find{flex:1 1 100%}
+#files{display:block}#tree{position:static;height:auto;border:0;background:none;font-size:16px}#tree a,#tree summary{padding:9px 8px}#files.open #tree,#files:not(.open) main{display:none}#all{display:inline-flex}
+.base>div{grid-template-columns:minmax(0,1fr)}.stage li{grid-template-columns:22px minmax(0,1fr)}.val{grid-column:2}}
+</style></head><body>
+<header><h1><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 9v4M6.500 6v10M11 2v18M15.500 6v10M20 9v4"/></svg><span id="ad">Kod haritası</span></h1>
+<nav><a href="#baslangic">Genel bakış</a><a href="#dosyalar">Dosyalar</a><a href="#akis">Akış</a><a href="#gorevler">Görevler</a></nav>
+<div id="find"><input id="q" type="search" autocomplete="off" placeholder="Fonksiyon veya dosya ara" aria-label="Fonksiyon veya dosya ara"><div id="hits" aria-live="polite"></div></div></header>
+<div id="view"></div>
+<script src="harita.js"></script>
+<script>{
+const {proje,yapi,files,akislar,gorevler}=window.HARITA,view=document.getElementById('view');
+document.title=document.getElementById('ad').textContent=proje.ad+' kod haritası';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const base=p=>p.split('/').pop(),noext=p=>base(p).replace(/(.)\.[^.]+$/,'$1');
+// Aynı adlı dosyalar (index.ts gibi) klasör adıyla ayrılır.
+const say={};for(const p in files)if(files[p].parcalar?.length)say[noext(p)]=(say[noext(p)]||0)+1;
+const stem=p=>say[noext(p)]>1?p.split('/').slice(-2,-1).concat(noext(p)).join('/'):files[p]?.parcalar?.length?noext(p):base(p);
+// Parça kimliği: "dosya/yolu#ad". İçinde # olmayan bağlantı dış sistemdir: "macOS: CGEvent".
+const owner=id=>id.split('#')[0],own=id=>id.split('#')[1],ext=id=>!id.includes('#'),sys=id=>id.split(': ')[0];
+const ilk=x=>x.ne.split(/(?<=\.) /)[0];
+const callers={},home={},info={},slugs={};
+const slug=(k,p)=>{let s='f-'+k.replace(/^\./,'').replace(/[^A-Za-z0-9]+/g,'-').toLowerCase(),t=s,i=2;while(home[t])t=s+'-'+i++;home[t]=p;slugs[k]=t};
+for(const[p,f]of Object.entries(files)){f.parcalar??=[];slug(p,p);for(const x of f.parcalar){const id=p+'#'+x.ad;info[id]=x;slug(id,p);for(const c of x.cagirir??=[])(callers[c]??=[]).push(id)}}
+const fileSlug=p=>slugs[p],fnSlug=id=>slugs[id];
+const last=new Set(gorevler[0]?.dosyalar.map(d=>d[0]));
+
+const renk=/(\/\/.*|^\s*#.*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(let|var|const|func|function|def|fn|fun|guard|else|elif|return|if|for|in|of|while|switch|match|case|enum|struct|protocol|interface|trait|impl|type|class|extends|new|import|from|export|public|private|static|await|async|try|catch|except|throw|raise|with|true|false|nil|null|None|True|False|where|default|as|any|and|or|not|is|self|this)\b|\b([A-Z]\w*)\b/g;
+const swift=l=>{let o='',i=0;for(const m of l.matchAll(renk)){o+=esc(l.slice(i,m.index))+`<i class="${m[1]?'c':m[2]?'s':m[3]?'k':'t'}">${esc(m[0])}</i>`;i=m.index+m[0].length}return o+esc(l.slice(i))};
+const code=a=>`<pre>${a.map(swift).join('\n')}</pre>`,pseudo=a=>`<pre class="p">${esc(a.join('\n'))}</pre>`;
+const node=p=>`<a class="node" href="#${fileSlug(p)}">${esc(files[p].kisa)}<small>${esc(stem(p))}</small></a>`;
+const wire=on=>`<span class="wire${on?'':' cut'}" role="img" aria-label="${on?'bağlı':'henüz bağlı değil'}"></span>`;
+
+// Fonksiyonları dosyaya göre toplar: her dosya tek kutu, böylece çizgi sayısı az kalır.
+const groups=(ids,self)=>{const g={};for(const id of ids)(g[ext(id)?sys(id):owner(id)]??=[]).push(id);
+  return Object.entries(g).map(([o,a])=>`<div class="grp"><span>${o==self?'Bu dosya':esc(files[o]?stem(o):o)}</span>${a.map(id=>ext(id)?`<span class="m" style="color:var(--ink)">${esc(id.slice(sys(id).length+2)||id)}</span>`:`<a class="m" title="${esc(ilk(info[id]))}" href="#${fnSlug(id)}">${esc(own(id))}</a>`).join('')}</div>`)};
+const focus=(name,l,r,el,er)=>{const li=(a,e,to)=>`<ul>${(a.length?a:[`<div class="grp none">${e}</div>`]).map(x=>`<li>${to?'<span class="to"></span>':''}${x}</li>`).join('')}</ul>`;
+  return `<div class="focus"><h4 class="hd">Bunu kullananlar</h4><div class="hd"></div><h4 class="hd" style="padding-left:30px">Bunun kullandıkları</h4><div class="l"><h4 class="mini">Bunu kullananlar</h4>${li(l,el)}</div><div class="mid"><span class="to"></span><div class="node m">${esc(name)}</div></div><div class="r"><h4 class="mini">Bunun kullandıkları</h4>${li(r,er,1)}</div></div>`};
+
+const icinde=(n,c)=>Object.values(n).some(v=>typeof v=='string'?v==c:icinde(v,c)),acik=n=>Object.values(n).some(v=>typeof v=='string'?files[v].parcalar.length:acik(v));
+const tree=cur=>{
+  const root={};for(const p in files){let n=root;const s=p.split('/');s.slice(0,-1).forEach(d=>n=n[d+'/']??={});n[s.at(-1)]=p}
+  const draw=n=>Object.entries(n).sort((a,b)=>b[0].endsWith('/')-a[0].endsWith('/')||a[0].localeCompare(b[0])).map(([k,v])=>typeof v=='string'?
+    `<a href="#${fileSlug(v)}"${v==cur?' aria-current="page"':''}>${esc(k)}${last.has(v)?'<span class="dot" title="Son görevde değişti"></span>':''}<small>${esc(files[v].kisa)}</small></a>`:
+    `<details${acik(v)||icinde(v,cur)?' open':''}><summary>${esc(k)}</summary><div>${draw(v)}</div></details>`).join('');
+  return draw(root)+'<div class="key"><span class="dot"></span>Son görevde değişti</div>'};
+
+const fnBox=(p,x)=>{const id=p+'#'+x.ad,[bas,...kalan]=x.ne.split(/(?<=\.) /);
+  return `<details class="box" id="s-${fnSlug(id)}"><summary><h3><span class="m">${esc(x.ad)}</span><span class="pill">${esc(x.tur)}</span></h3><p>${esc(bas)}</p></summary><div class="in">${kalan.length?`<p>${esc(kalan.join(' '))}</p>`:''}
+  <div class="two"><div><h4>Sözde kod</h4>${pseudo(x.sozde)}</div><div><h4>Koddan parça</h4>${code(x.kod)}</div></div>
+  <h4>Bağlantılar</h4>${focus(x.ad,groups(callers[id]||[],p),groups(x.cagirir,p),'Kodda kullanan yok','Başka parça kullanmıyor')}
+  ${x.not?`<p class="note">${esc(x.not)}</p>`:''}</div></details>`};
+const filePage=p=>{const f=files[p],g=gorevler.filter(t=>t.dosyalar.some(d=>d[0]==p));
+  const inn=[...new Set(f.parcalar.flatMap(x=>callers[p+'#'+x.ad]||[]).map(owner))].filter(o=>o!=p),out=[...new Set(f.parcalar.flatMap(x=>x.cagirir).map(c=>ext(c)?sys(c):owner(c)))].filter(o=>o!=p);
+  const n=o=>files[o]?node(o):`<span class="node sys">${esc(o)}</span>`;
+  return `<div class="bar">${moved?'<button data-back>← Geri</button>':''}<a id="all" href="#dosyalar">Tüm dosyalar</a></div><p class="path m">${esc(p)}</p><h2>${esc(base(p))}</h2><p class="lead">${esc(f.ozet)}</p>
+  ${f.parcalar.length?`<div class="boxes">${f.parcalar.map(x=>fnBox(p,x)).join('')}</div><h3 class="sub">Bu dosyanın yeri</h3>${focus(stem(p),inn.map(n),out.map(n),'Başka dosya kullanmıyor','Başka dosyaya ihtiyacı yok')}`:''}
+  <h3 class="sub">Bu dosyayı değiştiren görevler</h3><ul class="plain">${g.map(t=>`<li>${esc(t.baslik)}</li>`).join('')}</ul>`};
+
+let pick=0,moved=false,back=false,cur=location.hash.slice(1);const pos={};
+const N=Math.max(...yapi.yollar.map(y=>y.dosyalar.length+(y.sistem?1:0)));
+const homePage=()=>`<div class="page"><h2>Uygulamanın yapısı</h2><p class="lead">${esc(proje.amac)} İçini görmek için bir kutuya bas.</p>
+  <div class="arch" style="--g:minmax(0,1fr)${' 44px minmax(0,1fr)'.repeat(N-1)}">${yapi.yollar.map(y=>{const n=y.dosyalar.length;return `<div class="lane"><div><h3>${esc(y.ad)}</h3><span class="pill ${y.durum=='calisiyor'?'calisiyor':'bekliyor'}">${y.durum=='calisiyor'?'Çalışıyor':'Bekliyor'}</span><span class="soft">${esc(y.not)}</span></div>
+    <div class="row">${y.dosyalar.map((p,i)=>node(p)+(i<n-1?wire(y.baglar[i]):'')).join('')}${y.sistem?`<span class="wire" style="--c:${2*n}/${2*N-1}"></span><div class="node sys" style="--c:${2*N-1}">${esc(y.sistem)}<small>${esc(y.sistemAdi||'Dış sistem')}</small></div>`:''}</div></div>`}).join('')}
+    ${yapi.ortak?.length?`<div class="base"><h3>Ortak parçalar</h3><p class="soft" style="font-size:14px">${esc(yapi.ortakNot||'Birçok dosyanın paylaştığı tanımlar')}</p><div>${yapi.ortak.map(node).join('')}</div></div>`:''}</div>
+  <div class="legend"><span><i class="wire"></i>Bağlı</span>${yapi.yollar.some(y=>y.baglar.includes(false))?'<span><i class="wire cut"></i>Bağ henüz kurulmadı</span>':''}</div>
+  ${gorevler[0]?`<h3 class="sub">Son görev</h3><p style="max-width:68ch;margin-bottom:14px"><b style="font-weight:500">${esc(gorevler[0].baslik)}.</b> ${esc(gorevler[0].sonra)}</p>`:''}
+  <div class="chips" style="margin-top:20px"><a class="btn" href="#gorevler">Bütün görevler</a><a class="btn" href="#akis">Bir örneği adım adım izle</a></div></div>`;
+const bos=v=>/^(nil|null|None|undefined)$/.test(v);
+const flowPage=()=>{const st=[];let n=0;
+  for(const[id,t,v]of akislar[pick]?.adimlar??[]){if(!id){st.push({cut:t});continue}const o=owner(id),l=st.at(-1);(l?.o==o?l:(st.push({o,a:[]}),st.at(-1))).a.push([id,t,v])}
+  return `<div class="page"><h2>Bir örneği adım adım izle</h2><p class="lead">Her kutu bir dosya. İçindeki satırlar sırayla çalışan fonksiyonlar, sağdaki değer o adımın sonucu.</p><div class="pick">${akislar.map((a,i)=>`<button id="pick-${i}" data-i="${i}" aria-pressed="${i==pick}">${esc(a.ad)}</button>`).join('')}</div>
+  ${st.map((s,i)=>s.cut?`<div class="down cut">${esc(s.cut)}</div>`:`${i&&!st[i-1].cut?'<div class="down"></div>':''}<section class="stage"><div>${esc(files[s.o].kisa)}<a class="m" href="#${fileSlug(s.o)}">${esc(base(s.o))}</a></div><ol>${s.a.map(([id,t,v])=>`<li><b>${++n}</b><div><a class="m" href="#${fnSlug(id)}">${esc(own(id))}</a><p>${esc(t)}</p></div><div class="val m${bos(v)?' nil':''}">${bos(v)?esc(v)+' (sonuç yok)':esc(v)}</div></li>`).join('')}</ol></section>`).join('')}</div>`};
+const taskPage=()=>{const days=[...new Set(gorevler.map(t=>t.tarih))],doc=d=>/\.md$/.test(d[0]);
+  const chips=a=>`<div class="chips">${a.map(([p,x,y])=>{const t=`${esc(base(p))}${files[p]?'':' (silindi)'} <span class="add">+${x}</span> <span class="del">−${y}</span>`;return files[p]?`<a class="chip" href="#${fileSlug(p)}">${t}</a>`:`<span class="chip">${t}</span>`}).join('')}</div>`;
+  return `<div class="page"><h2>Görev geçmişi</h2><p class="lead">Her görevde ne değişti? En yenisi üstte, ayrıntı için kutucuğa bas.</p>${days.map(d=>`<h3 class="sub">${esc(d.split('-').reverse().join('.'))}</h3><div class="list">${gorevler.filter(t=>t.tarih==d).map(t=>{const k=t.dosyalar.filter(x=>!doc(x)),m=t.dosyalar.filter(doc);
+  return `<details class="box"${t==gorevler[0]?' open':''}><summary><h3>${esc(t.baslik)}</h3><p>${esc(t.sonra)}</p></summary><div class="in"><p><b style="font-weight:500">Önceden:</b> ${esc(t.once)}</p>
+  ${t.kod?`<div class="two eq"><div><h4>Eski kod</h4>${code(t.kod.eski)}</div><div><h4>Yeni kod</h4>${code(t.kod.yeni)}</div></div>`:''}
+  ${k.length?`<h4>Kod dosyaları (eklenen ve silinen satır)</h4>${chips(k)}`:''}${m.length?`<h4>Belgeler</h4>${chips(m)}`:''}<p class="note">Commit: <span class="m">${esc(t.commit)}</span></p></div></details>`}).join('')}</div>`).join('')}</div>`};
+
+const go=()=>{const h=location.hash.slice(1),tab=home[h]||h=='dosyalar'?1:h=='akis'?2:h=='gorevler'?3:0;
+  document.querySelectorAll('nav a').forEach((a,i)=>i==tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(tab!=1)view.innerHTML=[homePage,,flowPage,taskPage][tab]();
+  else{const p=home[h]||yapi.yollar[0].dosyalar[0],t=document.getElementById('tree')?.scrollTop||0;view.innerHTML=`<div id="files" class="${home[h]?'open':''}"><aside id="tree">${tree(p)}</aside><main>${filePage(p)}</main></div>`;document.getElementById('tree').scrollTop=t}
+  const s=document.getElementById('s-'+h);if(s)s.open=true;
+  if(back)scrollTo(0,pos[h]||0);else if(s)s.scrollIntoView();else scrollTo(0,0);
+  back=false;cur=h};
+view.addEventListener('click',e=>{if(e.target.closest('[data-back]')){back=true;history.back();return}
+  const b=e.target.closest('button[data-i]');if(b){pick=+b.dataset.i;const y=scrollY;view.innerHTML=flowPage();scrollTo(0,y);document.getElementById('pick-'+pick).focus({preventScroll:true})}});
+// Açılan kutucuk adrese yazılır, böylece Geri aynı kutucuğa döner.
+view.addEventListener('toggle',e=>{const d=e.target;if(d.open&&d.id?.startsWith('s-')){cur=d.id.slice(2);try{history.replaceState(null,'','#'+cur)}catch{}}},true);
+addEventListener('hashchange',()=>{pos[cur]=scrollY;moved=true;go()});
+
+const q=document.getElementById('q'),hits=document.getElementById('hits');
+const fold=s=>s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const index=Object.entries(files).flatMap(([p,f])=>[{ad:base(p),alt:f.kisa,h:fileSlug(p),t:f.ozet},...f.parcalar.map(x=>({ad:x.ad,alt:stem(p)+' · '+ilk(x),h:fnSlug(p+'#'+x.ad),t:x.ne+' '+x.sozde.join(' ')}))]).map(x=>({...x,n:fold(x.ad),m:fold(x.alt),k:fold(x.ad+' '+x.alt+' '+x.t)}));
+const puan=(x,w)=>x.n.includes(w)*2+x.m.includes(w);
+const search=()=>{const w=fold(q.value.trim());if(!w){hits.innerHTML='';return}
+  const r=index.filter(x=>x.k.includes(w)).sort((a,b)=>puan(b,w)-puan(a,w)).slice(0,8);
+  hits.innerHTML=r.map(x=>`<a href="#${x.h}"><b class="m">${esc(x.ad)}</b><small>${esc(x.alt)}</small></a>`).join('')||'<p>Sonuç bulunamadı.</p>'};
+const shut=()=>{q.value='';hits.innerHTML=''};
+q.addEventListener('input',search);q.addEventListener('focus',search);
+q.addEventListener('keydown',e=>{if(e.key=='Enter')hits.querySelector('a')?.click();if(e.key=='Escape')shut()});
+hits.addEventListener('click',e=>{if(e.target.closest('a'))shut()});
+document.addEventListener('click',e=>{if(!e.target.closest('#find'))hits.innerHTML=''});
+go();
+}</script></body></html>
